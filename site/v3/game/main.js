@@ -3,6 +3,7 @@ import { createGameApp } from './app.js';
 import { takeLink, keepCrew, readCrew } from './net/invite.js';
 import { keepWanted } from './net/switch.js';
 import { onNewer } from '../fresh.js';
+import { openRoad } from '../held.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id), list = (k) => (Q.get(k) || '').split(',').filter(Boolean), num = (k) => (Q.has(k) ? Number(Q.get(k)) : undefined);
 const isTouch = matchMedia('(pointer: coarse)').matches, testing = Q.get('test') === '1';
@@ -13,6 +14,8 @@ function fail(e) { console.error(e); $('load').hidden = false; $('load').classLi
 const LINK = Q.get('friends') === '1' && Q.get('track') ? takeLink(location.search) : null;
 if (LINK) { keepCrew(() => sessionStorage, LINK.code, Date.now()); keepWanted(() => localStorage, true); if (readCrew(() => sessionStorage).code === LINK.code) history.replaceState(history.state, '', LINK.search + location.hash); }
 
+/* on beta a road that the Overworld loaded ahead, or that was played before, opens from the device (held.js) */
+const ROAD = Q.get('track') && Q.get('beta') === '1' && !list('feat').includes('-ahead') ? openRoad(Q.get('track')).catch(() => null) : null;
 let RIDES = null; // the ride benchmark (play/bench_ride.js): it brings its own hour and weather, and draws the pictures itself
 async function boot() {
   RIDES = Q.get('bench') === 'ride' && Q.get('beta') === '1' && Q.get('track') ? await import('../play/bench_ride.js') : null; if (RIDES) await RIDES.prepare();
@@ -22,7 +25,7 @@ async function boot() {
   const app = await createGameApp({
     canvas: $('gl'), root: $('ui'), say, quality: ['low', 'med', 'high'].includes(Q.get('q')) ? Q.get('q') : isTouch ? 'low' : 'med',
     onExit,
-    setup: { real: list('real'), stub: list('stub'), track: Q.get('track'), company: Q.get('beta') === '1' && !list('feat').includes('-company'), from: Q.get('from'), tidy: Q.get('tidy') === '1', ex: num('ex'), fog: num('fog'), gates: Q.has('gates') ? Q.get('gates') !== '0' : undefined, district: Q.get('district'), cam: Q.get('cam'), seed: num('seed'), density: num('density'), tod: num('tod'), online: Q.has('online') ? Q.get('online') || '1' : null, name: Q.get('name'), events: testing, classic: Q.get('menu') === 'modes', poses: Q.get('poses') === '1', clipCam: Q.get('clipcam') === '1', fastCam: Q.get('beta') === '1' && !list('feat').includes('-fastcam'), pads: Q.get('beta') === '1' && !list('feat').includes('-pads'), outlook: Q.get('beta') === '1' && !list('feat').includes('-outlook') && !Q.has('play'), hiDist: Q.get('beta') === '1' && !list('feat').includes('-hidist'), report: Q.get('beta') === '1', newSkater: Q.get('newskater') === '1', sim2: Q.get('beta') === '1' && !list('feat').includes('-sim2'), preset: Q.get('preset') || undefined, crowds: Q.get('crowds') === '1', parking: Q.get('parking') === '1', friends: Q.get('friends') === '1' && (LINK ? LINK.code : true) },
+    setup: { road: ROAD, real: list('real'), stub: list('stub'), track: Q.get('track'), company: Q.get('beta') === '1' && !list('feat').includes('-company'), from: Q.get('from'), tidy: Q.get('tidy') === '1', ex: num('ex'), fog: num('fog'), gates: Q.has('gates') ? Q.get('gates') !== '0' : undefined, district: Q.get('district'), cam: Q.get('cam'), seed: num('seed'), density: num('density'), tod: num('tod'), online: Q.has('online') ? Q.get('online') || '1' : null, name: Q.get('name'), events: testing, classic: Q.get('menu') === 'modes', poses: Q.get('poses') === '1', clipCam: Q.get('clipcam') === '1', fastCam: Q.get('beta') === '1' && !list('feat').includes('-fastcam'), pads: Q.get('beta') === '1' && !list('feat').includes('-pads'), outlook: Q.get('beta') === '1' && !list('feat').includes('-outlook') && !Q.has('play'), hiDist: Q.get('beta') === '1' && !list('feat').includes('-hidist'), report: Q.get('beta') === '1', newSkater: Q.get('newskater') === '1', sim2: Q.get('beta') === '1' && !list('feat').includes('-sim2'), preset: Q.get('preset') || undefined, crowds: Q.get('crowds') === '1', parking: Q.get('parking') === '1', friends: Q.get('friends') === '1' && (LINK ? LINK.code : true) },
   });
   let frameErr = 0, loopOn = true;
   const loop = (now) => { try { app.frame(now); frameErr = 0; } catch (e) { if (frameErr++ < 3) console.error(e); if (frameErr > 60) { fail(e); return; } } if (loopOn) requestAnimationFrame(loop); };
@@ -50,7 +53,7 @@ async function boot() {
   if (RIDES) { loopOn = false; await RIDES.level(app, Q); return; }
   if (onExit) addEventListener('pageshow', (e) => { if (e.persisted && app.phase === 'idle') location.reload(); }); // forward to a level that was left
   if (Q.get('track')) onNewer(() => { if (app.phase === 'idle') location.reload(); else app.newer(() => location.reload()); }); // left open while the site changed: offered in the pause menu, as a ride that could still be saved would be gone
-  window.__ready = true; requestAnimationFrame(loop);
+  window.__ready = true; requestAnimationFrame(loop); ROAD?.then((r) => r && setTimeout(() => r.keep(), 4000));
   if (Q.get('ride') && Q.get('beta') === '1' && Q.get('track')) import('../play/ride.js').then((m) => m.show(app, Q)).catch((e) => console.warn('ride unavailable', e));
   if (['clouds', 'world'].includes(Q.get('play')) && Q.get('beta') === '1' && Q.get('track')) import('../play/level.js').then((m) => m.levelGround(app, Q, isTouch, Q.get('play'))).catch((e) => console.warn('playground unavailable', e));
 }

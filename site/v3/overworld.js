@@ -17,6 +17,7 @@ import { WEATHERS, TIMES, readOutlook, keepOutlook } from './game/open/outlook.j
 import { flight } from './overworld_fly.js';
 import { placeLabels } from './overworld_labels.js';
 import { onNewer } from './fresh.js';
+import { createAhead, spared } from './held.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -476,14 +477,18 @@ function selectTrack(trackId, { frameMap = true, how = 'tour' } = {}) {
 const air = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : loadTile(LAYERS.aerial[0](z, x, y)));
 /** The picture as the ground's camera needs it, see createStage(). */
 function groundView() { const f = free(), w = canvas.clientWidth, h = canvas.clientHeight, m = phone() ? 16 : 40; return { w, h, cx: (f.x0 + f.x1) / 2, cy: (f.y0 + f.y1) / 2, wide: Math.max(120, f.x1 - f.x0 - 2 * m), high: Math.max(90, f.y1 - f.y0 - 2 * m), seen: phone() ? { x: 0, y: 0, w, h: Math.max(1, Math.min(h, $('ow-panel').getBoundingClientRect().top + 1)) } : null }; }
-const needStage = () => (stageOnce ||= import('./overworld_flyover.js').then((m) => { stage = m.createStage({ canvas: $('ow-ground'), frame: drawMap, tile: air, view: groundView, lying: (v) => { Object.assign(state, viewUnder(v)); askTiles(state); } }); return stage; }).catch(() => { stageOnce = null; return null; }));
+const needStage = () => (stageOnce ||= import('./overworld_flyover.js').then((m) => { stage = m.createStage({ canvas: $('ow-ground'), sparing: spared, frame: drawMap, soon: queueDraw, tile: air, view: groundView, lying: (v) => { Object.assign(state, viewUnder(v)); askTiles(state); } }); return stage; }).catch(() => { stageOnce = null; return null; }));
 /** The flat view with the place of v in the middle of what one sees, and the other way round. */
 const viewUnder = (v) => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2; return { zoom: v.zoom, lon: clamp(x2lon(lon2x(v.lon, v.zoom) - dx, v.zoom), -179.9, 179.9), lat: clamp(y2lat(lat2y(v.lat, v.zoom) - dy, v.zoom), -84, 84) }; };
 const viewSeen = () => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2, z = state.zoom; return { zoom: z, lat: y2lat(lat2y(state.lat, z) + dy, z), lon: x2lon(lon2x(state.lon, z) + dx, z) }; };
 const LOADING = 'Loading the road…';
 /** Somewhere else to go to, or a hand on the map: a road that is still loading no longer opens by itself. -> the number of this visit. */
 function newVisit() { if ($('ow-coords').textContent === LOADING) $('ow-coords').textContent = 'Pick a road'; return ++visit; }
+/* on beta the road one looks at is loaded ahead, so that Skate opens it at once: held.js */
+const ahead = BETA && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-ahead') ? createAhead({ calm: () => !move.until && !drag && !pinch && (stage?.on ? stage.idle : !$('ow-coords').textContent.startsWith(LOADING)) }) : null;
+const loadAhead = (t) => ahead?.want(t && t.id !== 'sf' && !t.baseUrl ? t.id : null);
 async function goTo(t, how) {
+  loadAhead(t);
   /* there: the map has arrived; here: the ground is loaded */
   const mine = newVisit(); let there = false, here = false; const ready = needStage().then((s) => mine === visit && s); showMap();
   const arrived = new Promise((done) => { if (stage?.on && stage.id === t.id) { done(); return; } if (how === 'cut') { if (stage?.on) stage.hide(); halt(); Object.assign(state, viewOf(pointsOf(t))); queueDraw(); done(); } else fitPoints(pointsOf(t), done); });
@@ -505,7 +510,7 @@ $('ow-all').onclick = allRoads;
 function intoRoad() {
   if (state.tab !== 'tracks' || stage?.on) return; const w = canvas.clientWidth, h = canvas.clientHeight, f = free(), mid = [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]; let best = null, bd = Math.min(f.x1 - f.x0, f.y1 - f.y0) * 0.5;
   for (const t of state.tracks) { const pts = t.id === 'sf' ? null : pointsOf(t); if (!(pts?.length > 1) || state.zoom < viewOf(pts).zoom - 0.1) continue; const d = pointToPolylineDist(...mid, pts.map(([la, lo]) => worldToScreen(la, lo, w, h))); if (d < bd) { bd = d; best = t; } }
-  if (!best) return; state.selectedId = best.id; renderTrackList(); const mine = newVisit(), hand = move3d.id;
+  if (!best) return; state.selectedId = best.id; loadAhead(best); renderTrackList(); const mine = newVisit(), hand = move3d.id;
   needStage().then((s) => mine === visit && s && s.load(best)).then((ok) => { if (!ok || mine !== visit || hand !== move3d.id || state.tab !== 'tracks') return; stage.choose(primaryRoute(best)); stage.enter(viewSeen(), glides() ? 'tip' : 'cut'); show3d(); });
 }
 
@@ -1114,5 +1119,5 @@ const asked = location.hash.slice(1); // ids are plain letters, digits and dashe
 loadCatalog().then(() => { if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { how: 'cut' }); else arrive(); setTimeout(askRegion, 600); });
 new ResizeObserver(() => { const s = document.documentElement.style, p = $('ow-panel'); s.setProperty('--ow-panel', `${p.offsetHeight}px`); s.setProperty('--ow-side', `${p.offsetWidth}px`); follow(); }).observe($('ow-panel')); // what stands on the panel moves with it
 layout();
-window.__overworld = { get stage() { return stage; }, setSplit, state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };
+window.__overworld = { ahead, get stage() { return stage; }, setSplit, state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };
 window.__ready = true;

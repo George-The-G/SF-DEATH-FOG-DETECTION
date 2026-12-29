@@ -71,3 +71,18 @@ One map for players and for this tool. From afar it is flat (`overworld.js`). A 
 (`overworld_flyover.js`, camera maths in `overworld_fly.js`), flies down the road and ends on a view of all of it. Pins, names and taps use `worldToScreen()` in both.
 Names keep clear of each other in `overworld_labels.js`. The line between map and list is `setSplit()`. A level needs nothing extra for this: it reads `terrain_city.bin`,
 `terrain_vista.bin`, `ground_albedo.jpg` and `routes.json`; the land around comes from the map's USGS air photos.
+
+**How sharp the ground is.** Under everything lies a coarse picture (the level's `ground_albedo.jpg`, tiles of zoom 11 around it). On top come the USGS tiles that this view can make use of, up to zoom 16 (1.9 m a pixel):
+`overworld_tiles.js` says which and in what order, `overworld_sharp.js` keeps them in one stack on the graphics card (64 tiles on touch devices, 128 elsewhere) and draws them. Right beside the road the level's own `near_color.webp` is added when the camera comes close.
+Nothing of it holds up the first picture. With data saver or a slow connection it stays coarser.
+
+**The line of the road** has three layers (`line()`): a thin faint one where a hill hides it, a dark rim, and the line itself. The stencil paints each pixel once per layer, because the pieces of a `Line2` overlap.
+
+## Roads on the device (beta)
+
+`site/v3/held.js`. The road one chooses on the map is loaded in the background once the map is still and has its pictures: first the scripts of the game (once per version), then the files of that road, 1.1 to 3.6 MB. Choosing another road stops it.
+- What stays: the last 3 roads and at most 12 MB (`ROADS`, `BYTES`); the one used longest ago goes first. A road that was played stays too. San Francisco (about 16 MB) is never loaded ahead.
+- It holds back with data saver, on 2G and 3G, and where it measures less than 100 KB a second.
+- Old and new files can't mix: `live_ci/stamp_version.py` writes `game/tracks/files.json` with the hash of every file; it is asked for anew each time, and a kept file is used only under the hash it names. Scripts are not kept by us, only fetched into the browser's cache, which checks them each time.
+- The same script puts the names of all scripts of a level into `game.html`, so that on beta they are asked for at once instead of one finding the next.
+- Locally there is no `files.json`, so nothing is kept. To try it, stamp a copy of `site/v3` and serve that. Off: `&feat=-ahead` (on the map and on the level). Browsers may throw kept files away; Safari does after a while without a visit. Then the level loads as ever.

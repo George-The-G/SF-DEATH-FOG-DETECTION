@@ -78,6 +78,23 @@ class TestStamp(unittest.TestCase):
         self.assertIn("'./fog.js?v=%s'" % v2, self.read("app.js"))
         self.assertNotIn(v1, self.read("app.js"))
 
+    def test_a_level_names_its_files_and_scripts_ahead(self):
+        v = stamp_version.stamp(self.v3)
+        have, page = json.loads(self.read("game/tracks/files.json")), self.read("game.html")
+        self.assertEqual(have["v"], v)
+        self.assertIn("game/main.js?v=" + v, have["code"])
+        self.assertTrue(any(c.startswith("https://") and c.endswith("three.module.js") for c in have["code"]))
+        for deep in ("game/world/near.js", "game/modes/run.js", "clouds/anywhere.js", "held.js"):      # also those that wire.js names
+            self.assertIn("%s?v=%s" % (deep, v), page)
+        self.assertNotIn("game/stubs/", page)
+        for level, names in have["roads"].items():
+            self.assertIn("meta.json", names, level)
+            self.assertNotIn("preview.jpg", names)
+            for n, (size, _) in names.items():
+                self.assertEqual(os.path.getsize(os.path.join(self.v3, "game", "tracks", level, n)), size)
+        self.assertEqual(stamp_version.stamp(self.v3), v)
+        self.assertEqual(self.read("game.html"), page)
+
     def test_repository_files_are_unstamped(self):
         for n in ("index.html", "app.js", "beta_ui.js"):
             with open(os.path.join(ROOT, "site", "v3", n), encoding="utf-8") as f:
