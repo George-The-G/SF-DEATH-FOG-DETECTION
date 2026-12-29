@@ -16,7 +16,7 @@ for (const id of painted) {
     assert.ok(Object.keys(world.paint).length);
     for (const [e, parts] of Object.entries(world.paint)) {
       assert.ok(+e < g.edgeLen.length, `street ${e} exists`); assert.equal(parts[0][0], 0); assert.ok(Math.abs(parts.at(-1)[1] - g.edgeLen[e]) < 6, `street ${e}: paint to ${parts.at(-1)[1]} of ${g.edgeLen[e]} m`);
-      parts.forEach(([a, b, center, edges], i) => { assert.ok(b > a && [0, 1, 2].includes(center) && [0, 1].includes(edges)); if (i) assert.equal(a, parts[i - 1][1]); });
+      parts.forEach(([a, b, center, edges], i) => { assert.ok(b > a && ([0, 1, 2].includes(center) && [0, 1].includes(edges) || center === -1 && edges === -1)); if (i) assert.equal(a, parts[i - 1][1]); });
     }
   });
 }

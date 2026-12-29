@@ -8,7 +8,7 @@ import { createDressing, LAMP_OUT } from './dress.js';
 import { plantPoles } from '../../city/poles.js';
 import { landMap, LAND_CELL } from '../../city/land.js';
 import { parseTerrain } from '../world/terrain.js';
-import { farGround, BAND } from './farground.js';
+import { farGround, footOf, BAND } from './farground.js';
 
 export const QUALITY = { // off: m, how far a level's far ground may be off the real one (farground.js)
   low: { off: 4, draw: 900, detail: 250, ring: 1, cell: 12, lamps: 90, windows: 1 },
@@ -659,7 +659,8 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
       for (let k = 0; k < p.length; k += 3) { const x = p[k], z = p[k + 2], y = hAt(x, z), nx = (on(x - e, z, y) - on(x + e, z, y)) * VIEW_EX, nz = (on(x, z - e, y) - on(x, z + e, y)) * VIEW_EX, l = Math.hypot(nx, 2 * e, nz); n[k] = nx / l; n[k + 1] = 2 * e / l; n[k + 2] = nz / l; }
       g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
       farAt = (x, z, out) => { level.surface(x, z, o); out[0] = out[1] = out[2] = out[3] = 0; for (let q = 0; q < 3; q++) { const v = o[q] * 3; out[0] += o[3 + q] * p[v + 1]; for (let c = 0; c < 3; c++) out[c + 1] += o[3 + q] * n[v + c]; } return out; };
-      world.farGround = { ring, at: hAt, /** how much higher (drawn space) the far ground is here than the real one */ low: (x, z) => { const y = hAt(x, z) * VIEW_EX; return Number.isFinite(y) ? farAt(x, z, fo)[0] - y : 0; } }; // for plants: SEAT in farground.js
+      world.farGround = { ring, at: hAt, /** how much higher (drawn space) the far ground is here than the real one */ low: (x, z) => { const y = hAt(x, z) * VIEW_EX; return Number.isFinite(y) ? farAt(x, z, fo)[0] - y : 0; } }; // for plants and everything that stands: SEAT in farground.js
+      world.foot = footOf(hAt, level); // for everything made: how deep its foot goes (ROOT in world/build.js)
     } else g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, farMat); mesh.name = 'terrain-far'; group.add(mesh); far = () => mesh;
     if (hasVista) {
