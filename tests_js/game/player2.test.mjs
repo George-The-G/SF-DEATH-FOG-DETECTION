@@ -296,6 +296,7 @@ test('speed wobble: a board with a steep truck in front rides steadier than the 
   };
   assert.ok(left({ v: 14 }) < 0.05 && left({ v: 14, back: true }) > 1, `forwards ${left({ v: 14 }).toFixed(2)}, backwards ${left({ v: 14, back: true }).toFixed(2)}`);
   const a = left({ v: 14, board: 'freeride' }), z = left({ v: 14, board: 'freeride', back: true }); assert.ok(Math.abs(a - z) < 0.05, `both ways alike: ${a.toFixed(2)}, ${z.toFixed(2)}`);
+  assert.ok(left({ v: 20, board: 'freeride' }) < 0.3, `he feels how fast he tips and steers it out: ${left({ v: 20, board: 'freeride' }).toFixed(2)}`);
   const by = [0, 0.55, 1].map((skill) => left({ v: 20, skill })); assert.ok(by[0] > 1 && by[1] < 0.5 && by[2] < 0.1, `skill 0, middle, 1: ${by.map((x) => x.toFixed(2))}`);
 });
 

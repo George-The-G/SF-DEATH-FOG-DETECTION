@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { loadGround, groundGeometry, footings } from './city/ground.js';
+import { loadGround, groundGeometry, footings, readFrom } from './city/ground.js';
 import { createFog } from './fog.js';
 import { GPU, createRenderer } from './gpu/index.js'; // ?gpu=1: WebGPU, off for everyone
-import { pickCity, withOthers } from './city/cities.js'; // the ways to build the city
+import { pickCity, placeOf, withOthers } from './city/cities.js'; // the ways to build the city
 import { pickCloud, startCloud } from './clouds/registry.js'; // the ways to draw the volumetric clouds (they fall back to fog.js sheets by themselves)
 import { createStreets } from './city/streets.js';
 import { loadStreets } from './game/world/roads.js';
 import { createFlyover, FLY, smooth } from './city/flyover.js';
+import { onOutward } from './city/outward.js';
 import { takeLink, keepCrew, readCrew } from './game/net/invite.js';
 import { keepWanted } from './game/net/switch.js';
 import { createTrail, backWords } from './city/trail.js';
@@ -93,13 +94,15 @@ const overlay = $('overlay');
 /* Where the player was and how the last visit ended (city/trail.js). If the page went away during a ride, the cover stays up until they stand on that street again. */
 const TRAIL = createTrail({ page: (import.meta.url.match(/\d{10}-[0-9a-f]{4,}/) || [''])[0] }), GOBACK = !!TRAIL.back && UI2 && !BENCH && QP.get('street') !== '0' && !QP.has('route');
 const BUILT = pickCity(BETA, QP); // how the city is built (city/cities.js: one word there rolls another one out); on beta ?city=<id> picks, ?city=today on both pages
-/* A friend's link (?crew=<code>, game/net/invite.js): straight down to the street, online, where the game takes the player to their friend. Online play is in the old city, so the page may have to open again there first */
+/* On beta one rides with others in the page's own city; ?feat=-owncity: in the old one, as on the normal page. PLACE: whom one meets in this page's city (cities.js placeOf), null: nobody */
+const OWNCITY = featOn('owncity', true), PLACE = placeOf(BUILT.id, BETA, OWNCITY);
+/* A friend's link (?crew=<code>, game/net/invite.js): straight down to the street, online, where the game takes the player to their friend. If online play is in another city than this page's, the page opens again there first */
 const FRIENDS = shipped('friends'), LINK = FRIENDS && UI2 && !BENCH && QP.get('street') !== '0' ? takeLink(location.search) : null;
 if (LINK) {
   keepCrew(() => sessionStorage, LINK.code, Date.now()); keepWanted(() => localStorage, true); const kept = readCrew(() => sessionStorage).code === LINK.code; // where nothing can be kept the code stays in the address
-  if (BUILT.laser) location.replace(withOthers(kept ? LINK.search : location.search, true) + location.hash); else if (kept) history.replaceState(history.state, '', (LINK.search || location.pathname) + location.hash);
+  if (PLACE === null) location.replace(withOthers(kept ? LINK.search : location.search, true, OWNCITY) + location.hash); else if (kept) history.replaceState(history.state, '', (LINK.search || location.pathname) + location.hash);
 }
-const INVITED = FRIENDS && !BUILT.laser && UI2 && (!!LINK || readCrew(() => sessionStorage).fresh);
+const INVITED = FRIENDS && PLACE !== null && UI2 && (!!LINK || readCrew(() => sessionStorage).fresh);
 /* ?clip=<id>: a clip of the city, opened from a level (showClips in game/app.js). It is watched on the street */
 const SHOW = UI2 && !BENCH && /^\d+$/.test(QP.get('clip') || '') ? +QP.get('clip') : 0;
 let covered = GOBACK || INVITED || !!SHOW;
@@ -203,7 +206,8 @@ function cityHost() {
     spotCards: featOn('spotcards', true), // on beta: a place's card on the map only takes you there or flies the camera there, and the two cars have no pin of their own (city/guide.js); ?feat=-spotcards shows the ones before.
     newSkater: shipped('newskater'), // the skater whose slides and body are worked out by physics and rules (game/skater/) as the player; ?feat=-newskater brings today's back
     sim2: featOn('sim2', true), // on beta: the realistic skater, four wheels and a body with weight (game/skater/player2.js); ?feat=-sim2 brings the live page's back
-    parking: BUILT.id !== 'today' && shipped('parking'), // not in the old city, where online play is: the server knows no parked cars. beta: fewer parked cars, unevenly spread and some in driveways; one runs into them, and a bus on the boost goes through them and the traffic (game/world/parking.js); ?feat=-parking shows the ones before.
+    parking: BUILT.id !== 'today' && shipped('parking'), // not in the old city: the server knows no parked cars there. beta: fewer parked cars, unevenly spread and some in driveways; one runs into them, and a bus on the boost goes through them and the traffic (game/world/parking.js); ?feat=-parking shows the ones before.
+    place: PLACE, ownCity: OWNCITY, // with whom one rides online (city/cities.js)
     crowds: shipped('crowds'), // groups of mixed sizes, now and then a parade, and short huddles at bus stops instead of long queues (game/npc/); ?feat=-crowds shows the ones before. Online has none of it.
     friends: FRIENDS && (LINK ? LINK.code : true), // riding online with friends (game/open/crew.js); ?feat=-friends leaves it out.
     tidyMenus: MENUS, // a shorter pause menu, with the settings behind one button
@@ -259,13 +263,7 @@ if (UI2 && QP.get('street') !== '0') {
 if (OVERWORLD && UI2) {
   const go = () => { if (HOST) { HOST.leave(); return; } location.href = `overworld.html?${BETA ? 'beta=1&' : ''}${BETA && !featOn('sim2', true) ? 'feat=-sim2&' : ''}from=sf`; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
   const b = document.createElement('button'); b.id = 'worldbtn'; b.type = 'button'; b.innerHTML = `${ICON_WORLD}<span>World</span>`; b.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); b.onclick = go; rail.appendChild(b);
-  const far = () => !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985;
-  let pushed = 0, last = 0, gap = 0, through = false; const touches = new Map(), span = () => { const [p, q] = [...touches.values()]; return Math.hypot(p[0] - q[0], p[1] - q[1]); };
-  canvas.addEventListener('wheel', (e) => { const t = performance.now(); if (e.deltaY <= 0 || !far()) { pushed = 0; return; } if (t - last > 700) pushed = 0; last = t; pushed += Math.min(120, e.deltaY * (e.deltaMode === 1 ? 33 : 1)); if (pushed > 600) { pushed = 0; go(); } }, { passive: true });
-  canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') return; touches.set(e.pointerId, [e.clientX, e.clientY]); gap = touches.size === 2 && far() ? span() : 0; });
-  canvas.addEventListener('pointermove', (e) => { if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, [e.clientX, e.clientY]); if (touches.size !== 2) return; if (!far()) gap = 0; else if (!gap) gap = span(); else if (span() < gap * .55) through = true; });
-  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { touches.delete(e.pointerId); gap = 0; if (touches.size) return; const now = through && type === 'pointerup'; through = false; if (now) setTimeout(go, 0); }); // only once both fingers are up: a page left in the middle of a pinch still waits for them when one comes back to it
-  addEventListener('pageshow', () => { touches.clear(); gap = pushed = 0; through = false; });
+  onOutward(canvas, () => !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, go);
 }
 /* after the page came back on its own: down to the same street, under the cover */
 async function goBack() {
@@ -314,7 +312,7 @@ function heightGrid(geom, step, ni, nj) { // geom: city/ground.js, stretched alr
 let DRAWN = null, DRESS = null, terrainMesh = null, buildingsMesh = null, GROUND = null; // GROUND: city/ground.js, true metres. The map, the buildings and the skaters all stand on it
 
 let LAND = null; // Map(path -> buffer) of the streets and the ground measured by laser (city/laser.js), or null
-const streetFiles = () => (LAND ? { base: './', read: async (u) => { const own = await LAND; return (own && own.get(u.replace(/^\.\//, ''))) || getBuf(u); } } : { base: './', read: getBuf });
+const streetFiles = () => ({ base: './', read: LAND ? readFrom(LAND, getBuf) : getBuf });
 
 async function loadMeshes() {
   let drawn; DRAWN = new Promise((r) => { drawn = r; }); // the laser city once it stands in the picture, or null: the streets get its walls only then
@@ -323,7 +321,7 @@ async function loadMeshes() {
   const bld = Promise.resolve(LASER).then((l) => (l ? null : withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'))); bld.catch(() => {});
   try {
     const roads = withTimeout(loadStreets(streetFiles()), 60000, 'streets').catch(() => null); // the ground is laid under the streets
-    GROUND = await withTimeout(loadGround(streetFiles().read), 60000, 'terrain'); GROUND.measured = !!(await LAND); const under = await roads;
+    GROUND = await withTimeout(LAND ? LAND.then((own) => loadGround(streetFiles().read, own && own.get('near'))) : loadGround(streetFiles().read), 60000, 'terrain'); { const own = await LAND; GROUND.measured = !!own; GROUND.plain = !!own?.plain; GROUND.fine = own?.fine || ''; if (own) { own.delete('near'); own.done?.(GROUND.terrain); } } const under = await roads; // plain: without its finer ground, so another world to ride in (city/made.js)
     const { geometry: g, step, ni, nj } = groundGeometry(THREE, GROUND, EX, under && under.graph);
     const p = g.attributes.position, col = new Float32Array(p.count * 3), lo = new THREE.Color(.045, .085, .08), hi = new THREE.Color(.114, .178, .125), c = new THREE.Color();
     for (let k = 0; k < p.count; k++) { const y = p.getY(k) / EX; c.copy(lo).lerp(hi, clamp(y / 260, 0, 1)); if (y < 0.6) c.set('#10263f'); col.set([c.r, c.g, c.b], k * 3); }
@@ -333,7 +331,7 @@ async function loadMeshes() {
   } catch (e) { console.warn(e); toast('Terrain failed to load'); }
   try {
     let file = await bld, laser = await LASER;
-    if (laser) try { buildingsMesh = laser.build({ THREE, far: PERFON, farTint: FAR_TINT, block: BETA && QP.has('farblock') ? Math.max(0, +QP.get('farblock') || 0) : undefined }); } catch (e) { console.warn('laser city left out:', e); laser = null; file = await withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); }
+    if (laser) try { buildingsMesh = laser.build({ THREE, far: PERFON, farTint: FAR_TINT, old: QP.get('corners') === 'old' }); } catch (e) { console.warn('laser city left out:', e); laser = null; file = await withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); }
     drawn(laser); if (!laser) buildingsMesh = buildBuildings(file, GROUND && footings(GROUND));
     buildingsMesh.scale.y = EX; scene.add(buildingsMesh);
     const bt = $('bldtoggle'); if (bt) buildingsMesh.visible = bt.checked;
@@ -759,7 +757,6 @@ let MACRO = null, MACROSRC = null; // beta (guide 09): the wide-area view; loade
 const fogCtx = { THREE, scene, EX, isTouch, getMeta: () => meta, getTerrainH: () => terrainH, toast };
 let fog; if (!FOGV) fog = createFog(fogCtx); else if (!CLOUD.load) fog = CLOUD.create({ ...fogCtx, params: labParams || undefined });
 else { ({ cloud: CLOUD, fog } = await startCloud(CLOUD, BETA, fogCtx)); SOFT = CLOUD.id !== 'classic'; } // code of its own: fetched only by the pages that use it
-if (GPU) { fog.setVisible(false); fog.setVisible = () => {}; } // the clouds come to WebGPU on their own
 let macroAsked = false;
 function wideView() { // the land and clouds around the city: on beta always, on the public page when its build has the wide clouds
   if (macroAsked || !FOGV || !fog.params) return; macroAsked = true;
@@ -1538,7 +1535,7 @@ const PLAYP = BETA && QP.get('play') ? import('./play/play.js').then((m) => m.st
 if (BENCH) import(BETA && QP.get('bench') === 'ride' ? './play/bench_ride.js' : './play/bench.js').then((m) => (m.city || m.start)({ // ?bench=ride: down the runs with a skater
   scene, renderer, fog, EX, isTouch, q: QP, beta: BETA, clouds: CLOUD.id, city: BUILT.id, invalidate, setPlaying, heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), vec2: () => new THREE.Vector2(), view: () => cityView().then(() => CL),
   route: (id) => { const R = ROUTES.find((x) => x.def.id === id), c = new THREE.Vector3(); return { len: R.len, at: (m, o) => { R.curve.getPointAt(clamp(m / R.len, 0, 1), c); o.x = c.x; o.z = c.z; } }; },
-  drive: (fn) => { drive = fn; }, set aim(v) { aim = v; }, set scale(v) { pixels = v; }, set edges(on) { PERF.aa = on; }, get buildings() { return buildingsMesh; }, set hour(h) { tNow = h; applyTime(true); },
+  drive: (fn) => { drive = fn; }, set aim(v) { aim = v; }, set scale(v) { pixels = v; }, set edges(on) { PERF.aa = on; if (fog.setMsaa) fog.setMsaa(on ? -1 : 0); /* the clouds draw the scene into a target of their own */ }, get buildings() { return buildingsMesh; }, set hour(h) { tNow = h; applyTime(true); },
   settings: () => ({ farBuildingsSimplified: PERF.lod, lowerResolutionWhileMoving: PERF.dynres, smoothEdges: PERF.aa, clouds: fog.params ? { quality: fog.params.quality, resolution: fog.params.res, steps: fog.params.steps } : null, cut: Number.isFinite(LODS.cut) ? LODS.cut : null }),
 })).catch((e) => { console.error(e); setStatus('The benchmark did not load: ' + e.message, true); });
 
@@ -1604,4 +1601,4 @@ async function initBeta() {
   }
 })();
 
-window.__dbg = { scene, draw: () => fog.renderFrame(renderer, scene, camera, PERF.aa ? aaRender : undefined), streetLife, cityView, get city() { return CL; }, renderer, PERF, LODS, get buses() { return BUSES; }, get simEpoch() { return night ? simEpoch() : null; }, stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), get rib() { return rib; }, get mode() { return useRib ? 'ribbons' : 'quads'; }, camera, controls, flyTo, get tNow() { return tNow; }, set tNow(v) { tNow = v; applyTime(true); }, setPlaying, pick, selectRoute, startFly, stopFly, get fly() { return fly; }, get routes() { return ROUTES; } };
+window.__dbg = { scene, get fog() { return fog; }, draw: () => fog.renderFrame(renderer, scene, camera, PERF.aa ? aaRender : undefined), streetLife, cityView, get city() { return CL; }, renderer, PERF, LODS, get buses() { return BUSES; }, get simEpoch() { return night ? simEpoch() : null; }, stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), get rib() { return rib; }, get mode() { return useRib ? 'ribbons' : 'quads'; }, camera, controls, flyTo, get tNow() { return tNow; }, set tNow(v) { tNow = v; applyTime(true); }, setPlaying, pick, selectRoute, startFly, stopFly, get fly() { return fly; }, get routes() { return ROUTES; } };

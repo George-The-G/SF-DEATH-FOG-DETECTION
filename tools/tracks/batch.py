@@ -23,6 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT / "tools" / "tracks") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "tools" / "tracks"))
 import sources  # noqa: E402
+from features import in_short  # noqa: E402
 from levels import TRACKS_DIR, descent_faults, spec_path  # noqa: E402
 
 BUILDING = ".building"  # this file stands in the folder of a level while it is built; the list of levels leaves it out
@@ -47,8 +48,9 @@ def level_notes(track_dir: Path) -> str:
     """What a level is, in one line."""
     r = json.loads((track_dir / "routes.json").read_text(encoding="utf-8"))["routes"][0]
     kb = sum(p.stat().st_size for p in track_dir.iterdir() if p.is_file()) / 1024
+    lack = in_short(track_dir)
     push = f", {r['pushed_m']:.0f} m where a rider has to push" if r.get("pushed_m", 0) >= 20 else ""
-    return f"{r['length'] / 1609.344:.1f} mi, {r['drop'] * 3.28084:,.0f} ft drop{push}, {kb / 1024:.1f} MB"
+    return f"{r['length'] / 1609.344:.1f} mi, {r['drop'] * 3.28084:,.0f} ft drop{push}, {kb / 1024:.1f} MB{lack and f'; {lack}'}"
 
 
 SILENT = "did not answer, twice. Try again later."
@@ -216,7 +218,7 @@ def build_level(spec_text: str | Callable[[], str], tid: str, *, lidar: bool, fo
         return notes
 
 
-# @sec: online play, chosen for each level
+# @sec: online play: on for every level (build_track.py), unless it is switched off
 def spec_online(text: str, on: bool) -> str:
     """The text of a .toml with `online` set under [track]."""
     head, sep, rest = text.partition("[track]\n")
@@ -225,7 +227,7 @@ def spec_online(text: str, on: bool) -> str:
     end = re.search(r"^\[", rest, re.M)
     cut = end.start() if end else len(rest)
     track, after = re.sub(r"^online\s*=.*\n", "", rest[:cut], flags=re.M), rest[cut:]
-    return f"{head}{sep}{'online = true' + chr(10) if on else ''}{track}{after}"
+    return f"{head}{sep}online = {'true' if on else 'false'}\n{track}{after}"
 
 
 def not_building(tid: str, tracks_dir: Path = TRACKS_DIR) -> None:

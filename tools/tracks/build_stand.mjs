@@ -1,17 +1,19 @@
 /* Pre-compute standing trees (LTT4 parametric stand.bin) for a generalized track so the browser loads all 100k+ LiDAR trees instantaneously with measured crown base, taper, LANDFIRE species, and NAIP canopy RGB.
-     node tools/tracks/build_stand.mjs <track-id> [traits-path]
+     node tools/tracks/build_stand.mjs <track-id> [traits-path] [the level's folder, when it is not the site's]
    Mirrors spikes/pointcloud/trees_stand.mjs for any track built by tools/tracks/lidar.py + biome.py + build_track.py. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { parse, parseTrees, plantTrees, wallsOf } from '../../site/v3/city/laser.js';
 import { createWorld, loadWorld } from '../../site/v3/game/world/index.js';
 import { packStand, readStand, standing } from '../../site/v3/game/render/trees.js';
 
 const id = process.argv[2];
-if (!id) { console.error('Usage: node tools/tracks/build_stand.mjs <track-id> [tree_traits.bin]'); process.exit(1); }
+if (!id) { console.error('Usage: node tools/tracks/build_stand.mjs <track-id> [tree_traits.bin] [folder]'); process.exit(1); }
 
 const site = new URL('../../site/v3/', import.meta.url);
-const dir = `game/tracks/${id}/`;
+const dir = process.argv[4] ? `${pathToFileURL(resolve(process.argv[4])).href}/` : `game/tracks/${id}/`;
 const cut = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
 const readRaw = (p) => cut(readFileSync(new URL(p, site)));
 const readMaybeGz = (p) => { const b = readFileSync(new URL(p, site)); return cut(b[0] === 0x1f ? gunzipSync(b) : b); };

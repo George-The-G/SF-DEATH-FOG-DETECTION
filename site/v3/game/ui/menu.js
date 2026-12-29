@@ -34,6 +34,11 @@ const BASICS = [
   ['Grab', 'Rest your other thumb on the screen, then slide. Still is Melon, up Nose, down Tail, left Indy, right Stalefish'],
   ['Walk', 'The Walk button, once you are slow enough'], ['Stuck', 'Tap the message at the top, or Pause, then Reset'],
 ];
+/* the realistic skater (skater/player2.js): the thumb keeps turning him all through a slide */
+const IN_A_SLIDE = [
+  ['Turn the slide', 'In a slide, thumb further out turns the board further, back closes it. Small moves near where the thumb rests do little'],
+  ['Pendulum', 'Keep going out toward the edge of the screen and he rides backwards. All the way back swings him round again. Lift out there and he stays in switch'],
+];
 /* the same for whoever is at the wheel: what it is, one thumb, keys, gamepad. bus: only there */
 const DRIVING = [
   ['Gas', 'Thumb up', 'W', 'Right trigger'], ['Brake, reverse', 'Thumb back', 'S', 'Left trigger'], ['Steer', 'Thumb left and right', 'A D', 'Left stick'], ['Drift', 'Flick to a side', 'Space', 'RB or A'],
@@ -68,7 +73,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, onHold = null, audio = null, input = null, newSkater = false, tidy = false, onPractise = null, onRespawn = null, camera = null, graphics = null, fps = null, onSkater = null, canSkater = () => true } = {}) { // onHold: stop the game, to look at a result
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, onHold = null, audio = null, input = null, newSkater = false, real = false, tidy = false, onPractise = null, onRespawn = null, camera = null, graphics = null, fps = null, onSkater = null, canSkater = () => true } = {}) { // onHold: stop the game, to look at a result
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -177,7 +182,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const openHow = () => {
     if (padInUse(doc)) { openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${kindOf() === 'skater' ? rows(padHelp(stance())) : rows(DRIVING.filter((r) => !r[4] || r[4] === kindOf()).map((r) => [r[0], PAD_DRIVING[r[0]]]))}</table></div>`); return; }
     const short = newSkater && teaches(), tricksToo = short && !!el.querySelector('[data-a="tricks"], [data-custom="tricks"]');
-    openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${short ? rows(BASICS) : kindOf() !== 'skater' ? rows(DRIVING.filter((r) => !r[4] || (r[4] === kindOf() && !(input?.schemes?.() && input.scheme() !== 'thumb'))).map((r) => (input?.schemes?.() ? [r[0], input.scheme() === 'thumb' ? r[1] : DRIVING_STICK[r[0]] || r[1]] : [r[0], r[2], r[3]]))) : controlRows()}</table></div>` +
+    openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${short ? rows(real ? [...BASICS, ...IN_A_SLIDE] : BASICS) : kindOf() !== 'skater' ? rows(DRIVING.filter((r) => !r[4] || (r[4] === kindOf() && !(input?.schemes?.() && input.scheme() !== 'thumb'))).map((r) => (input?.schemes?.() ? [r[0], input.scheme() === 'thumb' ? r[1] : DRIVING_STICK[r[0]] || r[1]] : [r[0], r[2], r[3]]))) : controlRows()}</table></div>` +
       (short ? '<p class="df-tag">Flips, spins and slides are taught one at a time under Tricks, where you can practise each.</p>' : '') +
       (tricksToo ? '<div class="df-row"><button type="button" class="df-btn" data-a="how-tricks">Tricks</button></div>' : ''));
   };

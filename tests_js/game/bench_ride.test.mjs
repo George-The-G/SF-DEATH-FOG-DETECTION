@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { allRuns, binsOf, brief, compared, costs, guard, inPlay, pageOf, partOf, quit, readQueue, slowest, stopsOf, unsteady, waysOf } from '../../site/v3/play/bench_ride.js';
+import { allRuns, binsOf, brief, compared, costs, guard, inPlay, pageOf, partOf, quit, readQueue, slowest, stopsOf, unsteady, waysOf, sortParts, IN_VIEW, IN_SIGHT } from '../../site/v3/play/bench_ride.js';
 import { createRidePath, RIDE } from '../../site/v3/play/bench_path.js';
 import { forecast } from '../../site/v3/clouds/madeup.js';
 import { check, gains, fit, price, samplesOf, sizesApart, valid } from '../../tools/play/ride_bench.mjs';
@@ -75,7 +75,22 @@ test('today, WebGPU and its fallback take turns, there and back, at one place; t
   const run = (way, ms, row) => ({ way, stops: [{ ms, inRow: { ms: row }, cpu: 1 }] }); assert.deepEqual(compared([run('today', 10, 8), run('webgpu', 7, 5), run('webgpu', 8, 6), run('today', 12, 9)]).map((w) => [w.way, w.ms, w.inRow]), [['today', 11, 8.5], ['webgpu', 7.5, 5.5]]); assert.deepEqual(compared([{ stops: [{ ms: 3 }] }]), []);
 });
 test('where the time goes: WebGPU first, then today, one thing changed at a time, side by side', () => {
-  const list = waysOf(new URLSearchParams('ways=cost')); assert.deepEqual(list.map((e) => e.gpu), ['1', '']); const u = new URLSearchParams(pageOf(list[0]).split('?')[1]); assert.equal(u.get('cost'), '1'); assert.equal(u.get('bare'), '1');
-  const run = (way, ms, without) => ({ way, cost: true, stops: [{ ms, swing: .4, cpu: 3, chip: null, without }] }), runs = [run('webgpu', 5, { 'a dot': { ms: 3, cpu: 3 }, buildings: { ms: 2, cpu: 2 }, 'samples stored': { ms: 6, cpu: 3 } }), run('today', 5.2, { 'a dot': { ms: 3.1, cpu: 3 }, buildings: { ms: 2.2, cpu: 2 } })];
-  assert.deepEqual(costs(runs).map((l) => [l.what, l.webgpu?.ms, l.today?.ms]), [['as it is', 5, 5.2], ['a dot', 3, 3.1], ['without buildings', 2, 2.2], ['samples stored', 6, undefined]]); assert.deepEqual(compared(runs), []); assert.deepEqual(costs([{ way: 'today', stops: [{ ms: 1 }] }]), []);
+  const list = waysOf(new URLSearchParams('ways=cost')); assert.deepEqual(list.map((e) => e.gpu), ['1', '']); const u = new URLSearchParams(pageOf(list[0]).split('?')[1]); assert.equal(u.get('cost'), '1'); assert.equal(u.get('bare'), null, 'the clouds are drawn'); assert.equal(u.get('hour'), '2.5'); assert.equal(waysOf(new URLSearchParams('ways=cost&track=a&route=b'))[0].hour, undefined);
+  const run = (way, ms, without) => ({ way, cost: true, stops: [{ ms, swing: .4, cpu: 3, chip: null, without }] }), runs = [run('webgpu', 5, { 'a dot': { ms: 3, cpu: 3 }, buildings: { ms: 2, cpu: 2 }, clouds: { ms: 4, cpu: 3, clouds: 0 }, 'samples stored': { ms: 6, cpu: 3 } }), run('today', 5.2, { 'a dot': { ms: 3.1, cpu: 3 }, buildings: { ms: 2.2, cpu: 2 } })];
+  assert.deepEqual(costs(runs).map((l) => [l.what, l.webgpu?.ms, l.today?.ms]), [['as it is', 5, 5.2], ['a dot', 3, 3.1], ['without buildings', 2, 2.2], ['without clouds', 4, undefined], ['samples stored', 6, undefined]]); assert.deepEqual(compared(runs), []); assert.deepEqual(costs([{ way: 'today', stops: [{ ms: 1 }] }]), []);
+});
+test('old corners against new: both renderers, there and back, and the table keeps the four apart', () => {
+  const list = waysOf(new URLSearchParams('ways=corners')).map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.deepEqual(list.map((u) => `${u.get('gpu') || ''}${u.get('corners') || ''}`), ['1', '1old', '', 'old', 'old', '', '1old', '1']); assert.ok(list.every((u) => u.get('bare') === '1'));
+  const run = (way, ms) => ({ way, stops: [{ ms, inRow: { ms }, cpu: 1 }] }); assert.deepEqual(compared([run('webgpu', 3), run('webgpu-old', 5), run('today', 4), run('today-old', 6)]).map((w) => w.name), ['Today', 'Today, old corners', 'WebGPU', 'WebGPU, old corners']);
+});
+test('the test of unseen building parts: two pages without clouds, one row for each step', () => {
+  const list = waysOf(new URLSearchParams('ways=parts')).map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.deepEqual(list.map((u) => [u.get('gpu') || '', u.get('cost'), u.get('parts'), u.get('bare')]), [['1', '1', '1', '1'], ['', '1', '1', '1']]);
+  const run = (way) => ({ way, cost: true, stops: [{ ms: 4, without: { [IN_VIEW]: { ms: 3 }, [IN_SIGHT]: { ms: 2 }, buildings: { ms: 1 } } }] }); assert.deepEqual(costs([run('webgpu'), run('today')]).map((l) => [l.what, l.webgpu.ms, l.today.ms]), [['as it is', 4, 4], [IN_VIEW, 3, 3], [IN_SIGHT, 2, 2], ['without buildings', 1, 1]]);
+});
+let T3 = null; for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) try { T3 = await import(p); break; } catch { /* not installed */ }
+test('building parts are sorted: in the picture, too small, outside; every part keeps its own numbers', { skip: !T3 && 'three is not installed (set THREE_PATH)' }, () => {
+  const cam = new T3.PerspectiveCamera(60, .5, .3, 12000), scene = new T3.Scene(), g = new T3.BufferGeometry(), at = [[0, 0, 5300], [0, 0, -4000], [0, 0, 4900], [900, 0, 4900], [5, 0, 4800]], m = new T3.InstancedMesh(g, new T3.MeshBasicMaterial(), 5), M = new T3.Matrix4();
+  g.setAttribute('aHome', new T3.InstancedBufferAttribute(new Float32Array([0, 1, 2, 3, 4]), 1)); at.forEach((p, i) => { m.setMatrixAt(i, M.makeScale(8, 8, 8).setPosition(...p)); m.setColorAt(i, new T3.Color(i, 0, 0)); }); m.name = 'buildings'; scene.add(m); m.position.z = -5000; /* sorted before the first picture: nobody has worked out where it stands */
+  const S = sortParts(scene, cam, 1000, 8), z = (i) => m.instanceMatrix.array[i * 16 + 14]; assert.deepEqual(S.counts, [2, 1, 2]); assert.deepEqual([...g.attributes.aHome.array], [2, 4, 1, 0, 3]); for (let i = 0; i < 5; i++) { const was = g.attributes.aHome.array[i]; assert.equal(z(i), at[was][2]); assert.equal(m.instanceColor.array[i * 3], was); }
+  S.show(1); assert.equal(m.count, 3); S.show(2); assert.equal(m.count, 2); S.show(0); assert.equal(m.count, 5);
 });

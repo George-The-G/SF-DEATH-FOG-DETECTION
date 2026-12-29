@@ -34,11 +34,27 @@ A level draws its ground twice: finely around the camera, and as large triangles
 | --- | --- |
 | Houses | `rootsOf` in `site/v3/city/laser_parts.js`: every wall goes down, so no underside is ever seen |
 | Towers, tall poles, wooden poles | their legs end at `world.foot` |
+| San Francisco's poles and wires | `tools/game/wires.mjs` builds them and checks the whole city with the same rules (`--check`) |
 | Marker posts, curbs | `postFoot` and `curbBack` in `world/edge.js` |
 | Rubble walls, barriers, parapets | `dips` in `render/barriers.js` |
+| Fences, gates | posts end at `world.foot`; every board and the netting go into the ground (`world/fence.js`) |
 | Steel rails, the road's own side | `render/roads.js` (made from the road, so there is no file to check) |
 
+## One generator: what is made for one place reaches every place
+
+**Rule (George, 2026-12-29): each improvement made for one place continues to improve the level generator, so that every new location gets better.**
+
+- `STEPS` in `tools/tracks/features.py` is the one list of what a build puts beside a road. Every build runs all of it. A new object is a line there, with where it comes from and what a place gets that lacks this source.
+- San Francisco has files of its own (`CITY` in the same file). Each names the step that makes the same on other roads, or says `open:` and what is still to be done. A special rule for one kind of place (`only:`) needs George's yes.
+- `tests/test_features.py` fails when the game reads a file that is in neither list, and when the generator names a single road.
+- City records (DataSF and the like) are one source of a step, never the only one: say what the open map, street photos or the laser survey give where there is no such record.
+- Example: speed humps. San Francisco reads the city's list (`tools/game/humps.py`); every other road gets those the laser survey shows and those the open map has (`tools/tracks/road_humps.py`). Shape, ride and paint are one piece of code (`game/world/humps.js`). What changes the ride goes in the level's worldId and to the online server (`server/cloud/files.mjs`).
+- Example: stop signs and traffic lights. San Francisco reads the city's lists (`tools/game/signs.py`), every other road the open map and street photos (`tools/tracks/road_signs.py`); one piece of code stands and draws them (`game/world/signs.js`). Where neither source has a stop sign, none is made up.
+- After each build `source/report.json` says for every step what came from measurements, what was placed by rule, and what is missing and why. The level tool shows it under "Beside the road".
+
 ## Adding an object
+
+0. **Put it in the list**, `STEPS` in `tools/tracks/features.py`.
 
 1. **Decide where it stands** in a Python step in `tools/tracks/`, from measurements, with the same rules for every road. Write numbers (place, way, size, design), not shapes.
 2. **Describe it** in `site/v3/game/world/<name>.js` as a function of those numbers: `{ parts: [{ a, b, w, w2, c }], holds: { name: [x, y, z] }, feet: [[x, y, z]] }`. Shape and holds come from the same few sizes, so that they always fit. Examples: `tower` in `power.js`, `post` in `edge.js`.

@@ -13,6 +13,7 @@
      - Exact Newton's 3rd-law lateral leg push-out kinematics (yOutVel shifts wheel slip angle directly without fake external forces!)
      - 3D vector relative wind aerodynamics (v_rel = v_board - v_wind) with real historical air density rhoAir! */
 import { PI, sin, cos, atan, atan2, exp, clamp, wrap } from '../core/dmath.js';
+import { wallOn } from './groove.js';
 import { persistence } from '../sim/body.js';
 import { mountBoard, bushingTorque, truckSteer, PRESETS } from './hardware.js';
 
@@ -26,6 +27,7 @@ const GRIP_AIR_C = 20;       // air temperature the grip numbers stand for (deg 
 const SKIN_J = 1240;         // heat to warm 1 m^2 of the 0.6 mm of urethane that a slide reaches by 1 deg C (J)
 const SKIN_SHARE = 0.20;     // share of the sliding heat that stays in the wheel; the road takes the rest [ASSUMED]
 const SKIN_TO_CORE = 0.35;   // 1/s, heat soaking in from the skin; the core holds about ten times as much
+const TIP = 0.12; // rad, the most that bumps can tip an axle
 const K_VERT_WARP = 18000; // N/m combined 4-wheel urethane+deck diagonal vertical warp stiffness [ASSUMED]
 
 const fresh = () => ({
@@ -155,6 +157,7 @@ export const ZERO_WRENCH = Object.freeze({
   footRollTorque: 0,       // Nm total roll torque (fallback when footRollTorqueF/R omitted)
   footRollTorqueF: null,   // Nm independent front-foot rail torque (+ right of nose)
   footRollTorqueR: null,   // Nm independent rear-foot rail torque (+ right of nose)
+  kick: 0,                 // 0 to 1, how hard he kicks for a slide: his ankles go loose for it
   footRollDamp: 14,        // Nm/(rad/s) passive ankle/leg roll damping coupled to deck
   frontRollShare: 0.55,    // fallback split when footRollTorqueF/R are null
   footYawTorque: 0,        // Nm reaction torque from rider legs (back-foot kick + waist angular momentum) into board yaw
@@ -171,20 +174,24 @@ export const ZERO_WRENCH = Object.freeze({
   windX: 0,                // m/s ambient wind vector east (+x)
   windZ: 0,                // m/s ambient wind vector south (+z)
   wet: 0,                  // 0..1 road wetness
-  grip: 1,                 // times the road's usual grip (practice only: a road that holds more or less than he expects)
+  grip: 1,                 // times the road's usual grip (a surface that holds less, or practice on one that holds more or less than he expects)
+  drag: 0,                 // added to the wheels' rolling resistance by a rough surface (world/pave.js)
+  uneven: false,           // the surface is rough all over: each axle is tipped by what lies under its own two wheels, and so steers a little by itself
   offRoad: false,          // extra rolling drag off paved asphalt
   airC: 20,                // deg C, air temperature; wheels start the run at it
   pushAx: 0,               // m/s^2 external push/footbrake accel along travel
+  grooves: null,           // the rail grooves near the board (world/rails.js near): a small wheel is held in one
 });
 
 /** createBoardSim(course, spec): high-fidelity 4-wheel board physics engine. */
-/* m/s where the ankles begin to firm up and where they are done, and how much (Nm s/rad per metre of lever arm, for 200 lb; more with his weight) [ASSUMED: the least that ends the swinging after slides at 20 m/s] */
-const CALM = { from: 6, full: 18, ankles: 1000 };
+/* m/s where the ankles begin to firm up and where they are done, and how much (Nm s/rad per metre of lever arm, for 200 lb; more with his weight) [ASSUMED: the least that ends the swinging after slides at 20 m/s].
+   A short board turns more for the same lean, so it swings sooner: below `long` m from axle to axle his ankles firm up by `short` times the share that is missing [ASSUMED: enough that slides are at least as calm as they were with the axles 1.8 in further apart; the shortest boards come out calmer than that, and still wobble sooner than long ones; checked from 15 in] */
+const CALM = { from: 6, full: 18, ankles: 1000, long: 0.765, short: 1.5 };
 
 export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
   let hw = mountBoard(spec0);
   const s = fresh(), KEYS = Object.keys(s);
-  const persist = persistence(s, KEYS);
+  const persist = persistence(s, KEYS), wall = [0, 0]; let held = 0;
 
   function setHardware(newSpec) {
     hw = mountBoard(newSpec);
@@ -215,9 +222,9 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     // Exact linear superposition: accept independent front & rear foot rail torques when provided!
     const tauFootF = wrench.footRollTorqueF != null ? wrench.footRollTorqueF : footRollT * fShare;
     const tauFootR = wrench.footRollTorqueR != null ? wrench.footRollTorqueR : footRollT * (1 - fShare);
-    // On trucks that stand the deck up over a long arm he holds his ankles firmer the faster he goes, or the board starts to swing by itself after a slide (speed wobble) and he never gets it calm. Only for a board from the workshop.
-    const calm = hw.front.leverArm === undefined ? 0 : CALM.ankles * 0.5 * (hw.front.leverArm + hw.rear.leverArm) * ((wrench.riderMass ?? 90.7) / 90.7) * clamp((Math.sqrt(s.vx * s.vx + s.vz * s.vz) - CALM.from) / (CALM.full - CALM.from), 0, 1);
-    const footRollDamp = Math.max(0, wrench.footRollDamp ?? 14) + calm;
+    // On trucks that stand the deck up over a long arm he holds his ankles firmer the faster he goes, or the board starts to swing by itself after a slide (speed wobble) and he never gets it calm.
+    const calm = CALM.ankles * (1 + CALM.short * Math.max(0, CALM.long / hw.wheelbaseAxle - 1)) * 0.5 * (hw.front.leverArm + hw.rear.leverArm) * ((wrench.riderMass ?? 90.7) / 90.7) * clamp((Math.sqrt(s.vx * s.vx + s.vz * s.vz) - CALM.from) / (CALM.full - CALM.from), 0, 1);
+    const footRollDamp = Math.max(0, wrench.footRollDamp ?? 14) + calm * (1 - (wrench.kick ?? 0));
     const footYawT = wrench.footYawTorque ?? 0;
     const yOutVel = clamp(wrench.yOutVel ?? 0, -3.5, 3.5);
     const xCop = clamp(wrench.xCop ?? 0.04, -hw.lr * 0.92, hw.lf * 0.95);
@@ -228,8 +235,8 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     const windX = wrench.windX ?? 0;
     const windZ = wrench.windZ ?? 0;
     const wetMult = (1 - 0.35 * clamp(wrench.wet ?? 0, 0, 1)) * (wrench.grip ?? 1);
-    const offRoad = !!wrench.offRoad;
-    const pushAx = wrench.pushAx ?? 0;
+    const offRoad = !!wrench.offRoad, uneven = !!wrench.uneven;
+    const pushAx = wrench.pushAx ?? 0, grooves = wrench.grooves; held = 0;
 
     const lf = hw.lf, lr = hw.lr, wb = hw.wheelbaseAxle;
     const hf = hw.front.trackWidth * 0.5, hr = hw.rear.trackWidth * 0.5;
@@ -237,11 +244,9 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     const IrollHalf = hw.Iroll * 0.5 + 0.035;
     const kTors = hw.deck.torsionStiff;
     const cTors = Math.sqrt(kTors * IrollHalf) * 1.1;
-    // Exact virtual-work pivot-to-contact caster lever arm projected to deck roll: (rake + r_w * cos(theta)) / cos(theta)
-    // A board from the workshop has its lever arms worked out from the whole truck instead (leverArm in hardware.js), and its load tips the deck too
-    const own = hw.front.leverArm !== undefined;
-    const casterArmF = own ? hw.front.leverArm : hw.front.casterArm / Math.max(0.25, hw.front.cosTheta);
-    const casterArmR = own ? hw.rear.leverArm : hw.rear.casterArm / Math.max(0.25, hw.rear.cosTheta);
+    // The arm over which the turn stands the deck up and his weight tips it over, worked out from the whole truck (leverArm in hardware.js), on every board
+    const casterArmF = hw.front.leverArm;
+    const casterArmR = hw.rear.leverArm;
     const relaxLen = hw.wheel.relaxLen ?? 0.055;
     const airC = clamp(wrench.airC ?? GRIP_AIR_C, -20, 50);
     const patchLen = 0.022, around = PI * hw.wheel.diameter; // m, contact length and tread length
@@ -258,7 +263,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const c = cos(s.psi), n = sin(s.psi);
 
       // 2. True 4-wheel 3D ground contact sampling (FL, FR, RL, RR world contact patches!)
-      let gx = 0, gz = 0, lift = 0, yMean = s.y, warpN = 0;
+      let gx = 0, gz = 0, lift = 0, yMean = s.y, warpN = 0, axF = 0, axR = 0; // ax: rad, how far bumps roll an axle to the right against the road's own bank
       if (course.at) {
         const qC = course.at(s.x, s.z, s.vx, s.vz);
         lift = qC.lift || 0;
@@ -279,6 +284,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
         // Diagonal road warp: positive when (FL+RR) sit higher than (FR+RL) -> shifts normal load onto FL+RR!
         const warpM = clamp((yFL - yFR) - (yRL - yRR), -0.025, 0.025);
         warpN = warpM * K_VERT_WARP * 0.25;
+        if (uneven) { const own = -qC.gx * n + qC.gz * c; axF = clamp(own - (yFR - yFL) / (2 * hf), -TIP, TIP); axR = clamp(own - (yRR - yRL) / (2 * hr), -TIP, TIP); }
       } else {
         const sl = course.slope ? course.slope(s.x, s) : 0;
         gx = sl * cos(s.h); gz = sl * sin(s.h);
@@ -300,8 +306,8 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const sp = Math.sqrt(s.vx * s.vx + s.vz * s.vz);
 
       // 3. Truck steer kinematics from independent front & rear deck roll angles
-      const stF = truckSteer(hw.front, s.phiF);
-      const stR = truckSteer(hw.rear, s.phiR);
+      const stF = truckSteer(hw.front, s.phiF - axF);
+      const stR = truckSteer(hw.rear, s.phiR - axR);
       const dF = stF.delta;
       const dR = -stR.delta;
       s.deltaF = dF; s.deltaR = dR;
@@ -309,15 +315,15 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       // 4. Normal force on deck & 4-wheel distribution (fore/aft COP + TRUE board-axis pitch transfer + lateral transfer + warp!)
       // Use board-nose longitudinal force `s.fxBoard` (NOT travel-axis `s.lonA`!): during a sideways drift, braking force
       // is lateral `fyBoard` (handled by dNlatF/R), NOT nose-to-tail pitch transfer!
-      const totalDeckN = Math.max(10, legForceN + hw.mass * G * s.bears);
+      const totalDeckN = Math.max(10, legForceN + hw.mass * G * s.bears); // his legs already push against what the road adds (gEff in biomech.js)
       const dNlon = clamp((s.fxBoard * hw.deck.deckHeight) / wb, -totalDeckN * 0.18, totalDeckN * 0.18);
       // Allow authentic front-foot weighting up to 84% (critical for keeping front wheels planted while kicking rear out!)
       const frontFrac = clamp((lr + xCop) / wb, 0.16, 0.84);
       const Nf = clamp(totalDeckN * frontFrac - dNlon, 5, totalDeckN - 5);
       const Nr = totalDeckN - Nf;
 
-      const tauBushF = bushingTorque(hw.front.bush, s.phiF, s.phiFV);
-      const tauBushR = bushingTorque(hw.rear.bush, s.phiR, s.phiRV);
+      const tauBushF = bushingTorque(hw.front.bush, s.phiF - axF, s.phiFV);
+      const tauBushR = bushingTorque(hw.rear.bush, s.phiR - axR, s.phiRV);
       const prevCasterF = -s.fyFront * casterArmF;
       const prevCasterR = -s.fyRear * casterArmR;
       const tauHangerF = tauBushF - prevCasterF;
@@ -330,7 +336,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
 
       // 5. Evaluate all 4 wheel contact patches with relaxation length, thermal heating, & breakaway/hookup hysteresis!
       const cF = cos(dF), sF = sin(dF), cR = cos(dR), sR = sin(dR);
-      const crr = hw.wheel.crr + (offRoad ? 0.14 : 0);
+      const crr = hw.wheel.crr + (wrench.drag ?? 0) + (offRoad ? 0.14 : 0);
       let fxSum = 0, fySum = 0, tauSum = 0;
       let fyFrontTruck = 0, fyRearTruck = 0;
 
@@ -371,8 +377,9 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
         tWheel[idx] = clamp(tWheel[idx] + (SKIN_SHARE * pSlide / (heated * SKIN_J) - soak - cool) * H, 0, 130);
         tCore[idx] = clamp(tCore[idx] + (0.1 * soak - 0.004 * tCore[idx]) * H, 0, 80);
 
-        const fx = fRoll * cw - fLat * sw;
-        const fy = fRoll * sw + fLat * cw;
+        let fx = fRoll * cw - fLat * sw;
+        let fy = fRoll * sw + fLat * cw;
+        if (grooves) { const a = wallOn(grooves, s.x + wx * c - wy * n, s.z + wx * n + wy * c, vwx * c - vwy * n, vwx * n + vwy * c, c, n, hw.wheel.diameter * 0.5, hw.wheel.patch, Nw, wall); if (a) { fx += wall[0] * c + wall[1] * n; fy += wall[1] * c - wall[0] * n; held += (wall[1] * c - wall[0] * n) / (totalDeckN * SUB); } }
         fxSum += fx;
         fySum += fy;
         tauSum += rx * fy - wy * fx;
@@ -414,7 +421,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const geoCasterR = Math.abs(hw.rear.rake) / Math.max(0.35, hw.rear.cosTheta);
       const effCasterF = geoCasterF + (casterArmF - geoCasterF) / (1 + 1.2 * exF * exF);
       const effCasterR = geoCasterR + (casterArmR - geoCasterR) / (1 + 1.2 * exR * exR);
-      const tipF = own ? (Nf * casterArmF) / (1 + 1.2 * exF * exF) : 0, tipR = own ? (Nr * casterArmR) / (1 + 1.2 * exR * exR) : 0; // Nm per rad of lean. In a slide both fade as they do on the ready-made boards: his balance there was learned that way
+      const tipF = (Nf * casterArmF) / (1 + 1.2 * exF * exF), tipR = (Nr * casterArmR) / (1 + 1.2 * exR * exR); // Nm per rad of lean. In a slide both fade [ASSUMED]: his balance was learned that way
       const tauCasterF = -fyFrontTruck * effCasterF + tipF * s.phiF;
       const tauCasterR = -fyRearTruck * effCasterR + tipR * s.phiR;
       const tauTwist = kTors * (s.phiF - s.phiR) + cTors * (s.phiFV - s.phiRV);
@@ -526,6 +533,8 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
   return {
     s,
     get hw() { return hw; },
+    /** How hard the walls of rail grooves pushed the wheels to the right of the nose in the last tick, of what they carry. */
+    get held() { return held; },
     setHardware,
     place,
     step,

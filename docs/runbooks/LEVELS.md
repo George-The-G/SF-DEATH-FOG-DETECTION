@@ -21,7 +21,7 @@ Open http://localhost:8147/overworld.html. "New road" and "Manage" are there onl
 1. **New road:** tap the start at the top and the finish at the bottom, then **Add to batch**. Repeat for each road.
 2. **Build all.** The page may be closed meanwhile; the window with the server must stay open. After a restart, press it again.
 3. The list says for each road "Ready", or "Failed" and why. "Try again" puts a failed road back in the list.
-4. **Online play** is a switch under **Manage**. It is off for a new level.
+4. **Online play** is a switch under **Manage**. It is on for a new level; switch it off there for a road that is to be ridden alone. What is on beta can be played online there, without a separate yes (George, 2026-12-29).
 
 A build ends with a check that everything stands in the ground, on every side ([BUILD_RULES.md](../BUILD_RULES.md)). Curbs come from street photos: they need `pip install mapbox-vector-tile` and a `MAPILLARY_TOKEN`; without them a road gets marker posts and turnouts but no curbs, and the build says so.
 
@@ -35,6 +35,7 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 - **A longer or shorter road.** Drag the top or the bottom of the road. "Point to pass" makes it take a certain way. "Build this road" puts it on the list. "Keep today's run" turns the old top and bottom into checkpoints, and its best scores stay.
 - **View** opens the road in the world geometry playground, with a free camera; **Skate** rides it.
 - **More roads.** The map shows every paved public road around the level: solid white is built already as a side road, faint is not. "Add a route", tap its top and its bottom, then "Build this road". Each road has checkpoints of its own. Traffic, other skaters and so the events are on the longest road only.
+- **Beside the road.** What the last build made of each step of the generator: from measurements, by rule, or missing and why. A step that is newer than the build asks for a new build; that is how an older level gets what was added since.
 - **Your sources.** "Open the folder" shows `data/raw/levels/<id>/` on this computer. Put original videos, photos and recorded rides there, then "Add". Say who made each and whether they agree: without their yes it is not used. Mark the pieces of a video to use, and draw a box over titles. The generator does not read these yet.
 
 ## The folder of a level
@@ -44,7 +45,8 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 | File | What it is |
 |---|---|
 | `*.bin`, `*.json`, `*.jpg` | The built level, what players download, about 2 MB |
-| `source/level.toml` | Where the road is, its checkpoints (`[[checkpoint]]`) and named runs (`[[run]]`). Nothing else can be set, so that one generator makes every level |
+| `source/level.toml` | Where the road is, its checkpoints (`[[checkpoint]]`) named runs (`[[run]]`), and where it is dirt or bad pavement (`[[surface]]`). Nothing else can be set, so that one generator makes every level |
+| `source/report.json` | What the last build got from each step of the generator, and what is missing |
 | `source/sources.json` | Everything that went in: links, licences, dates, and how to fetch it again. It is public |
 
 Laser scans, photos, videos and recordings are too large or too private for a public repository. They stay in `data/raw/`, which git ignores.
@@ -60,7 +62,8 @@ A switch of "Online play" alone changes `meta.json`, `catalog.json` and `source/
 - `tools/tracks/batch.py` runs the list, one road at a time, each with `tools/tracks/build_all.py`. What a build printed is in `data/raw/tracks/<id>_build.log`.
 - While a level is built, `.building` stands in its folder and the list of levels leaves it out. If the build fails or is cut off, the level is as it was before.
 - After the last road, the tests of the game that ride every level run once over all of them. A new level that fails one is taken out.
-- `online` is true or false in the level's `meta.json` (the game reads it) and in `catalog.json` (the server reads it). It comes from `online = true` under `[track]` in `source/level.toml`.
+- `online` is true or false in the level's `meta.json` (the game reads it) and in `catalog.json` (the server reads it). It comes from `online` under `[track]` in `source/level.toml`; without that line a build switches it on.
+- Where a road is dirt or really bad pavement, `[[surface]]` says so: `kind = "dirt"` or `"bad"` (or `"good"`, against a wrong tag in the map), `from` and `to` = `"lat,lon"` on the road. Only from someone who knows the road: the laser and the photos take dark dirt for asphalt. The map's own `surface` and `smoothness` tags are read by themselves, but a street that the map calls unpaved is still left out when the streets are built. After a change: `python tools/tracks/surface.py site/v3/game/tracks/<id>`; the level need not be built again.
 - A road closed to traffic has `closed = true` under `[track]` in `source/level.toml`. The next build puts it in `roads.json`; the level then has no uphill traffic and no bumper car.
 - `tools/tracks/level_api.py` does the work of **Manage**, `levels.py` the checkpoints and runs, `sources.py` the list of sources.
 - `routes.json` holds the line of the road once. Its `runs` say where on it each run begins and ends; the page and the server cut them out alike (`site/v3/game/world/runs.js`).
@@ -100,6 +103,15 @@ Nothing of it holds up the first picture. With data saver or a slow connection i
 - Once down, the address is the game's: a reload opens its page by itself. Back, and the way out in the game's menu, lead up to the map; Forward opens the game's page.
 - Choosing another place while the game still loads calls it off. A failed start, a script that does not come, or 90 s without an answer, opens the page as before. So does data saver. With animations off there is no flight.
 - Off: `&feat=-drop`.
+
+## The map of a level (beta)
+
+`site/v3/game/open/aloft.js`. Pause, Map lifts the camera from the skater to a view over the road. One flies around as over San Francisco and comes down anywhere: Start skating (the middle of the picture), a checkpoint or parked cars, zooming in close, or Back to where the skater was left. No page loads; it is the level itself with the same renderer.
+- Shared with San Francisco, so a change there reaches both: the way up and down (`city/arrive.js`), bar, pins and cards (`city/guide.js`, its `level` option), skaters and cars from above (`city/above.js`), the way out to the Overworld by zooming out or World (`city/outward.js`). The camera's handling is `play/camera.js`; its test holds the numbers to the map's.
+- Pins come from the level's own checkpoints and parked cars. A level needs nothing extra.
+- Where the land ends: the spot one looks at stays within `MARGIN` m of the roads, with a soft pull back, and `landOf()` limits how far out one can zoom.
+- Cost: from above the level draws about half the triangles of the street, because the haze is thinner but nothing new is built above `DETAIL` m. Far up and still, it draws about ten pictures a second. The road lines are two draws a road.
+- Off: `&feat=-map`.
 
 ## Roads on the device (beta)
 

@@ -1,16 +1,28 @@
 /* The ground of the whole city, one for the map and for the street: read from the game's height files, which already lie under the pavement, so streets
    and buildings stand right from the first picture and stay put on the way down. No DOM; three.js is handed in. */
+import { withNear } from '../game/world/near.js';
 import { parseTerrain, makeTerrain, patchwork } from '../game/world/terrain.js';
 
 const CITY = 'game/data/terrain_city.bin', FINE = ['game/data/terrain_potrero.bin', 'game/data/terrain_ggh.bin']; // the finer ones are laid over the first
 const STEP = 60, REACH = 20, SINK = 0.5; // the drawn grid (m). Each point goes as low as the ground REACH metres around it, less SINK (m), so a slope never cuts through a street
 const SEA = 0.6;                         // below this it is water (m)
 
+/** Files that are here already: path -> buffer. A published page asks for game/data/ files by an address with ?v=... behind it (live_ci/stamp_version.py), and must find them here all the same:
+    else it takes the old city's streets and ground from the server without a word. */
+const plain = (path) => path.replace(/^\.\//, '').replace(/\?.*$/, '');
+export class Files extends Map {
+  get(path) { return super.get(plain(path)); } has(path) { return super.has(plain(path)); } set(path, buffer) { return super.set(plain(path), buffer); } delete(path) { return super.delete(plain(path)); }
+}
+/// Reads from files (a promise of Files, or of null), and what is not among them with read(path).
+export const readFrom = (files, read) => async (path) => { const own = await files, had = own && own.get(path); if (own && !had) console.warn(`map file not in the measured city: ${path}`); return had || read(path); }; // tools/release_play.cjs looks for these words before every release
+
 /** read(path) -> ArrayBuffer. Resolves to { terrain, at(x, z), files }: true metres; files = path -> buffer, so that nobody fetches them again. */
-export async function loadGround(read) {
+/// near: true cliffs for a part of it (city/real.js), or null. lazy: laid only where somebody asks, for a server with little memory (near.js).
+export async function loadGround(read, near = null, { lazy = false } = {}) {
   const names = [CITY, ...FINE], got = await Promise.all(names.map((n) => (n === CITY ? read(n) : read(n).catch((e) => { console.warn(e); return null; })))); // without a finer one the city's own ground does
-  const [city, ...rest] = got.map((b) => b && parseTerrain(b)), fine = rest.filter(Boolean), terrain = fine.length ? patchwork(city, fine) : makeTerrain(city); terrain.city = city;
-  return { terrain, at: (x, z) => { const y = terrain.at(x, z); return y === y ? y : 0; }, files: new Map(names.map((n, i) => [n, got[i]]).filter((f) => f[1])) };
+  const [city, ...rest] = got.map((b) => b && parseTerrain(b)), fine = rest.filter(Boolean); let terrain = fine.length ? patchwork(city, fine) : makeTerrain(city); terrain.city = city;
+  if (near) { terrain = await withNear(terrain, near, { lazy }); terrain.near.walks = true; } // walks: the streets there keep their sidewalks (game/world/index.js)
+  return { terrain, at: (x, z) => { const y = terrain.at(x, z); return y === y ? y : 0; }, files: new Files(names.map((n, i) => [n, got[i]]).filter((f) => f[1])) };
 }
 
 const TUNNEL = 2, CLEAR = 0.3;           // graph.edgeFlags bit; how far below the pavement the drawn ground stays (m)

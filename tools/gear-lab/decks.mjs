@@ -1,9 +1,13 @@
 /* Decks to try the deck model on, and what is said of decks, as questions to it. Sizes in the page's units: length, width, wb in inches, the rest in mm.
    [MEASURED] what a maker prints. How each is built inside is a layup of deck.mjs [GUESS: makers name the materials, not the plies' thickness]. */
+import { freshBuild } from '../../site/v3/game/skater/workshop.js';
 import { LAYUPS, strip as cut, STRIPS } from './deck.mjs';
 const SHOP = 'https://longboardsusa.com/products/';
 export const DECKS = {
-  usual: { name: 'The page\'s own start: 34 in race deck', shape: 'none', length: 34, width: 9.25, wb: 21, stiff: 70, concave: 12 },
+  usual: { name: 'A 34 in race deck', shape: 'none', length: 34, width: 9.25, wb: 21, stiff: 70, concave: 12 },
+  none: { ...freshBuild('none'), name: 'The page\'s start, no kick' },
+  single: { ...freshBuild('single'), name: 'The page\'s start, single kick' },
+  double: { ...freshBuild('double'), name: 'The page\'s start, double kick' },
   genome: { name: 'Seismic Genome 34 in', shape: 'none', length: 34, width: 9.25, wb: 25.5, layup: 'race', concave: 16.2, rocker: 6.3, flush: 5, mount: [2, 0], weighs: 2.0, source: 'https://seismicskate.com/?p=10181' },
   simplex: { name: 'Rocket Simplex 30.7 in', shape: 'none', length: 30.7, width: 8.85, wb: 20, layup: 'race', concave: 9, rocker: 4, weighs: 1.2, source: `${SHOP}rocket-simplex-downhill-freeride-30-longboard-deck` },
   schenk: { name: 'Rocket Domination Schenk 35.8 in', shape: 'none', length: 35.82, width: 9.84, wb: 23.6, layup: 'race', concave: 15, micro: 10, source: `${SHOP}rocket-domination-schenk-pro-35-82-downhill-freeride-longboard-deck` },

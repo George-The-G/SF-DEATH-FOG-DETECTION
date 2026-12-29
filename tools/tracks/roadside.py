@@ -1,4 +1,4 @@
-"""Everything beside a level's own road that the full laser survey shows, in the order the steps need: ground, color, walls, brush, power lines, poles and wires, lane paint, curbs, marker posts and turnouts.
+"""Everything beside a level's own road: runs the steps of features.py, the one list of what the generator puts there, and writes what came of each (source/report.json).
 
 The last part of a build (build_all.py); it can also be run alone on a level that was just built:
 
@@ -16,16 +16,9 @@ from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT)]
-from tools.tracks.barriers import add_barriers  # noqa: E402
-from tools.tracks.brush import add_brush  # noqa: E402
-from tools.tracks.edge import add_edge  # noqa: E402
-from tools.tracks.near import add_near_ground  # noqa: E402
-from tools.tracks.near_color import add_near_color  # noqa: E402
-from tools.tracks.overhead import add_overhead  # noqa: E402
-from tools.tracks.paint import add_paint  # noqa: E402
-from tools.tracks.towers import add_power  # noqa: E402
+from tools.tracks.features import STEPS, write_report  # noqa: E402
 
-FILES = {"near": "terrain_near.bin", "barriers": "barriers.json", "brush": "brush.bin", "power": "power.json", "overhead": "overhead.json", "paint": "paint.json", "edge": "edge.json"}  # as roads.json names them
+FILES = {q.key: q.file for q in STEPS if q.key != "near_color"}  # as roads.json names them
 COLOR = "near_color.webp"
 POINTS = ("near_points.npz", "near_all.npz", "wide_all.npz")  # what the steps keep of the survey
 
@@ -43,14 +36,25 @@ def clear(level: Path) -> None:
             (level / name).write_text(json.dumps(d, indent=1) if name == "meta.json" else json.dumps(d, separators=(",", ":")), encoding="utf-8")
 
 
+def run_steps(level: Path, lidar_dir: Path, *, skipped: str = "", log: Callable[[str], None] = print) -> None:
+    """Run the steps one after the other and write what came of each. skipped: why there is no laser survey; then only the steps that need none run."""
+    said: dict[str, list[str]] = {}
+    for step in STEPS:
+        if skipped and step.laser:
+            continue
+        lines = said.setdefault(step.id, [])
+        step.add()(level, lidar_dir, log=lambda m, lines=lines: (lines.append(m), log(m))[1])
+    write_report(level, lidar_dir, said, skipped)
+
+
 def add_roadside(level: Path, lidar_dir: Path, *, download: bool = True, log: Callable[[str], None] = print) -> bool:
     """Add all of it to a level that was just built. -> False when the survey's points are not here and may not be downloaded."""
     clear(level)
     if not download and not all((lidar_dir / f).exists() for f in POINTS):
         log("roadside: the full survey beside this road is not here yet; run once with downloads allowed. The level keeps its coarse ground")
+        run_steps(level, lidar_dir, skipped="The full laser survey was not downloaded", log=log)
         return False
-    for step in (add_near_ground, add_near_color, add_barriers, add_brush, add_power, add_overhead, add_paint, add_edge):  # the street wires leave out what add_power has found
-        step(level, lidar_dir, log=log)
+    run_steps(level, lidar_dir, log=log)
     return True
 
 

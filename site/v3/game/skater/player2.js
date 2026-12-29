@@ -12,10 +12,11 @@ import { HELD as PAID, DRIFT } from '../sim/points.js';
 import { createVehicle } from '../sim/vehicle.js';
 import { createStreet } from './street.js';
 import { createSim2, isSlide } from './sim2.js';
+import { CAUGHT } from './groove.js';
 import { createRide, LEG } from './ride2.js';
 import { createRider, MOVE, FOOT, RIDER } from './rider.js';
 import { PRESETS, applySliders } from './hardware.js';
-import { specOf, pack, unpack, PACKED } from './workshop.js';
+import { specOf, packOwn, unpack, PACKED } from './workshop.js';
 import { freshWish, goRound } from './slide_sense.js';
 import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
@@ -84,6 +85,7 @@ export function createBody(world, kind = 'skater') {
     charge: 0, chargeLvl: 0, flip: 0, grab: 0, spin: 0, kick: 0, kickF: 0, crouch: 0,
     bal: 0, dab: 0, airbrake: 0, foot: -1, mongo: 0, move: undefined, afoot: false,
     rawSlide: true,
+    check: { n: 0, hand: 0, up: 0, wide: 0, round: false }, // the slide he is in or was in last (noteSlide)
     body: createPose(),
     free: null,
     deckAt: null,
@@ -104,7 +106,7 @@ export function createBody(world, kind = 'skater') {
     r.opt.top = clamp(s.pushTop || LEG.top, 3, 15);
     sim.bio.cfg.skill = clamp(s.skill, 0, 1);
     sim.bio.cfg.arms = clamp(s.arms, 0, 1);
-    if (s.kit) {
+    if (s.kit !== undefined) { // null: nobody's clothes count
       const aero = aeroForOutfit(s.kit);
       sim.bio.cfg.tuckCdA = aero.tuckCdA;
       sim.bio.cfg.standCdA = aero.standCdA;
@@ -205,6 +207,14 @@ export function createBody(world, kind = 'skater') {
     d.h = bs.h;
   }
 
+  /* What the slide he is in has been, for the lessons (ui/lessons.js), in ticks so that a slow phone counts the same. n: ticks of it; hand, up: with his hand on the road, stood up;
+     wide: the furthest the board went across (rad); round: it came round into switch. A new one for every slide, and it keeps what it says after the slide. Nothing rides by it, so no save holds it. */
+  function noteSlide(was) {
+    if (s.state !== STATE.SLIDE) return;
+    if (was !== STATE.SLIDE) s.check = { n: 0, hand: 0, up: 0, wide: 0, round: false };
+    const c = s.check, b = sim.bio.s; c.n++; if (b.gloveLoad > 5) c.hand++; if (b.hCom > 0.75) c.up++; c.wide = Math.max(c.wide, Math.abs(sim.s.slide)); c.round ||= !!sim.s.turned;
+  }
+
   /** Fill body.s from the ride. */
   function show(still = false) {
     const bs = sim.s, b = sim.bio.s, m = r.m, u = course.look(ride.s.x, ride.s.z, ride.s.h), air = m.move === MOVE.AIR, riding = m.move === MOVE.RIDE && m.foot !== FOOT.REST;
@@ -222,6 +232,7 @@ export function createBody(world, kind = 'skater') {
     // How near he is to where nothing brings him back over the board. Leaning on his hand deep in a slide is no wobble.
     const tip = bs.speed > 4 ? Math.max(Math.abs(b.tipLat), Math.abs(b.tipLon)) : 0;
     s.wobble = riding ? clamp((tip - 0.6) * 1.2, 0, 1) : 0;
+    s.rail = riding ? clamp(ride.s.caught / CAUGHT.ticks, 0, 1) : 0; if (riding && ride.s.rub) { s.wobble = Math.max(s.wobble, s.rail); s.load = Math.max(s.load, 0.8 + 0.2 * Math.max(ride.s.rub, s.rail)); } // caught in a groove he feels it before it throws him: the picture shakes, the wheels scrape
     s.tuck = riding ? clamp((0.58 - b.hCom) / 0.14, 0, 1) : 0;
     s.airbrake = riding && !m.foot ? clamp((b.hCom - 0.84) / 0.12, 0, 1) : 0;
     s.carve = s.sh = clamp(b.thetaLat / 0.75, -1.5, 1.5);
@@ -249,11 +260,11 @@ export function createBody(world, kind = 'skater') {
   }
 
   function step(input, env, emitFn = () => {}) {
-    emit = emitFn; tune(); ride.refresh();
+    const stood = s.state; emit = emitFn; tune(); ride.refresh();
     const bs = sim.s, m = r.m, q = ride.s, btn = input.btn || 0, pressed = btn & ~m.btn, was = m.move;
     if (pressed & BTN.RESPAWN) { m.btn = btn; respawn(); m.btn = btn; show(true); emit = () => {}; return; }
     // The thumb drew a U (ui/thumb.js): the slide he is in goes the whole way round. A full circle (with BOOST): and round once more.
-    if (pressed & BTN.TRICK && btn & BTN.SLIDE && was === MOVE.RIDE) goRound(wish, (input.steer || 0) < 0 ? -1 : 1, bs.slide, bs.fakie, !!(btn & BTN.BOOST));
+    if (pressed & BTN.TRICK && btn & BTN.SLIDE && !(btn & BTN.HOLD) && was === MOVE.RIDE) goRound(wish, (input.steer || 0) < 0 ? -1 : 1, bs.slide, bs.fakie, !!(btn & BTN.BOOST));
     if (s.vx !== d.vx || s.vz !== d.vz) { q.vx = s.vx; q.vz = s.vz; } // a slipstream pulled at him
     m.safe = s.safeT;
     if (env && env.wetMinute != null) world.minute = env.wetMinute;
@@ -272,7 +283,7 @@ export function createBody(world, kind = 'skater') {
     if (was === MOVE.MANUAL && m.move !== MOVE.MANUAL && !down(m.move)) trick(T.MANUAL, heldPoints(T.MANUAL, manual, q.speed));
     nearMiss(cars); show(); updateDrifts();
     s.on = s.edging = d.on; if (s.state === STATE.RIDE || s.state === STATE.SLIDE) s.state = d.on ? STATE.SLIDE : STATE.RIDE;
-    s.driftPts = d.on ? d.driftPts : 0; s.slideDir = d.slideDir; s.linkT = d.linkT;
+    s.driftPts = d.on ? d.driftPts : 0; s.slideDir = d.slideDir; s.linkT = d.linkT; noteSlide(stood);
     s.toldState = d.toldState; s.toldBoost = d.toldBoost; announce(emit, s); d.toldState = s.toldState; d.toldBoost = s.toldBoost;
     emit = () => {};
   }
@@ -316,12 +327,12 @@ export function createBody(world, kind = 'skater') {
 
   /** name: a ready-made board, null for the sliders. mine: { build, lb }, a board of his own and his weight; either may be missing. */
   function setPreset(name, mine = null) {
-    own = mine && (mine.build || mine.lb) ? [mine.lb || 0, mine.build ? 1 : 0, ...(mine.build ? pack(mine.build) : new Array(PACKED).fill(0))] : null;
+    own = packOwn(mine);
     s.preset = (name && PRESETS[name]) ? name : null;
     d.hwPreset = -1;
     tune();
     show();
   }
 
-  return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, rider: r, setPreset, get boardKey() { return `${s.preset}|${own ? own.join() : ''}`; } };
+  return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, rider: r, setPreset, /** his own board and weight as numbers (packOwn), or null */ get own() { return own; }, get boardKey() { return `${s.preset}|${own ? own.join() : ''}`; } };
 }

@@ -1,7 +1,7 @@
 """Spike: today's streets again, by their own builder (tools/game/build_roads.py), with real widths (tools/game/curbs.py). Heights, bridges and
 junction tilts are taken from the city as it is, so only the widths differ, and no laser data is needed. Called by widths.mjs, which saves what this reads.
 
-  DEATHFOG_DATA=<folder with raw/ and grids/> python spikes/pointcloud/widths.py <work folder> [x0,z0,x1,z1]      <work>/was/ -> <work>/now/
+  DEATHFOG_DATA=<folder with raw/ and grids/> python spikes/pointcloud/widths.py <work folder> [x0,z0,x1,z1] [--smooth] [--heights <file of street_heights.py>]      <work>/was/ -> <work>/now/
 """
 import json
 import struct
@@ -83,17 +83,38 @@ def no_steps(edges, height, today, log=print):
     log(f"streets kept narrower on a tight bend: {n}")
 
 
-def main(work, box):
+EDGE, STEP_M, EASE_M, TILT = 60., 1.5, 3., .18     # m over which measured heights begin inside their box; between two heights of a street; over which its slope is eased; steepest junction there
+FAR = 5.     # m; where the survey's ground lies further from today's street, it is another level
+
+
+def measured(path):
+    """Heights of street_heights.py (a file, one box) or of city_points.py (a folder, the whole city) -> laser(x, z): height (nan: not seen) and how much it counts, 0 on the edge of the box and outside."""
+    if Path(path).is_dir():     # city_points.py: the whole city
+        from city_points import Ground
+        all_of_it = Ground(path); return lambda x, z: (all_of_it.at(x, z), np.ones(np.broadcast(x, z).shape))
+    f = np.load(path); G, box, c = f["heights"].astype(float), f["box"], float(f["cell"]); h, w = G.shape
+
+    def laser(x, z):
+        x, z = np.asarray(x, float), np.asarray(z, float); u, v = np.clip((x - box[0]) / c - .5, 0, w - 1.001), np.clip((z - box[1]) / c - .5, 0, h - 1.001); i, j = u.astype(int), v.astype(int); u, v = u - i, v - j
+        y = (G[j, i] * (1 - u) + G[j, i + 1] * u) * (1 - v) + (G[j + 1, i] * (1 - u) + G[j + 1, i + 1] * u) * v; k = np.clip(np.minimum.reduce([x - box[0], box[2] - x, z - box[1], box[3] - z]) / EDGE, 0, 1); return y, k * k * (3 - 2 * k)
+    return laser
+
+
+def main(work, box, smooth=False, heights=None):
+    """smooth: every bend of the city as wide as it can be without leaving its place (round_bends, off). heights: file of street_heights.py, for streets on the survey itself."""
+    laser = measured(heights) if heights else None
     was, now = work / "was", work / "now"; A, pts = read_roads(was / "roads.bin"); nx = A["nodeX"] * .01; nz = A["nodeZ"] * .01; tree = cKDTree(np.column_stack([nx, nz]))
     raw = np.fromfile(was / "heights.raw", "<f4"); x0, z0, cell, w, h = raw[:5]; w, h = int(w), int(h); H = raw[5:].reshape(h, w).astype(float); g = np.column_stack([A["nodeGx"], A["nodeGz"]]) * 1e-5
     ends = {}
     for i, (a, b) in enumerate(zip(A["edgeA"].tolist(), A["edgeB"].tolist())): ends.setdefault((a, b), []).append(i)
     old_of, twin, touched = {}, {}, set()     # node -> its number today; street -> its number today; nodes near a change
 
-    def height(x, y):
+    def height(x, y0):
         """Today's streets, sidewalks and ground, from the grid that widths.mjs saved (builder's coordinates)."""
-        i, j = np.clip((np.asarray(x, float) - B.X0 - x0) / cell, 0, w - 1.001), np.clip((B.Y0 - np.asarray(y, float) - z0) / cell, 0, h - 1.001); p, q = i.astype(int), j.astype(int); u, v = i - p, j - q
-        return (H[q, p] * (1 - u) + H[q, p + 1] * u) * (1 - v) + (H[q + 1, p] * (1 - u) + H[q + 1, p + 1] * u) * v
+        i, j = np.clip((np.asarray(x, float) - B.X0 - x0) / cell, 0, w - 1.001), np.clip((B.Y0 - np.asarray(y0, float) - z0) / cell, 0, h - 1.001); p, q = i.astype(int), j.astype(int); u, v = i - p, j - q
+        y = (H[q, p] * (1 - u) + H[q, p + 1] * u) * (1 - v) + (H[q + 1, p] * (1 - u) + H[q + 1, p + 1] * u) * v
+        if not laser: return y
+        t, k = laser(np.asarray(x, float) - B.X0, B.Y0 - np.asarray(y0, float)); return np.where(np.isfinite(t) & (np.abs(t - y) < FAR), y + (t - y) * k, y)
 
     widths, real, fit, line, shape, ribbon, press = B.fit_widths, B.real_widths, R.fit_pads, R.profile, B.shape_roads, B.ribbon_samples, B.press_terrain
     ids, walls = wall_boxes(was / "walls.raw"); seen = work / "overroad.json"; hard = np.zeros(0, object)
@@ -107,7 +128,7 @@ def main(work, box):
         for e in edges:
             c = ends[old_of[e["a"]], old_of[e["b"]]]; mid = R.at_arc(e["xy"], R.arc_len(e["xy"]), np.array([R.arc_len(e["xy"])[-1] / 2]))[0]
             twin[id(e)] = min(c, key=lambda i: shapely.LineString(pts[i][:, :2]).distance(shapely.Point(mid)))
-        at = {n: tuple(p) for n, p in pos.items()}; st = real(edges, pos, path, walls, box, **k); wider(edges); give_way(edges, hard); no_steps(edges, height_of, lambda e: float(A["edgeHalfW"][twin[id(e)]]) * .01); touched.update(n for n in ids if np.hypot(pos[n][0] - at[n][0], pos[n][1] - at[n][1]) > .005); touched.update(n for e in edges if e.get("curb") for n in (e["a"], e["b"])); return st
+        at = {n: tuple(p) for n, p in pos.items()}; st = real(edges, pos, path, walls, box, **k); wider(edges); give_way(edges, hard); no_steps(edges, height_of, lambda e: float(A["edgeHalfW"][twin[id(e)]]) * .01); touched.update(n for n in ids if np.hypot(pos[n][0] - at[n][0], pos[n][1] - at[n][1]) > .005); touched.update(n for e in edges if smooth or e.get("curb") or laser and not A["edgeFlags"][twin[id(e)]] & 3 for n in (e["a"], e["b"])); return st
 
     def height_of(e, share):
         q = pts[twin[id(e)]]; arc = R.arc_len(q[:, :2]); return np.interp(share * arc[-1], arc, q[:, 2])
@@ -127,25 +148,36 @@ def main(work, box):
             elif e.get("keep"): e["hw"] = e["w"] / 2
         return new
 
-    def fit_pads(edges, pos, rad, grp, arms, dem, **k):
+    def fit_pads(edges, pos, rad, grp, arms, dem, **more):
         """A junction keeps its height and tilt; where wider streets make two into one, the plane nearest to both."""
         mem = {}
         for n, k in grp.items(): mem.setdefault(k, []).append(n)
-        out = {}
+        out = {}; seen_pads = fit(edges, pos, rad, grp, arms, dem, **{**more, "pad_grade": TILT}) if laser else {}
         for k, ns in mem.items():
+            m = np.mean([(nx[old_of[n]], nz[old_of[n]]) for n in ns], 0); on = laser(*m)[1] if laser else 0
             q = np.array([(nx[o] + u, nz[o] + v, A["nodeY"][o] * .002 + g[o] @ (u, v)) for n in ns for o in [old_of[n]] for u, v in ((0, 0), (4, 0), (-4, 0), (0, 4), (0, -4))]); m = q.mean(0); gr = np.linalg.lstsq(q[:, :2] - m[:2], q[:, 2] - m[2], rcond=None)[0]; t = np.hypot(*gr); out[k] = np.array([*m, *(gr * min(1, R.PAD_GRADE / max(t, 1e-9)))])
+            if on > 0 and seen_pads.get(k) is not None: p = seen_pads[k]; out[k] = np.array([p[0], p[1], p[2] * on + R.plane_y(out[k], p[0], p[1]) * (1 - on), *(p[3:5] * on + out[k][3:5] * (1 - on))])
         return out
 
     def profile(e, La, Ra, Rb, pa, pb, t_fn, bump=None, **k):
         """The heights this street has today, eased into the larger junctions."""
         q = pts[twin[id(e)]]; arc = R.arc_len(q[:, :2])
-        return line({**e, "flags": e["flags"] & ~3}, La, Ra, Rb, pa, pb, lambda p: np.interp(np.linspace(Ra, e["arc"][-1] - Rb, len(p)) / e["arc"][-1] * arc[-1], arc, q[:, 2]), bump, **k)
+
+        def today(p): return np.interp(np.linspace(Ra, e["arc"][-1] - Rb, len(p)) / e["arc"][-1] * arc[-1], arc, q[:, 2])
+
+        def seen(p):
+            y = today(p); t, on = laser(p[:, 0], p[:, 1]); d = t - y; ok = np.isfinite(d) & (np.abs(d) < FAR); return y + np.interp(np.arange(len(p)), np.flatnonzero(ok), d[ok]) * on if ok.any() else y
+        close = laser and not e["flags"] & 3 and laser(*e["xy"].T)[1].max() > 0
+        if not close: return line({**e, "flags": e["flags"] & ~3}, La, Ra, Rb, pa, pb, today, bump, **k)
+        step, R.STEP_M = R.STEP_M, STEP_M
+        try: return line(e, La, Ra, Rb, pa, pb, seen, bump, **{**k, "smooth_m": EASE_M})
+        finally: R.STEP_M = step
 
     def shape_roads(edges, pos, dem, **k):
         for e in edges:     # the builder's rule for split-level streets has narrowed these already
             if not e.get("curb"): e["hw"] = A["edgeHalfW"][twin[id(e)]] * .01
             elif e.get("keep"): e["hw"] = e["w"] / 2
-        nodes, arms, *rest = shape(edges, pos, dem, **k); kept = 0
+        nodes, arms, *rest = shape(edges, pos, dem, smooth_bends=smooth, **k); kept = 0
         for n, d in nodes.items():
             if n in touched: continue
             o = old_of[n]; d.update(r=A["nodeR"][o] * .01, y=A["nodeY"][o] * .002, plane=np.array([nx[o], nz[o], A["nodeY"][o] * .002, *g[o]]))
@@ -164,7 +196,7 @@ def main(work, box):
         for a in (-1, 0, 1):
             for b in (-1, 0, 1): near[j[ok] + a, i[ok] + b] = True
         if not near.any(): return t, 0, 0
-        f, bad, tot = press(t, x0, z0, cell, P); f = np.where(near, np.clip(f, t - 8, t + .5), t); return f, bad, tot
+        f, bad, tot = press(t, x0, z0, cell, P); f = np.where(near, np.clip(f, t - 8, t + (4 if laser else .5)), t); return f, bad, tot
 
     B.make_dem_sampler = lambda path: height
     B.real_widths, B.fit_widths, B.shape_roads, B.ribbon_samples, B.press_terrain, R.fit_pads, R.profile = real_widths, fit_widths, shape_roads, ribbon_samples, press_terrain, fit_pads, profile
@@ -172,4 +204,6 @@ def main(work, box):
     sys.argv = ["build_roads.py", "--curbs", "--out", str(now), *(["--box", box] if box else [])]; B.main()
 
 
-if __name__ == "__main__": main(Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else None)
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser(); ap.add_argument("work", type=Path); ap.add_argument("box", nargs="?"); ap.add_argument("--smooth", action="store_true"); ap.add_argument("--heights"); a = ap.parse_args(); main(a.work, a.box, a.smooth, a.heights)

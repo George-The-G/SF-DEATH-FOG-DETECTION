@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { preprocess, parse } from '../../site/v3/gpu/glsl.js';
-import { toWGSL } from '../../site/v3/gpu/wgsl.js';
+import { toWGSL, LOWEST } from '../../site/v3/gpu/wgsl.js';
 import { toGLSL } from '../../site/v3/gpu/fallback.js';
-import { createRoom } from '../../site/v3/gpu/pool.js';
+import { createRoom, createPools } from '../../site/v3/gpu/pool.js';
 import { GPU, createRenderer } from '../../site/v3/gpu/index.js';
 import { CHUNKS, LIB } from '../../site/v3/gpu/chunks.js';
 
@@ -26,6 +26,12 @@ test('GLSL becomes WGSL: mixed whole numbers and floats, swizzles that are writt
     void main() { vec2 p = vUv; float b; split(k, b, p); for (int i = 0; i < 3; i++) { if (i == 1) continue; p.yx = p.xy * float(i); } vec4 c = vec4(tint, 1); c.rgb *= pick(b) + p.x; gl_FragColor = c; }`);
   assert.match(w.code, /mod_float/); assert.match(w.code, /ptr<function/); assert.match(w.code, /in_tint/); assert.doesNotMatch(w.code, /\?|undefined|\bvec4\(/); assert.match(g.code, /in_tint/); assert.match(g.code, /colour/); assert.equal((w.code.match(/{/g) || []).length, (w.code.match(/}/g) || []).length);
 });
+test('clouds: the depth of a smoothed pixel is the one WebGL takes, and a function that is handed a texture is written once a texture', () => {
+  const tex = { uDeep: { type: 'sampler2D', code: 'deep', sampler: 'deep_s', depth: true, many: true, flip: true }, uA: { type: 'sampler3D', code: 'volA', sampler: 'volA_s', flat: true }, uB: { type: 'sampler3D', code: 'volB', sampler: 'volB_s', flat: true } };
+  const w = toWGSL(parse(preprocess(`precision highp sampler3D; uniform sampler2D uDeep; uniform sampler3D uA, uB; float thick(sampler3D v, vec3 p) { return p.x > .5 ? texture(v, p).r : 0.; }
+    void main() { float d = texelFetch(uDeep, ivec2(gl_FragCoord.xy), 0).r; gl_FragColor = vec4(thick(uA, vec3(d)), thick(uB, vec3(d)), d, 1.); }`)), { outside: (n, g) => tex[n] || (n === 'gl_FragCoord' ? { type: 'vec4', code: 'at' } : outside(n, g)), stage: 'fragment' }).code;
+  assert.match(w, new RegExp(`textureLoad\\(deep, .*, ${LOWEST}\\)`)); assert.match(w, /textureSampleLevel\(volA/); assert.match(w, /textureSampleLevel\(volB/); assert.doesNotMatch(w, /undefined|sampler3D/);
+});
 test('a word the translator does not know stops it, instead of drawing something else', () => { assert.throws(() => both('void main() { gl_FragColor = nothing(1.); }')); });
 test('the shaders it starts from are complete: every part they ask for is there', () => {
   for (const s of [...Object.values(LIB).flatMap((l) => [l.vertexShader, l.fragmentShader]), ...Object.values(CHUNKS)]) for (const m of s.matchAll(/#include +<(\w+)>/g)) assert.ok(CHUNKS[m[1]] !== undefined, m[1]);
@@ -37,4 +43,31 @@ test('room in a shared buffer: nothing overlaps, and what is given back is joine
     if (i === 1500) R.grow(1500);
   }
   for (const [a, n] of live) R.give(a, n); assert.equal(R.take(1500), 0); assert.equal(R.take(1), -1);
+});
+
+let THREE = null; for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) try { THREE = await import(p); break; } catch { /* not installed */ }
+test('shared buffers: each thing finds its own numbers, also when two share a list, when a colour comes later, and after a long time out of sight', { skip: !THREE && 'three is not installed (set THREE_PATH)' }, () => {
+  const seen = [], renderer = { _attributes: { delete() {} }, backend: { _draw() {} }, _renderObjects() {}, _currentRenderObjectFunction(q) { seen.push(q); } }; createPools(THREE, renderer);
+  const mat = new THREE.MeshBasicMaterial(), I = (v, n = 1) => new THREE.InstancedBufferAttribute(new Float32Array(v), n), item = (o) => ({ object: o, geometry: o.geometry, material: o.material, group: null, groupOrder: 0 });
+  const draw = (...things) => { seen.length = 0; renderer._renderObjects(things.map(item), null, {}, null); };
+  const has = (o, name, values) => { const q = seen.find((k) => k.gpuKind.list.some((i) => i.object === o)), s = q.gpuKind.list.find((i) => i.object === o).gpuSlot, a = name === 'instanceColor' ? q.instanceColor : q.geometry.attributes[name]; assert.ok(a, `${name} is there`); for (let i = 0; i < s.n; i++) for (let j = 0; j < values.length / s.n; j++) assert.equal(a.array[(s.at + i) * a.itemSize + j], values[i * values.length / s.n + j], name); };
+  const at = I([1, 2, 3]), shape = (b) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('aAt', at); g.setAttribute('aSize', I(b)); g.instanceCount = 3; const m = new THREE.Mesh(g, mat); m.updateMatrixWorld(); return m; };
+  const A = shape([4, 5, 6]), B = shape([7, 8, 9]); for (let i = 0; i < 3; i++) { draw(A, B); has(A, 'aSize', [4, 5, 6]); has(B, 'aSize', [7, 8, 9]); has(A, 'aAt', [1, 2, 3]); has(B, 'aAt', [1, 2, 3]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); const home = I([5, 6]); g.setAttribute('aHome', home);
+  const M = new THREE.InstancedMesh(g, mat, 2), many = Array.from({ length: 5 }, () => new THREE.InstancedMesh(g, mat, 2)); draw(M); M.instanceColor = I([1, 0, 0, 0, 1, 0], 3); draw(M); has(M, 'instanceColor', [1, 0, 0, 0, 1, 0]); has(M, 'aHome', [5, 6]);
+  draw(M, ...many); for (let i = 0; i < 1300; i++) draw(M); draw(M, ...many); for (const m of [M, ...many]) has(m, 'aHome', [5, 6]); draw(A, B); has(A, 'aSize', [4, 5, 6]); has(B, 'aSize', [7, 8, 9]);
+});
+
+test('a level that loses the graphics chip starts again twice and says so, and then stops with a button', async () => {
+  const kept = globalThis, had = {}, box = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+  let loads = 0; const made = [], node = (tag) => ({ tag, style: {}, listeners: {}, setAttribute() {}, append() {}, remove() { this.gone = true; }, focus() {} }), body = { append: (e) => made.push(e) };
+  const fake = { localStorage: box(), sessionStorage: box(), location: { reload: () => loads++ }, document: { hidden: false, body, createElement: node, addEventListener() {} }, setTimeout: (f, ms) => { if (ms < 5000) f(); } };
+  for (const k in fake) { had[k] = Object.getOwnPropertyDescriptor(kept, k); Object.defineProperty(kept, k, { value: fake[k], configurable: true, writable: true }); }
+  try {
+    const { watchLost } = await import('../../site/v3/gpu/lost.js'), visit = (o = {}) => { let lost, words = ''; const start = { hidden: true, classList: { add() {} }, button: null, querySelector() { return this.button; }, querySelectorAll: () => [], append(b) { this.button = b; } }, said = made.length; watchLost({ canvas: { addEventListener: (_, f) => { lost = f; } }, box: start, say: (t) => { words = t; }, ...o }); const told = made.length > said; lost(); return { told, words, start }; };
+    const a = visit(); assert.deepEqual([a.told, loads], [false, 1]); const b = visit(); assert.deepEqual([b.told, loads], [true, 2]);
+    const c = visit(); assert.deepEqual([c.told, loads, c.start.hidden], [true, 2, false]); assert.match(c.words, /keeps losing/); c.start.button.onclick(); assert.equal(loads, 3);
+    let gone = 0; visit({ unseen: () => true, gone: () => gone++ }); assert.deepEqual([gone, loads], [1, 3]); // it only waited under the map
+    fake.localStorage.getItem = () => { throw new Error('blocked'); }; assert.match(visit().words, /keeps losing/); assert.equal(loads, 3);
+  } finally { for (const k in had) if (had[k]) Object.defineProperty(kept, k, had[k]); else delete kept[k]; }
 });
