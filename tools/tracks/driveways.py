@@ -2,6 +2,7 @@
 
 The open map has hardly any and street photos show few, but the aerial photo does: a pale paved strip from the street to the house, through a garden that is green, brown or dark.
 For every house at a street with a sidewalk the photo is looked at between the curb and the house, and the place along its front that is most surely paved all the way is its driveway.
+Shops, places close to a junction, walls close to the sidewalk and yards that are paved on beyond the strip have none, because there everything is pale.
 A house whose strip lies under trees, in the shade or is not there gets none: nothing is made up. Runs after sidewalks.py:
 
     python tools/tracks/driveways.py site/v3/game/tracks/<id>
@@ -37,9 +38,14 @@ HOUSE = 25.0  # m from the curb: a house farther back has a drive, not a drivewa
 FLOOR = (60.0, 700.0)  # m2: smaller is a shed, larger no home
 PALE, GRAY, GREEN = 105, 0.27, 1.02  # paved ground in the photo: this light (of 255), no more colorful than this, no greener than red by this
 SURE = 0.65  # share of the strip that must look so: 15 of 17 houses above it, looked at one by one, have their driveway there
+HALF = 0.5  # and of its half next to the house: near the street the real sidewalk or the edge of the road can lie in it
 WIDE = 3.25  # m: a strip narrower than a car is a path
 LEAST, MOST = 2.8, 6.5  # m of lowered curb, from one car to two and a half
 PLAZA = 12.0  # m: paved wider than this it is a yard or a parking lot, with no saying where one drives in
+APART = 5.0  # m from the sidewalk to the wall, one car: closer to the street a pale strip is the sidewalk of a shopping street
+CORNER = 12.0  # m from a junction: there the side street and the corner itself are pale
+BESIDE, OPEN = 3.0, 0.5  # within so many m on each side of a driveway less than this share is paved: a garden, a hedge, a wall; else it is a forecourt or parking bays
+NO_HOME = {"commercial", "retail", "office", "industrial", "warehouse", "supermarket", "kiosk", "hotel", "motel", "hospital", "school", "kindergarten", "college", "university", "church", "chapel", "cathedral", "civic", "public", "government", "fire_station", "train_station", "transportation", "parking", "service", "roof", "shed", "greenhouse"}
 DEEP = 4.0  # m beyond the sidewalk within which the width at the curb is measured
 
 
@@ -66,8 +72,19 @@ def curbs(streets: list[dict]) -> np.ndarray:
     return np.concatenate(out) if out else np.zeros((0, 5))
 
 
-def find_driveways(curb: np.ndarray, houses: list[np.ndarray], photo: Callable[[np.ndarray], np.ndarray]) -> tuple[list[list[float]], int]:
-    """curb: as curbs() gives it; houses: their outlines; photo: places -> their colors. -> [[x, z on the curb, width]] and how many houses were looked at."""
+def is_home(tags: dict) -> bool:
+    """Could people live there, and drive in from the street?"""
+    return tags.get("building", "no") not in NO_HOME | {"no"} and not tags.keys() & {"shop", "office", "amenity", "tourism"}
+
+
+def junctions(streets: list[dict]) -> np.ndarray:
+    """Where three or more streets meet, and where one ends: x, z. A place where only two pieces of one street join is none."""
+    ends = np.array([p[:2] for s in streets if "pts" in s for p in (s["pts"][0], s["pts"][-1])], float).reshape(-1, 2)
+    return np.array([s["node"][:2] for s in streets if "node" in s and (np.hypot(*(ends - s["node"][:2]).T) < 1.0).sum() != 2], float).reshape(-1, 2)
+
+
+def find_driveways(curb: np.ndarray, houses: list[np.ndarray], photo: Callable[[np.ndarray], np.ndarray], corners: np.ndarray = np.zeros((0, 2))) -> tuple[list[list[float]], int]:
+    """curb: as curbs() gives it; houses: their outlines; photo: places -> their colors; corners: junctions(). -> [[x, z on the curb, width]] and how many houses were looked at."""
     if not len(curb):
         return [], 0
     tree, found, looked = cKDTree(curb[:, :2]), [], 0
@@ -82,7 +99,7 @@ def find_driveways(curb: np.ndarray, houses: list[np.ndarray], photo: Callable[[
         o, n, walk = curb[k[d.argmin()], :2], curb[k[d.argmin()], 2:4], curb[k[d.argmin()], 4]
         u = np.array([-n[1], n[0]])
         s, back = (wall - o) @ u, (wall - o) @ n
-        at = np.arange(s.min() - 3, s.max() + 3, FINE)
+        at = np.arange(s.min() - 3 - BESIDE, s.max() + 3 + BESIDE, FINE)
         near = np.abs(s[None] - at[:, None]) < 0.5
         front = np.where(near.any(1), np.where(near, back, np.inf).min(1), back.min())
         deep = np.arange(1.0, HOUSE, FINE)
@@ -93,7 +110,9 @@ def find_driveways(curb: np.ndarray, houses: list[np.ndarray], photo: Callable[[
         looked += 1
         ok = paved(photo(o + at[:, None, None] * u + deep[None, :, None] * n))
         share = (ok & between).sum(1) / np.maximum(between.sum(1), 1)
-        strip = nd.uniform_filter1d(share, int(WIDE / FINE), mode="constant")
+        inner = between & (deep > (walk + front[:, None]) / 2)
+        sure = np.where((front - walk < APART) | ((ok & inner).sum(1) < HALF * inner.sum(1)), 0, share)
+        strip = nd.uniform_filter1d(sure, int(WIDE / FINE), mode="constant")
         i = int(strip.argmax())
         if strip[i] < SURE:
             continue
@@ -104,10 +123,13 @@ def find_driveways(curb: np.ndarray, houses: list[np.ndarray], photo: Callable[[
             a -= 1
         while b < len(on) - 1 and on[b + 1]:
             b += 1
-        if (b - a) * FINE > PLAZA:
+        k, by = int(BESIDE / FINE), nd.uniform_filter1d(share, int(1 / FINE), mode="nearest")
+        if (b - a) * FINE > PLAZA or max(by[max(0, a - k):a + 1].min(), by[b:b + k + 1].min()) >= OPEN:
             continue
         c = o + u * (at[a] + at[b]) / 2
         d, k = tree.query(c)
+        if len(corners) and np.hypot(*(corners - curb[k, :2]).T).min() < CORNER:
+            continue
         if d < 2:  # on a bend the curb leaves the straight line through o
             found.append([*curb[k, :2], float(np.clip((b - a) * FINE, LEAST, MOST)), strip[i]])
     out: list[list[float]] = []
@@ -154,15 +176,16 @@ def add_driveways(level: Path, lidar_dir: Path, *, log: Callable[[str], None] = 
     tid = meta.get("id", level.resolve().name)
     head = json.loads((level / "roads.json").read_text(encoding="utf-8"))
     had = head.pop("driveways", None)
-    curb = curbs(level_streets(level)) if "sidewalks" in head else np.zeros((0, 5))
+    streets = level_streets(level) if "sidewalks" in head else []
+    curb = curbs(streets)
     got: list[list[float]] = []
     if len(curb):
         cache = lidar_dir.parent / f"{tid}_osm.json"
         osm = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else {"elements": []}
         at = {q["id"]: scene(q["lat"], q["lon"]) for q in osm["elements"] if q["type"] == "node" and "lat" in q}
-        houses = [np.array([at[n] for n in w["nodes"][:-1] if n in at], float) for w in osm["elements"] if w["type"] == "way" and "building" in w.get("tags", {})]
+        houses = [np.array([at[n] for n in w["nodes"][:-1] if n in at], float) for w in osm["elements"] if w["type"] == "way" and is_home(w.get("tags", {}))]
         try:
-            got, looked = find_driveways(curb, [h for h in houses if len(h) > 2], aerial(curb[::10, :2], meta, lidar_dir.parent / f"{tid}_aerial", log))
+            got, looked = find_driveways(curb, [h for h in houses if len(h) > 2], aerial(curb[::10, :2], meta, lidar_dir.parent / f"{tid}_aerial", log), junctions(streets))
             log(f"driveways: {len(got)} at {looked} houses beside a sidewalk; the others show none that is sure")
         except (OSError, RuntimeError, ValueError) as err:
             log(f"driveways: {UNSURE}the aerial photo could not be read ({err})")

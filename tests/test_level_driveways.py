@@ -35,6 +35,32 @@ class Driveways(unittest.TestCase):
     def find(self, look, *houses):
         return D.find_driveways(D.curbs([STREET]), list(houses), look)[0]
 
+    def test_an_open_yard_a_corner_and_a_wall_at_the_sidewalk_have_none(self):
+        look = photo((52, 57, CONCRETE))
+        self.assertEqual(len(self.find(look, house(50))), 1)
+
+        def forecourt(p):  # a planted strip at the sidewalk, and all paved behind it
+            out = look(p)
+            out[(p[..., 1] > 7.5) & (p[..., 0] < 52)] = CONCRETE
+            return out
+        self.assertEqual(self.find(forecourt, house(50)), [])
+        self.assertEqual(D.find_driveways(D.curbs([STREET]), [house(50)], look, np.array([[60.0, 0]]))[0], [])
+        self.assertEqual(self.find(look, house(50) - (0, 6)), [])  # 3.5 m behind the sidewalk
+
+    def test_a_garden_behind_a_wide_sidewalk_has_none(self):
+        look = photo()
+
+        def pale_near_the_street(p):  # 8 of the 11 m from the curb to the house
+            out = look(p)
+            out[(p[..., 1] < 12) & (p[..., 0] > 52) & (p[..., 0] < 57)] = CONCRETE
+            return out
+        self.assertEqual(self.find(pale_near_the_street, house(50)), [])
+
+    def test_shops_are_no_homes_and_two_pieces_of_a_street_no_corner(self):
+        self.assertEqual([D.is_home(t) for t in ({"building": "yes"}, {"building": "house"}, {"building": "retail"}, {"building": "yes", "shop": "books"}, {})], [True, True, False, False, False])
+        streets = [{"pts": [[0, 0], [50, 0]]}, {"pts": [[50, 0], [90, 0]]}, {"pts": [[90, 0], [90, 40]]}, {"pts": [[90, 0], [140, 0]]}, {"node": [50, 0]}, {"node": [90, 0]}]
+        self.assertEqual(D.junctions(streets).tolist(), [[90, 0]])
+
     def test_a_paved_strip_to_the_house_is_one_on_the_curb_and_as_wide(self):
         (x, z, wide), = self.find(photo((52, 57, CONCRETE)), house(50))
         self.assertAlmostEqual(x, 54.5, delta=0.6)
