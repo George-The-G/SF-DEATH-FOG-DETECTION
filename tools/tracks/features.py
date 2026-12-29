@@ -140,6 +140,7 @@ CITY = {
 
 # @sec: the report
 REPORT = "source/report.json"
+UNSURE = "cannot tell: "  # a step that logs this and why says that its source was too poor to find everything: nothing found is then not "None found here"
 
 
 def row(step: Step, level: Path, named: dict, photos: int | None, said: list[str]) -> dict:
@@ -150,6 +151,9 @@ def row(step: Step, level: Path, named: dict, photos: int | None, said: list[str
         out["missing"] = f"{'No street photos of this road' if photos == 0 else 'Street photos could not be read'}. Instead: {step.without}"
     elif not real and not rule:
         out["missing"] = "None found here"
+    unsure = next((m.split(UNSURE, 1)[1] for m in said if UNSURE in m), "")
+    if unsure:
+        out["missing"] = f"Cannot tell: {unsure}"
     if said:
         out["said"] = said[-1]
     return out
