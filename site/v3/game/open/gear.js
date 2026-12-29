@@ -55,7 +55,7 @@ export const TABS = [
     { key: 'push', name: 'Top push speed', kind: 'range', from: 0.5, ends: ['10 mph', '30 mph'], only: 'sim2', say: (g) => `Pushing takes you up to ${Math.round(pushMph(g))} mph. Hills take you faster` },
     { key: 'skill', name: 'Skill', kind: 'range', from: 0.55, ends: ['New', 'Expert'], say: () => 'How calm you look, and how soon you settle again. It does not make riding easier' },
     { key: 'arms', name: 'Arms', kind: 'range', from: 0.5, ends: ['Quiet', 'Wild'], head: 'Style' },
-        { key: 'wind', name: 'In the wind', kind: 'range', from: 0.5, ends: ['Relaxed', 'Tucked'], say: () => 'How far you fold and pull your arms in at speed' },
+    { key: 'wind', name: 'In the wind', kind: 'range', from: 0.5, ends: ['Relaxed', 'Tucked'], say: () => 'How far you fold and pull your arms in at speed' },
     { key: 'kick', name: 'Slide entry', kind: 'range', from: 0.65, ends: ['Smooth', 'Hard'] },
     { key: 'width', name: 'Feet apart', kind: 'range', from: 1, ends: ['Narrow', 'Wide'] },
     { key: 'front', name: 'Front foot', kind: 'range', from: 0.5, ends: ['Forward', 'Across'] },

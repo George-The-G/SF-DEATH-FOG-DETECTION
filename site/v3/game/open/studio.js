@@ -141,7 +141,7 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
   let shown = ''; const api = {
     bench: null,
     /// Which tab is open.
-    show(id) { tab = id; key = null; list = ['mix']; body = null; cut = true; tip = open = 0; near2 = 1; mine = false; ents.clear(); if (board) board.group.visible = shade.visible = id === 'board'; if (three) choice(false); path = null; api.bench = null; shown = ''; aim(); },
+    show(id) { tab = id; key = null; list = ['mix']; start(); body = null; cut = true; tip = open = 0; near2 = 1; mine = false; ents.clear(); if (board) board.group.visible = shade.visible = id === 'board'; if (three) choice(false); path = null; api.bench = null; shown = ''; aim(); },
     /// The row of the Skater tab that is being set, or null for a bit of everything. He goes over to its moves from where he is.
     demo(k) { if (tab !== 'skater' || k === key || (k && !SHOWS[k])) return; key = k; list = k ? SHOWS[k].moves : ['mix']; start(); aim(); },
     get doing() { if (tab !== 'skater' || !key || !body) return ''; const m = move(); return m.say + (m.free ? `, ${Math.round(body.s.speed / 0.44704)} mph` : ''); },
