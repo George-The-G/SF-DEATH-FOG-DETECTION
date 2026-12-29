@@ -112,9 +112,9 @@ def choose(H, cap, seen, cells, error):
 def under(H, seen, gx, gz):
     """Under the pavement nobody sees the ground: it goes DEEP lower there and its shape does not count, so that a street over a hill needs no fine ground below it."""
     for s in G["streets"]:
-        if "node" in s: q, r = np.array([s["node"][:2]]), s["r"] + HIDDEN_M
+        if "node" in s: q, r = np.array([s["node"][:2]]), s["r"] + min(HIDDEN_M, s.get("walk", HIDDEN_M))
         elif s["tunnel"] or s["bridge"]: continue
-        else: q, r = near.resample(np.array(s["pts"])[:, :2], 1.5)[1], s["hw"] + HIDDEN_M
+        else: q, r = near.resample(np.array(s["pts"])[:, :2], 1.5)[1], s["hw"] + min(HIDDEN_M, *s.get("walk", (HIDDEN_M,)))
         a, b = q.min(0) - r, q.max(0) + r; i, j = np.arange(max(0, int((a[0] - gx[0]) / STEP)), min(len(gx), int((b[0] - gx[0]) / STEP) + 2)), np.arange(max(0, int((a[1] - gz[0]) / STEP)), min(len(gz), int((b[1] - gz[0]) / STEP) + 2))
         if not len(i) or not len(j): continue
         X, Z = np.meshgrid(gx[i], gz[j]); on = np.isfinite(cKDTree(q).query(np.column_stack([X.ravel(), Z.ravel()]), distance_upper_bound=r)[0]).reshape(X.shape); J, I = j[0] + np.nonzero(on)[0], i[0] + np.nonzero(on)[1]; new = G["deep"][J, I] == 0; J, I = J[new], I[new]; G["deep"][J, I] = 1; H[J, I] -= DEEP; seen[J, I] = False

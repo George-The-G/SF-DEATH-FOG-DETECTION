@@ -101,14 +101,17 @@ def find_brush(pts: np.ndarray, line: np.ndarray) -> np.ndarray:
 
 
 def clear_of(b: np.ndarray, streets: list[dict], trees: np.ndarray) -> np.ndarray:
-    """Bushes that stand beside the asphalt, made narrower where they would reach over it, and not inside the crown of a low tree's trunk."""
+    """Bushes that stand beside the asphalt and its sidewalk, made narrower where they would reach over it, and not inside the crown of a low tree's trunk."""
     room = np.full(len(b), np.inf)
     for s in streets:
         if "node" in s:
             room = np.minimum(room, np.hypot(b[:, 0] - s["node"][0], b[:, 1] - s["node"][1]) - s["r"])
         elif not s["tunnel"]:
             q = resample(np.asarray(s["pts"], float)[:, :2], 0.5)[1]
-            room = np.minimum(room, cKDTree(q).query(b[:, :2], distance_upper_bound=60)[0] - s["hw"])
+            d, k = cKDTree(q).query(b[:, :2], distance_upper_bound=60)
+            k = np.minimum(k, len(q) - 1)
+            way, off, walk = np.gradient(q, axis=0)[k], b[:, :2] - q[k], s.get("walk", (0, 0))
+            room = np.minimum(room, d - s["hw"] - np.where(way[:, 0] * off[:, 1] - way[:, 1] * off[:, 0] > 0, walk[1], walk[0]))  # right of its way, z grows south
     b = b.copy()
     b[:, 3] = np.minimum(b[:, 3], (room - CLEAR_M) / 1.15)  # leaves reach a little past the radius
     ok = b[:, 3] >= 0.35

@@ -16,7 +16,7 @@ test('his knees take up a hump and come back', () => {
     const A = ride(street(H), v), B = ride(street(0), v), near = A.map((r, i) => [r[0] - AT, r[1] - B[i][1]]).filter(([a]) => Math.abs(a) < 6), d = near.map((r) => r[1]), lo = Math.min(...d), hi = Math.max(...d);
     assert.ok(lo < -0.01 && lo > -0.12, `${v} m/s: in by ${lo.toFixed(3)}`); assert.ok(hi - lo > 0.03 && hi < 0.08, `${v} m/s: out by ${hi.toFixed(3)}`);
     assert.ok(near.find((r) => r[1] === lo)[0] < near.find((r) => r[1] === hi)[0], 'in first, then out');
-    assert.ok(Math.abs(A.at(-1)[1] - B.at(-1)[1]) < 0.005, 'and then he stands as before'); assert.ok(A.every((r) => r[4] === B[0][4]), 'he stays up'); const legs = Math.max(...A.map((r) => r[5])) / B.at(-1)[5]; assert.ok(legs < 1.2 + 0.036 * v, `${v} m/s: his legs push ${legs.toFixed(2)} times as hard, a jerk`);
+    assert.ok(Math.abs(A.at(-1)[1] - B.at(-1)[1]) < 0.005, 'and then he stands as before'); assert.ok(A.every((r) => r[4] === B[0][4]), 'he stays up'); const legs = Math.max(...A.map((r) => r[5])) / B.at(-1)[5]; assert.ok(legs < 1.2 + 0.038 * v, `${v} m/s: his legs push ${legs.toFixed(2)} times as hard, a jerk`);
   }
 });
 

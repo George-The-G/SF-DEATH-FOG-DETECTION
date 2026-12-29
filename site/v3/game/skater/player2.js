@@ -212,7 +212,7 @@ export function createBody(world, kind = 'skater') {
   function noteSlide(was) {
     if (s.state !== STATE.SLIDE) return;
     if (was !== STATE.SLIDE) s.check = { n: 0, hand: 0, up: 0, wide: 0, round: false };
-    const c = s.check, b = sim.bio.s; c.n++; if (b.gloveLoad > 5) c.hand++; if (b.hCom > 0.75) c.up++; c.wide = Math.max(c.wide, Math.abs(sim.s.slide)); c.round ||= !!sim.s.turned;
+    const c = s.check, b = sim.bio.s; c.n++; if (b.gloveLoad > 5) c.hand++; if (b.hCom > 0.72) c.up++; c.wide = Math.max(c.wide, Math.abs(sim.s.slide)); c.round ||= !!sim.s.turned;
   }
 
   /** Fill body.s from the ride. */

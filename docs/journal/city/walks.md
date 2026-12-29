@@ -6,7 +6,7 @@ date: 2026-12-29
 status: open
 how: Sidewalks are part of the ground you ride, in the same shape as they are drawn. They roll like the street and stand a curb higher. The city's own list of driveways and corner ramps says where the curb goes down; there the pavement slopes up behind it. One set of rules for the whole city, no street is edited by hand.
 good: Along a sidewalk you keep your speed, where it used to be as slow as grass. You drop off a curb without losing speed and roll up at any of 148,892 driveways and corner ramps in their real places. 1,450 public stairways climb the hills where the open map has them; you can roll down their steps, which rattles you to a steady speed.
-bad: Every sidewalk is 3 m wide, though the city's list says 3.7 m for the middle one. The curb is a step, so riding straight into one costs speed. Handrails on stairs are only drawn, he rolls through them, and short sets of steps in plazas are missing, because the hill's heights are too coarse for them. More triangles near the camera.
+bad: As this page shows them, every sidewalk is 3 m wide; `whole` now has them as wide as they are. The curb is a step, so riding straight into one costs speed. Handrails on stairs are only drawn, he rolls through them, and short sets of steps in plazas are missing, because the hill's heights are too coarse for them. More triangles near the camera.
 score: Ridden and drawn sidewalk agree within 6 mm in 90 % of 7,301 places, against 110 mm before. Not timed on a phone yet.
 looks: George, 2026-12-29, on the measured stairs and the sidewalks: "Stairs are good and the fixes you had are good, carry on". Before that he had missed the flat zone at Quintara and Fanning and found the stairs too narrow.
 decision: George, 2026-12-29: sidewalk skating is notorious in San Francisco and should work smoothly; rules for sidewalks and driveways, so that the whole city can be skated, and stairs.
@@ -57,9 +57,36 @@ Vulcan Stairway comes out with 268 steps; the open map counts 219.
 | Straight up a driveway at 4.0 m/s | not there | 3.8 m/s |
 | Off a curb at 7.0 m/s | not there | 7.1 m/s |
 
-**Open.** Real sidewalk widths (`4g86-grxu`: known for 10,337 of 16,174 street pieces) would move poles, trees and house fronts. Short sets of steps, front steps of houses. Moving cars and buses at curbs were not looked at. Triangles of the street tiles around the player: +39 % at low, +31 % at medium quality (63,000 and 123,000 more), no more drawing steps.
+**Open.** Short sets of steps, front steps of houses. Moving cars and buses at curbs were not looked at. Triangles of the street tiles around the player: +39 % at low, +31 % at medium quality (63,000 and 123,000 more), no more drawing steps.
 
 **Against reality.** `tools/game/photos.py` puts Mapillary photos beside the game's view from the same spot, with the same lens, at true heights. Looked at on 2026-12-29: 15 places; at 2 of them no photo showed what was asked for. The stairways at Quintara Street, 15th Avenue and Vulcan Stairway stand where the photos show them, and so do the walls between the roadways of Broadway, Geary Boulevard and 15th Avenue. Different in reality: planted slopes beside the stairs, and at the foot of the Greenwich Steps a brick wall with parked cars. The handrails were added afterwards and looked at beside the photos of the first three and Greenwich.
+
+## As wide as they are (2026-12-29)
+
+**Data.** The city's list "Map of Sidewalk Widths" (`4g86-grxu`, public domain): a line along the middle of each block and the width from curb to property line, for both sides or for one. `tools/game/sidewalks.py` writes it as 15,794 pieces with a width to the left and to the right (137 kB). It covers 57 % of the street sides by length; the middle one is 3.7 m, 90 % lie between 2.1 and 5.8 m.
+
+**Rules** (`sidewalkWidths()` in `game/world/walks.js`), the same for every town:
+1. What the list says for that side, from the nearest line within 6 m that runs along the street. Kept by place, not by street number.
+2. Where it says nothing: the middle value of the other pieces of the same street, else what is usual for the type of street in San Francisco (3.7 m, or 3.0 m on two types).
+3. The list can say that a side has no sidewalk. Then a dirt shoulder is drawn there, as on a mountain road. San Francisco's list has none of these; it is for towns.
+4. Round a corner the width goes evenly from one street's to the other's. 0.9 to 5.9 m, 0.8 m on bridges.
+5. As before, it never takes more than there is room beside another street, and two streets share what is between them.
+
+The street's height reaches as far as its sidewalk, and `city_near.py` presses the measured ground down as far. Without that, ground stood above the outer part of sidewalks over 4 m at a fifth to a third of the places. Poles, stairs and driveways ask for the edge and follow by themselves.
+
+| | 3 m everywhere | As wide as they are |
+|---|---|---|
+| Width at 144,000 places, 5 / 50 / 95 % | 2.2 / 3.0 / 3.0 m | 1.8 / 3.7 / 4.6 m |
+| Ground above the sidewalk by over 0.1 m | 2 of 833,022 | 6 of 1,025,619 |
+| Places with a house somewhere on the sidewalk | 10 % | 18 % |
+| Places with a house within 1 m of the curb | 1.2 % | 1.2 % |
+| Stairways under the hill by over 0.25 m | 33 of 1,827 | 32 of 1,789 |
+| Signs and lights without room | 1,190 | 1,205 |
+| Triangles of the ground file | 16.1 million | 16.5 million |
+
+A place counts as sidewalk if any street near it has one that reaches there, so a wide sidewalk goes on behind a corner or a narrower street (`road.flanks()`): it is ridden at all of the 3.8 million places where it is drawn.
+
+A house that reaches onto a sidewalk hides that part of it and is solid as before, so what is left is as wide as in the game's houses, which are up to about 1 m off themselves. On photos of eight places (wide: Divisadero, Baker, Santa Clara, Marston; narrow: Natoma, Linda; usual: Anza, Capitol) wide and narrow ones fit. The city counts planted strips as sidewalk: Santa Clara Avenue has trees and earth there, the game has pavement.
 
 ## What the review found (2026-12-29)
 

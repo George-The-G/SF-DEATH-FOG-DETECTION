@@ -10,9 +10,9 @@ import { createSharp, sharpen } from './overworld_sharp.js';
 import { FLAT_FOV, between, cameraOf, groundOf, metresPerPixel, poseOf, zoomFor } from './overworld_fly.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
-const FOV = 50, REST_FOV = 38, STEEP = 47 * Math.PI / 180, DIVE = 2600, RISE = 2800, FADE = 450, LIFT = 700; // degrees; ms down to the road, up from its end, for the flat map to fade, and back up to it
+const FOV = 50, REST_FOV = 38, STEEP = 47 * Math.PI / 180, DIVE = 3000, RISE = 2800, FADE = 450, LIFT = 700; // degrees; ms down to the road, up from its end, for the flat map to fade, and back up to it
 const PACE = 2, WAITS = 260, LEVELS = 1.4, SEEN = 1000, GROW = 1.35, GROW_MS = 9000, BELOW = 700, HAZY = 2200; // on the way into the street: doublings a second; half the height of the picture (m) near which it waits for the game; how many doublings before the end it levels out; ms the two pictures lie over each other; how much the last picture grows by itself while no new one comes, and over how long
-const CITY_EX = 1.5, LAND = 16000, FAR = 48000, RIM = 420, NIGHT = 0x0b1224; // how much taller San Francisco is drawn; how far the land around a level goes (m), and around a city that builds itself while the map is still high above it; how wide the rim is where its own ground fades into that land (m)
+const CITY_EX = 1.5, LAND = 16000, FAR = 48000, ROUND = 200000, RIM = 420, NIGHT = 0x0b1224; // how much taller San Francisco is drawn; how far the land around a level goes (m), and around a city that builds itself while the map is still high above it; how far the flat map goes on around a level for that; how wide the rim is where its own ground fades into that land (m)
 
 // @sec: the ground
 /** A grid of ground as a mesh. at(x, z) -> height; pic(x, z) -> [u, v] in its picture; cell(x, z): where it lies on the sharp tiles. skip(x, z): no ground there; solid(x, z): how solid it is, 0 to 1. */
@@ -34,7 +34,7 @@ function airPhoto(ground, [x0, z0, x1, z1], zoom, tile, changed) {
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) tile(zoom, X + i, Y + j).then((img) => { open--; if (gone) return; if (img) g.drawImage(img, i * 256, j * 256); if (!open) { clearTimeout(timer); show(); } else if (!timer) timer = setTimeout(show, 500); });
   /* places to picture: exact at the corners and bent in between by so little that it does not show */
   const [nw, ne, sw, se] = corners.map(([la, lo]) => [(tx(lo) - X) / W, 1 - (ty(la) - Y) / H]);
-  return { tex, end() { gone = true; clearTimeout(timer); tex.dispose(); }, pic(x, z) { const u = (x - x0) / (x1 - x0), v = (z - z0) / (z1 - z0); return [0, 1].map((k) => (nw[k] * (1 - u) + ne[k] * u) * (1 - v) + (sw[k] * (1 - u) + se[k] * u) * v); } };
+  return { tex, /** For land so wide that the bend shows. */ exact(x, z) { const [la, lo] = ground.from(x, z); return [(tx(lo) - X) / W, 1 - (ty(la) - Y) / H]; }, end() { gone = true; clearTimeout(timer); tex.dispose(); }, pic(x, z) { const u = (x - x0) / (x1 - x0), v = (z - z0) / (z1 - z0); return [0, 1].map((k) => (nw[k] * (1 - u) + ne[k] * u) * (1 - v) + (sw[k] * (1 - u) + se[k] * u) * v); } };
 }
 
 /** The level's own photos of the ground right beside its road, half a metre a pixel (tools/tracks/near_color.py): the same file that skating it needs. uNearOn goes up once they are here. */
@@ -170,7 +170,7 @@ export function createStage(go) { // go.builds: places build themselves (overwor
     let rough = null; const real = level.real = B && !sf ? B.levelGround({ THREE, meta: files.meta, dir: files.dir, srcOf: (p) => p }) : null; shine(real ? DAY : MAPS); // real: the ground is drawn as in the game
     const site = !!B, wears = [], plain = site && sf; // site: the place builds itself out of the map one comes from; plain: its ground is one of the parts, so no photos at all
     let map = files.picture, pic = a && ((x, z) => [(x - a.x0) / a.width_m, 1 - (z - a.z0) / a.depth_m]); if (!map && !plain) { const p = airPhoto(ground, [city.x0, city.z0, x1, z1], 12, tile, changed); air.push(p); map = p.tex; pic = p.pic; }
-    const deep = (x, z) => Math.min(x - city.x0, x1 - x, z - city.z0, z1 - z); // m from the edge of its own ground
+    const mid0 = [(city.x0 + x1) / 2, (city.z0 + z1) / 2], deep = (x, z) => Math.min(x - city.x0, x1 - x, z - city.z0, z1 - z); // m from the edge of its own ground
     /* the land around it: the level's own wide view, or a plain */
     const WIDE = plain ? FAR : LAND, cell = vista ? vista.cell : 1000, wx0 = vista ? vista.x0 : city.x0 - WIDE - 4000, wz0 = vista ? vista.z0 : city.z0 - WIDE - 4000, i0 = Math.max(0, Math.floor((city.x0 - WIDE - wx0) / cell)), j0 = Math.max(0, Math.floor((city.z0 - WIDE - wz0) / cell));
     const wide = { x0: wx0 + i0 * cell, z0: wz0 + j0 * cell, cell, nx: Math.min(vista ? vista.nx - i0 : 1e9, Math.ceil((x1 - city.x0 + 2 * WIDE) / cell)), nz: Math.min(vista ? vista.nz - j0 : 1e9, Math.ceil((z1 - city.z0 + 2 * WIDE) / cell)) };
@@ -185,6 +185,10 @@ export function createStage(go) { // go.builds: places build themselves (overwor
         const g = sheet(fine, heights, a1.pic), y = g.attributes.position.array, c = new Float32Array(y.length), tint = B.landTint(THREE); for (let k = 0; k < y.length; k += 3) tint(y[k + 1] / ex).toArray(c, k);
         g.setAttribute('color', new THREE.BufferAttribute(c, 3)); rough = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: 8, polygonOffsetUnits: 200 })); group.add(rough); wears.push([rough.material, 'ground']);
       }
+    }
+    if (site) { // the flat map goes on around that land, as the place begins to build itself while one is still high above it
+      const cell = 5000, n = 2 * ROUND / cell, out = { x0: mid0[0] - ROUND, z0: mid0[1] - ROUND, cell, nx: n + 1, nz: n + 1 }, a3 = airPhoto(ground, [out.x0, out.z0, mid0[0] + ROUND, mid0[1] + ROUND], 8, go.flatTile, changed); air.push(a3);
+      group.add(new THREE.Mesh(sheet(out, () => -60, a3.exact, { skip: (x, z) => x > edge[0] + 200 && x < edge[2] - 200 && z > edge[1] + 200 && z < edge[3] - 200 }), new THREE.MeshBasicMaterial({ map: a3.tex, fog: true })));
     }
     if (!plain) {
       const none = () => [0, 0], far99 = (g) => { g.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(99), 1)); return g; };
@@ -292,8 +296,8 @@ export function createStage(go) { // go.builds: places build themselves (overwor
     }, rest);
   }
   const api = {
-    get on() { return on; }, get flat() { return on ? flat : 1; }, get resting() { return resting; }, get moving() { return !!motion; }, get leaving() { return motion?.kind === 'leave'; }, get id() { return level?.id; }, /** Nothing moves and all the pictures of this view are here. */ get idle() { return on && !motion && level?.sharp?.done !== false && level?.build?.done !== false; }, get build() { return level?.build; }, get sharp() { return level?.sharp?.stats; }, get places() { return level?.places || []; }, get pose() { return pose; },
-    load, choose, hide,
+    get on() { return on; }, get flat() { return on ? flat : 1; }, get resting() { return resting; }, get moving() { return !!motion; }, get leaving() { return motion?.kind === 'leave'; }, get id() { return level?.id; }, /** How far the land goes around a place that builds itself (m); 0: it does not. */ get land() { return level?.site ? ROUND : 0; }, /** Nothing moves and all the pictures of this view are here. */ get idle() { return on && !motion && level?.sharp?.done !== false && level?.build?.done !== false; }, get build() { return level?.build; }, get sharp() { return level?.sharp?.stats; }, get places() { return level?.places || []; }, get pose() { return pose; },
+    load, choose, hide, /** Its files, while another place still shows. */ ahead(track) { filesOf(track, builds()).catch(() => {}); },
     /** From the flat map, seen as v (see above()), to the ground: how = 'tour' flies down the road first, 'tip' only tips over, 'cut' is there at once. */
     enter(v, how, going = null) {
       if (!level || lost) return; on = true; go.canvas.style.visibility = 'visible'; const from = above(v); pose = from;

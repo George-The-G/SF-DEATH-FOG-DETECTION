@@ -150,18 +150,19 @@ def chance(x: float, z: float) -> float:
     return v - math.floor(v)
 
 
-def find_fences(F: np.ndarray, road: list[dict], look: np.ndarray, yes: np.ndarray, turnouts: list[list], gates: list[list] = ()) -> list[list]:
-    """F: rows of places(); road: streets() of edge.py; look, yes: seen(); gates: seen_gates() and mapped_gates(). -> [[kind, street, side, from, to, metres beyond the asphalt], ...]"""
+def find_fences(F: np.ndarray, road: list[dict], look: np.ndarray, yes: np.ndarray, turnouts: list[list], gates: list[list] = (), drives: list[tuple] = ()) -> list[list]:
+    """F: rows of places(); road: streets() of edge.py; look, yes: seen(); gates: seen_gates() and mapped_gates(); drives: driveways(). -> [[kind, street, side, from, to, metres beyond the asphalt], ...]"""
     out, by_rule = [list(g) for g in gates], not len(look) or (look >= LEAST).mean() < COVERED
     for st in road:
         for side in (-1, 1):
             m = np.flatnonzero((F[:, E_] == st["e"]) & (F[:, SIDE] == side))
             f, s = F[m], F[m, S]
             on = np.interp(s, st["s"], st["free"].astype(float)) > 0.99
-            open_ = [(t[2], t[2] + (len(t[3]) - 1) * t[4]) for t in turnouts if t[0] == st["e"] and t[1] == side]
-            for a, b in open_:  # a turnout stays open
+            open_ = [(t[2], t[2] + (len(t[3]) - 1) * t[4]) for t in turnouts if t[0] == st["e"] and t[1] == side] + [d[2:] for d in drives if d[:2] == (st["e"], side)]
+            for a, b in open_:  # a turnout and a driveway stay open
                 on &= (s < a - 1) | (s > b + 1)
-            on &= (f[:, OFF] > OUT["wire"] - BEHIND) & (f[:, HOME] > BEHIND)
+            back = max(0.0, st.get("walk", (0, 0))[side > 0] + BEHIND - OUT["wire"])  # behind a wide sidewalk
+            on &= (f[:, OFF] > OUT["wire"] - BEHIND) & (f[:, HOME] > BEHIND + back)
             watched, shown = look[m] >= LEAST, (look[m] >= LEAST) & (yes[m] >= SHARE * np.maximum(look[m], 1))
             home, large = f[:, HOME] < HOUSE_M, f[:, FLOOR] > LARGE_M2
             house, field = (home, ~home) if by_rule else (np.zeros(len(f), bool),) * 2
@@ -184,7 +185,7 @@ def find_fences(F: np.ndarray, road: list[dict], look: np.ndarray, yes: np.ndarr
                 for a, b in _runs(want & on & ~taken, gap, least):
                     for u, v in _split(on & ~taken & ~bare, a, b):
                         if (v - u) * STEP >= least:
-                            out.append([kind, st["e"], side, round(float(s[u]), 1), round(float(s[v]), 1), OUT[kind]])
+                            out.append([kind, st["e"], side, round(float(s[u]), 1), round(float(s[v]), 1), round(OUT[kind] + back, 1)])
                             taken[u:v + 1] = True
         for e, side, start, wide, step in turnouts:
             if e != st["e"] or not any(o[1] == e and o[2] == side and o[3] < start + (len(wide) - 1) * step + GATE_BY and o[4] > start - GATE_BY for o in out if o[0] != "gate"):
@@ -223,6 +224,17 @@ def _split(ok: np.ndarray, a: int, b: int) -> list[tuple[int, int]]:
     return [(a + int(p), a + int(q) - 1) for p, q in zip(v[::2], v[1::2])]
 
 
+def driveways(cuts: list[list[float]], road: list[dict]) -> list[tuple]:
+    """Those of driveways.py as (street, side, from, to)."""
+    out = []
+    for x, z, wide in cuts:
+        d, e, k = min((float(h.min()), i, int(h.argmin())) for i, st in enumerate(road) for h in [np.hypot(*(st["p"] - (x, z)).T)])
+        st = road[e]
+        if d < st["hw"] + 1:
+            out.append((st["e"], 1 if (np.array([x, z]) - st["p"][k]) @ st["r"][k] > 0 else -1, float(st["s"][k]) - wide / 2, float(st["s"][k]) + wide / 2))
+    return out
+
+
 def add_fences(level: Path, lidar_dir: Path, *, photos: Path | None = None, log: Callable[[str], None] = print) -> list[list]:
     """The step of roadside.py: write fences.json of a finished level and name it in roads.json."""
     tid = json.loads((level / "meta.json").read_text(encoding="utf-8")).get("id", level.resolve().name)
@@ -233,6 +245,7 @@ def add_fences(level: Path, lidar_dir: Path, *, photos: Path | None = None, log:
         shots = []
     head = json.loads((level / "roads.json").read_text(encoding="utf-8"))
     edge = json.loads((level / head["edge"]).read_text(encoding="utf-8")) if "edge" in head else {"turnouts": []}
+    cuts = json.loads((level / head["driveways"]).read_text(encoding="utf-8"))["cuts"] if "driveways" in head else []
     cache = lidar_dir.parent / f"{tid}_osm.json"
     osm = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else {"elements": []}
     if not any("barrier" in q.get("tags", {}) for q in osm["elements"]):
@@ -240,7 +253,7 @@ def add_fences(level: Path, lidar_dir: Path, *, photos: Path | None = None, log:
     road = streets(level)
     F = places(level)
     look, yes = seen(F, shots)
-    got = find_fences(F, road, look, yes, edge["turnouts"], seen_gates(level, road) + mapped_gates(level, osm, road))
+    got = find_fences(F, road, look, yes, edge["turnouts"], seen_gates(level, road) + mapped_gates(level, osm, road), driveways(cuts, road))
     (level / "fences.json").write_text(json.dumps({"v": 1, "by_rule": bool((look >= LEAST).mean() < COVERED) if len(look) else True, "fences": got}, separators=(",", ":")) + "\n", encoding="utf-8")
     if head.get("fences") != "fences.json":
         head["fences"] = "fences.json"

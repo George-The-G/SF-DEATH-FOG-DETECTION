@@ -20,6 +20,7 @@ export const TRUCKS = {
   zm55: riot('Rogue ZM-1 front, 55 degrees, 99 mm', 55, 98.6, { ...zm, len: 0.41, off: 0.577, rake: 12 }, { to: 0.986 }, [], { ...zmMore, bs: side(78, 'barrel', 'small_flat', 24, 17), rs: side(78, 'cone', 'small_flat', 24, 17) }),
   zm20: riot('Rogue ZM-1 rear, 20 degrees, 99 mm', 20, 98.5, { ...zm, len: 0.42, off: -0.075, rake: 0.471 }, { to: 0.992 }, [47.6, 33], { ...zmMore, riser: 2.7, bs: side(97, 'barrel', 'small_flat', 24, 17), rs: side(93, 'barrel', 'large_cup', 24, 17) }), // [GUESS] 8.5 mm of riser, as on the race board in the live game
 };
+/* Not among the claims, because the model cannot say it: "deeper seats feel tighter: less play" (riders). The hold of a hanger on its kingpin is taken the same for every seat, so seat depth shows only in the effort. */
 /** What the model must do. Two are geometry. The rest say that the model isn't broken, not that its sizes are right: harder is stiffer because stiffness was put in. ask(get, TRUCKS, withField): get(spec, options) is a truck's summary. */
 const by = (get, T, set, field, lo, hi, of = 'caliber44') => [get(set(T[of], field, lo)), get(set(T[of], field, hi))];
 export const CLAIMS = [
@@ -28,10 +29,11 @@ export const CLAIMS = [
   { from: 'maker', says: 'A steeper baseplate turns more for the same lean, and takes more effort for each degree of lean', ask: (get, T, set) => { const [a, b] = by(get, T, set, 'angle', 40, 50); return b.turn > 1.2 * a.turn && b.spring > a.spring; } },
   { from: 'maker', says: 'A harder pivot cup makes steering more accurate (Riot)', ask: (get, T, set) => { const [a, b] = by(get, T, set, 'cupDuro', 78, 97); return b.play < a.play && Math.abs(b.give) < Math.abs(a.give); } },
   { from: 'maker', says: 'A worn cup gives the truck play', ask: (get, T, set) => { const [a, b] = by(get, T, set, 'cupPlay', 0, 0.5); return b.play > 1.2 * a.play; } },
-  { from: 'rider', says: 'Precision trucks on bearings have far less play than cast ones', ask: (get, T) => get(T.zm55).play < 0.2 * get(T.paris50).play },
+  { from: 'rider', says: 'A new truck turns as its geometry says, however it was made: the same truck on its cup and seated bushings and on spherical bearings turns within 5 percent, and 0.1 of the load sideways turns it under 0.1 degrees (George, 2026-12-29)', ask: (get, T) => ['caliber44', 'paris50', 'bear50', 'atlas48', 'aera46'].every((k) => { const a = get(T[k]), b = get({ ...T[k], pivot: 'ball', guide: 'ball' }); return Math.abs(a.turn / b.turn - 1) < 0.05 && Math.abs(a.give) < 0.1; }) },
+  { from: 'rider', says: 'Play is its own setting: a hanger with 0.3 mm of room on its kingpin has several times the play of a new one, and turns less (George: looser tolerances can give marginally more play)', ask: (get, T) => { const a = get(T.caliber44), b = get({ ...T.caliber44, play: 0.3 }), c = get({ ...T.caliber44, play: 0.1 }); return b.play > 3 * a.play && c.play > a.play && c.play < b.play && b.turn < c.turn && c.turn < a.turn; } },
+  { from: 'maker', says: 'A truck on spherical bearings has less play than one on a urethane pivot cup', ask: (get, T) => get(T.zm55).play < 0.5 * get(T.paris50).play },
   { from: 'rider', says: 'A riser puts off wheel bite', ask: (get, T, set) => { const [a, b] = by(get, T, set, 'riser', 0, 3); return b.bite > a.bite + 1; } },
   { from: 'rider', says: 'Bigger wheels bite sooner', ask: (get, T, set) => { const [a, b] = by(get, T, set, 'deck.wheelDia', 65, 80); return b.bite < a.bite - 1; } },
   { from: 'rider', says: 'Tightening the nut stiffens the truck', ask: (get, T, set) => { const [a, b] = by(get, T, set, 'nut', 0, 16); return b.spring > a.spring && b.hold10 > a.hold10; } },
   { from: 'rider', says: 'Harder bushings resist lean more', ask: (get, T, set) => { const [a, b] = by(get, T, set, 'bs.duro', 78, 95); return b.spring > a.spring; } },
-  { from: 'rider', says: 'Deeper seats feel tighter: less play', ask: (get, T, set) => { const [a, b] = by(get, T, set, 'seatDepth', 0.5, 4); return b.play < a.play; } },
 ];

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { wheelWarmth, ride, gameWarmth, airTakes, GAME } from '../../tools/gear-lab/warm.mjs';
+import { wheelWarmth, ride, slideLoop, gameWarmth, airTakes, GAME } from '../../tools/gear-lab/warm.mjs';
 import { build } from '../../tools/gear-lab/summary.mjs';
 import { sideForce } from '../../tools/gear-lab/wheel.mjs';
 import { WHEELS } from '../../tools/gear-lab/reference.mjs';
@@ -48,6 +48,15 @@ test('held at the limit a wheel warms from inside and holds less', () => {
   const r = ride(usual, [{ secs: 3, V: 10, deg: 16 }], { every: 0.1 }), first = r[0], last = r.at(-2);
   assert.ok(first.inside > 3 * first.warm, `inside ${first.inside} W, through the surface ${first.warm} W`);
   assert.ok(r.at(-1).deep > 24 && last.muY < 0.97 * first.muY && last.muY > 0.7 * first.muY, `1 mm down ${r.at(-1).deep} C, ${first.muY} to ${last.muY}`);
+});
+
+test('into a slide and out again: a wheel hooks up with less than it took to break it loose', () => {
+  const L = slideLoop(usual), grippy = slideLoop(build(WHEELS.grippy82)), snakes = slideLoop(build(WHEELS.snakes75));
+  assert.ok(L.breaks.muY > 1 && L.breaks.deg > 8 && L.breaks.deg < 25, `breaks loose at ${L.breaks.muY}, ${L.breaks.deg} degrees`);
+  assert.ok(L.slideEnd.muY < L.slideStart.muY && L.slideEnd.muY < 0.6 * L.breaks.muY, `slides at ${L.slideStart.muY} to ${L.slideEnd.muY}`);
+  assert.ok(L.hooks.muY < 0.95 * L.breaks.muY && L.hooks.muY > 1.3 * L.slideEnd.muY && L.hooks.T0 > 30, `hooks up at ${L.hooks.muY}, surface ${L.hooks.T0} C`);
+  assert.equal(L.rows.at(-1).deg, 0);
+  assert.ok(grippy.breaks.muY / grippy.slideEnd.muY > snakes.breaks.muY / snakes.slideEnd.muY && grippy.hooks.muY / grippy.slideEnd.muY > snakes.hooks.muY / snakes.slideEnd.muY, 'the 82A of low rebound lets go and takes hold more sharply than the 75A Snakes');
 });
 
 test('rolling warms a wheel of low rebound more', () => {

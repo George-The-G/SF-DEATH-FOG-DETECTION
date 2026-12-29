@@ -16,7 +16,7 @@ import { parseSigns } from '../game/world/signs.js';
 import { readStand } from '../game/render/trees.js';
 import { buildRoads, parseRoads } from './laser_roads.js';
 import { FLAT, GABLE_U, GABLE_V, HIP, SHED_U, SHED_V, ROUND, SOLID, COLS, solidOf, wallsOf, rootsOf, parse, fetcher } from './laser_parts.js';
-import { realFiles, putRoofs, paintRoofs, loadReal, seatTrees } from './real.js';
+import { realFiles, putRoofs, paintRoofs, plainRoofs, loadReal, seatTrees } from './real.js';
 export { COLS, solidOf, unpack, wallsOf, parse } from './laser_parts.js';
 
 const FINE = 750;                      // m: squares nearer to the camera than this get all their parts
@@ -105,10 +105,16 @@ const laid = new Map(); // city -> its finished ground. app.js hands it in (done
     ridden: false where nobody rides: the finer ground is then only named, because cars, buses and city skaters stay on the streets. */
 export const loadLaserGround = async (read, name = '', { ridden = true } = {}) => { const F = await filesOf(read, name), get = fetcher(read), files = parseGround(await get(F.GROUND, F.GROUND_BYTES)); if (F.NEAR) { files.done = (terrain) => { laid.set(name, terrain); }; files.fine = ['NEAR', 'PATCH'].map((k) => /([0-9a-f]+)\.bin$/.exec(F[k])[1]).join('.'); if (ridden) try { const [patch, near] = await Promise.all([get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES)]); files.set(F.patch, patch).set('near', near); } catch (e) { console.warn('finer ground left out:', e); files.plain = true; } } return files; }; // near: cliffs (real.js), laid over it in app.js
 
+/// A level's houses, with the colors of their roofs if it has them (tools/tracks/roofs.py); null without houses.
+export async function loadHouses(get, manifest, prefix = '') {
+  if (!manifest || !manifest.city) return null; const R = manifest.roofs, city = parse(await get(prefix + manifest.city.file, manifest.city.bytes));
+  if (R) await get(prefix + R.file, R.bytes).then((b) => putRoofs(city.squares, b)).catch((e) => { for (const q of city.squares) delete q.roof; console.warn('roof colors left out:', e); });
+  return city;
+}
 /** Load optional Laser City layers (city.bin LCT1, trees.bin LTR1) for a generalized track manifest (laser.json). */
 export async function loadTrackLaser(read, manifest, prefix = '') {
   const get = fetcher(read);
-  const city = manifest && manifest.city ? parse(await get(prefix + manifest.city.file, manifest.city.bytes)) : null;
+  const city = await loadHouses(get, manifest, prefix);
   let walls = null;
   return {
     manifest,
@@ -211,15 +217,16 @@ export function together(mat, roof = false, solid = false) {
 }
 
 /// Far away only roofs are drawn: theirs in their own color, as the wall material shows them on the map.
-function farRoofs(THREE, m) { const o = m.instanceColor.array.slice(), R = m.userData.roofs; for (let i = 0; i < o.length; i += 3) if (R[i]) for (let c = 0; c < 3; c++) o[i + c] = o[i + c] * .15 + (R[i + c] / 255) ** 2.2 * .68; return new THREE.InstancedBufferAttribute(o, 3); }
+function farRoofs(THREE, m, warm) { const o = m.instanceColor.array.slice(), R = m.userData.roofs; for (let i = 0; i < o.length; i += 3) if (R[i]) for (let c = 0; c < 3; c++) o[i + c] = warm ? (R[i + c] / 255) ** 2.2 : o[i + c] * .15 + (R[i + c] / 255) ** 2.2 * .68; return new THREE.InstancedBufferAttribute(o, 3); }
 /// old: corners and faces as before 2026-12-29 (&corners=old in the address), to time the difference.
 /// later: start empty; the squares come one by one through userData.add(square) (overworld_build.js), and there are no numbers for the bus camera.
 /// ground(x, z): the lowest ground drawn at a place (world.foot); every wall then goes down into it. Without it they end at the measured foot, and dress() brings a material that takes them SINK deeper.
-export function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false, ground = null, later = false, old = false }) {
+export function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false, ground = null, later = false, old = false, roofs = squares.some((q) => q.roof) }) {
   const G = shapes(THREE, old), group = Object.assign(new THREE.Group(), { name: 'buildings' }), tiles = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), size = new THREE.Vector3();
   const lo = new THREE.Color(warm ? 0xb5a694 : 0x56647f), hi = new THREE.Color(warm ? 0xe8e3d8 : 0xaabcdf), col = new THREE.Color(), hips = [.2, .4, .6, .8, 1].map((k) => [k, G.hip(k)]);
   let wall = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: warm ? 0x050504 : 0x0b1224 }), slope = warm ? new THREE.MeshLambertMaterial({ color: 0x8f7a68, emissive: 0x040302 }) : wall, solid = new THREE.MeshLambertMaterial({ color: warm ? 0xf2eee6 : 0xffffff, emissive: warm ? 0x060605 : 0x0b1224 }); const matFar = wall.clone(); matFar.color.setScalar(farTint); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = matFar.polygonOffsetUnits = -1;
   wall.onBeforeCompile = turning; solid.onBeforeCompile = (s) => { s.vertexShader = BEND + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 bentAt, objectNormal; bend(bentAt, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = bentAt;'); }; // until dress(): the plain look
+  if (warm && roofs) for (const m of [wall, slope, solid]) plainRoofs(m, m === slope); // a level has no dress()
   const tint = (h, k) => col.copy(lo).lerp(hi, Math.pow(Math.min(1, Math.max(0, (h - 6) / 90)), .7)).multiplyScalar(.9 + .2 * ((k * 2654435761 >>> 8) % 1000) / 1000); // as in app.js
 
   function mesh(list, geometry, home, pitched, caps = null, paint = null) { // list: [x, y, z, angle, w, h, d, building, height for the colour]
@@ -246,7 +253,7 @@ export function build(squares, { THREE, far: lod = true, farTint = .92, warm = f
   const add = (q) => {
     const plain = simple(q); if (!plain.length) return; const near = meshes(plain, q); let hmax = 0, ymin = Infinity; for (let k = 0; k < plain.length; k += COLS) { hmax = Math.max(hmax, plain[k + 5] + (plain[k + 7] >= SOLID ? plain[k + 6] : 0)); ymin = Math.min(ymin, q.foot[plain[k + 8]] || 0); } for (const m of near) { m.visible = true; group.add(m); }
     const t = { x0: q.x0, x1: q.x0 + 500, z0: -q.y0 - 500, z1: -q.y0, yBase: Number.isFinite(ymin) ? ymin : 0, near, far: [], isFar: false, hmax, plain: near, q, fine: null };
-    if (lod) for (const m of near) { const f = new THREE.InstancedMesh(G.far, matFar, m.count); f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.userData.roofs ? farRoofs(THREE, m) : m.instanceColor; f.boundingSphere = m.boundingSphere; f.matrixAutoUpdate = false; f.visible = false; group.add(f); t.far.push(f); }
+    if (lod) for (const m of near) { const f = new THREE.InstancedMesh(G.far, matFar, m.count); f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.userData.roofs ? farRoofs(THREE, m, warm) : m.instanceColor; f.boundingSphere = m.boundingSphere; f.matrixAutoUpdate = false; f.visible = false; group.add(f); t.far.push(f); }
     tiles.push(t);
   };
   if (later) group.userData.add = add; else squares.forEach(add);

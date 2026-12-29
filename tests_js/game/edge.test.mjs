@@ -59,3 +59,9 @@ for (const { id } of JSON.parse(await readFile(new URL('../../site/v3/game/track
   const d = await loadWorld({ base: BASE, dataDir: `game/tracks/${id}/`, buildings: null, read }); d.routes = d.routes.map(makeRoute); const { world: w } = readyLevel({ createWorld }, d), cars = w.endZones.flatMap((q) => q.cars);
   assert.ok(cars.length && w.edge.posts.length); for (const p of [...w.edge.posts, ...w.edge.curbs.flat()]) for (const c of cars) assert.ok(toCar(c, p.x, p.z) >= 1.5, `${p.x}, ${p.z}`);
 });
+
+test('a minor street with curbs along much of it, or with a sidewalk, is one of a town: no marker posts; a mountain road keeps them', async () => {
+  const E = await import('../../site/v3/game/world/edge.js'), at = (e, s, lat, o) => Object.assign(o, { x: s, y: 0, z: lat, tx: 1, tz: 0 }), surface = (x, z, a, b, o) => ({ y: 0 });
+  const make = (cls, to, walk = 0) => { const world = { walks: { fullAt: (e, side) => (side > 0 ? walk : 0) }, graph: { edgeClass: [cls], edgeLen: [100], edgeHalfW: [4] }, along: at, surface, collide() {} }; E.createEdge(world, { v: 1, curbs: [[0, 1, 0, to, 15]], posts: [[0, -1, 50]], turnouts: [] }); return [world.edge.town(0), world.edge.posts.length]; };
+  assert.deepEqual([make(0, 80), make(0, 30), make(1, 80), make(0, 0, 1.5), make(1, 0, 1.5)], [[true, 0], [false, 1], [false, 1], [true, 0], [false, 1]]);
+});

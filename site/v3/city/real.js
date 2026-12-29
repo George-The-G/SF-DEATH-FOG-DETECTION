@@ -46,6 +46,18 @@ export function groundLook(THREE, R) {
   const t = new THREE.Texture(R.photo), [x, z, w, d] = R.box; t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true;
   return { defines: { PHOTO: 1 }, uniforms: { uPhoto: { value: t }, uPhotoBox: { value: new THREE.Vector4(x, z, 1 / w, 1 / d) } }, dispose() { t.dispose(); } };
 }
+/// A level's plain material (laser.js build, warm) with the roof's own color on all faces that look up. Buildings without one keep the material's.
+/// slope: the material of pitched roofs, brown as a whole; the wall under a gable then gets the color of the house's other walls.
+export function plainRoofs(m, slope = false) {
+  const before = m.onBeforeCompile;
+  m.customProgramCacheKey = () => `roofs ${slope} ${before}`; // else three.js takes materials with other changes underneath for the same
+  m.onBeforeCompile = (s, ...o) => {
+    before.call(m, s, ...o); const put = (k, a, b) => { if (!s[k].includes(a)) throw new Error('plain roofs: the material has changed'); s[k] = s[k].replace(a, b); };
+    put('vertexShader', '#include <common>', '#include <common>\nattribute vec3 aRoof; varying vec4 vRoofC;'); put('vertexShader', '#include <defaultnormal_vertex>', 'vRoofC = vec4(pow(aRoof, vec3(2.2)), step(.001, aRoof.r) * step(.2 * length(objectNormal), objectNormal.y));\n#include <defaultnormal_vertex>');
+    put('fragmentShader', '#include <common>', '#include <common>\nvarying vec4 vRoofC;'); put('fragmentShader', '#include <color_fragment>', `#include <color_fragment>\nif (vRoofC.a > .5) diffuseColor.rgb = vRoofC.rgb;${slope ? ' else if (vRoofC.r > 0.) diffuseColor.rgb /= diffuse;' : ''}`);
+  };
+  return m;
+}
 /// The wall material (BLD_VS, BLD_FS there) with the roof's own color. Buildings without one keep the made-up paint.
 export function paintRoofs(m) {
   const put = (k, a, b) => { if (!m[k].includes(a)) throw new Error('real roofs: the wall shader has changed'); m[k] = m[k].replace(a, b); };
