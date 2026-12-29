@@ -3,7 +3,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { checkRun } from './check.mjs';
 import { loadCity } from './world.mjs';
 
-const KEEP_QUEUED = 8;
+const KEEP_QUEUED = 20; // one for everybody who can be in a session
 
 /// Checks runs one at a time in a worker. check(job) -> Promise of the result; 'busy' when too many wait.
 export function createChecker({ town = false } = {}) {
