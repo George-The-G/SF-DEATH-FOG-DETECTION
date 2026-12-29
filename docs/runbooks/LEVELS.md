@@ -69,7 +69,7 @@ A switch of "Online play" alone changes `meta.json`, `catalog.json` and `source/
 
 One map for players and for this tool. From afar it is flat (`overworld.js`). A tap on a road flies there, then the flat map fades off that level's own ground in 3D
 (`overworld_flyover.js`, camera maths in `overworld_fly.js`), flies down the road and ends on a view of all of it. Pins, names and taps use `worldToScreen()` in both.
-Names keep clear of each other in `overworld_labels.js`; the line under a name runs on to its square, a tap on either picks it, and the chosen road sits in a pill. The line between map and list is `setSplit()`. A level needs nothing extra for this: it reads `terrain_city.bin`,
+Names keep clear of each other in `overworld_labels.js`; the line under a name runs on to its point, and a tap on either picks it. The chosen road has its own lettering (`overworld_callout.js`): a stem, the name on a line, the road's shape, drop and length; as the map flies in the shape grows into the road and the name stays at the head of the map. The line between map and list is `setSplit()`. A level needs nothing extra for this: it reads `terrain_city.bin`,
 `terrain_vista.bin`, `ground_albedo.jpg` and `routes.json`; the land around comes from the map's USGS air photos.
 
 **How sharp the ground is.** Under everything lies a coarse picture (the level's `ground_albedo.jpg`, tiles of zoom 11 around it). On top come the USGS tiles that this view can make use of, up to zoom 16 (1.9 m a pixel):

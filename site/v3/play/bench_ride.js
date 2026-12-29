@@ -4,7 +4,7 @@
    Two ways:  quick  stops at places along each run and draws a few pictures as fast as they go, whole and with parts left out. No screen rhythm in it, so it shows how much room there is above 60 as well.
               full   rides one run from top to bottom at the screen's own pace, as a player would see it, and then stops at places too. Shows single slow pictures.
    The page of a run measures it, writes it into the queue (sessionStorage) and opens the page of the next.
-     bench=ride   &stops=<n> places a run   &full=1   &count=1 only count what is drawn, time nothing (tools/play/ride_bench.mjs count)   &runs=a,b which of San Francisco's
+     bench=ride   &stops=<n> places a run   &at=<m>,<m> these places instead, in this order; a place may come twice   &full=1   &count=1 only count what is drawn, time nothing (tools/play/ride_bench.mjs count)   &runs=a,b which of San Francisco's
    Change what is drawn here (path, weather, hour, settling) and RIDE_BENCH has to go up: numbers of different RIDE_BENCH cannot be compared. */
 import { el, button, card, style, gpuTimer, browser, copy, r1, spread, sum, settle, sizesOf, STEP } from './bench.js';
 import { createRidePath } from './bench_path.js';
@@ -97,7 +97,7 @@ export async function measure(host, opt = {}) {
       rows.pop(); out.ride = { all: sum(rows), game: spread(rows.map((r) => r.game)), bins: binsOf(rows), sizes: sizesOf(rows).all, new: { geometries: info.memory.geometries - before.geometries, textures: info.memory.textures - before.textures },
         slowest: rows.filter((r) => r.ms).sort((a, b) => b.ms - a.ms).slice(0, 12).map(({ m, ms, cpu, game, gpu, calls, triangles }) => ({ m: Math.round(m), ms, cpu, game, gpu, calls, triangles })) };
     }
-    const at = stopsOf(ride.path.length, opt.stops);
+    const own = (opt.at || []).filter((m) => m >= 0 && m <= ride.path.length), at = own.length ? own : stopsOf(ride.path.length, opt.stops);
     for (let n = 0; n < at.length; n++) {
       const m = at[n], seen = host.hidden(); opt.say?.(`${host.name}, stop ${n + 1} of ${at.length}`); await settleAt(m); const got = VARIANTS.map((w) => ({ w, times: [], cpu: [], game: [], row: null }));
       for (let k = 0; k < (opt.count ? 1 : ROUNDS); k++) for (const g of k % 2 ? [...got].reverse() : got) { // there and back again, so that a chip that slows down does so for all alike
@@ -170,7 +170,7 @@ async function page(q, makeHosts, common) {
   const awake = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch { if (!document.hidden) dark = true; } }, away = () => { if (document.hidden) hidden++; else if (!stopped) awake(); }; document.addEventListener('visibilitychange', away); await awake(); // the browser takes the lock back whenever the page is hidden
   const { renderer, clock } = common; Math.random = seeded(SEED); performance.now = () => clock.now;
   try {
-    for await (const host of makeHosts(head)) { if (stopped) break; try { runs.push(await measure({ ...common, ...host, next, hidden: () => hidden }, { stopped: () => stopped, full, count, stops: +q.get('stops') || 0, say: head })); } catch (e) { console.error(e); lost.push({ name: host.name, why: String(e.message || e) }); } }
+    for await (const host of makeHosts(head)) { if (stopped) break; try { runs.push(await measure({ ...common, ...host, next, hidden: () => hidden }, { stopped: () => stopped, full, count, stops: +q.get('stops') || 0, at: (q.get('at') || '').split(',').filter(Boolean).map(Number), say: head })); } catch (e) { console.error(e); lost.push({ name: host.name, why: String(e.message || e) }); } }
   } catch (e) { console.error(e); lost.push({ name: queue ? queue.pages[queue.at].track || 'San Francisco' : 'this page', why: String(e.message || e) }); }
   delete performance.now; lock?.release().catch(() => {}); document.removeEventListener('visibilitychange', away); top.remove();
   if (!stopped) await onward(runs, lost, hidden, await deviceOf(renderer.getContext()), full);
