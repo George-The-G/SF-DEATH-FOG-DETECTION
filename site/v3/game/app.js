@@ -23,8 +23,8 @@ import { createPowerView } from './render/power.js';
 import { createFenceView } from './render/fence.js';
 import { createMessage, driveHint, OFF, STUCK, FREED, SAVED } from './ui/message.js';
 import { createRideLog, physicsId } from './core/ride.js';
-import { WHEELS, STEER } from './open/me.js';
-import { wornOf, rideOf, FRESH } from './open/gear.js';
+import { STEER } from './open/me.js';
+import { wornOf, TOGETHER } from './open/gear.js';
 import { createPartner, wayAt } from './partner/index.js';
 import { createFileSaver } from './ui/savefile.js';
 import { createReel } from './core/clip.js';
@@ -339,7 +339,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   let run = null; // the run last begun at its top
   const shared = own(createSwitch({ storage: () => (server ? win.localStorage : null), always: !!setup.online && !!server,
     dial: () => join({ url: server, F, data, world, weatherId, name: myName, look: street.me.look, crowd: crowdSize, crowds: !!setup.crowds, onToast: (t) => { hud.toast(t); menu.refreshOnline(); }, onReset: () => { matchUp?.clear(); if (!shared.session || using !== shared.session || (phase !== 'play' && phase !== 'pause')) return; if (roaming()) carryOn(); else { const was = phase; start(choice); if (was === 'pause') pause(); } },
-      onOld: () => shared.old(), onSpent: () => shared.spent(), onCars: (m) => hud.toast(`${m.name || 'Somebody'} ${m.cars ? `set uphill traffic to ${m.cars} cars` : 'turned uphill traffic off'}`), onParty: (what, m) => crewUp?.news(what, m), onMatch: (what, m) => matchUp?.news(what, m), onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : F.sim2 ? 'The new physics is not checked online yet, so this run has no confirmed score' : `Run not confirmed: ${r.why}`) }),
+      onOld: () => shared.old(), onSpent: () => shared.spent(), onCars: (m) => hud.toast(`${m.name || 'Somebody'} ${m.cars ? `set uphill traffic to ${m.cars} cars` : 'turned uphill traffic off'}`), onParty: (what, m) => crewUp?.news(what, m), onMatch: (what, m) => matchUp?.news(what, m), onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : `Run not confirmed: ${r.why}`) }),
     onChange: (e) => { menu.refreshOnline(); if (e) { console.warn('game:', e.message); if (/^no answer/.test(e.message)) hud.toast('Online play does not answer. You ride on alone.'); } else if (shared.state === 'on') { matchUp?.clear(); shared.session.net.rename(myName); showLook(); crewUp?.connected(); hud.toast(`Online: ${shared.label().slice(4)}`, 'good'); } } }), 'rest');
   if (setup.online && server && !host) { say('Joining the others'); await shared.open(); }
   const cityNow = () => shared.session || host;
@@ -355,8 +355,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* the way your own skater stands and their wheels are theirs to choose, and part of the ride's state from then on */
   function showLook() { shared.session?.net.dress(street.me.look); } // what the others see you wear
   const stand = () => { const s = game && game.mode.body.s, me = street.me; if (!s || !s.stance) return;
-    if (F.sim2) s.kit = me.outfit.kit;
-    const want = game.parts.net.online ? { stance: me.stance, slick: WHEELS, strength: 1, trucks: 0.3, rebound: 0.5, ride: 0, pushTop: rideOf(FRESH).pushTop } : me.ride; let new1 = false; for (const k in want) if (k in s && s[k] !== want[k]) { s[k] = want[k]; new1 = true; } if (new1) rides.changed(); }; // with others everyone rides the same board, as strong as the next, or their results could not be checked
+    if (F.sim2) s.kit = game.parts.net.online ? null : me.outfit.kit; // for the wind only: he is drawn in his own clothes
+    const want = game.parts.net.online ? { stance: me.stance, ...TOGETHER } : me.ride; let new1 = false; for (const k in want) if (k in s && s[k] !== want[k]) { s[k] = want[k]; new1 = true; } if (new1) rides.changed(); }; // with others everyone rides the same board, as strong as the next, or their results could not be checked
   /* for looking into a problem: the last minutes, as a file that tools/game/playtest/ride.mjs plays again exactly. Resolves to what to tell the player */
   const rideFile = () => {
     const f = rides.file({ made: new Date().toISOString(), physics: physicsId(F.createPlayerBody || F.createBody), screen: [innerWidth, innerHeight], controls: input.scheme ? input.scheme() : '', ...(notes ? { trail: notes() } : {}) });

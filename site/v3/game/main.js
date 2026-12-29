@@ -4,6 +4,7 @@ import { takeLink, keepCrew, readCrew } from './net/invite.js';
 import { keepWanted } from './net/switch.js';
 import { onNewer } from '../fresh.js';
 import { openRoad } from '../held.js';
+import { GPU } from '../gpu/index.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id), list = (k) => (Q.get(k) || '').split(',').filter(Boolean), num = (k) => (Q.has(k) ? Number(Q.get(k)) : undefined);
 const isTouch = matchMedia('(pointer: coarse)').matches, testing = Q.get('test') === '1';
@@ -32,7 +33,7 @@ async function boot() {
   });
   let frameErr = 0, loopOn = true, still = false; // still: ready under the map, nobody rides yet
   const loop = (now) => { if (still) { requestAnimationFrame(loop); return; } try { app.frame(now); frameErr = 0; } catch (e) { if (frameErr++ < 3) console.error(e); if (frameErr > 60) { fail(e); return; } } if (loopOn) requestAnimationFrame(loop); };
-  $('load').hidden = true; app.title();
+  $('load').hidden = true; if (GPU) import('../gpu/lost.js').then((m) => m.watchLost({ canvas: $('gl'), box: $('load'), say, unseen: () => !!HOST?.waits, gone: () => HOST.failed(true) })); app.title();
   if (Q.has('mode')) app.start({ modeId: Q.get('mode'), routeId: Q.get('route') });
   else if (Q.get('track') && Q.has('route')) app.start({ modeId: 'roam', routeId: Q.get('route') });
 

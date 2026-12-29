@@ -19,6 +19,14 @@ export function whyEnded(last, page = '', updated = false) {
   return last.hidden ? 'background' : 'crash';
 }
 
+/// May a page that lost its picture load itself again? Twice in RELOADS_IN, so a phone that cannot hold the picture does not go round for ever; never when that cannot be counted. box() -> localStorage.
+export function mayReload(box, t = Date.now()) {
+  try {
+    const storage = box(), was = (JSON.parse(storage.getItem(RELOADS)) || []).filter((q) => q <= t && t - q < RELOADS_IN); if (was.length >= 2) return false;
+    storage.setItem(RELOADS, JSON.stringify([...was, t])); return true;
+  } catch { return false; }
+}
+
 /// Keep the newest samples in full and thin out the older half, so a long ride stays readable from its first minute on.
 export function thin(list, keep = KEEP) { if (list.length <= keep) return list; const half = list.length >> 1; return list.filter((_, i) => i === 0 || i >= half || i % 2 === 0); }
 
@@ -80,13 +88,8 @@ export function createTrail({ win = window, page = '', now = Date.now, idb } = {
     /// Once a drawn frame, for the frame rate.
     frame() { frames++; },
     lost(v) { rec.lost = v; mark(); }, fail,
-    /// May the page load itself again? Twice in RELOADS_IN, so a phone that cannot hold the picture does not go round for ever; never when that cannot be counted.
-    mayReload() {
-      try {
-        const t = now(), was = (JSON.parse(storage.getItem(RELOADS)) || []).filter((q) => q <= t && t - q < RELOADS_IN); if (was.length >= 2) return false;
-        storage.setItem(RELOADS, JSON.stringify([...was, t])); return true;
-      } catch { return false; }
-    },
+    /// May the page load itself again?
+    mayReload: () => mayReload(() => storage, now()),
     /// For a ride file: this visit and the ones before it. columns names the numbers in a sample.
     report() { mark(); const { exits, ...me } = rec; return { columns: ['s', 'riding', 'x', 'z', 'speed', 'geometries', 'textures', 'programs', 'mpix', 'heapMB', 'fps'], now: me, exits }; },
     /// The ride that was going on when the last visit ended, as far as it was kept.

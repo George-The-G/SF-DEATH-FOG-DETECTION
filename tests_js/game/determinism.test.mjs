@@ -7,7 +7,8 @@ import { rng } from '../../site/v3/game/core/rng.js';
 import { hashArray, HASH0 } from '../../site/v3/game/core/hash.js';
 import { makeSession, sessionHash, mismatch } from '../../site/v3/game/core/session.js';
 import { createEventQueue } from '../../site/v3/game/core/events.js';
-import { createInputLog, cleanInput } from '../../site/v3/game/core/inputlog.js';
+import { createInputLog, cleanInput, joinMinds, MIND } from '../../site/v3/game/core/inputlog.js';
+import { packInputs, readMinds } from '../../site/v3/game/net/protocol.js';
 import { createTicker, minuteAt, wetMinute } from '../../site/v3/game/core/clock.js';
 import { createGame } from '../../site/v3/game/core/game.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
@@ -81,6 +82,15 @@ test('input log round trip and rejection', () => {
   for (const bad of [[1, 2, 3], [0, 0, 0, 0], [1, 200, 0, 0], [1, 0, 0.5, 0], [1, 0, 0, 256], [70000, 0, 0, 0]]) assert.throws(() => createInputLog(bad));
   assert.deepEqual(cleanInput({ steer: NaN, thr: undefined, btn: undefined }), { steer: 0, thr: 0, btn: 0 });
 });
+test('what is asked of his body is kept beside the inputs, to the last digit, and a number nobody said stays unsaid', () => {
+  const l = createInputLog(), src = []; const at = (n) => (n < 5 ? null : { leanTarget: Math.sin(n / 9), heightTarget: 0.3, grabIntent: n > 60 ? 1 : 0, ...(n > 30 && n < 50 ? { turn: 4.9 * Math.cos(n) } : {}) });
+  for (let n = 0; n < 90; n++) { const k = cleanInput({ steer: 0, thr: 0, btn: 0, intent: at(n) }); src.push(k.intent && { ...k.intent }); l.push(k); }
+  assert.deepEqual(cleanInput({ steer: 0, thr: 0, btn: 0, intent: src[40] }).intent, src[40]); assert.ok(Math.abs(src[40].turn - at(40).turn) < 0.03); assert.ok(!('turn' in src[20])); assert.equal(src[20].foreAftTarget, 18 / 127);
+  const { runs, minds } = readMinds(packInputs(l.runs, l.minds)); assert.deepEqual(runs, l.runs); assert.deepEqual([...minds], l.minds);
+  const back = []; createInputLog(runs, minds).replay((i) => { back.push(i.intent ? { ...i.intent } : null); }); assert.deepEqual(back, src);
+  const plain = createInputLog(); plain.push(cleanInput({ steer: 1 })); plain.push(cleanInput({ steer: 2 })); assert.equal(plain.minds.length, 0); const both = joinMinds([plain, l]); assert.equal(both.length, l.minds.length + 2 * MIND.length); createInputLog([...plain.runs, ...l.runs], both);
+  assert.throws(() => createInputLog(l.runs, l.minds.slice(1))); assert.throws(() => createInputLog(l.runs, l.minds.map((v, k) => (k === MIND.length * 9 + 1 ? 200 : v))));
+});
 test('ticker runs 60 Hz at any frame rate and drops time instead of spiralling', () => {
   for (const fps of [24, 60, 144]) { let n = 0; const t = createTicker(() => n++); for (let i = 0; i < fps * 10; i++) { const a = t.advance(1000 / fps); assert.ok(a >= 0 && a <= 1); } assert.ok(Math.abs(n - 600) <= 1, `${fps}: ${n}`); }
   let n = 0; const t = createTicker(() => n++); t.advance(5000); assert.equal(n, 5); assert.ok(t.dropped > 290);
@@ -97,6 +107,13 @@ const script = (seed) => { const r = rng(seed, 99, 0), i = { steer: 0, thr: 0, b
 /// Steer along the route line.
 export function rider(route) { const pr = {}, i = { steer: 0, thr: 0, btn: 0 }; let s = 0; return (g) => { const b = g.mode.body.s; route.project(b.x, b.z, Math.max(0, s - 20), s + 60, pr); s = Math.max(s, pr.s); const a = route.at(s + 6 + b.speed), d = D.angDiff(D.atan2(a.z - b.z, a.x - b.x), b.h); i.steer = D.clamp(Math.round(d * 160), -127, 127); i.thr = b.speed > 9 ? -60 : 127; return i; }; }
 
+test('in every mode on a board the body gets what the thumb asks of him, not only the stick', () => {
+  const got = []; for (const mode of F.modes.filter((m) => m.meta.kind === 'skater')) {
+    const g = newGame(mode), b = g.mode.body, step = b.step; let seen = 0; b.step = function (i, ...more) { if (i.intent && i.intent.leanTarget === 1) seen++; return step.call(this, i, ...more); };
+    for (let t = 0; t < 600; t++) g.step({ steer: 0, thr: 0, btn: 0, intent: { leanTarget: 1 } }); got.push([mode.meta.id, seen > 0]);
+  }
+  assert.ok(got.some((m) => m[0] === 'run') && got.length > 3); assert.deepEqual(got.filter((m) => !m[1]), []);
+});
 for (const mode of F.modes) {
   test(`${mode.meta.id}: two runs from one input log match at every tick`, () => {
     const a = newGame(mode), b = newGame(mode), sa = script(3), log = createInputLog(); let n = 0;
