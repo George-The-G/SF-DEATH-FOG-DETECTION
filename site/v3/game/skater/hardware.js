@@ -49,6 +49,14 @@ export function duroModulus(duroA) {
   return 1 + x + x2 * 0.5 + x2 * x / 6 + x2 * x2 / 24 + x2 * x2 * x / 120;
 }
 
+/** How much stiffer a bushing of this outer diameter (m) is than one of BUSHING_D: a ring bent about a line across it, (D^4 - bore^4). 1 where no diameter is given. */
+export const BUSHING_D = 0.024;
+const BORE = 0.0095;
+const ring = (d) => d * d * d * d - BORE * BORE * BORE * BORE;
+const wideMult = (b) => (b.diameter ? ring(clamp(b.diameter, 0.016, 0.034)) / ring(BUSHING_D) : 1);
+/** A wider one touches down at a smaller lean: its edge has the same height to give, further out. */
+const reach = (b, s) => s[2] * (b.diameter ? BUSHING_D / clamp(b.diameter, 0.016, 0.034) : 1);
+
 /** Compile one bushing stack (BS + RS + preload + truck support) into nonlinear roll-torque parameters.
     Returns { k1, k3, dampComp, dampRet, preloadNm, maxLeanRad } in Nm/rad and Nm/rad^3. */
 export function compileBushings(truck) {
@@ -65,10 +73,10 @@ export function compileBushings(truck) {
   // Geometric leverage: taller bushing seat spacing & lower pivot-to-kp slightly alter angular compression per rad of lean
   const seatGain = (0.01 + (truck.distBetweenBushings || 0.008)) / 0.018;
   // Boardside bushing carries ~62% of roll load, roadside ~38% (asymmetric in compression/rebound)
-  const modBs = duroModulus(bs.duroA) * sBs[0] * wBs[0];
-  const modRs = duroModulus(rs.duroA) * sRs[0] * wRs[0];
-  const progBs = duroModulus(bs.duroA) * sBs[1] * wBs[1];
-  const progRs = duroModulus(rs.duroA) * sRs[1] * wRs[1];
+  const modBs = duroModulus(bs.duroA) * sBs[0] * wBs[0] * wideMult(bs);
+  const modRs = duroModulus(rs.duroA) * sRs[0] * wRs[0] * wideMult(rs);
+  const progBs = duroModulus(bs.duroA) * sBs[1] * wBs[1] * wideMult(bs);
+  const progRs = duroModulus(rs.duroA) * sRs[1] * wRs[1] * wideMult(rs);
 
   const preload = clamp(truck.preload ?? 0.08, 0, 0.5);
   // Base scale calibrated so an 85A/85A standard RKP pair yields ~110 Nm/rad linear roll stiffness (~8.8 deg/g at 75 kg, h=0.85m!)
@@ -80,7 +88,7 @@ export function compileBushings(truck) {
   // High rebound = lower hysteresis energy loss on return (lively snap back); dead urethane = high damping both ways
   const dampComp = (2.2 + 0.022 * k1) * (1.25 - 0.55 * reb);
   const dampRet = (1.8 + 0.018 * k1) * (1.45 - 1.05 * reb);
-  const maxLeanDeg = Math.min(truck.maxLeanDeg ?? 22, sBs[2], sRs[2]);
+  const maxLeanDeg = Math.min(truck.maxLeanDeg ?? 22, reach(bs, sBs), reach(rs, sRs));
   return { k1, k3, dampComp, dampRet, rebound: reb, maxLeanRad: maxLeanDeg * DEG };
 }
 
@@ -147,6 +155,13 @@ export function mountTruck(truck, wheel) {
     bush,
   };
 }
+
+/** What the road's push turns the deck with about its own long axis (m, per newton at the wheels), for a truck whose axle hangs on one pivot.
+    The deck stands over the wheels by H (axle to soles). As it leans by phi it goes H phi to the side, less what the hanger takes back by steering: an axle set off the pivot
+    line by `rake` (+ toward the road) swings the other way by rake / cos(theta) phi. So a load N tips the deck over with N phi A and a side force F stands it up with F A, A = H - rake / cos(theta).
+    Follows from the geometry of truckSteer by virtual work; checked against the full three-dimensional positions in tests_js/game/workshop.test.mjs. */
+export const SOLES = 0.011; // m, bolts to soles: the deck's thickness
+export const leverArm = (mTruck, deck = {}) => mTruck.rideHeight + SOLES - (deck.dropHeight ?? 0) - mTruck.rake / Math.max(0.25, mTruck.cosTheta);
 
 /** Exact single-pivot truck axle steer angle (rad) + vertical ride-height shift (m) for deck roll phi (rad).
     Single-pivot kinematic constraint: tan(delta) = sin(phi) * tan(theta), modified slightly by rake geometry at large angles. */
@@ -266,7 +281,9 @@ export function mountBoard(spec) {
 
   // Reference nominal single-wheel load (N) for rider + board (uses preset's measured riderMass if present)
   const riderMassRef = spec.riderMass ?? 75;
-  const refWheelLoad = ((riderMassRef + boardMass) * 9.81) * 0.25;
+  // (a board built in the workshop says for whom its wheels' grip table holds, so that a heavier rider presses them past it)
+  const refWheelLoad = (((spec.gripMass ?? riderMassRef) + boardMass) * 9.81) * 0.25;
+  if (spec.leverArms) for (const t of [front, rear]) t.leverArm = leverArm(t, deck);
 
   return {
     id: spec.id || 'custom',

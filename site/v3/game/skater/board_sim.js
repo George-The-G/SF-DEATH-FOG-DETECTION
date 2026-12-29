@@ -232,8 +232,10 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     const kTors = hw.deck.torsionStiff;
     const cTors = Math.sqrt(kTors * IrollHalf) * 1.1;
     // Exact virtual-work pivot-to-contact caster lever arm projected to deck roll: (rake + r_w * cos(theta)) / cos(theta)
-    const casterArmF = hw.front.casterArm / Math.max(0.25, hw.front.cosTheta);
-    const casterArmR = hw.rear.casterArm / Math.max(0.25, hw.rear.cosTheta);
+    // A board from the workshop has its lever arms worked out from the whole truck instead (leverArm in hardware.js), and its load tips the deck too
+    const own = hw.front.leverArm !== undefined;
+    const casterArmF = own ? hw.front.leverArm : hw.front.casterArm / Math.max(0.25, hw.front.cosTheta);
+    const casterArmR = own ? hw.rear.leverArm : hw.rear.casterArm / Math.max(0.25, hw.rear.cosTheta);
     const relaxLen = hw.wheel.relaxLen ?? 0.055;
     const airC = clamp(wrench.airC ?? GRIP_AIR_C, -20, 50);
     const patchLen = 0.022, around = PI * hw.wheel.diameter; // m, contact length and tread length
@@ -406,8 +408,9 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const geoCasterR = Math.abs(hw.rear.rake) / Math.max(0.35, hw.rear.cosTheta);
       const effCasterF = geoCasterF + (casterArmF - geoCasterF) / (1 + 1.2 * exF * exF);
       const effCasterR = geoCasterR + (casterArmR - geoCasterR) / (1 + 1.2 * exR * exR);
-      const tauCasterF = -fyFrontTruck * effCasterF;
-      const tauCasterR = -fyRearTruck * effCasterR;
+      const tipF = own ? (Nf * casterArmF) / (1 + 1.2 * exF * exF) : 0, tipR = own ? (Nr * casterArmR) / (1 + 1.2 * exR * exR) : 0; // Nm per rad of lean. In a slide both fade as they do on the ready-made boards: his balance there was learned that way
+      const tauCasterF = -fyFrontTruck * effCasterF + tipF * s.phiF;
+      const tauCasterR = -fyRearTruck * effCasterR + tipR * s.phiR;
       const tauTwist = kTors * (s.phiF - s.phiR) + cTors * (s.phiFV - s.phiRV);
 
       const resF = tauFootF - footRollDamp * fShare * s.phiFV - tauBushF + tauCasterF - tauTwist;
@@ -416,8 +419,8 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const bF = hw.front.bush, bR = hw.rear.bush;
       const kBF = bF.k1 + 3 * bF.k3 * s.phiF * s.phiF + (Math.abs(s.phiF) > bF.maxLeanRad ? bF.k1 * 6 : 0);
       const kBR = bR.k1 + 3 * bR.k3 * s.phiR * s.phiR + (Math.abs(s.phiR) > bR.maxLeanRad ? bR.k1 * 6 : 0);
-      const kCasF = effCasterF * Nf * hw.wheel.cornerStiff * hw.front.tanTheta / (1 + 2 * uF * uF);
-      const kCasR = effCasterR * Nr * hw.wheel.cornerStiff * hw.rear.tanTheta / (1 + 2 * uR * uR);
+      const kCasF = effCasterF * Nf * hw.wheel.cornerStiff * hw.front.tanTheta / (1 + 2 * uF * uF) - tipF;
+      const kCasR = effCasterR * Nr * hw.wheel.cornerStiff * hw.rear.tanTheta / (1 + 2 * uR * uR) - tipR;
       const cBF = (s.phiF * s.phiFV < 0 ? bF.dampRet : bF.dampComp) + footRollDamp * fShare;
       const cBR = (s.phiR * s.phiRV < 0 ? bR.dampRet : bR.dampComp) + footRollDamp * (1 - fShare);
       const a11 = IrollHalf + H * (cBF + cTors) + H * H * (kBF + kCasF + kTors);
