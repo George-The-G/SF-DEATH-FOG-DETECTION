@@ -33,7 +33,7 @@
   "solids": 0,
   "squares": 2
  },
- "seconds": 14.1,
+ "seconds": 5.3,
  "stand": {
   "file": "stand.bin",
   "bytes": 287528,
@@ -41,5 +41,11 @@
   "count": 20536,
   "woods": 18853,
   "parametric": true
+ },
+ "roofs": {
+  "file": "roofs.bin",
+  "bytes": 36,
+  "gz_bytes": 45,
+  "count": 3
  }
 }

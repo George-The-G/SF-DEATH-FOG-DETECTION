@@ -1,0 +1,21 @@
+{
+ "v": 1,
+ "steps": [
+  {"id": "sidewalks", "name": "Sidewalks", "source": "The open map", "real": "", "rule": "", "missing": "None found here", "said": "sidewalks: 0 m of street side have one, 0 m have none, the map says nothing of 12766 m, which get none"},
+  {"id": "driveways", "name": "Driveways through the sidewalks", "source": "The aerial photo (USGS), at houses of the open map", "real": "", "rule": "", "missing": "None found here"},
+  {"id": "near", "name": "Shape of the ground beside the road", "source": "The laser survey", "real": "ground measured every meter or so", "rule": "", "said": "near ground: 689,662 points, cells by parts {1: 186, 2: 64, 4: 177, 8: 2098}, 275,092 triangles, 101 KB; 2 turnouts made for parked cars"},
+  {"id": "color", "name": "Color of that ground", "source": "The aerial photo (USGS)", "real": "colors from the aerial photo", "rule": "", "said": "near color: 257 squares, 1632 x 1536 pixels, 324 KB"},
+  {"id": "roofs", "name": "Roof colors", "source": "The aerial photo (USGS), on the houses of the laser survey", "real": "3 roofs with their own color", "rule": "", "said": "roof colors: 3 of 3 houses"},
+  {"id": "barriers", "name": "Low walls and concrete barriers", "source": "The laser survey", "real": "10 low walls", "rule": "", "said": "barriers: 10"},
+  {"id": "brush", "name": "Bushes", "source": "The laser survey", "real": "17,629 bushes", "rule": "", "said": "brush: 17,629 bushes, height [1.21, 2.09, 2.9] m, radius [1.14, 1.49, 1.79] m, 127 KB"},
+  {"id": "power", "name": "High-voltage lines", "source": "The laser survey", "real": "", "rule": "", "missing": "None found here", "said": "power lines: 0 towers, 0 wires"},
+  {"id": "overhead", "name": "Wooden poles and wires", "source": "The laser survey, street photos (Mapillary), the open map", "real": "5 wooden poles from street photos or the open map", "rule": "height and wires of those from photos", "missing": "No street photos of this road. Instead: Only those whose wires the survey shows", "said": "overhead: 5 poles only in street photos or on the map, 2 of them also in the survey; 0 wires between them by rule"},
+  {"id": "edge", "name": "Curbs, marker posts and turnouts", "source": "Street photos (Mapillary), the laser survey, the rule for marker posts", "real": "5 turnouts", "rule": "234 marker posts", "missing": "No street photos of this road. Instead: No curbs, but posts and turnouts", "said": "road edge: 0 curbs, 0 m; 234 marker posts; 5 turnouts, 72 m"},
+  {"id": "paint", "name": "Lane paint", "source": "The laser survey", "real": "2.2 km with edge lines", "rule": "", "said": "paint: 3747 m of road, center double 0 m, dashed 0 m, none 3747 m; edge lines on 2176 m"},
+  {"id": "fences", "name": "Fences and gates", "source": "Street photos (Mapillary), the open map's gates", "real": "2 gates", "rule": "470 m of fence", "missing": "No street photos of this road. Instead: Likely ones by rule", "said": "fences: 2 gates, 2 of them from the map or seen there; photos look at 0 % of the places"},
+  {"id": "surface", "name": "Dirt and bad pavement", "source": "The open map, and people who know the road", "real": "1.2 km of dirt, 802 m of bad pavement", "rule": "", "said": "surface: 1195 m of dirt, 802 m of bad pavement"},
+  {"id": "humps", "name": "Speed humps", "source": "The laser survey, the open map", "real": "", "rule": "", "missing": "Cannot tell: too few laser points on 5.2 of 5.8 km of street to show humps, so only those on the open map are sure to be here", "said": "humps: 0 measured, 0 only on the map; the map has 0 on streets of the level"},
+  {"id": "signs", "name": "Stop signs and traffic lights", "source": "The open map, street photos (Mapillary)", "real": "", "rule": "", "missing": "None found here", "said": "signs: none here, neither on the map nor in photos"},
+  {"id": "lamps", "name": "Street lamps", "source": "The open map, street photos (Mapillary)", "real": "", "rule": "", "missing": "None found here", "said": "lamps: none known beside these streets"}
+ ]
+}

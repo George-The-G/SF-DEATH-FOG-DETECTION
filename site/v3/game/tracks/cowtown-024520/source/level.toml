@@ -15,6 +15,11 @@ waypoints = [
   "38.38541,-122.06156",
 ]
 
+[[checkpoint]]
+id = "stop-yylv"
+name = "Checkpoint 1"
+at = "38.38875,-122.07854"
+
 [[surface]]
 kind = "bad"
 from = "38.389813,-122.079481"
