@@ -53,7 +53,7 @@ function slopes(J, q) {
     out, on: how far he is off his balance toward the shoulder in front and toward his chest's side (rad, + he should be further that way). */
 export function wantArms(o, { spread, low, slid, turn, road, out, on, still }) {
   const free = still ? 0 : 1, rise = 24 + 60 * Math.min(1, spread * 1.15) - 14 * low * (1 - slid), pull = turn > 0 ? Math.sqrt(turn) : 0, thrown = turn < 0 ? -turn : 0, save = (x) => clamp(x * ARMS.save[0], -ARMS.save[1], ARMS.save[1]) * free;
-  const point = clamp(-road + 90 * R, -20 * R, 95 * R), easy = (30 - 40 * low * (1 - slid)) * R;
+  const point = clamp(-road + 90 * R, -20 * R, 95 * R), easy = (30 - 78 * low * (1 - slid)) * R; // in a tuck they lie back along him
   o[0] = rise * R + save(out); o[3] = rise * R - save(out);
   o[1] = easy + (point - easy) * 0.6 * slid + save(on); o[4] = easy - 14 * R * slid + (70 * thrown - 52 * pull) * R * slid + save(on);
   o[2] = 62 * R * (0.85 - 0.5 * spread); o[5] = 62 * R * (1.15 - 0.4 * spread);
