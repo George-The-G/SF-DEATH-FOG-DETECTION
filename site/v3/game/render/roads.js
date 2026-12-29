@@ -2,14 +2,14 @@
    Built in the browser from the same graph and surface the simulation uses (world/roads.js), so wheels and pavement agree.
    One mesh of asphalt and one of sidewalks per 500 m tile, made as the player gets near. Render only. */
 import { VIEW_EX } from './scale.js';
-import { SIDEWALK_M } from '../world/roads.js';
+import { SIDEWALK_M, KERB_M } from '../world/roads.js';
 import { createBarriers, nearBarrier } from './barriers.js';
 import { ROOT } from '../world/build.js';
 import { createBrush, makeRoom, readBrush } from './brush.js';
 import { createStreetWeather, weatherGLSL } from './streetweather.js';
 
 const QUALITY = { low: { road: 1100, walk: 350, step: 9 }, med: { road: 2200, walk: 700, step: 6 }, high: { road: 3500, walk: 1100, step: 5 } };
-const KERB = 0.11, SKIRT = 2.2, DECK = 1.3, PAD_SEG = 28; // kerb height, skirt depth, bridge side depth (m), pad outline points
+const KERB = KERB_M, SKIRT = 2.2, DECK = 1.3, PAD_SEG = 28; // kerb height, skirt depth, bridge side depth (m), pad outline points
 
 // @sec: shading
 const VS_HEAD = `

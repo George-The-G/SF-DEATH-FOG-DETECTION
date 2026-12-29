@@ -178,13 +178,22 @@ test('the ground of a level lies where the flat map has it', async () => {
   const w = between({ ...down, yaw: 3 }, { ...down, yaw: -3 }, 0.5); assert.ok(Math.abs(Math.abs(w.yaw) - Math.PI) < 1e-9, 'turns the short way');
 });
 
-test('names of crowded places move aside with an arrow, and none covers another', async () => {
+test('names of crowded places move aside, their lines lead back, and none covers another', async () => {
   const { placeLabels, lineHits } = await import('../../site/v3/overworld_labels.js'), pin = (key, x, y, wide = 110) => ({ key, x, y, r: 5, gap: 13, label: key, wide });
   const pins = [pin('a', 200, 200), pin('b', 206, 206), pin('c', 194, 208), pin('d', 201, 214), pin('e', 212, 196)], blocks = [{ x0: 0, y0: 380, x1: 400, y1: 700 }], last = new Map(), out = placeLabels(pins, { w: 400, h: 700, blocks, last });
-  assert.equal(out.length, 5, 'all have a name'); assert.ok(out.filter((o) => o.arrow).length >= 3);
-  for (const a of out) { assert.ok(a.x0 >= 0 && a.x1 <= 400 && a.y1 <= 380); for (const b of out) if (a !== b) { assert.ok(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0, `${a.pin.key} over ${b.pin.key}`); if (a.arrow) assert.ok(!lineHits(...a.arrow, b), 'no arrow through a name'); } }
+  assert.equal(out.length, 5, 'all have a name'); assert.ok(out.filter((o) => Math.abs(o.line[1] - o.line[3]) > 1).length >= 3, 'bent lines');
+  for (const a of out) { assert.ok(a.x0 >= 0 && a.x1 <= 400 && a.y1 <= 380); for (const b of out) if (a !== b) { assert.ok(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0, `${a.pin.key} over ${b.pin.key}`); assert.ok(!lineHits(...a.line, b), 'no line through a name'); } }
   const again = placeLabels(pins.map((p) => ({ ...p, x: p.x + 1 })), { w: 400, h: 700, blocks, last }); for (const o of again) { const was = out.find((q) => q.pin.key === o.pin.key); assert.ok(Math.abs(o.x0 - was.x0 - 1) < 0.01 && Math.abs(o.y0 - was.y0) < 0.01, 'stays where it was while the map moves'); }
   assert.equal(placeLabels([pin('a', 40, 20)], { w: 90, h: 40 }).length, 0, 'no room, no name'); assert.equal(placeLabels([pin('a', 200, 500)], { w: 400, h: 700, blocks }).length, 0, 'not for a place under the list');
+});
+
+test('the chosen place always has its name, however close its neighbours', async () => {
+  const { placeLabels } = await import('../../site/v3/overworld_labels.js'), pin = (key, x, y, chosen) => ({ key, x, y, r: 5, gap: chosen ? 16 : 13, label: key, wide: 130, chosen });
+  for (const d of [10, 14, 20]) for (const around of [4, 8]) {
+    const pins = [pin('chosen', 200, 200, true), ...Array.from({ length: around }, (_, i) => pin(`n${i}`, 200 + Math.cos(i / around * 2 * Math.PI) * d * (1 + i % 2), 200 + Math.sin(i / around * 2 * Math.PI) * d * (1 + i % 2)))];
+    const out = placeLabels(pins, { w: 390, h: 440 }), o = out.find((q) => q.pin.key === 'chosen'); assert.ok(o, `named with ${around} neighbours ${d} px away`);
+    for (const p of pins.slice(1)) assert.ok(p.x + 7 < o.x0 || p.x - 7 > o.x1 || p.y + 7 < o.y0 || p.y - 7 > o.y1, `${p.key} is not under the name`);
+  }
 });
 
 test('the list goes by area, from north to south', async () => {

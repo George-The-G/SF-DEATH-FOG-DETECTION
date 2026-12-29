@@ -94,7 +94,10 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const win = window, doc = document, isTouch = matchMedia('(pointer: coarse)').matches, ownRenderer = !renderer;
   const own = (part, free = 'dispose') => { undo.push(() => part[free]()); return part; };
   const on = (target, type, f) => { target.addEventListener(type, f); undo.push(() => target.removeEventListener(type, f)); };
-  const getData = async (path, as) => { const r = await fetch(new URL(path, base)); if (!r.ok) throw new Error(`${path}: ${r.status}`); return r[as](); };
+  const road = await setup.road; if (road) own(road, 'end'); // the files of a level that are on the device (../held.js)
+  const getData = async (path, as) => { const held = await road?.read(path); if (held) return as === 'json' ? JSON.parse(new TextDecoder().decode(held)) : held; const r = await fetch(new URL(path, base)); if (!r.ok) throw new Error(`${path}: ${r.status}`); return r[as](); };
+
+  const fetchData = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
 
   // @sec: loading
   if (!F) F = await loadParts({ real: setup.real, stub: setup.stub, newSkater: setup.newSkater, sim2: !!setup.sim2 });
@@ -112,7 +115,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   setViewEx(wantEx);
   const useLaserCity = !!(trackLaser && trackLaser.city);
   [data, meta, buildings, night] = await Promise.all([
-    data || F.loadWorld({ base, drawn: true, ...(trackDir ? { dataDir: trackDir, buildings: bldPath } : {}), district: setup.district || 'all', onProgress: (f) => say(`Loading the streets ${Math.round(f * 100)}%`) }),
+    data || F.loadWorld({ base, ...(road ? { read: async (url) => await road.read(url) || fetchData(url) } : {}), drawn: true, ...(trackDir ? { dataDir: trackDir, buildings: bldPath } : {}), district: setup.district || 'all', onProgress: (f) => say(`Loading the streets ${Math.round(f * 100)}%`) }),
     metaP, buildings || (realCity && !hostScene && !useLaserCity ? optional(getData(bldPath, 'arrayBuffer')) : null),
     !ownWorld || F.stubRoutes || trackDir ? null : optional(getData(NIGHT.file, 'arrayBuffer')),
   ]);
@@ -141,7 +144,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     renderer.getSize(size); camera.aspect = size.x / Math.max(1, size.y); camera.updateProjectionMatrix();
   };
   resize(); if (ownRenderer) on(win, 'resize', resize);
-  const groundAt = (x, z) => world.surface(x, z, 0, 0, groundAt.o).y; groundAt.o = {};
+  if (meta && meta.dressing && meta.dressing.sidewalks === false) world.kerbs = false;
+  const groundAt = (x, z, y) => world.surface(x, z, 0, 0, groundAt.o, y).y; groundAt.o = {};
   const roofAt = world.roofAt ? (x, z) => world.roofAt(x, z) * VIEW_EX : undefined;
   const sky = own(F.createSky({ THREE, scene, camera, renderer, starsUrl: new URL('stars.bin', base).href, quality, place: trackDir && meta && Number.isFinite(meta.lat) ? { lat: meta.lat, lon: meta.lon } : undefined }));
   const clearAir = !!trackDir && !(meta && meta.dressing && meta.dressing.fog === 'sf');
@@ -150,7 +154,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const defaultTod = setup.tod ?? (clearAir ? (isRedwoodTrack ? 945 : 960) : 1290);
   if (clearAir) { sky.setClear?.(true); sky.setBright?.(true); }
   const NO_WALLS = new Uint32Array([0x31444c42, 0, 0, 0, 0, 0, 0]).buffer;
-  const city = own(F.createCity({ THREE, scene, meta, world, assets: { buildings: useLaserCity ? NO_WALLS : buildings, terrain: null }, quality, base, trackDir }));
+  const city = own(F.createCity({ THREE, scene, meta, world, assets: { buildings: useLaserCity ? NO_WALLS : buildings, terrain: null }, quality, base, trackDir, srcOf: await road?.pictures(), read: road?.read }));
   if (trackDir) await city.ready; // what stands on a level's ground goes down to the ground that is drawn (world.foot)
   let laserGroup = null;
   if (useLaserCity && !hostScene) {
@@ -188,7 +192,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const seen = [], prev = {}, pose = {}, crew = [], mates = [], focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
   if (!doc.querySelector('link[href$="game/ui/game.css"]')) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('game/ui/game.css', base).href; doc.head.append(l); undo.push(() => l.remove()); }
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
-  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
+  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, pads: !!setup.pads, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
   const hud = own(F.createHud({ doc, root, tidy: !!setup.tidy }), 'destroy');
   /* the realistic skater's board, from the skater page. ?physics=1 shows his numbers */
   const setBoard = () => { const b = game?.mode?.body; if (!F.sim2 || !b?.setPreset) return; const was = b.boardKey, { preset, own } = street.me.setup, alone = !game.parts.net.online; b.setPreset(setup.preset || preset, setup.preset || !alone ? null : own); if (b.boardKey !== was) rides.changed(); }; // with others a board he built stays at home: their results could not be checked
@@ -492,7 +496,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (game.mode.done && phase === 'play') { if (!finishAt) finishAt = game.tick + TICK_HZ; else if (game.tick >= finishAt) finish(); }
   }
   /* another player as they set themselves up. In a bus or a car they look as those do */
-  const BARE = { color: undefined, deck: undefined, pants: undefined, hat: undefined, skin: undefined, kit: undefined };
+  const BARE = { color: undefined, deck: undefined, pants: undefined, hat: undefined, skin: undefined, kit: undefined, tall: undefined };
   function wear(p) {
     const w = p.look && p.kind === 'skater' ? wornOf(p.look) : null; if (p.figure && p.kind === 'skater' && F.dress) F.dress(p, w && w.style);
     Object.assign(p, BARE); if (w) { for (const k in BARE) p[k] = w[k]; if (!newSkater) p.kit = undefined; }

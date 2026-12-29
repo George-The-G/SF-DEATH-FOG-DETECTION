@@ -204,6 +204,7 @@ function cityHost() {
     friends: FRIENDS && (LINK ? LINK.code : true), // riding online with friends (game/open/crew.js); ?feat=-friends leaves it out.
     tidyMenus: MENUS, // a shorter pause menu, with the settings behind one button
     graphics: { get: () => $('tm-picture')?.value ?? null, set: (v) => { const s = $('tm-picture'); if (s) { s.value = v; s.dispatchEvent(new Event('change')); } } }, // the map's own choice (menus.js), so the two cannot differ
+    pads: featOn('pads', true), // on beta: a controller has controls of its own, button names on screen and rumble (game/ui/pad.js); ?feat=-pads brings the plain ones back
     fastCam: featOn('fastcam', true), // on beta: the lower, wider follow cam, the blur and their sliders (game/render/feel.js); ?feat=-fastcam brings the view before back
     clipCam: shipped('clipcam'), // the Camera button and third person on the clip screen (game/render/lens.js CAM), and your own rides among the clips (game/core/reel.js); ?feat=-clipcam leaves it out.
     poles: shipped('poles'), // the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?feat=-poles shows the ones before.
@@ -324,7 +325,7 @@ async function loadMeshes() {
     for (let k = 0; k < p.count; k++) { const y = p.getY(k) / EX; c.copy(lo).lerp(hi, clamp(y / 260, 0, 1)); if (y < 0.6) c.set('#10263f'); col.set([c.r, c.g, c.b], k * 3); }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     terrainH = heightGrid(g, step, ni, nj);
-    terrainMesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); scene.add(terrainMesh);
+    terrainMesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); terrainMesh.name = 'terrain-map'; scene.add(terrainMesh);
   } catch (e) { console.warn(e); toast('Terrain failed to load'); }
   try {
     let file = await bld, laser = await LASER;
@@ -355,7 +356,7 @@ function buildBuildings(buf, stand) { // stand: city/ground.js footings(). Witho
     const t = Math.pow(clamp((h - 6) / 90, 0, 1), 0.7), j = 0.9 + 0.2 * (((k * 2654435761) >>> 8) % 1000) / 1000;
     return col.copy(lo).lerp(hi, t).multiplyScalar(j);
   };
-  const group = new THREE.Group();
+  const group = new THREE.Group(); group.name = 'buildings';
 
   // unit box, no bottom face: x,z in [-.5,.5], y in [0,1]
   const P = [], N = [];
@@ -1524,8 +1525,8 @@ const PLAYP = BETA && QP.get('play') ? import('./play/play.js').then((m) => m.st
 })).catch((e) => console.warn('playground unavailable', e)) : null;
 
 /* the benchmark: takes over the clock and the camera */
-if (BENCH) import('./play/bench.js').then((m) => m.start({
-  renderer, fog, EX, isTouch, q: QP, beta: BETA, clouds: CLOUD.id, city: BUILT.id, invalidate, setPlaying, heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), vec2: () => new THREE.Vector2(), view: () => cityView().then(() => CL),
+if (BENCH) import(BETA && QP.get('bench') === 'ride' ? './play/bench_ride.js' : './play/bench.js').then((m) => (m.city || m.start)({ // ?bench=ride: down the runs with a skater
+  scene, renderer, fog, EX, isTouch, q: QP, beta: BETA, clouds: CLOUD.id, city: BUILT.id, invalidate, setPlaying, heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), vec2: () => new THREE.Vector2(), view: () => cityView().then(() => CL),
   route: (id) => { const R = ROUTES.find((x) => x.def.id === id), c = new THREE.Vector3(); return { len: R.len, at: (m, o) => { R.curve.getPointAt(clamp(m / R.len, 0, 1), c); o.x = c.x; o.z = c.z; } }; },
   drive: (fn) => { drive = fn; }, set aim(v) { aim = v; }, set scale(v) { pixels = v; }, get buildings() { return buildingsMesh; }, set hour(h) { tNow = h; applyTime(true); },
   settings: () => ({ farBuildingsSimplified: PERF.lod, lowerResolutionWhileMoving: PERF.dynres, smoothEdges: PERF.aa, clouds: fog.params ? { quality: fog.params.quality, resolution: fog.params.res, steps: fog.params.steps } : null, cut: Number.isFinite(LODS.cut) ? LODS.cut : null }),

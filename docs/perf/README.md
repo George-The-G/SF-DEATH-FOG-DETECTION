@@ -33,6 +33,21 @@ The file holds the graphics chip's name, browser, screen size and settings, and 
 
 Without a person: `node tools/play/bench.cjs run out.json "beta=1" --pictures 40 --shots dir`. A machine without a graphics card gives valid counts and pictures; its times say nothing about a phone. The weather comes from `tools/play/bench_weather.py`. Whoever changes the flight, the weather or the steps raises `BENCH`, and older files can no longer be compared.
 
+## The ride benchmark (every run, real devices)
+Settings > Performance > Run benchmark > **Skate the runs instead** (beta only; also `?beta=1&bench=ride`). Only when someone asks for it; nothing runs it by itself. A simulated skater goes down the real runs at a speed worked out from slope and bends (`site/v3/play/bench_path.js`), at a fixed hour in a made-up fair day, so two runs draw the same.
+- **Quick, every run**: about every 300 m (6 to 24 places a run) the skater stops, and one picture is timed as fast as the device can draw it: whole, without plants, buildings, road, people, ground or clouds, and with half the pixels. "Room for 80 fps" is 1000 / that time. The roads open one after the other by themselves; one that does not load is listed as not measured and the rest go on.
+  A phone's chip runs up to three times slower while little is asked of it, so every stop is drawn for a moment before it is timed. Still look at `swing` before believing a small difference.
+- **Full, this run**: also the whole ride at the screen's own pace, with the frame rate per 100 m and the slowest places. As long as a real ride.
+
+The ride is not the player's: while the benchmark has the page, nothing the game keeps (metres, place, hints) changes. If the page is hidden or the phone is turned, the ride waits, goes on when it is back as it was, and quick measures that place again. Stop shows the runs that are done.
+
+The file has one entry a run: `stops` (ms, page's own code, game work, triangles, draw calls, each part's `without`), `ride` (full only), `memory` (shapes and pictures of the scene), `load` (time and download). `read` in the file explains the fields. Whoever changes what is measured raises `RIDE_BENCH`. `screenKeptOn` false: the browser let the screen go dark by itself (as in low power mode); set the phone's auto-lock to never.
+
+`node tools/play/ride_bench.mjs` works without a device:
+- `count out.json` counts triangles, draw calls, memory and download on every run, several at once, in about 75 seconds. The same code always gives the same counts. It times nothing.
+- `estimate device.json counts.json [before.json]` turns counts into frame times with the prices found in a file from that device. It first prints how far off it is on runs it was not told about, for whole pictures and for the saving when a part is left out: do not trust a gain smaller than that. Counts did not predict the phone once before (hiding unseen buildings), so measure on the device before building for speed.
+- `compare a.json b.json` puts two files side by side.
+
 ## Counting triangles without a device
 `node tools/perfbench.cjs "beta=1&lod=0"` vs `lod=1` (needs Playwright; set `THREE_DIR` to an unpacked three@0.160.0 if the CDN is blocked). Counts only: headless software GL gives no usable frame times. Baseline in `baseline.json` (taken before the angle/height factor and contact quad: whole city 0.58 M triangles then, about 0.91 M now).
 

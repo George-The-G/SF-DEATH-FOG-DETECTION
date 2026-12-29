@@ -1,5 +1,6 @@
 /* In-run display: speed and time top left, score and combo top centre, progress along the top edge. Every field is optional. */
 import { formatTime, wholeTime } from './menu.js';
+import { padHere, padInUse } from './pad.js';
 
 export const MPH = 2.236936;
 const DRIFT_IDS = new Set([30, 36, 37, 38, 40]); // drift trick ids in sim/tricks.js
@@ -29,15 +30,16 @@ export function createHud({ doc = document, root = doc.body, tidy = false } = {}
   /* what the player presses to drift, on whatever they are holding */
   const driftKey = () => {
     if (doc.querySelector('.df-touch:not([hidden])')) return 'Drift';
-    try { if ([...(win.navigator.getGamepads?.() || [])].some(Boolean)) return 'RB'; } catch { /* no gamepad API */ }
+    if (!padHere(doc)) try { if ([...(win.navigator.getGamepads?.() || [])].some(Boolean)) return 'RB'; } catch { /* no gamepad API */ }
     return 'Space';
   };
   /* until the first good drift, say how to do one */
   const coach = (s) => {
     if (praising) return;
-    const thumb = oneThumb(), off = !api.hints || (thumb && !twoSticks()) || (learned && (popped || !thumb)) || (doc.body.dataset.dfKind || 'skater') !== 'skater' || !!s.riding; // in a bus or the film car a drift costs you
+    const pad = padInUse(doc), thumb = oneThumb() && !pad, off = !api.hints || (thumb && !twoSticks()) || (learned && (popped || !thumb)) || (doc.body.dataset.dfKind || 'skater') !== 'skater' || !!s.riding; // in a bus or the film car a drift costs you
     n.coach.hidden = off;
     if (off) return;
+    if (pad) { set(n.coach, (s.speed || 0) < 3 ? 'Hold A to push' : s.drift ? 'Hold the left stick over to keep it sliding' : 'Flick the right stick to a side to slide'); return; }
     if (thumb) { set(n.coach, (s.speed || 0) < 3 ? 'Tap Push to get going' : learned ? 'Flick the right stick up to ollie, and to a side to flip' : s.drift ? (s.drift.level >= 1 ? 'Back to the middle for a boost!' : 'Keep your thumb out there…') : 'Flick the right stick to a side to slide'); return; }
     set(n.coach, s.drift ? (s.drift.level >= 1 ? 'Let go for a boost!' : 'Keep steering…')
       : (s.speed || 0) < 4 ? `Push forward, then hold ${driftKey()} and steer` : `Hold ${driftKey()} and steer`);

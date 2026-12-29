@@ -5,6 +5,7 @@ game data file a ?v=<hash of all of them> address: the hash changes exactly when
 downloaded again in between. Stamped, wherever they are named as a quoted path in index.html, game.html, overworld.html and the scripts of the viewer, city/, clouds/, play/ and game/: relative .js paths,
 .css paths, and game/data/ files, also those that game/data/roads.json names. Every place that loads a script must get the same address, or the browser runs it twice.
 Also writes version.json ({version, commit, changed}), which the "(i)" pop-up shows; the commit comes from $DEATHFOG_COMMIT as "<hash> <ISO date>".
+Also writes game/tracks/files.json, what a level needs with sizes and hashes (site/v3/held.js), and names the scripts of a level in game.html, so that on beta they are asked for all at once instead of one finding the next.
 Idempotent (an existing ?v= is replaced). Usage: python3 live_ci/stamp_version.py [site/v3]"""
 import hashlib
 import json
@@ -35,6 +36,54 @@ def files(root):
     return sorted(out)
 
 
+AHEAD = re.compile(r"<!-- scripts ahead.*?-->(?:\n<script>.*?</script>)?", re.S)
+LINKS = re.compile(r"""(['"])(\.{1,2}/[\w./-]+\.js)(?:\?v=[0-9a-f]+)?\1""")
+APART = ("play/", "game/stubs/", "clouds/film.js", "clouds/switch.js")      # opened by hand only
+
+
+def scripts(root, first="game/main.js"):
+    """Every script a level can come to, from the first one on, in the order they are found."""
+    out, todo = [], [first]
+    while todo:
+        name = todo.pop(0)
+        if name in out or name.startswith(APART) or not os.path.isfile(os.path.join(root, name)):
+            continue
+        out.append(name)
+        with open(os.path.join(root, name), encoding="utf-8") as f:
+            todo += [os.path.normpath(os.path.join(os.path.dirname(name), m[2])).replace(os.sep, "/") for m in LINKS.finditer(f.read())]
+    return out
+
+
+def roads(root):
+    """{level: {file: [bytes, hash]}}: what the game reads of each level. Its picture for the list and what it was made from are not among it, nor the plain trees where the standing ones are."""
+    out, top = {}, os.path.join(root, "game", "tracks")
+    for d in sorted(os.listdir(top)) if os.path.isdir(top) else []:
+        if not os.path.isfile(os.path.join(top, d, "meta.json")):
+            continue
+        names = [n for n in sorted(os.listdir(os.path.join(top, d))) if os.path.isfile(os.path.join(top, d, n)) and n != "preview.jpg"]
+        out[d] = {}
+        for n in [n for n in names if n != "trees.bin" or "stand.bin" not in names]:
+            with open(os.path.join(top, d, n), "rb") as f:
+                raw = f.read()
+            out[d][n] = [len(raw), hashlib.sha1(raw).hexdigest()[:16]]
+    return out
+
+
+def ahead(root, q):
+    """game/tracks/files.json, and the scripts of a level in game.html."""
+    page = os.path.join(root, "game.html")
+    if not os.path.exists(page):
+        return
+    with open(page, "rb") as f:
+        text = f.read().decode("utf-8")
+    code = [n + q for n in scripts(root)] + re.findall(r'"three": "([^"]+)"', text)
+    with open(os.path.join(root, "game", "tracks", "files.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"v": q[3:], "code": code, "roads": roads(root)}, f, separators=(",", ":"))
+    tell = "<!-- scripts ahead -->\n<script>if (/[?&]beta=1(&|$)/.test(location.search) && !/-ahead/.test(location.search)) for (const u of %s) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: u }));</script>" % json.dumps(code, separators=(",", ":"))
+    with open(page, "wb") as f:
+        f.write(AHEAD.sub(lambda m: tell, text, count=1).encode("utf-8"))
+
+
 def version(root):
     h = hashlib.sha1()
     for name in files(root):
@@ -59,6 +108,7 @@ def stamp(root="site/v3"):
         if text != old:
             with open(path, "wb") as f:      # bytes: keep LF
                 f.write(text.encode("utf-8"))
+    ahead(root, q)
     commit, _, changed = os.environ.get("DEATHFOG_COMMIT", "").strip().partition(" ")
     with open(os.path.join(root, "version.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump({"version": v, "commit": commit[:10], "changed": changed}, f)
