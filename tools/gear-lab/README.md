@@ -27,6 +27,8 @@ node tools/gear-lab/calibrate.mjs                       where the three calibrat
 
 Units are SI inside (m, N, Pa, m/s, C). `y` across a wheel is positive toward the board.
 
+Bushings, washers and seats: [BUSHINGS.md](BUSHINGS.md).
+
 ## Where each input comes from
 
 Every constant in the code carries one of these.
@@ -81,5 +83,5 @@ What it says, with that in mind:
 - Wear, break-in and the skin of a new wheel. Tread that stays warm from one slide to the next (the table takes a tread temperature, nothing computes it).
 - Wet roads.
 - Hook-up after a slide as a process in time. The curves are steady states.
-- Bushings, washers, pivot cup, truck, deck: next, see the plan.
+- Pivot cup, truck, deck: next, see the plan.
 - The live game reads nothing from here yet.
