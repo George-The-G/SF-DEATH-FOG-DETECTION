@@ -3,16 +3,11 @@
    from the recording just before each braking zone, makes the same total force there. The recorded slide angle is not
    a target. Each Metcalf run is left out in turn and predicted from the other two.
    Usage: node tools/calibration/fit_basics.mjs */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { PRESETS } from '../../site/v3/game/skater/hardware.js';
-import { loadTrackCourse, alignRunToRoad, evalRollout, loadHistoricWind, envForRun } from './loss.mjs';
+import { loadTrackCourse, loadRuns, evalRollout, loadHistoricWind, envForRun } from './loss.mjs';
 import { applyCalibrationParams, makeTrackingPilot } from './fit_run.mjs';
 import { dragWindows, stretches } from './validity.mjs';
 
-const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-const MAIN_ROOT = ROOT.includes('_worktrees') ? resolve(ROOT, '..', '..') : ROOT;
 const MASS = 94.5; // rider and board, kg
 
 /** PR 276's fit, for comparison. */
@@ -75,10 +70,10 @@ function fitSlide(jobs, base) {
 const wind = loadHistoricWind();
 const load = (track, file) => {
   const course = loadTrackCourse(track);
-  return JSON.parse(readFileSync(resolve(MAIN_ROOT, 'data', 'calibration', file), 'utf8')).runs.map((raw) => {
-    const run = alignRunToRoad(course, raw), env = envForRun(wind, raw.id), t = (i) => run.samples[i].t;
+  return loadRuns(course, file).map((run) => {
+    const env = envForRun(wind, run.id), t = (i) => run.samples[i].t;
     const zones = stretches(run.samples, 'brake', 0.4).filter((e) => run.samples[e.i0].speed > 8).map((e) => ({ t0: t(e.i0), t1: t(e.i1), s: run.samples[e.i0].s }));
-    return { course, run, env, id: raw.id, zones, drag: dragWindows(course, run, { env, mass: MASS, crr: GAME.crr }) };
+    return { course, run, env, id: run.id, zones, drag: dragWindows(course, run, { env, mass: MASS, crr: GAME.crr }) };
   });
 };
 const metcalf = load('san-jose-r4w', 'metcalf_runs.json'), hwy = load('hwy35-skyline-r4w', 'hwy35_runs.json');

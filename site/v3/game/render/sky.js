@@ -35,15 +35,18 @@ export function litFraction(minute) {
   return 0.2;
 }
 
-const HAZE_VS = `varying vec2 vNdc; void main(){ vNdc = position.xy; gl_Position = vec4(position.xy, .999, 1.); }`;
+/* The band is a flat sheet across the view. In the city it stands at depth .999, about 600 m ahead. On a level (uBack) it lies behind all land: there one sees for miles, and a sheet in front of the
+   far hills cuts them off along a line that moves as the camera turns. The scene fog grows with the distance and is all the haze the land needs. */
+const HAZE_VS = `varying vec2 vNdc; uniform float uBack; void main(){ vNdc = position.xy; gl_Position = vec4(position.xy, mix(.999, 1., uBack), 1.); }`;
+const BACK_FROM = 0.12; // fog below which a level's sky needs no band: the clouds bring their own haze (skydeck.js)
 const HAZE_FS = `precision highp float;
   varying vec2 vNdc;
-  uniform mat4 uInvProj; uniform mat3 uCamRot; uniform vec3 uFog, uGlow; uniform float uFogAmt, uMix, uClear;
+  uniform mat4 uInvProj; uniform mat3 uCamRot; uniform vec3 uFog, uGlow; uniform float uFogAmt, uMix, uClear, uBack;
   void main(){
     vec4 v = uInvProj * vec4(vNdc, 1., 1.);
     float up = normalize(uCamRot * (v.xyz / v.w)).y;
     float band = 1. - smoothstep(0., .08 + uFogAmt * .7, up);      // fog climbs the sky as it thickens
-    band *= mix(1., smoothstep(0., .2, uFogAmt), uClear);           // clear air: no band without fog
+    band *= mix(1., smoothstep(${BACK_FROM.toFixed(2)} * uBack, .2 + .15 * uBack, uFogAmt), uClear);           // clear air: no band without fog
     float a = uMix * max(band, smoothstep(.12, .75, uFogAmt) * .9);     // thick enough, it takes the stars too
     vec3 col = uFog + uGlow * (1. - smoothstep(0., .3, up)) * (1. - smoothstep(-.1, 0., -up));
     gl_FragColor = vec4(mix(col / 12.92, pow((col + .055) / 1.055, vec3(2.4)), step(.04045, col)), a);
@@ -63,23 +66,25 @@ export function createSky({ THREE, scene, camera, renderer, starsUrl = 'stars.bi
   const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 2.2), key = new THREE.DirectionalLight(0xffffff, 1.6);
   if (!shared) scene.add(hemi, key);
 
-  const uni = { uInvProj: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix3() }, uFog: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFogAmt: { value: 0.4 }, uMix: { value: 1 }, uClear: { value: 0 } };
+  const uni = { uInvProj: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix3() }, uFog: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFogAmt: { value: 0.4 }, uMix: { value: 1 }, uClear: { value: 0 }, uBack: { value: 0 } };
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const mat = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: HAZE_VS, fragmentShader: HAZE_FS, transparent: true, depthWrite: false, depthTest: true });
-  const haze = new THREE.Mesh(geo, mat); haze.frustumCulled = false; haze.renderOrder = -900; scene.add(haze);
+  const haze = new THREE.Mesh(geo, mat); haze.frustumCulled = false; haze.renderOrder = -900; haze.name = 'haze-band'; scene.add(haze);
+  let flat = false; haze.userData.setFlat = (v) => { flat = v; apply(); }; // the playground's way back to the sheet, to compare (play/level.js)
 
   let amount = 0.4, cloud = 0, draw = (QUALITY[quality] || QUALITY.med).draw, minute = 21 * 60, sunEl = -30;
   const L = { night: 1, litFraction: 0.35, key: new THREE.Color(), keyDir: new THREE.Vector3(0.4, 0.8, 0.35).normalize(), sky: new THREE.Color(), ground: new THREE.Color(), fogColor: new THREE.Color() };
 
   /* clear air: only fog that is there is drawn. Otherwise the view ends at the draw distance in any weather, and gray haze stands in for low cloud */
   const seen = () => (clear ? Math.max(0, amount - CLEAR_FOG) / (1 - CLEAR_FOG) : amount), density = () => fogDensity(seen(), clear ? CLEAR_DRAW : draw) * mix;
+  const showBand = () => { haze.visible = mix > 0.002 && !(uni.uBack.value && uni.uFogAmt.value <= BACK_FROM); }; // a pass over the whole screen less where nothing would show
   function apply() {
     const c = lightFor(sunEl, amount, cloud, bright), srgb = THREE.SRGBColorSpace;
     L.night = c.night; L.litFraction = litFraction(minute);
     L.fogColor.setRGB(...c.fogColor, srgb); L.sky.setRGB(...c.skyLight, srgb); L.ground.setRGB(...c.ground, srgb); L.key.setRGB(...c.keyColor, srgb);
     fog.color.copy(L.fogColor); fog.density = density();
     uni.uFog.value.setRGB(...c.fogColor); // the haze shader writes to the screen directly, so it takes the sRGB values
-    uni.uGlow.value.setRGB(0.20 * c.night, 0.10 * c.night, 0.04 * c.night); uni.uClear.value = clear ? 1 : 0; uni.uFogAmt.value = clear ? seen() : Math.max(amount, 0.62 * cloud); // low cloud closes the sky as thick fog does, without hiding the street
+    uni.uGlow.value.setRGB(0.20 * c.night, 0.10 * c.night, 0.04 * c.night); uni.uClear.value = clear ? 1 : 0; uni.uFogAmt.value = clear ? seen() : Math.max(amount, 0.62 * cloud); uni.uBack.value = bright && clear && !flat ? 1 : 0; showBand(); // low cloud closes the sky as thick fog does, without hiding the street
     scene.userData.gameLight = L;
     hemi.color.copy(L.sky); hemi.groundColor.copy(L.ground); key.color.copy(L.key); key.position.copy(L.keyDir).multiplyScalar(100);
   }
@@ -110,7 +115,7 @@ export function createSky({ THREE, scene, camera, renderer, starsUrl = 'stars.bi
     setFog(v) { amount = Math.min(1, Math.max(0, v)); apply(); },
     /** Low cloud cover, 0..1: a grey sky and softer light. */
     setCloud(v) { if (Math.abs(v - cloud) > 0.005) { cloud = v; apply(); } },
-    setMix(k) { mix = k; uni.uMix.value = k; haze.visible = k > 0.002; fog.density = density(); },
+    setMix(k) { mix = k; uni.uMix.value = k; showBand(); fog.density = density(); },
     /** true: see as far as the air allows. Needs the clouds themselves in the sky (fog2.js), since no haze stands in for them. */
     setClear(v) { if (v !== clear) { clear = v; apply(); } },
     /** true: the light of clear mountain air, for a level (see lightFor). */

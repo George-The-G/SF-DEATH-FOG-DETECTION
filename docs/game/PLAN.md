@@ -2,7 +2,7 @@
 
 Purpose: where the game stands, what is being built and what comes next.
 Status: current
-Last verified: 2026-12-26 07:25 UTC, at 4796a0c
+Last verified: 2026-12-28, at cbb0f45
 
 What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRACTS.md). Testing: [PLAYTEST.md](PLAYTEST.md). Multiplayer: [NETWORK.md](NETWORK.md).
 
@@ -45,7 +45,7 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | One-thumb buses and cars, scheduled stop times | live (PR 117) | headless browser at phone size |
 | Clearer pause menu; less slide dust | live (PRs 120, 122) | simulated browser with an iPhone's edges |
 | Filming other skaters from your board | live (PR 121) | tests |
-| Clips: watch, trim and share what you filmed | live (PR 187); camera options on beta | tests, desktop browser |
+| Clips: watch, trim and share what you filmed | live (PRs 187, 273) | tests, desktop browser |
 | Street weather switch: plain roads from above | live (PR 123) | headless browser |
 | Skaters on every street, and on foot | live (PRs 124, 127) | tests |
 | Trick lessons that show the swipe, hints switch | live (PR 126) | tests ride every path as drawn |
@@ -53,26 +53,38 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Clouds as one sky, with haze from the weather | live | pictures against satellite; not on a phone |
 | Laser city: buildings and freeways from the laser survey | live (PR 187) | headless browser |
 | Benchmark flight in settings, "How it works" page, playgrounds with a journal | live | headless browser |
-| New skater replaces the old one: balance and weight instead of key poses | beta (PR 194) | tests; George on beta |
-| Slide grabs; any height held in a lean, slow turns as wide as the trucks allow | beta (PRs 199, 202) | tests; George likes the second |
-| Nose-up pivot; walking and running, with turns at a run | beta (PRs 204, 205, 208) | tests; George on the first walk |
-| Balancing arms, grabs with names, the held big push | beta (PRs 209, 211) | tests; not judged by George |
-| Trick practice: Reset, a thumb hint that stays, your own swipes | beta (PR 218) | tests; not on a phone |
-| Natural crowds, short queues at bus stops, a rare parade | beta (PR 210) | tests |
-| Shorter menus, a top bar that names the hill, Hide hints | beta (PRs 217, 224) | browser at iPhone size |
-| Solid parked cars, knocked aside by a fast bus | beta (PR 213) | tests; not on a phone |
-| Strength limit | beta (PR 226) | tests; George on the test page |
-| One gesture for 180, 270 and 360 | beta (PR 230) | tests; George: "Spins feel great for beta now" |
-| One fixed grab cross with quiet names; bigger pushes with counter-swinging arms | beta (PRs 223, 231, 232) | tests; not judged by George |
-| Skater page: clothes, board, strength and style | beta (PR 228) | browser at phone size |
+| New skater replaces the old one: balance and weight instead of key poses | live (PR 194) | tests; George on beta |
+| Slide grabs; any height held in a lean, slow turns as wide as the trucks allow | live (PRs 199, 202) | tests; George likes the second |
+| Nose-up pivot; walking and running, with turns at a run | live (PRs 204, 205, 208) | tests; George on the first walk |
+| Balancing arms, grabs with names, the held big push | live (PRs 209, 211) | tests; not judged by George |
+| Trick practice: Reset, a thumb hint that stays, your own swipes | live (PR 218) | tests; not on a phone |
+| Natural crowds, short queues at bus stops, a rare parade | live (PR 210) | tests |
+| Shorter menus, a top bar that names the hill, Hide hints | live (PRs 217, 224) | browser at iPhone size |
+| Solid parked cars, knocked aside by a fast bus | live (PR 213) | tests; not on a phone |
+| Strength limit | live (PR 226) | tests; George on the test page |
+| One gesture for 180, 270 and 360 | live (PR 230) | tests; George: "Spins feel great for beta now" |
+| One fixed grab cross with quiet names; bigger pushes with counter-swinging arms | live (PRs 223, 231, 232) | tests; not judged by George |
+| Skater page: clothes, board, strength and style | live (PR 228) | browser at phone size |
 | Smooth street weather; map buttons clear of the bottom bar | live (PRs 215, 212) | headless browser |
-| 295,000 trees at every height, real street kinds | beta (PRs 195, 200, 214) | headless browser; George on the first part |
-| Real power lines and Muni wires | beta (PR 196) | headless browser |
+| 295,000 trees at every height, real street kinds | live (PRs 195, 200, 214) | headless browser; George on the first part |
+| Real power lines and Muni wires | live (PR 196) | headless browser |
+| Real speeds for everyone; real street widths citywide | live (PR 273) | tests; widths not judged by George |
+| Overworld with four generated roads, end zone, hilltop options and events | live (PR 273) | George on beta |
+| Online with friends: names, outfits, crews, shared events | live (PR 273) | George with one other person on beta; not two people on live |
+| Tool to build new roads in batches | on George's PC (PR 270) | tests |
+| Realistic skater: simulated board and body, with pushes, flips, walking and falls | beta (PRs 277, 280, 295) | tests; George on beta |
+| Swipes that move his body, held checks, calmer wobble | beta (PRs 287, 288, 291, 294) | tests; George on the second |
+| Arms in tricks; top push speed, 20 mph by default | beta (PRs 299, 300) | tests; not judged by George |
+| Seven generated levels from one generator, on measured asphalt | beta (PRs 289, 293) | tests; George on HWY 35 |
+| Ground, color, walls, brush and poles beside generated roads | beta (PR 306) | pictures; George on Tuna Canyon |
+| Round buildings on generated levels | beta (PR 296) | tests, pictures |
+| Several drop-ins and ends per road; the level tool; the map glides to a road | beta (PR 298) | tests; George: the tool looks a lot better |
+| Get out of vehicles, short menus, one message, one scores page | beta (PR 303) | tests, pictures; not judged by George |
 | Bare view: one look for the app and the game | landed | screenshots at four sizes; not read outdoors |
 
-Everything above not marked beta is on the [live site](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/). The first release went out on 2026-12-23 at 10:12 UTC (PR 116), the second at 10:56 UTC (PR 129), and online play at about 13:03 UTC (PR 136). The last one that changed the normal page is PR 216 (2026-12-26 04:56 UTC). [Beta](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/?beta=1) is at PR 237 (07:08 UTC), version 03db38758b.
+Everything above marked live is on the [live site](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/), version 3d03727011 since 2026-12-27 about 06:10 UTC (PR 273). New work goes first to [beta](https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/), a site of its own.
 
-Checked for this update: of 727 tests (game and viewer), 686 pass, none fail and 41 are skipped in a cloud container.
+Checked for the release of 27 December: of 899 tests (game and viewer), 854 pass, none fail and 45 are skipped in a cloud container.
 
 ### What became of the road problems
 
@@ -86,28 +98,24 @@ Checked for this update: of 727 tests (game and viewer), 686 pass, none fail and
 
 ## 2. Work now
 
-George rides beta and the test pages, and what he says drives this list. He agreed the order on 2026-12-25.
+- **The realistic skater's body:** one body for physics and drawing, trained again, "Move the body" the only way to swipe. Built, waiting for its review for beta.
+- **Computer rider:** George agreed that the latest ride's pre-carve looks right. Next, the new body is tested on a second rider's three roads, then a rider fast enough to ride live.
+- **Generated roads that match real places:** painted lane lines, power lines and build rules for objects, curbs and marker posts on Tuna Canyon (to be switched on for George to judge), and plants that neither float nor pop in.
+- **Feeling of speed:** a faster follow camera with sliders.
 
-**Getting the new skater ready for everyone** is next. Falls from slides were tried and parked by George (draft PR 243, [SKATING.md](SKATING.md) section 6). Weight on the trucks is done (PR 239, on beta), approved by George on the skating test page.
+**Parked by George:** falls from slides, two sticks and building fronts.
 
-**Building fronts** are parked by George (PR 234, a draft).
+## 3. Next
 
-**Wires on beta** break into dashes in front of the clouds, and trees get a pale edge. Open.
-
-## 3. Next, in order
-
-1. **Ready for everyone:** online play with the new skater (two sticks parked by George), smooth on George's phone.
-2. **One release to the normal page,** with patch notes, only on George's yes.
-
-After that: online play in the new city, activities beyond the six runs, filming and riding with real players, a traffic setting, and room for more than 20 online.
-
-Later: players from outside the home network, looks for the rest of the city, racing your own saved ride, checked leaderboards.
+1. **One release to the normal page** of what George likes on beta, only on his yes. It also carries fixes waiting for live: the thumb after linked slides, missing asphalt far along long streets, and the skater looking up the road when sliding switch.
+2. **Motion capture** from skating video, once the new body is on beta.
+3. **Later:** online play in the new city, activities beyond the six runs, filming and riding with real players, a traffic setting in the city, and room for more than 20 online.
 
 ## 4. How work runs
 
 - Pull requests target `claude/project-thread-3tee9c`, never `v3-dev` or `main`: the site deploys from those.
 - **New work must not collide with existing work (George).** Own files first. Agree changes to shared or viewer files with the integrator before making them.
-- One adversarial review per PR. Since 2026-12-25 reviewed changes that leave the normal page as it is may go to beta without asking (George). Anything that changes the normal page needs his yes each time.
+- One adversarial review per PR. Tested and reviewed work may go to beta, a site of its own, without asking, and George judges it there; a playground or test page is an option, not a step (George, 2026-12-28). Anything that changes the normal page needs his yes each time.
 - Opus 5.6 for simulation, roads, network and integration. Sonnet 5.6 for looks, menus, models and sound. About eight threads at most, and mind the account's usage limit.
 - When something major lands, update section 1, DESIGN.md if players notice it, and the roadmap page.
 
@@ -115,13 +123,13 @@ Later: players from outside the home network, looks for the rest of the city, ra
 
 | What | For |
 |---|---|
-| How the latest controls feel, and smoothness and heat on the phone in fog | Tuning |
-| His verdict on slide grabs, pivot, running, pushes, trick practice and the skater page | The new skater |
-| Whether more strength should also push harder and jump higher | The strength slider |
-| Whether the shorter menus are good enough for everyone | The normal page |
-| Approval of each release that changes the normal page | Merging into `v3-dev` publishes both pages |
-| Whether there should be activities beyond the six runs | What to build next in the world |
-| A minute online on his iPhone | Safari has never been tried with the server |
+| The follow camera slider values he likes, from the test page | The camera's defaults |
+| A skating clip of 20 to 30 seconds that he filmed or may use | Trying motion capture |
+| Ride videos of Metcalf, Montevina and lower Tuna Canyon that he filmed or may use | Roads with few or no street photos |
+| Allow `imagery.nationalmap.gov` in the cloud network settings | Sharper aerial photos for road colors |
+| How the city feels with real street widths and real speeds, on his phone | Tuning |
+| Two people riding together on the live page | It has only been tried on beta |
+| Approval of each release that changes the normal page | Merging into `v3-dev` publishes live |
 
 Outside the game: PR 25, building detail data for the weather app, has been open against `v3-dev` since November. It may help the bird's-eye view, so check whether to use it before anyone merges or closes it.
 

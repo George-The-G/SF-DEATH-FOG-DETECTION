@@ -1,6 +1,8 @@
 """The road measured from laser points (tools/tracks/pavement.py): middle of the asphalt, height and camber."""
 from __future__ import annotations
 
+import gzip
+import json
 import math
 import sys
 import unittest
@@ -13,7 +15,7 @@ try:
     import numpy as np
 
     from roadshape import shape_roads
-    from tools.tracks.pavement import depth_for, survey_roads
+    from tools.tracks.pavement import depth_for, resample, survey_roads
 except ImportError as e:
     raise unittest.SkipTest(f"needs the map packages: {e}") from e
 
@@ -59,6 +61,51 @@ def test_road_is_moved_onto_the_asphalt_with_its_own_height_and_camber():
     assert np.abs(off).max() < 0.5, f"line {np.abs(off).max():.2f} m beside the middle"
     assert np.abs(q[:, 2] - (100 - GRADE * R * a + BANK * off)).max() < 0.08
     assert np.abs(q[:, 3] + BANK).max() < 0.012, f"camber {q[:, 3].min():.3f}..{q[:, 3].max():.3f}, expected {-BANK}"
+
+
+def _hairpin(r, leg=60.0, n=90000):
+    """Laser points of a hairpin of radius r, wider at its top, on ground that slopes along the bend. -> (bend(s, out), points)."""
+    rng = np.random.default_rng(5)
+
+    def bend(s, out):
+        """Place at s along the middle (legs, then half a circle between them) and out metres to its outside."""
+        a = np.clip((s - leg) / r, 0, np.pi)
+        x = np.where(s < leg, s, np.where(s > leg + np.pi * r, 2 * leg + np.pi * r - s, leg)) + (r + out) * np.sin(a)
+        return np.column_stack([x, -(r + out) * np.cos(a)])
+
+    s, out = rng.uniform(0, 2 * leg + np.pi * r, n), rng.uniform(-9, 14, n)
+    half = 3.5 + 2.0 * np.exp(-(((s - leg - np.pi * r / 2) / 10) ** 2))
+    road = np.abs(out) < half
+    h = 100 - 0.05 * s + 0.08 * out + np.where(road, 0, rng.normal(0, 0.15, n)) + rng.normal(0, 0.015, n)
+    shade = np.where(road, 20.0, rng.uniform(20, 70, n)) + np.where(np.abs(out) < 0.2, 40, 0) + rng.normal(0, 2, n)
+    return bend, np.column_stack([bend(s, out), h, shade])
+
+
+def test_the_finished_road_keeps_a_measured_hairpin():
+    """The whole way from the map's line to the road that is drawn: shaping rounds a coarse map's bends, not measured ones."""
+    r, leg = 7.0, 60.0
+    bend, pts = _hairpin(r, leg)
+    line = bend(np.concatenate([[0, 20, 40], np.linspace(leg, leg + np.pi * r, 7), leg + np.pi * r + np.array([20, 40, leg])]), 0.0)
+    edges, pos, _ = _scene()
+    edges[0]["xy"], pos = line, {0: line[0].copy(), 1: line[-1].copy()}
+    road = survey_roads(edges, pos, {0}, pts, log=lambda *_: None)
+    shape_roads(edges, pos, road.wrap(lambda x, z: 100.0 + 0.0 * np.asarray(x, float)), log=lambda *_: None, smooth_m=8.0, smooth_plan=True)
+    q = edges[0]["pts"]
+    q = q[q[:, 0] > leg]
+    off = np.hypot(q[:, 0] - leg, q[:, 1]) - r
+    assert np.abs(off).max() < 1.0, f"road {np.abs(off).max():.1f} m beside the middle"
+
+
+def test_a_painted_edge_line_is_not_taken_for_the_middle():
+    """Metcalf Road's first bends, every fifth point of the public USGS survey (cm, brightness / 8): the edge lines are brighter than the middle one."""
+    z = json.loads(gzip.decompress(Path(__file__).with_name("road_bend_metcalf.json.gz").read_bytes()))  # middle: halfway between the two edge lines, read off across the road
+    pts, line, middle = np.array(z["pts"], float) / [100, 100, 100, 1], np.array(z["line"], float), np.array(z["middle"], float)
+    edges, _, _ = _scene()
+    edges[0]["xy"] = line
+    survey_roads(edges, {0: line[0].copy(), 1: line[-1].copy()}, {0}, pts, log=lambda *_: None)
+    q = resample(edges[0]["xy"], 0.1)[1]
+    off = np.hypot(*(middle[:, None] - q[None]).transpose(2, 0, 1)).min(1)
+    assert off.max() < 0.8, f"line {off.max():.1f} m beside the middle"
 
 
 def test_without_points_the_road_stays_as_the_map_has_it():

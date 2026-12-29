@@ -25,7 +25,7 @@ from pyproj import Transformer
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 
-UA = {"User-Agent": "deathfog-lidar-track/0.1"}
+UA = {"User-Agent": "generic-ept-client/1.0"}
 REACH_M = 15.0        # points kept to each side of the road
 SPACING_M = 0.3       # the survey is read down to this distance between points
 STEP_M = 2.0          # distance between measured places along the road
@@ -63,17 +63,18 @@ def resample(xy: np.ndarray, step: float) -> tuple[np.ndarray, np.ndarray]:
     return s, np.column_stack([np.interp(s, a, xy[:, 0]), np.interp(s, a, xy[:, 1])])
 
 
-def road_points(lines: list[np.ndarray], epsg: int, x0: float, y0: float, lidar_dir: Path, *, download: bool = True, log: Callable[[str], None] = print) -> np.ndarray | None:
-    """Ground points near the lines at full density, cached in lidar_dir. -> rows of x, z, height, brightness; None without a survey."""
+def road_points(lines: list[np.ndarray], epsg: int, x0: float, y0: float, lidar_dir: Path, *, reach: float = REACH_M, spacing: float = SPACING_M, cache: str = "road_points.npz", download: bool = True, every: bool = False, log: Callable[[str], None] = print) -> np.ndarray | None:
+    """Ground points near the lines at full density, cached in lidar_dir. -> rows of x, z, height, brightness; None without a survey.
+    every: all points but noise, plants and roofs too, with their class as a fifth column."""
     src_p = lidar_dir / "source.json"
     if not src_p.exists():
         return None
     base = json.loads(src_p.read_text(encoding="utf-8"))["base"]
     dense = np.concatenate([resample(xy, 3.0)[1] for xy in lines])
-    key = hashlib.sha256(json.dumps([base, epsg, x0, y0, REACH_M, SPACING_M]).encode() + np.round(dense, 1).tobytes()).hexdigest()[:16]
-    cache = lidar_dir / "road_points.npz"
-    if cache.exists():
-        with np.load(cache) as z:
+    key = hashlib.sha256(json.dumps([base, epsg, x0, y0, reach, spacing] + ["every"] * every).encode() + np.round(dense, 1).tobytes()).hexdigest()[:16]
+    kept = lidar_dir / cache
+    if kept.exists():
+        with np.load(kept) as z:
             if str(z["key"]) == key:
                 return z["pts"].astype(np.float64)
     if not download:
@@ -85,26 +86,27 @@ def road_points(lines: list[np.ndarray], epsg: int, x0: float, y0: float, lidar_
 
     ept = json.loads(_get(f"{base}/ept.json"))
     root = ept["bounds"]
-    depth = depth_for(root[3] - root[0], ept["span"], SPACING_M)
+    depth = depth_for(root[3] - root[0], ept["span"], spacing)
     fwd, back = Transformer.from_crs(epsg, 3857, always_xy=True), Transformer.from_crs(3857, epsg, always_xy=True)
     at = np.concatenate([resample(xy, 20.0)[1] for xy in lines])
     mx, my = fwd.transform(x0 + at[:, 0], y0 - at[:, 1])
-    half = (REACH_M + 11.0) * 1.4  # web mercator metres are longer than real ones: 1.4 is enough up to 44 degrees north
+    half = (reach + 11.0) * 1.4  # web mercator metres are longer than real ones: 1.4 is enough up to 44 degrees north
     keys = list(_walk_ept_squares(base, root, [(x - half, y - half, x + half, y + half, depth) for x, y in zip(mx, my)]))
     tree = cKDTree(dense)
 
     def grab(k: str) -> np.ndarray:
         las = laspy.read(io.BytesIO(_get(f"{base}/ept-data/{k}.laz")))
-        g = np.asarray(las.classification) == 2
+        cls = np.asarray(las.classification)
+        g = ~np.isin(cls, (7, 18)) if every else cls == 2
         ux, uy = back.transform(np.asarray(las.x)[g], np.asarray(las.y)[g])
         x, z = ux - x0, y0 - uy
-        near = np.isfinite(tree.query(np.column_stack([x, z]), distance_upper_bound=REACH_M)[0]) if len(x) else np.zeros(0, bool)
-        return np.column_stack([x, z, np.asarray(las.z)[g], np.asarray(las.intensity)[g]])[near]
+        near = np.isfinite(tree.query(np.column_stack([x, z]), distance_upper_bound=reach)[0]) if len(x) else np.zeros(0, bool)
+        return np.column_stack([x, z, np.asarray(las.z)[g], np.asarray(las.intensity)[g], *([cls[g]] if every else [])])[near]
 
     with cf.ThreadPoolExecutor(8) as pool:
-        pts = np.concatenate(list(pool.map(grab, keys)) or [np.zeros((0, 4))])
-    np.savez_compressed(cache, key=key, pts=pts)
-    log(f"road survey: {len(pts):,} ground points within {REACH_M:.0f} m of the road ({len(keys)} files, depth {depth})")
+        pts = np.concatenate(list(pool.map(grab, keys)) or [np.zeros((0, 5 if every else 4))])
+    np.savez_compressed(kept, key=key, pts=pts)
+    log(f"road survey: {len(pts):,} {"" if every else "ground "}points within {reach:.0f} m of the road ({len(keys)} files, depth {depth})")
     return pts
 
 
@@ -130,7 +132,7 @@ def _sums(v: np.ndarray, m: np.ndarray) -> np.ndarray:
 def find_middle(p: np.ndarray, pts: np.ndarray, half_w: float) -> np.ndarray:
     """How far right of the line the middle of the asphalt lies, for each place: one smooth path through all of them.
 
-    Asphalt is flat across, darker than the verges, and has bright paint in its middle. Flatness decides where dark brush grows beside the road."""
+    Asphalt is flat across, darker than the verges, and has bright paint in its middle, at its edges, or both. Flatness decides where dark brush grows beside the road."""
     cell, reach = 0.5, FIND_M + half_w + 2.0
     n_l = 2 * int(round(reach / cell)) + 1
     k, lat = _frame(p, pts)
@@ -153,17 +155,25 @@ def find_middle(p: np.ndarray, pts: np.ndarray, half_w: float) -> np.ndarray:
     x = np.arange(-round((half_w + 1.6) / cell), round((half_w + 1.6) / cell) + 1) * cell
     lane, verge, paint = (np.abs(x) > 0.6) & (np.abs(x) < half_w - 0.3), np.abs(x) > half_w + 0.3, np.abs(x) < 0.3
     score = nd.correlate1d(shade, lane / lane.sum() - 0.7 * verge / verge.sum() - 0.3 * paint / paint.sum(), axis=1, mode="nearest")
-    # how far the ground is from a straight line across the road, from sums over the points of each place (its grade taken out first)
+    # a bright line may also be an edge. A pair of them, one to each side, counts more than one below, so the middle wins
+    beside = np.abs(np.abs(np.arange(-3, 4) * cell) - 1.0) < 0.3
+    line = nd.correlate1d(shade, beside / beside.sum(), axis=1, mode="nearest") - shade
+    line = np.clip(nd.gaussian_filter1d(line, 8.0 / STEP_M, axis=0) - 0.12, 0, 0.4)  # paint is distinct and runs on; other bright spots do not
+    score += np.max([np.minimum(np.roll(line, w, axis=1), np.roll(line, -w, axis=1)) for w in range(round(2.5 / cell), round(4.0 / cell) + 1)], axis=0)
+    # how far the ground is from a plane, from sums over the points of each place (its grade taken out first)
     d = q[:, :2] - p[k]
     base = nd.median_filter(np.array([np.median(c) if len(c) else np.nan for c in np.split(q[np.argsort(k, kind="stable"), 2], np.cumsum(np.bincount(k, minlength=len(p)))[:-1])]), 5, mode="nearest")
     base = _bridge(base, len(p))
     grade = np.gradient(nd.gaussian_filter1d(base, 3.0), STEP_M)
-    h = q[:, 2] - base[k] - grade[k] * (d[:, 0] * r[:, 1] - d[:, 1] * r[:, 0])
-    at, m = (np.arange(n_l) - n_l // 2) * cell, np.abs(x) < half_w - 0.4
-    s1, sx, sh, sxx, sxh, shh = (_sums(grid(w), m) for w in (np.ones(len(q)), at[j], h, at[j] ** 2, at[j] * h, h * h))
+    al = d[:, 0] * r[:, 1] - d[:, 1] * r[:, 0]
+    h = q[:, 2] - base[k] - grade[k] * al
+    m, lt = np.abs(x) < half_w - 0.4, (j - n_l // 2) * cell
+    s1, sx, sa, sh, sxx, saa, sxa, sxh, sah, shh = (_sums(grid(w), m) for w in (np.ones(len(q)), lt, al, h, lt * lt, al * al, lt * al, lt * h, al * h, h * h))
     c = np.maximum(s1, 1)
-    vx, vxh, vh = sxx / c - (sx / c) ** 2, sxh / c - sx * sh / c ** 2, shh / c - (sh / c) ** 2
-    rough = np.sqrt(np.maximum(vh - vxh ** 2 / np.maximum(vx, 1e-6), 0))
+    vx, va, vxa = sxx / c - (sx / c) ** 2 + 1e-6, saa / c - (sa / c) ** 2 + 1e-6, sxa / c - sx * sa / c ** 2
+    vxh, vah, vh = sxh / c - sx * sh / c ** 2, sah / c - sa * sh / c ** 2, shh / c - (sh / c) ** 2
+    # a plane, not only a line across: on the outside of a bend one place sees a long piece of the road, with its own grade
+    rough = np.sqrt(np.maximum(vh - (vxh ** 2 * va - 2 * vxh * vah * vxa + vah ** 2 * vx) / np.maximum(vx * va - vxa ** 2, 1e-9), 0))
     rough = np.where((s1 >= 12) & (vx > 0.5), np.minimum(rough, 0.3), 0.15)
     offs = np.arange(-round(FIND_M / cell), round(FIND_M / cell) + 1)
     S = (score - 4.0 * rough)[:, offs + n_l // 2] - 0.01 * np.abs(offs * cell)  # when in doubt, the map
@@ -315,7 +325,7 @@ def survey_roads(edges: list[dict], pos: dict, route_edges: set[int], pts: np.nd
         p = moved[i][2]
         y, bank = fit_planes(p, pts)
         P.append(p), R.append(_normals(p)), Y.append(_bridge(y, int(MAX_GAP_M / STEP_M))), B.append(_bridge(bank, int(MAX_GAP_M / STEP_M)))
-        far = np.hypot(*(p - moved[i][0]).T)
+        far = cKDTree(resample(moved[i][0], 0.25)[1]).query(p)[0]
         log(f"road survey: edge {i}, {len(p) * STEP_M:.0f} m, {100 * np.isfinite(y).mean():.0f} % measured, line moved {np.median(far):.1f} m (at most {far.max():.1f})")
     if not P:
         return None

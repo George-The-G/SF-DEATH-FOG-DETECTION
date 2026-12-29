@@ -21,7 +21,8 @@ import { makeSession } from '../../site/v3/game/core/session.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
 import { createLoopback } from '../../site/v3/game/net/loopback.js';
 import { angDiff, atan2 } from '../../site/v3/game/core/dmath.js';
-import { TICK_HZ } from '../../site/v3/game/core/const.js';
+import { BTN, TICK_HZ } from '../../site/v3/game/core/const.js';
+import { WAIT } from '../../site/v3/game/ui/message.js';
 import { createPath, createRider, onNewSkater } from '../../tools/game/playtest/bots.mjs';
 
 const base = new URL('../../site/v3/', import.meta.url).href, read = async (u) => { const b = readFileSync(fileURLToPath(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
@@ -34,6 +35,8 @@ function make({ d }, mode, { route = d.routes[0], real = false, per5 = 0, seed =
   return createGame({ parts: { world, graph: d.graph, session, net: createLoopback(), traffic, npc, crowd, createBody, createPlayerBody, createScore }, mode, route: makeRoute(route) });
 }
 const skate = (g, kind = 'drifter') => { const r = g.route, bot = onNewSkater(createRider(kind, createPath(r.px.map((x, i) => ({ x, z: r.pz[i] }))), 1)); return () => bot.next(g.mode.body.s); };
+/* the same, but he does what the game says beside the road ("Pause, then Reset"), 2 s after it says so: measured ground falls away there as steeply as in real life, and climbing back takes up to 24 s */
+const heeds = (g, next = skate(g)) => { let off = 0; return () => { const i = next(); off = g.mode.body.s.onRoad ? 0 : off + 1; if (off < (WAIT + 2) * TICK_HZ) return i; off = 0; return { ...i, btn: BTN.RESPAWN }; }; };
 const steer = (b, x, z) => Math.max(-127, Math.min(127, Math.round(angDiff(atan2(z - b.z, x - b.x), b.h) * 200)));
 const chase = (g) => { const b = g.mode.body.s, q = g.mode.lens.target, want = q.speed + (Math.hypot(q.x - b.x, q.z - b.z) - 9) * 0.8; return { steer: steer(b, q.x, q.z), thr: b.speed < want ? 127 : b.speed > want + 2 ? -127 : 0, btn: 0 }; };
 /* down the road, into any car close ahead */
@@ -62,7 +65,7 @@ test('the cars of the bumper car are gone when the next game begins', () => {
 for (const real of [false, true]) {
   test(`a race stays a race on the longest road, ${real ? 'real speeds' : 'original physics'}`, () => {
     const L = LEVELS.reduce((a, q) => (q.d.routes[0].length > a.d.routes[0].length ? q : a)), g = make(L, race, { real, per5: 40 }); let far = 0;
-    const r = go(g, skate(g), Math.max(1500, g.route.length / 6), () => { far = Math.max(far, g.mode.pack.riders[0].s - g.mode.status.progress * g.route.length); });
+    const r = go(g, heeds(g), Math.max(1500, g.route.length / 6), () => { far = Math.max(far, g.mode.pack.riders[0].s - g.mode.status.progress * g.route.length); });
     assert.ok(r, `${L.id}: got down`); assert.ok(far < 330, `${L.id}: the leader was ${Math.round(far)} m ahead`); for (const q of g.mode.pack.riders) assert.ok(q.s > 0.8 * g.route.length, `${q.name} got only ${Math.round(q.s)} m`);
   });
   test(`a friend to film stays near all the way down, ${real ? 'real speeds' : 'original physics'}`, () => {

@@ -51,7 +51,7 @@ JSON text, except poses, snapshots and finished runs.
 | `cars` cars, floor (levels only) | `ev` of type `CARS` to everyone, when that changes anything |
 | `ping` | `pong` with the tick |
 | `ev` type, payload | `ev` to everyone, with `seq`, `tick` and `from` |
-| pose, 24 bytes (114 with the new skater, whose feet, hands and board go along) at 10 Hz, or 2 Hz with nobody within 200 m | batches: the nearest 20 players at 10 Hz, the rest at 2 Hz |
+| pose, 24 bytes (144 with the new skater, whose feet, hands and board go along) at 10 Hz, or 2 Hz with nobody within 200 m | batches: the nearest 20 players at 10 Hz, the rest at 2 Hz |
 | `sync` | snapshot of traffic and NPCs up to 2 s old, plus the events since |
 | `hash` every 10 s | nothing, or `resync` when it differs |
 | `run_start`, then the run with its inputs | `run`: confirmed, to everyone; not confirmed, to the sender only |
@@ -63,7 +63,7 @@ JSON text, except poses, snapshots and finished runs.
 
 ## Levels
 
-- A level (`game/tracks/`) can be ridden with others only where it is switched on: `online = true` in its .toml, from there `"online": true` in its `meta.json` (read by the page) and in its entry in `catalog.json` (read by the server). Without it the page offers neither Online nor a crew there. The page also needs the switch `friends`. Turning one on needs no work on the server: merging publishes it with that level's files.
+- A level (`game/tracks/`) can be ridden with others only where it is switched on: `online = true` in its `source/level.toml`, from there `"online": true` in its `meta.json` (read by the page) and in its entry in `catalog.json` (read by the server). Without it the page offers neither Online nor a crew there. The page also needs the switch `friends`. Turning one on needs no work on the server: merging publishes it with that level's files.
 - Each level has a session of its own, at `/relay?level=<id>`; on Cloudflare one Durable Object `level:<id>` for it and one for checking its runs. It ends 15 s after the last player has left (the city's: 60 s), because every open session uses up the free hours of all. Page, relay and checker make the level in one place, `world/level.js`.
 - The uphill traffic is everybody's. The first one there brings the number they had chosen; after that whoever moves the slider at the top changes it for all, and the others are told who did. Something that needs cars (the bumper car) asks for at least so many while it lasts (`floor`). Only the relay can order `CARS`. No car comes or goes within 260 m of anybody. The crowd is each player's own.
 - Parked cars are solid and nobody can move them (`world.parking.fixed`), because a knocked car would be on one device only.

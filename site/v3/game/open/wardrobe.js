@@ -4,18 +4,24 @@
 import { TABS } from './gear.js';
 import { JACKETS, DECKS, STANCES } from './me.js';
 import { createStudio } from './studio.js';
+import { MENU_ICONS } from '../../icons.js';
 
-const WON = { jacket: JACKETS, deck: DECKS }, css = (c) => `#${c.toString(16).padStart(6, '0')}`;
+const WON = { jacket: JACKETS, deck: DECKS }, FULL = 'deathfog.skater.full', css = (c) => `#${c.toString(16).padStart(6, '0')}`;
 
 export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = () => '', nickname = null, onClose = () => {}, make = createStudio }) {
   const win = doc.defaultView, el = doc.createElement('section'); el.className = 'df-ward'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Your skater');
-  el.innerHTML = `<div class="df-ward-view"><h2>Your skater</h2><p></p></div><div class="df-ward-side"><div class="df-ward-tabs" role="tablist">${TABS.map((t) => `<button type="button" role="tab" id="df-ward-${t.id}" data-tab="${t.id}" aria-controls="df-ward-rows">${t.name}</button>`).join('')}</div><div class="df-ward-rows" id="df-ward-rows" role="tabpanel"></div><div class="df-ward-foot"><button type="button" class="df-btn primary" data-done>Done</button></div></div>`;
+  el.innerHTML = `<div class="df-ward-view"><h2>Your skater</h2><p></p></div><div class="df-ward-side"><div class="df-ward-head"><div class="df-ward-tabs" role="tablist">${TABS.map((t) => `<button type="button" role="tab" id="df-ward-${t.id}" data-tab="${t.id}" aria-controls="df-ward-rows">${t.name}</button>`).join('')}</div><button type="button" class="df-ward-full" data-full></button></div><div class="df-ward-rows" id="df-ward-rows" role="tabpanel"></div><div class="df-ward-foot"><button type="button" class="df-btn primary" data-done>Done</button></div></div>`;
   root.appendChild(el); const [view, rows, tag] = ['.df-ward-view', '.df-ward-rows', 'p'].map((q) => el.querySelector(q));
   let studio = null, tab = TABS[0].id, back = null, on = false, prev = 0; const free = { x: 0, y: 0, w: 1, h: 1 };
 
+  /* the settings over the whole page, without the picture of him. Remembered on this device */
+  let full = false; const wide = el.querySelector('[data-full]');
+  function setFull(v) { full = v; el.classList.toggle('full', v); wide.innerHTML = MENU_ICONS[v ? 'less' : 'more']; wide.title = v ? 'Show skater' : 'Hide skater'; wide.setAttribute('aria-label', wide.title); }
+  try { setFull(win.localStorage.getItem(FULL) === '1'); } catch { setFull(false); }
+
   // @sec: rows
   const get = me.chosen, gear = () => new Proxy({}, { get: (_, k) => get(k) }), stars = () => me.stars();
-  const shown = (r) => !r.when || r.when(gear());
+  const shown = (r) => (!r.only || F?.[r.only]) && (!r.own || !F?.sim2 || get('setup') === 'own') && (!r.when || r.when(gear()));
   const pick = (r, list) => `<div class="df-ward-picks" role="group" aria-label="${r.name}">${list.map(([id, name]) => `<button type="button" data-key="${r.key}" data-v="${id}" aria-pressed="${get(r.key) === id}">${name}</button>`).join('')}</div>`;
   const colours = (r) => { const have = stars(); return `<div class="df-ward-colours" role="group" aria-label="${r.name}">${(WON[r.key] || r.list).map(([id, name, c, need = 0]) => { const no = need > have; return `<button type="button" data-key="${r.key}" data-v="${id}" aria-pressed="${get(r.key) === id}" aria-label="${name}${no ? `, needs ${need} stars` : ''}" title="${name}"${no ? ' disabled' : ''}><i class="${c === null ? 'none' : ''}"${c === null ? '' : ` style="background:${css(c)}"`}></i>${no ? `<small>★${need}</small>` : ''}</button>`; }).join('')}</div>`; };
   const range = (r) => `<div class="df-wheels"><small>${r.ends[0]}</small><input type="range" data-key="${r.key}" min="0" max="100" step="5" value="${Math.round(get(r.key) * 100)}" aria-label="${r.name}, from ${r.ends[0].toLowerCase()} to ${r.ends[1].toLowerCase()}"><small>${r.ends[1]}</small></div>`;
@@ -32,8 +38,8 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
   function turnTo(id, focus) { tab = id; rows.scrollTop = 0; draw(focus && `[data-tab="${id}"]`); studio?.show(id); }
   function choose(key, v) { if (me.choose(key, v)) draw(`[data-key="${key}"][data-v="${v}"]`); }
 
-  el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tab) turnTo(b.dataset.tab, true); else if (b.dataset.key) choose(b.dataset.key, b.dataset.v); else if ('done' in b.dataset) close(true); });
-  el.addEventListener('input', (e) => { const k = e.target.dataset.key; if (k) me.choose(k, e.target.value / 100); }); // not drawn again: the handle stays under the finger
+  el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tab) turnTo(b.dataset.tab, true); else if (b.dataset.key) choose(b.dataset.key, b.dataset.v); else if ('full' in b.dataset) { setFull(!full); try { win.localStorage.setItem(FULL, full ? '1' : '0'); } catch { /* storage blocked */ } } else if ('done' in b.dataset) close(true); });
+  el.addEventListener('input', (e) => { const k = e.target.dataset.key; if (!k) return; me.choose(k, e.target.value / 100); const r = TABS.flatMap((t) => t.rows).find((q) => q.key === k), p = r?.say && e.target.closest('.df-ward-row')?.querySelector('p'); if (p) p.textContent = r.say(gear()); }); // not drawn again: the handle stays under the finger
 
   el.addEventListener('change', (e) => { if (e.target.dataset.name !== undefined) keepName(); });
 
@@ -64,9 +70,9 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
     close: () => close(false),
     /// He is drawn when the page has finished drawing this frame: the page that holds the game draws its city after this.
     frame(dt) {
-      pad(); if (!on) return; const r = view.getBoundingClientRect(); free.x = r.left; free.y = r.top; free.w = r.width; free.h = r.height; if (r.width < 700) { const d = tag.getBoundingClientRect().bottom - r.top; free.y += d; free.h -= d; } // under the title, where he would stand behind it
+      pad(); if (!on || full) return; const r = view.getBoundingClientRect(); free.x = r.left; free.y = r.top; free.w = r.width; free.h = r.height; if (r.width < 700) { const d = tag.getBoundingClientRect().bottom - r.top; free.y += d; free.h -= d; } // under the title, where he would stand behind it
       const s = studio;
-      queueMicrotask(() => { if (on && studio === s) s.frame(dt, free); });
+      queueMicrotask(() => { if (on && !full && studio === s) s.frame(dt, free); });
     },
     destroy() { close(false); win.removeEventListener('keydown', onKey, true); el.remove(); },
   };

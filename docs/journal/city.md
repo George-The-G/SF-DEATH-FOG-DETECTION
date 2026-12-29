@@ -31,6 +31,7 @@ Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](cit
 |---|---|
 | Recipes: straight cuts and simple roofs | on beta (1, 17) |
 | Tapered and rounded solids | on beta above a loss of 400 (21); at 100 for the whole city since 2026-12-24 (22, [more shapes](city/shapes.md)) |
+| Generated levels: outlines moved onto the points; domes, drums and round towers found before the straight cuts | in the playground since 2026-12-28, waiting for George: roof cells within 0.5 m 78 → 85 % on Mount Hamilton, 60 → 75 % on Tuna Canyon ([round buildings](city/2026-12-28-round-buildings.md)) |
 | Simplified triangle meshes | dropped: 263 bytes a building against 18 (2) |
 | Wavelets on roof heights; 3D wavelets on landmarks; sparse voxels | dropped: many times the bytes (3, 4, Landmarks) |
 | Dictionary of whole houses | dropped: saves at most 0.03 of 2.44 MB (18) |
@@ -52,7 +53,12 @@ Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](cit
 | All 295,000 trees at every height, detail by size on the screen, woods keep their density when thinned out; nine kinds, street trees from the city's list, undergrowth | beta, 2026-12-26 ([trees](city/2026-12-25-trees.md)) |
 | Join touching ribbons into one road surface | not tried |
 | Real widths from the city's curb lines | for beta since 2026-12-27, Potrero Hill only, with cars parked on the road: 54 % of its measured streets were over 2 m off ([real street widths](city/widths.md)) |
-| Generated levels: line, height and camber of the road measured on its asphalt in the full laser survey | HWY 35 and Metcalf rebuilt 2026-12-28, waiting for George ([measured roads](city/2026-12-28-measured-roads.md)) |
+| Generated levels: line, height and camber of the road measured on its asphalt in the full laser survey | HWY 35 and Metcalf rebuilt 2026-12-28, HWY 35 liked by George; Mount Hamilton, Jamison Creek, Old San Marcos and Tuna Canyon rebuilt the same way, waiting for George ([measured roads](city/2026-12-28-measured-roads.md)) |
+| Generated levels: curbs from recognized street photos, marker posts by rule in bends, gravel turnouts from the laser ([road edge](city/2026-12-28-road-edge.md)) | Tuna Canyon only, in the road playground 2026-12-28; switched off (not named in its `roads.json`) until George has judged it |
+| Generated levels: high-voltage towers and wires with their real sag, from the laser alone ([power lines](city/2026-12-28-power-lines.md)) | part of every build; George on Old San Marcos, 2026-12-28: "Powerlines look significantly better now" |
+| Generated levels: the ground up to 30 m beside the road from the full laser survey, as fine as 1.25 m ([true ground](city/2026-12-28-true-ground.md)) | part of every build; Tuna Canyon, Old San Marcos and Mount Hamilton in the road playground 2026-12-28, George on Tuna and Mount Hamilton: better, on the right track; the final state not judged |
+| Generated levels: no flat haze sheet 600 m ahead (haze grows with distance), and coarse ground 4 m under the edge of the fine ground against dotted cracks | works on all seven roads, waiting for George ([ground edge](city/2026-12-28-ground-edge.md)) |
+| Generated levels: far ground that keeps its ridges, plants fixed to it, bushes and undergrowth thinned out by size on the screen | works on all levels, waiting for George ([far ground](city/2026-12-28-far-ground.md)) |
 | Rules for crossings: freeways pass below street bridges, the ground gives way, streets get room | on beta since 2026-12-24: 32 → 7, 248 → 14 and 8 → 3 places, slabs on a street 5 → 1 ([joined freeways](city/roads.md)) |
 | Neighborhood rules (cellular automata) where the points are noisy or missing | freeway heights: on beta since 2026-12-24 ([joined freeways](city/roads.md)). Roofs: not tried |
 

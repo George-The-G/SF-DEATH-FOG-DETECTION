@@ -1,0 +1,15 @@
+# HWY 35 (Skyline Blvd, Redwood City / Woodside) downhill calibration track from r4wrun spot 0RKAnNFT
+[track]
+id = "hwy35-skyline-r4w"
+online = false
+name = "HWY 35 Skyline Blvd"
+has_ocean = false
+
+[[route]]
+id = "hwy35-skyline-r4w-run"
+name = "HWY 35 Skyline (r4wrun 172f662d)"
+color = "#5ef2ff"
+waypoints = [
+  "37.477405,-122.358852",
+  "37.494408,-122.367975",
+]

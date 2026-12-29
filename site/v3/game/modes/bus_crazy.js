@@ -2,7 +2,8 @@
    clock runs out, and drift and shave past cars on the way for tips. Every pickup and drop-off buys time. */
 import { atan2, angDiff, clamp, cos, sin, wrap } from '../core/dmath.js';
 import { TICK_HZ, DT, STATE, STREAM, EV, BTN } from '../core/const.js';
-import { createPlayer, fillStatus, hashFields } from './util.js';
+import { createPlayer, fillStatus, gotOut, hashFields } from './util.js';
+import { MODE, ranksOf } from '../sim/points.js';
 
 export const meta = { id: 'bus_crazy', name: 'Crazy bus', blurb: 'Grab waiting skaters and race them there. Drifts and near misses earn tips, every fare buys time.', kind: 'bus', needsRoute: true, order: 30 };
 
@@ -12,10 +13,10 @@ const COUNT_IN = 3 * TICK_HZ, GHOST = 4 * TICK_HZ, // cars cannot hit you in the
   PICK_MIN = 70, PICK_MAX = 420, DROP_MIN = 160, DROP_MAX = 650,
   ZONE = 11, STOP_SPEED = 3, ZONE_H = 4,       // stop within this many metres, this slow (m/s), on the same level
   MAX_GRADE = 0.16, MIN_LEN = 24,              // streets a 12 m bus can pull up on
-  RIDER_PTS = 300, METRE_PTS = 12, EARLY_PTS = 120, CRASH_CUT = 0.2, // fare: per rider, per metre, per second early; share of the tip lost per crash
+  { rider: RIDER_PTS, metre: METRE_PTS, earlyPerS: EARLY_PTS, crashCut: CRASH_CUT } = MODE.bus_crazy, // fare: per rider, per metre, per second early; share of the tip lost per crash
   NOTE = 2 * TICK_HZ, LINGER = 3 * TICK_HZ, STUCK = 2.5 * TICK_HZ; // on the gas this long without getting 2 m: put the bus back on the street
 const PUNCH = 2.2, PUNCH_TOP = 17, HILL = 7, TURN = 0.4; // arcade help on top of the bus's own physics: extra pull (m/s2) fading out by PUNCH_TOP, per unit of uphill pitch, and turn rate (rad/s)
-const RANKS = [[60000, 'S'], [36000, 'A'], [22000, 'B'], [8000, 'C'], [0, 'D']];
+const RANKS = ranksOf('bus_crazy');
 const FIRST_DROP = 150;                        // the first fare goes this far on down the route, so the loop is learnt going straight
 const thinner = (fares) => Math.max(0.6, 1 - 0.06 * fares); // each drop-off buys less time, so a good shift still ends
 const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖']; // clockwise from dead ahead
@@ -164,6 +165,8 @@ export function create(ctx) {
       if (t >= limit) finish();
       fill();
     },
+    /// Out of the bus before the end: what was earned so far is the result. False when it has hardly begun or is over. Called by the page between ticks.
+    leave() { if (m.done || t <= 0) return false; finish(); gotOut(m.result); fill(); return true; },
     save: () => ({ ...p.save(), own: [t, limit, draws, fares, riders, fareTotal, noteT, crashes, m.done ? 1 : 0, jam.t, jam.x, jam.z], note, groups: groups.map((g) => ({ ...g })), carrying: carrying && { ...carrying }, leaving: leaving && { ...leaving }, result: m.result }),
     load(o) {
       p.load(o); [t, limit, draws, fares, riders, fareTotal, noteT, crashes] = o.own; m.done = o.own[8] === 1; [jam.t, jam.x, jam.z] = o.own.slice(9); note = o.note;

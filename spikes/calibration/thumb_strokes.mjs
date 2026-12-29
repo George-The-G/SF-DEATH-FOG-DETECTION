@@ -12,7 +12,7 @@ import { loadRuns, slidesOf, mach1Gear } from '../../tools/calibration/riders.mj
 import { createSim2 } from '../../site/v3/game/skater/sim2.js';
 import { createThumb } from '../../site/v3/game/ui/thumb.js';
 import { freshWish, readWish, sense } from '../../site/v3/game/skater/slide_sense.js';
-import { WEIGHTS } from '../../site/v3/game/skater/slide_weights_body.js';
+import { WEIGHTS } from '../../site/v3/game/skater/slide_weights.js';
 import { rng } from '../controller/practice.mjs';
 
 const LEAD = 1.6, TAIL = 1.9, REACH = 100, DEG = 180 / Math.PI;
@@ -67,7 +67,7 @@ export function rideStroke(q, u, { mass = 91, cda = 0.34, grip = 1 } = {}) {
     thumb.feel(false, Math.abs(sim.s.slide) > 0.22); thumb.move(1, X + q.side * REACH * x, Y - y, now); thumb.read(now);
     const intent = thumb.intent(now, sim.s.speed);
     readWish(wish, intent, sim.s.speed);
-    sim.stepIntent(sense(intent, wish, sim.bio.s, sim.s, WEIGHTS, 'body'), env);
+    sim.stepIntent(sense(intent, wish, sim.bio.s, sim.s, WEIGHTS), env);
     const b = sim.bio.s;
     lost = sim.s.speed > 2.8 && Math.max(Math.abs(b.tipLat), Math.abs(b.tipLon)) > 1 ? lost + 1 : 0;
     if (lost > 12) fell = 1;

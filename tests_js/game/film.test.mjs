@@ -73,3 +73,8 @@ test('two runs agree, and a saved game carries on the same, with traffic on', ()
   for (let i = 0; i < 20 * TICK_HZ; i++) { a.step(chase(a)); c.step(chase(c)); }
   assert.equal(a.hash(), c.hash());
 });
+
+test('getting out keeps the open take, and says how much of the time so far was in the shot', () => {
+  const g = make('potrero'); for (let k = 0; k < 25 * TICK_HZ; k++) g.step(chase(g)); const had = g.mode.score.total; assert.equal(g.mode.leave(), true); assert.ok(g.mode.result.score >= had && g.mode.result.score > 0);
+  const share = parseInt(g.mode.result.rows[0][1], 10); assert.ok(share > 5 && share <= 100, `${share}%`);
+});

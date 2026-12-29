@@ -5,12 +5,13 @@ import { angDiff, atan2 } from '../core/dmath.js';
 import { STATE, EV } from '../core/const.js';
 import { hashFields } from './util.js';
 import { freeHalf } from '../world/parking.js';
+import { GATES } from '../sim/points.js';
 
 export const GATE = Object.freeze({ PENDING: 0, HIT: 1, MISSED: 2 });
 export const GATE_HALF = 2;           // half the gap between the two lights, m
 const EVERY = 65, FIRST = 70, LAST = 45, BEND = 22; // spacing, distance from start and finish, and how far a gate keeps from a turn (m)
-const POINTS = 200, CHAIN_MAX = 10, GRACE = 15;     // points x chain; ticks after a slide ends that still count
-const GOLD_EVERY = 4, GOLD = 2;                   // which gates on a two-way street stand in the oncoming lane, and what they multiply
+const { points: POINTS, chainMost: CHAIN_MAX, gold: GOLD } = GATES, GRACE = 15;     // points x chain; ticks after a slide ends that still count
+const GOLD_EVERY = 4;                  // which gates on a two-way street stand in the oncoming lane, and what they multiply
 const BOOST = 0.1, KICK = 30;                     // boost meter for a gate, and ticks of release burst, so going for gates does not cost the run
 
 const paved = (world, x, z, c, sf) => { world.surface(x, z, c.tx, c.tz, sf); return sf.onRoad && sf.halfW - Math.abs(sf.lat) > 0.2; };

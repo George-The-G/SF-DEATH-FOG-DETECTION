@@ -6,6 +6,7 @@ import { DT, STATE, BTN, EV } from '../core/const.js';
 import { G, approach, persistence, announce, newSurface, readSurface, soak, groundVy, groundStep, airStep, nearestCar } from './body.js';
 import { DRIFT, driftState, clearDrift, wantsDrift, startDrift, holdDrift, recoverDrift, burstPush, endDrift } from './drift.js';
 import { T, TRICKS, speedPoints } from './tricks.js';
+import { HELD } from './points.js';
 
 export const VEHICLES = {
   car: {
@@ -115,7 +116,7 @@ export function createVehicle(world, kind) {
     s.state = STATE.RIDE;
     emit(EV.LAND, impact, impact < 7 ? 1 : 0);
     if (impact >= 7) { s.vx *= 0.85; s.vz *= 0.85; }
-    if (s.airT >= 48) trick(T.CAR_AIR, speedPoints(TRICKS[T.CAR_AIR].pts + s.airT * 4, s.speed));
+    if (s.airT >= 48) trick(T.CAR_AIR, speedPoints(TRICKS[T.CAR_AIR].pts + s.airT * HELD.air, s.speed));
   }
 
   // @sec: crashes

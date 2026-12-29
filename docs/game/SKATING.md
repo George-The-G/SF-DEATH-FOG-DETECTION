@@ -2,9 +2,9 @@
 
 Purpose: how skating should work and why, so that later changes to controls, physics and animation keep the same direction. Read before changing any of them.
 Status: current
-Last verified: 2026-12-26, against the integration branch at fd0536e
+Last verified: 2026-12-28, against the integration branch at cbb0f45
 
-**(G)** marks what George decided or described as a rider. **(us)** marks an agent's suggestion or choice that George has not approved. Where this page and an older note differ, George's newest word wins. Tuning numbers stay in the code. The new skater's code is in `site/v3/game/skater/` and `render/pose.js`. The first skater's figure is described in [ANIMATION.md](ANIMATION.md), and the rest of the game is in [DESIGN.md](DESIGN.md).
+**(G)** marks what George decided or described as a rider. **(us)** marks an agent's suggestion or choice that George has not approved. Where this page and an older note differ, George's newest word wins. Tuning numbers stay in the code. Live has the skater of sections 2 to 6; beta has the realistic one, described at the end. The new skater's code is in `site/v3/game/skater/` and `render/pose.js`. The first skater's figure is described in [ANIMATION.md](ANIMATION.md), and the rest of the game is in [DESIGN.md](DESIGN.md).
 
 ## The rule that comes first
 
@@ -23,6 +23,12 @@ Falls from slides are the lesson. The first version fell on sudden thumb movemen
 **(G)** Skating should feel like moving a physical body that is also adapting to its surroundings. The player supplies the intent. The body and the board answer with physics. It is sim-cade: the game may help with input, but what happens underneath should be proper physics.
 
 **(G)** The body should be anatomically and physically right without much hand animation. Physics, intent and procedural rules produce the movement. A trick is judged by the motion that was attempted and what actually came of it.
+
+**(G)** The goal is hyper-realism: a simulation that in the end cannot be told from real life, with movement that looks lifelike and varies endlessly with the input. It is good enough when it differs from a real rider's run no more than that rider's runs differ from each other.
+
+**(G)** The body you see must be the body that is simulated. Riders read the skater's position to decide their next swipe, so a pose that doesn't match the physics is a serious miss.
+
+**(G)** The same swipe from the same starting conditions gives the same movement, so that rides replay. A different board setup should handle differently, so that the player changes the swipe.
 
 **(G)** The road sets the forces. The player's input and the rider's positioning decide how well they get through them. Good results come from skill, not from a bonus for being in a certain place.
 
@@ -108,6 +114,26 @@ The knees are the suspension.
 - A slow turn is no tighter than the board can make it. Slower still, the rider lifts the nose and pivots on the back wheels.
 - Rebound is separate from bushing hardness, and high rebound makes slides harder to hold.
 
+### What makes a slide good
+
+George described it on 2026-12-28. Judge, score and train against this.
+
+- **Stayed on (G).** The basic test: balance kept along a path of poses that takes little energy and is stable, not chaotic. Small changes of input must not give widely different results. That is what separates skilled from novice.
+- **The bump test (G).** After a small bump at any moment, does the balance stay stable? Judge this, not whether a limb is over the edge: an arm forward can counter a backward lean.
+- **Fail toward the hill (G).** A good skater errs toward falling into the hill, never being thrown downhill.
+- **Reads the gear (G).** Feels the buzz at the edge of grip and learns where the wheels will let go. Anticipating with too little force is a fault: the board grips and the body is placed for a board that isn't there.
+- **Purpose (G).** Racers pick lines for grip or exit speed, slide only as long as needed and come out linked to the next move. Fast freeriders do stand-up slides round corners to control speed, and there the slide or carve is itself the trick.
+- **Entry (G).** Weight comes up to lighten the wheels. The front foot is planted firmly, knee about over the ankle or a little ahead.
+- **Pre-carve (G).** A small carve the other way before a slide is an important move to master: it helps set up the slide and its direction, and unsettles the board so it lets go more easily, much like a Scandinavian flick in rally driving. The simulated board does not yet slide more easily after one.
+- **Steering (G).** Look where you want to go. Head and neck lead the shoulders, and the look is the reference angle. The shoulders counter-rotate ahead of time to slow and stop the turn.
+- **Limbs (G).** They stay on the side being turned toward, legs and knees above all. Arms open like a tightrope walker's pole, and the very best balance with the torso. Knees are always the suspension; how deep they bend is style.
+- **Coming back from a stand-up slide (G).** The front foot pulls the board to the middle as the rear foot eases its kick. In squat and glove down it is hips, arms and torso.
+- **Glove down (G).** The front hand is on the road heelside, the rear hand toeside, where it works as a rudder for the shoulders. In a squat the arm that would touch points forward or rests without strain.
+- **Skill (G).** A weaker rider sometimes takes worse paths and reacts more slowly. When asked for something risky, such as a slide from a deep tuck, the rider moves to what the thumb asks as quickly as possible.
+- **Planning (G).** Skaters plan their line a few seconds ahead, carry it out, and keep adjusting with their limbs as the road and the ride change.
+
+The order of work, for fixed form and skill first, is an agent's plan **(us)**: the bump test as the main score, then a spread of skill, then variety of style, then energy per limb.
+
 ### The road
 
 **(G)** A banked corner grips more, and a slide there drops the rider toward the apex. An off-camber corner lets go sooner. Exception, agreed: hit the bank fast enough and the rider still drifts outward at first. All of this comes from the road's shape and gravity, not a rule per corner. The slide physics reads the road's sideways slope (built, not judged by George).
@@ -135,7 +161,7 @@ The knees are the suspension.
 
 The new skater on beta still falls from bad landings, walls, cars and being far off balance **(us)**.
 
-**Later (G)**, none promised for a date: tic-tacs (swinging the board side to side with the nose up to gain speed), speed wobble, water hazards, named riding styles (a first one taken from video was set aside). Air grabs were dropped in favour of slide grabs. Buggy ollies and flips are acceptable for now: carving and slides are the bulk of the game.
+**Later (G)**, none promised for a date: tic-tacs (swinging the board side to side with the nose up to gain speed), speed wobble (the realistic skater already has it, see the end of this page), water hazards, named riding styles (a first one taken from video was set aside). Air grabs were dropped in favour of slide grabs. Road roughness, perhaps from the level generator. Two thumbs and help for the player's input. Buggy ollies and flips are acceptable for now: carving and slides are the bulk of the game.
 
 **(us)** Manuals have no thumb gesture yet. Before more tricks, the physics will likely need the board as its own body that can pitch on an axle, a force from each foot, and feet that can leave the board.
 
@@ -143,11 +169,11 @@ The new skater on beta still falls from bad landings, walls, cars and being far 
 
 | | What it has |
 |---|---|
-| Live for everyone | The first skater: drift-style slides in `sim/rider.js` and key poses in `render/rig.js` |
-| Beta ([its own address](https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/)) | The new skater, replacing the first one completely: sliding wheels, a body posed by rules, pushing, spins, slide grabs, trucks and strength. Online play is off with them |
+| Live for everyone, since 2026-12-27 | The new skater: sliding wheels, a body posed by rules, pushing, spins, slide grabs, trucks and strength |
+| Beta ([its own address](https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/)) | The realistic skater, described at the end of this page. `?feat=-sim2` brings the live one back |
 | Test pages | Where a change is tried and refined first, including a structured test bed and a small track with banked, flat and off-camber corners |
 
-**(G)** The new skater is a full replacement: no effort goes into running old and new together. Animation work stays on beta until it is ready, then one release to everyone, only on George's yes. Agreed still to come before that: online play with the new skater, and running smoothly on George's phone.
+**(G)** The new skater was a full replacement: no effort goes into running the old one beside it. Animation work stays on beta until it is ready, then one release to everyone, only on George's yes.
 
 **Rules the code keeps to (us).** A ride replays exactly from its inputs. So anything that changes the ride (grip, weight on the trucks, balance that causes falls) belongs in the fixed-step physics, and drawing only reads from it. A change to the physics must not silently break saved rides and clips, and online play must switch both ends together.
 
@@ -161,6 +187,7 @@ The new skater on beta still falls from bad landings, walls, cars and being far 
 
 ## 9. Open questions
 
+- How the captured motion of real riders, from video, should feed the simulation. George asked to explore it and will give his own footage **(G)**.
 - Waiting for George's verdict: slide grabs, the pivot, the push's arms, walking and running, trick practice and the skater page. See [DESIGN.md](DESIGN.md) section 9.
 - Should strength also make the rider push harder and jump higher?
 - How much should the game help a player who sets up badly, short of doing it for them?
@@ -173,11 +200,34 @@ A change to how skating works or looks goes here in the same pull request. Add w
 George, 2026-12-28: on beta it is the skater everybody rides, the live page is the comparison. `sim2: featOn('sim2', true)` in `site/v3/app.js`; `?feat=-sim2` brings today's back, also through the Overworld into the levels. The live page never loads it.
 - `site/v3/game/skater/player2.js` (the game's side) on `sim2.js` (`board_sim.js` four wheels, `biomech.js` his body, `hardware.js` real parts). How it compares with recorded runs: `spikes/calibration/`.
 - Leaning into the hill (2026-12-28): sliding wheels brake him, which tips him downhill over the board, so he leans back uphill against it. `HILL` in `biomech.js`, `thetaLon` beside the older lean across his path; about 27 degrees back at 60 to 80 degrees of slide with full skill. `lonErr` tells how far he is off and which way: plus is downhill (the high side), minus into the hill. When the road suddenly grips more he goes downhill, when it grips less he drops into the hill; a new rider reacts late and hangs 20 degrees or more too far downhill in deep slides. It reads the ride and does not change it: wobble, energy and falls do not use it yet. The drawn body does: before, he was drawn hanging over the downhill edge in deep slides. Far back in a low slide a leg lies almost level and its knee used to snap across in one frame; `swingJoints` in `pose.js` turns it over a few (elbows too). Its reaction times are assumed, not measured. Known: he kicks before his body has crossed over from the turn before, so his lean across his path is still on the old side early in a slide.
-- Counter-rotation in a check (2026-12-28, after George rode it): with the new swipes a stand-up check is held at about 80 degrees instead of 66, his shoulders wound 55 to 65 degrees against the board (`CHECK` in `biomech.js`), and his way curves about half as much (7 to 10 degrees a second instead of 13 to 18). The steeper hold is only safe with it: without, the board spins on past square. Letting go unwinds him. Rotation is traded between board, hips and shoulders and only the road (wheels, the weight on one foot or the other, a glove) gives or takes any; exceptions: a joint at its end is cut at what the shoes hold, spins have a limit, and near standstill he is turned by hand. DRAWN MIRRORED until then: `turn` and `heels` in `sim2.js` and the waist and hips in `pose.js` had the wrong sign, so his chest followed the board round instead of winding up against it, the back arm hung behind him on the toes and came forward on the heels. Convention: `psiUpper` and `psiPelvis` are turns against the board, + to the right, as `slide`; goofy with the nose turned right is a heelside. `near` (the dot, the chirp, getting ready) was how loaded the wheels are, about 1 all the time, which made the thumb's dot tremble from the start; now it is how close a carve is to letting go. Riding switch he looked up the road, and his arms with it; put right for this simulation (the other skater, `player.js`, still does it in slides).
-- Swipes that move his body (2026-12-28, off unless picked: Board panel, "Swipes"): George wants the thumb to control the skater's body and the board and its grip to follow from that. The thumb sets how he stands, how far he leans and how hard he kicks; he brings his body across, kicks once and keeps his balance. Weak or badly timed swipes may fail, and that is right: no help for the player for now, only for how lifelike the skater moves. How it was trained and how it compares: `spikes/controller/README.md`.
-- Plain carves (2026-12-28, after George: "notably worse than before"): with normal skill his body tipped to the outside of the turn, because the board turned in before he had leaned. Now he leans first and presses the rail only a little ahead of his lean (`CARVE` in `biomech.js`; it does nothing in a slide he asked for; its numbers are tuned, not measured). A brisk carve is no longer read as a swipe (same limit as the live page), and the score calls it a slide only when the board points about 13 degrees off its way (`isSlide` in `sim2.js`). Tests: `tests_js/game/player2.test.mjs`, at skill 0, 0.55 and 1. Known: crossing over from a full lean to the other takes longer than on the live page, and at 20 mph the wobble warning can flash for about a quarter of a second.
+- Counter-rotation in a check **(G)** (2026-12-28, after George rode it; rebuilt with the one body): the board is held at 72 to 78 degrees, his shoulders wound about 70 degrees against it, his chest to the road ahead. He twists the board against his hips (`CHECK.twist` in `biomech.js`); weight on the front foot alone swung all of him round. His way still turns 7 to 21 degrees a second, about half of what it does without. Letting go unwinds him. Rotation is traded between board, hips and shoulders and only the road (wheels, the weight on one foot or the other, a glove) gives or takes any; exceptions: a joint at its end is cut at what the shoes hold, spins have a limit, and near standstill he is turned by hand. Convention: `psiUpper` and `psiPelvis` are turns against the board, + to the right, as `slide`; goofy with the nose turned right is a heelside. `near` (the dot, the chirp, getting ready) is how close a carve is to letting go. The other skater, `player.js`, still looks up the road when he slides switch.
+- Speed wobble (2026-12-28, George asked whether the simulation shows it: it does, nobody wrote it in). With a passive rider a small wobble starts to grow at about 42 mph on Ryan's 55/20 board, at 18 mph with the 20 degree truck in front, and at 29 mph both ways with two trucks alike. The exact speeds rest on assumed bushing and ankle values. The board stays that way; the rider learns: a little more weight on the front foot and looser ankles with skill, from about 27 mph up (`WOBBLE` in `biomech.js`). **(G)** Riding switch on split trucks is nothing to train for: nobody does it for more than a few seconds before sliding back.
+- Sliding round (2026-12-28): the U of section 5 brings the board all the way round, into switch or back out of it, in 84 to 100 % of tries. He presses the end that turns it on, straightens up early and lets the other end take over (`ROUND` in `biomech.js` and `slide_sense.js`). The full circle (360) comes round in more than nine of ten.
+- Walking pace (2026-12-28): he throws himself into a turn only as far as he can still catch (`CATCH` in `biomech.js`); before, a full lean at 2 m/s laid him over.
+- **(G)** The thumb controls his body, and the board and its grip follow from that. It is the only way to swipe: "Set the angle" and the Swipes setting are gone (George, 2026-12-28). The thumb sets how he stands, how far he leans and how hard he kicks; he brings his body across, kicks once and keeps his balance. Until the board lets go only the thumb decides, not the trained balance, so weak or badly timed swipes fail. No help for the player for now, only for how lifelike the skater moves. How it was trained: `spikes/controller/README.md`.
+- One body (2026-12-28). George: "Seems like a big miss if the player pose does not match his physics". What is drawn is what the physics feels:
+  - each foot has a leg of its own, a spring with a limit (`LEGS`), and carries its own share of him; what the two push unequally turns the board;
+  - his trunk, head and arms are a weight on his hips that swings and is brought back (`TRUNK`), and his back bends and twists along its length instead of being one rod;
+  - the drawn body's weight is put where the physics has it, within 3 mm (it was 2 to 9 cm off in height and up to 26 degrees in lean);
+  - his back knee stays tucked toward the front one in low toeside slides;
+  - clips and online friends carry the same numbers, so they show the same body. Riders on the older version can't join online rides with the new one.
+  The strengths, delays and limits are assumed, not measured. The live page's skater draws exactly as before.
+- Pre-carve **(G)** (George, 2026-12-28: "an important move to master for downhill skating", as a Scandinavian flick): nothing is written in for it. A swing the other way first loads the wheels and gives his body a run, so the kick has more to work with. A swipe of 70 px in 120 ms never slides alone; after a 20 to 50 px swing the other way it slides in 89 to 100 % of tries.
+- From one slide into the next he first lets the old one go, then swings over and kicks as his weight passes the board. The second slide comes about 0.8 s after the swipe.
+- Plain carves (2026-12-28, after George: "notably worse than before"): with normal skill his body tipped to the outside of the turn, because the board turned in before he had leaned. Now he leans first and presses the rail only a little ahead of his lean (`CARVE` in `biomech.js`; it does nothing in a slide he asked for; its numbers are tuned, not measured). A brisk carve is no longer read as a swipe (same limit as the live page), and the score calls it a slide only when the board points about 13 degrees off its way (`isSlide` in `sim2.js`). Tests: `tests_js/game/player2.test.mjs`, at skill 0, 0.55 and 1. He gives more rail coming up out of a turn than going in, and his hips help him over. Known: crossing over from a full lean to the other takes longer than on the live page, and at 20 mph the wobble warning can flash for about a quarter of a second.
 - Low turns (2026-12-28): turning in while dropping into a tuck puts his hand on the road. That alone no longer means a slide (`wish` in the intent says whether the player asked for one), and in a carve he leans no further than the wheels can carry. In a carve the hand only skims the road (`CARVE.hand`), because weight on it is grip the wheels lose: with full weight on it, a deep tucked turn still drifted out up to 63 degrees. The longest wobble there went from 0.73 to 0.13 s. The cruiser board still flashes it in hard carves and at about 21 m/s.
-- Not in it yet: walking (no Walk button), flips, falling, a checked score online (riding together works; `net/online.js` hands its runs in as not whole). A ride file or a clip keeps no thumb intent and no `bio`: a saved ride does not replay exactly, a clip draws a slightly simpler body.
+- Moves (2026-12-28, George: "push animation does not work", tricks "don't really work"): pushing, mongo, ollies, flips, turns in the air, manual, the nose-up pivot, grabs, crests, walls, falling, getting up and walking are the live page's own code (`rider.js`) on top of this simulation. `skater/ride2.js` gives the simulation the shape of `slide.js`, which is all `rider.js` knows. While he only rides, it changes no number. With a foot on the road the wheels still roll in the simulation and he leans less; in the air, on foot and in a fall the simulation waits. Before, a push only added speed and no foot ever left the board.
+- A push here is a leg's force (`legPush` in `ride2.js`): along the line from hip to foot, plus what the hip swings, never more than a shoe grips, nothing left at his top push speed. **(G)** That is 20 mph (George, 2026-12-28), a setting of the skater from 10 to 30 (`push` in `open/gear.js`, `pushTop` on the ride, shown only with this skater); online everybody has 20. The strength is assumed (`LEG`), set so that three pushes take him about as fast as on the live page (4.7 m/s in the example). Pushing on and on, flat: 19 mph, uphill at 10 %: about 15. Set to 30 he gets to about 26 on the flat, more is not in his legs. An ollie rises about 0.55 m instead of 0.68, because his legs throw first.
+- Arms in tricks (2026-12-28, George: "make the arms look more natural and animated for counterbalance to his motion"): `feelAir` in `pose.js`, no pose per trick. Off the road his arms swing against what his legs and the board turn, about all three axes, stay behind when he turns, and are weights on a spring: they drop as he pops, float up in the air, swing down at the landing. It is the rule of the pushing arms, in the air. The page draws everybody from the packed figure, so `dress` in `player2.js` switches it on there. Drawing only: the arms do not turn him or save a landing. The trained controller for slides cannot be used here, it only knows wheels on a road. The angles and times (`air`, `spring`, `float`, `trail`) are assumed.
+- Not in it yet: a checked score online (riding together works; `net/online.js` hands its runs in as not whole). A ride file keeps no thumb intent: a saved ride does not replay exactly.
+- Weak spots: low slides that end in switch on split trucks wobble (108 of 1,200 would have fallen; nothing to train for, see speed wobble). A swipe made right before a landing hardly slides, because the wheels carry two to six times his weight then. After an ollie at walking pace no swipe slides.
 - The Board panel picks the parts. "Sliders" takes the board, trucks and wheels of the skater page; the others ignore them.
-- Slow or standing he turns on the spot and his first pushes are strong (`TURN`, `SHOVE` in `player2.js`, assumed values), or nobody gets away from a wall.
-- Slides (us, 2026-12-28): a small trained controller (`skater/slide_sense.js`) moves his body to reach the angle the thumb asks for. A swipe starts the slide, holding the lean keeps it, coming back ends it. The physics and his limits decide what comes of it. How it was trained and its numbers: `spikes/controller/README.md`.
+- Slow or standing he turns on the spot (`RIDE.slow`, `RIDE.turn` in `ride2.js`, assumed values), or nobody gets away from a wall.
+- Slides (us, 2026-12-28): a small trained controller (`skater/slide_sense.js`) keeps his balance while the thumb sets his body. A swipe starts the slide, holding the lean keeps it, coming back ends it. The physics and his limits decide what comes of it. How it was trained and its numbers: `spikes/controller/README.md`.
+
+### Agreed next for the realistic skater
+
+None of this is on beta yet.
+
+- **(G)** A computer rider that rides like a second rider: first test the new body on that rider's three roads, then build one fast enough to ride live.
+- **(G)** Road chatter can come later, perhaps from the level generator.

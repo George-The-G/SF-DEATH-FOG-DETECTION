@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createReel, createFilm, bestOf, SELF, OTHERS, CAR, LEAST } from '../../site/v3/game/core/clip.js';
+import { createReel, createFilm, movedBy, bestOf, SELF, OTHERS, CAR, LEAST } from '../../site/v3/game/core/clip.js';
 import { hoodOf, lensFor, LENS, CAM, camOf, fovOf, mmOf, mountOf, rigOf, createLens } from '../../site/v3/game/render/lens.js';
 import { createRideReel, openRide, closeRide, RIDE_LEAST } from '../../site/v3/game/core/reel.js';
 import { packTable, openTable } from '../../site/v3/game/core/table.js';
@@ -142,4 +142,13 @@ test('clips and rides do not push each other out, and a store that fails says so
 test('another skater in the picture is a cut, and a clip made on other ground stands on this one', () => {
   const p = pretend(), reel = createReel(); p.film.filming = true; const real = p.film.subject; p.film.subject = function (o, a) { const r = real.call(this, o, a); if (p.g.tick > 200) o.id = 6000002; return r; }; for (let i = 0; i < 400; i++) { p.step(); reel.tick(p.g, LOOK); } const clip = reel.stop(), film = createFilm(clip);
   assert.deepEqual([film.scene(199), film.scene(200), film.scene(399)], [0, 1, 1]); assert.equal(film.at(50).it.y, 1); const q = createFilm(clip, null, null, () => 3).at(50); assert.deepEqual([q.it.y, q.me.y], [3, 3]); assert.equal(createFilm(clip, null, null, () => 9).at(50).it.y, 1, 'not up onto a bridge');
+});
+
+test('a clip plays where it was made after its level got another zero point', () => {
+  const meta = { x0: 600, y0: 4600, first_zero: [1000, 5000] }, clip = { zero: [800, 4600] }; // 600 -> a place 400 m further east in today's metres
+  assert.deepEqual(movedBy({}, meta), [400, -400], 'one from before clips named it'); assert.deepEqual(movedBy(clip, meta), [200, 0]); assert.deepEqual(movedBy({ zero: [600, 4600] }, meta), [0, 0], 'made on this ground');
+  for (const m of [null, {}, { x0: 600, y0: 4600 }]) assert.deepEqual(movedBy({}, m), [0, 0]);
+  const asked = [], c = take(400).clip, a = createFilm(c).at(100.5), was = [a.me, a.it, a.cars[0]].map((o) => [o.x, o.z]);
+  const film = createFilm(c, null, null, (x, z) => { asked.push([x, z]); return .5; }, [400, -400]); for (let i = 0; i < 2; i++) { const q = film.at(100.5); [q.me, q.it, q.cars[0]].forEach((o, k) => { near(o.x, was[k][0] + 400, 1e-3, 'east'); near(o.z, was[k][1] - 400, 1e-3, 'south'); near(o.y, .5, 1e-6, 'on the ground there'); }); }
+  assert.ok(asked.length && asked.every(([x, z]) => x > 300 && z < -300)); near(film.where(100.5, {}).x, createFilm(c).where(100.5, {}).x + 400, 1e-3, 'for the camera that follows');
 });

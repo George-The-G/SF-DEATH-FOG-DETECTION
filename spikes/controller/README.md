@@ -1,6 +1,8 @@
 # The learned controller for the rider's body (sim2, 2026-12-28)
 
-A small network (519 numbers) sits between the thumb and sim2's body: `site/v3/game/skater/slide_sense.js`, its trained numbers in
+The newest state is the last section; the ones before it are history, their "angle" mode and `slide_weights_body.js` are gone.
+
+A small network sits between the thumb and sim2's body: `site/v3/game/skater/slide_sense.js`, its trained numbers in
 `slide_weights.js`. It sees the board and the body, and adjusts lean, weight, twist, kick, height and a shove on one foot. It only acts while
 a slide is asked for, under way or just over; in a plain carve the thumb goes straight to the body. The limits in `biomech.js` stay.
 
@@ -125,3 +127,50 @@ the same as the shallow hold. No training; same weights.
 | shoulders wound against the board | 40 to 52 degrees | 60 to 67 |
 | Ryan's 28 slides, speed lost off by | 5.3 km/h | 5.2 km/h |
 | bolt upright, hard lean, past catching himself | 2 % | 4 % |
+
+### Wobbles, walking pace, sliding round (same day)
+George asked for a better skater. Sorting the falls first: about two thirds of those after a low slide came from riding switch on the split race board, which is
+truly unstable backwards (docs/game/SKATING.md), and nearly all in linked slides came after he had slowed to walking pace, where he leaned over further than he
+could catch. So three rules in `biomech.js` (`WOBBLE`, `CATCH`, `ROUND`), and the same weights as before.
+
+| Falls counted down to walking pace, wide range of settings | before | now |
+| --- | --- | --- |
+| linked rides (450) | 101 | 21 |
+| linked rides, 3600 of six other draws | 999 | 253 |
+| low slides without switch on the race board, 3600 rides | 153 | 116 |
+| linked and low rides past 95 degrees, of 7200 | 241 | 256 |
+| Ryan's 28 slides on today's road, speed lost off by | 5.4 km/h | 5.4 km/h |
+
+The U brings the board round in 86 to 100 % of 864 tries a board and way, all speeds from 6 to 18 m/s; before, a swipe never brought it round on purpose. In a wobble test (small
+knock, thumb still, 20 m/s, race board) a beginner loses it, skill 0.55 has 19 % of it left after two seconds and full skill 5 %.
+
+Tried and dropped: seven more minutes of practice, without switch on split trucks (`practice.mjs` leaves it out now: George does not want that learned). It halved the
+falls in low slides (116 to 62 of 3600) but Ryan's slides came out worse at nearly every setting (7.0 km/h off instead of 5.4), and real rides count for more.
+
+The review found that the first `WOBBLE` (0.1 m of weight forward) made plain hard carves at 16 m/s and up drift past 13 degrees, at full skill in 20 to 70 % of them.
+With 0.03 m that is gone. Looking for the replacement showed something more: ankles that take out a wobble are slow to catch a balance that goes. Applied at every
+speed they caused about three to five times the falls (low slides 24 to 122, linked 117 to 328 of 1800), so they come in between 12 and 18 m/s.
+
+## Fourth training: one body (2026-12-28/29, the weights in the game now)
+The physics got a leg for each foot, a trunk that swings on his hips and a back that bends (docs/game/SKATING.md, "One body"), so he had to learn again. "Set the angle"
+did not survive it (36 % of its slides ran past 95 degrees after a training of its own) and was taken out with George's yes. `slide_weights.js` and `weights.json` now hold
+the only set; `sense(intent, w, r, b, p)` has no thumb argument.
+
+    node spikes/controller/train.mjs out.json 900 spikes/controller/weights.json 85
+
+(where to write, seconds, where to start, seed). Six rounds; the network has 600 numbers now. As before the rounds changed little by themselves; what helped was found by sorting falls
+and reading single rides: letting the old slide go before swinging over, kicking the moment his weight passes the board, and twisting the board against his hips in a check.
+After the last round only `CHECK` and `RIDE.kick` were changed.
+
+| made-up thumbs in the game | beta before | now |
+| --- | --- | --- |
+| linked slides, 1200 rides: would have fallen / past 95 degrees | 69 / 16 | 36 / 1 |
+| linked slides: the second one comes, and after | 67 %, 757 ms | 66 %, 820 ms |
+| low slides, 1200 rides: would have fallen in normal stance / in switch on split trucks | 44 / 94 | 13 / 108 |
+| low slides past 95 degrees | 68 | 32 |
+| Ryan's 28 slides, speed lost off by | 4.9 km/h | 3.8 km/h |
+| plain carves side to side: past his balance for a moment, of 432 | 24 | 36 |
+| stand-up check: board across | 80 to 85 degrees | 72 to 78 |
+
+Worse than before: the second of two linked slides comes a little later, plain carves are slightly rougher, switch on split trucks, and swipes right at a landing hardly slide.
+Weights and constants were chosen with Ryan's slides in view, so 3.8 is not an untouched check, and differences of a few tenths mean nothing. No real thumb has tried it yet.

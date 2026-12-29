@@ -14,7 +14,7 @@ const GHOST = 4 * TICK_HZ, TOP = 14, BACK = 60, AHEAD = 120, ON = 40, HERE = 8; 
 export function create(ctx) {
   const p = createPlayer(ctx, 'car'), { route, world } = ctx, status = {}, inp = { steer: 0, thr: 0, btn: 0 }, pr = {}, jam = { t: 0, x: 0, z: 0 };
   const from = (world.endZones || []).find((q) => q.runs.includes(route.id)) || endZone(world, route); // where the car stood
-  let t = 0, s = from && from.route === route.id ? from.s : Math.max(0, route.length - 30); const s0 = s; // s: metres of the run still above the car's place, falling to 0
+  let t = 0, s = Math.max(0, route.length - (from ? from.back : 30)); const s0 = s; // s: metres of the run still above the car's place, falling to 0
   p.body.s.color = MY_CAR; // for drawing: the car you got into
   const m = {
     body: p.body, score: p.score, actors: [], done: false, result: null, status,

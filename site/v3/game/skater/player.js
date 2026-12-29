@@ -9,6 +9,7 @@ import { HASH0, hashNum } from '../core/hash.js';
 import { announce, nearestCar, BAIL } from '../sim/body.js';
 import { driftState, startDrift, endDrift, burstPush } from '../sim/drift.js';
 import { T, TRICKS, spinTrick, heldPoints, speedPoints } from '../sim/tricks.js';
+import { HELD as PAID, DRIFT } from '../sim/points.js';
 import { createVehicle } from '../sim/vehicle.js';
 import { createRider, MOVE, FOOT, RIDER } from './rider.js';
 import { createStreet } from './street.js';
@@ -24,15 +25,19 @@ const WIDE = 1.17; // these slides stop short of square (BOARD.side), where the 
 
 // @sec: what the drawing needs beyond the game's own fields, as plain numbers, for clips
 const SOLO = ['bank', 'astray', 'deep', 'near', 'pop', 'push', 'risk', 'turn'], FREE = SOLO.length, BOARD_AT = FREE + 26, TILT = BOARD_AT + 7, HELD = TILT + 1; // clips are kept in the browser: whatever is new goes at the end, and one that lacks it reads as 0
-export const MORE = HELD + 1;
+// what the physics of the simulated skater (player2.js) says about his body, all pose.js reads of it: 1 before it when there is any. For every other skater these stay 0
+const PHYS = ['hCom', 'thetaLat', 'thetaLon', 'xCop', 'yOut', 'psiPelvis', 'psiUpper', 'swingA', 'swingS', 'armSpread', 'gloveLoad', 'gloveSide', 'gloveX', 'gloveY'], PHYS_AT = HELD + 1, unit = (k) => (k === 'gloveLoad' ? 100 : 1); // N in hundreds: a number that travels is at most 16
+export const MORE = PHYS_AT + 1 + PHYS.length;
+/** The physics' numbers `b` into figure `o`. on: does he ride by them now? They are kept up to date when not, so that nothing is drawn half way to 0. */
+export function packPhysics(b, on, o) { o[PHYS_AT] = on ? 1 : 0; for (let i = 0; i < PHYS.length; i++) o[PHYS_AT + 1 + i] = (b[PHYS[i]] || 0) / unit(PHYS[i]); }
 function pack(p, o) {
   for (let i = 0; i < FREE; i++) o[i] = p[SOLO[i]] || 0; const f = p.free; let k = FREE; o[k++] = f.off; o[k++] = f.down; o[k++] = f.hold; o[k++] = f.at[0]; o[k++] = f.at[1]; o[k++] = f.trunk; o[k++] = f.hip === null ? 0 : 1; o[k++] = f.hip || 0;
   for (const q of f.feet) for (let i = 0; i < 6; i++) o[k++] = q[i]; for (const q of f.hands) for (let i = 0; i < 3; i++) o[k++] = q[i]; for (let i = 0; i < 7; i++) o[k++] = p.deckAt[i]; o[TILT] = p.tilt || 0; o[HELD] = p.grab || 0;
 }
 /** style: how this skater moves, see STYLE in render/pose.js; when it is another object he goes over to it from where he is. Gives a figure read from a clip (core/clip.js), or drawn between two ticks (app.js), its body back: p.figure to the fields pose.js and render/entities.js read. Never call it on body.s itself. */
 export function dress(p, style = null) {
-  const o = p.figure; if (!o) return p; if (p.state === STATE.BLOCKING) { p.free = p.deckAt = p.next = p.body = null; return p; } /* stopping a car: the old figure has the raised hand */ for (let i = 0; i < FREE; i++) p[SOLO[i]] = o[i]; const f = p.ownFree || (p.ownFree = { at: [0, 0], feet: [[], []], hands: [[], []] }); p.free = f; let k = FREE; f.off = o[k++]; f.down = o[k++]; f.hold = o[k++]; f.at[0] = o[k++]; f.at[1] = o[k++]; f.trunk = o[k++]; const has = o[k++] > 0.5, hip = o[k++]; f.hip = has ? hip : null;
-  for (const q of f.feet) for (let i = 0; i < 6; i++) q[i] = o[k++]; for (const q of f.hands) for (let i = 0; i < 3; i++) q[i] = o[k++]; p.deckAt = p.ownDeck || (p.ownDeck = new Float32Array(7)); for (let i = 0; i < 7; i++) p.deckAt[i] = o[k++]; p.tilt = o[TILT] || 0; p.grab = o[HELD] || 0; p.air = ((p.air || 0) * SKATER_SCALE) / ENTITY_SCALE; p.next = p.next || null; if (!p.ownBody) p.ownBody = createPose(); if (p.ownStyle !== style) { Object.assign(p.ownBody.style, STYLE, style); p.ownStyle = style; } p.body = p.ownBody; return p; // the drawing raises a body by more than a skater is enlarged
+  const o = p.figure; if (!o) return p; if (p.state === STATE.BLOCKING) { p.free = p.deckAt = p.next = p.body = p.bio = null; return p; } /* stopping a car: the old figure has the raised hand */ for (let i = 0; i < FREE; i++) p[SOLO[i]] = o[i]; const f = p.ownFree || (p.ownFree = { at: [0, 0], feet: [[], []], hands: [[], []] }); p.free = f; let k = FREE; f.off = o[k++]; f.down = o[k++]; f.hold = o[k++]; f.at[0] = o[k++]; f.at[1] = o[k++]; f.trunk = o[k++]; const has = o[k++] > 0.5, hip = o[k++]; f.hip = has ? hip : null;
+  for (const q of f.feet) for (let i = 0; i < 6; i++) q[i] = o[k++]; for (const q of f.hands) for (let i = 0; i < 3; i++) q[i] = o[k++]; p.deckAt = p.ownDeck || (p.ownDeck = new Float32Array(7)); for (let i = 0; i < 7; i++) p.deckAt[i] = o[k++]; p.tilt = o[TILT] || 0; p.grab = o[HELD] || 0; p.bio = null; if (o[PHYS_AT] > 0.5) { p.bio = p.ownBio ||= {}; for (let i = 0; i < PHYS.length; i++) p.bio[PHYS[i]] = o[PHYS_AT + 1 + i] * unit(PHYS[i]); } p.air = ((p.air || 0) * SKATER_SCALE) / ENTITY_SCALE; p.next = p.next || null; if (!p.ownBody) p.ownBody = createPose(); if (p.ownStyle !== style) { Object.assign(p.ownBody.style, STYLE, style); p.ownStyle = style; } p.body = p.ownBody; return p; // the drawing raises a body by more than a skater is enlarged
 }
 
 /** The figure of somebody else between two poses that came a tenth of a second apart (net/client.js), f of the way from a to b. out: the rest of him there, already mixed; its slide and fakie are set too. */
@@ -40,7 +45,7 @@ export function blend(a, b, f, out) {
   const p = a.figure, q = b.figure, o = out.mixed ||= new Float32Array(p.length), HIP = FREE + 7; for (let i = 0; i < p.length; i++) o[i] = p[i] + (q[i] - p[i]) * f;
   if (p[HIP - 1] !== q[HIP - 1]) { const r = p[HIP - 1] ? p : q; o[HIP] = r[HIP]; } // only one of them says how high his hips are
   for (let i = BOARD_AT; i < BOARD_AT + 4; i++) { const whole = i === BOARD_AT + 2 && b.state !== STATE.AIR ? PI : 2 * PI, d = q[i] - p[i]; o[i] = p[i] + (d - whole * Math.round(d / whole)) * f; } // a board that has landed counts from nothing again, and looks the same turned half round
-  o[HELD] = (f < 0.5 ? p : q)[HELD]; const e = (back) => wrap(out.yaw - out.h - (back ? PI : 0)); out.fakie = a.fakie !== b.fakie && Math.abs(e(a.fakie)) > PI / 2 ? b.fakie : a.fakie; out.slide = e(out.fakie); return o;
+  o[HELD] = (f < 0.5 ? p : q)[HELD]; if (p[PHYS_AT] !== q[PHYS_AT]) o[PHYS_AT] = (f < 0.5 ? p : q)[PHYS_AT]; const e = (back) => wrap(out.yaw - out.h - (back ? PI : 0)); out.fakie = a.fakie !== b.fakie && Math.abs(e(a.fakie)) > PI / 2 ? b.fakie : a.fakie; out.slide = e(out.fakie); return o;
 }
 
 /** createBody(world, 'skater' | 'bus' | 'car'), as in sim/rider.js. */
@@ -65,7 +70,7 @@ export function createBody(world, kind = 'skater') {
     else if (what === 'land') {
       emit(EV.LAND, a, b); const k = b ? 1 : 0.5, sp = r.m.popped ? spinTrick(r.m.half) : 0; let any = false;
       if (r.m.did > 0) { trick(r.m.did, speedPoints(TRICKS[r.m.did].pts * k, v)); any = true; } if (sp) { trick(sp, speedPoints(TRICKS[sp].pts * k, v)); any = true; }
-      if (!r.m.popped) { if (r.m.fly >= 24) trick(T.BIG_AIR, speedPoints((TRICKS[T.BIG_AIR].pts + r.m.fly * 4) * k, v)); } else if (!any) trick(T.OLLIE, speedPoints(TRICKS[T.OLLIE].pts * k, v));
+      if (!r.m.popped) { if (r.m.fly >= 24) trick(T.BIG_AIR, speedPoints((TRICKS[T.BIG_AIR].pts + r.m.fly * PAID.air) * k, v)); } else if (!any) trick(T.OLLIE, speedPoints(TRICKS[T.OLLIE].pts * k, v));
     }
   }
 
@@ -75,7 +80,7 @@ export function createBody(world, kind = 'skater') {
     if (on && !d.on) { d.low = q.low; d.stance = s.stance; d.fakie = q.fakie; startDrift(d, q.dir, true); d.on = true; d.h = q.h; }
     if (on) {
       const a = Math.abs(q.slide); d.holdT++; d.peak = Math.max(d.peak, a * WIDE); d.turned = q.turned; d.late = !!q.hung; d.fakie = q.fakie; d.style = s.style; d.driftTurn += wrap(q.h - d.h); if (d.node >= 0) { let paid = false; for (let i = 0; i < 8; i++) if (d['paid' + i] === d.node + 1) paid = true; if (!paid) d.driftNode = d.node + 1; }
-      if (a > 0.2 && q.open <= Math.abs(q.turned)) d.driftPts += Math.min(a, 1) * q.speed * q.speed * 0.1;
+      if (a > 0.2 && q.open <= Math.abs(q.turned)) d.driftPts += Math.min(a, 1) * q.speed * q.speed * DRIFT.rate;
     } else { if (r.m.move === MOVE.RIDE) d.turned = q.turned; endDrift(d, false, trick); d.on = false; }
     d.h = q.h;
   }

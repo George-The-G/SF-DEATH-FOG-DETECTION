@@ -113,7 +113,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const far = inst(cube, cloth, maxFar * 11), eye = { x: 0, z: 0, on: false }; // the camera, seen from the last frame that was drawn
   const P = {
     deck: inst(cube, cloth, S), grip: inst(cube, cloth, S * 2), tails: inst(cube, cloth, S * 2), wheels: inst(wheelG, cloth, S * 4),
-    shoes: inst(shoeG, cloth, S * 2), limbs: inst(limbG, cloth, S * 9), hips: inst(hipG, cloth, S), torso: inst(chestG, cloth, S),
+    shoes: inst(shoeG, cloth, S * 2), limbs: inst(limbG, cloth, S * 9), hips: inst(hipG, cloth, S), torso: inst(chestG, cloth, S + 4),
     hands: inst(shoeG, skin, S * 2), head: inst(ball, skin, S), hat: inst(shell, cloth, S), finger: inst(cube, skin, S),
   };
 
@@ -404,7 +404,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   }
 
   /* the figure, from its joints alone, so a pose and a fall are drawn the same way */
-  const at = Array.from({ length: JOINTS }, v), fwd = v(), out = v(), spine = v(), look = v();
+  const at = Array.from({ length: JOINTS }, v), fwd = v(), out = v(), spine = v(), look = v(), mid = v(), low = v();
   function figure(w, mem, p, name, facing, hoodie, pants) {
     const K = mem.scale, SKIN = p.skin ?? 0xe2a77a, kit = mem.kit, suit = kit && kit.top === 'suit', shins = kit && !suit && kit.legs === 'shorts' ? SKIN : null, sleeves = kit && kit.top === 'tee' ? SKIN : null, gloves = (kit && kit.gloves) ?? SKIN, G = kit ? own1.shapes() : P; if (suit) pants = hoodie; for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
     const L = (from, to, w0, hex) => bone(G.limbs, at[from], at[to], w0 * K, w0 * K, hex);
@@ -415,8 +415,13 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     }
     // the back: across the shoulders, and up from the hips
     out.subVectors(at[J.SHN], at[J.SHT]).normalize(); spine.subVectors(at[J.CHEST], at[J.HIPS]).normalize();
-    a.copy(at[J.HIPS]).addScaledVector(spine, 0.10 * K); b.copy(at[J.CHEST]).addScaledVector(spine, 0.09 * K); bone(G.torso, a, b, 0.25 * K, 0.45 * K, hoodie, out);
-    c.subVectors(at[J.HIPN], at[J.HIPT]).normalize(); a.copy(at[J.HIPS]).addScaledVector(spine, -0.10 * K); b.copy(at[J.HIPS]).addScaledVector(spine, 0.16 * K); bone(G.hips, a, b, 0.235 * K, 0.35 * K, pants, c);
+    const bow = mem.fall ? null : mem.rig.bow;
+    if (bow) { // a back that bends in the middle: two halves that overlap there
+      fwd.crossVectors(spine, out).multiplyScalar(stanceOf(p)).normalize(); mid.copy(at[J.HIPS]).add(at[J.CHEST]).multiplyScalar(0.5).addScaledVector(out, bow[0] * K).addScaledVector(fwd, bow[1] * K); Z.subVectors(mid, at[J.HIPS]).normalize(); spine.subVectors(at[J.CHEST], mid).normalize();
+      a.copy(at[J.HIPS]).addScaledVector(Z, 0.05 * K); b.copy(mid).addScaledVector(Z, 0.09 * K); low.copy(Z); bone(G.torso, a, b, 0.235 * K, 0.4 * K, hoodie, out);
+      a.copy(mid).addScaledVector(spine, -0.09 * K); b.copy(at[J.CHEST]).addScaledVector(spine, 0.09 * K); bone(G.torso, a, b, 0.25 * K, 0.45 * K, hoodie, out);
+    } else { low.copy(spine); a.copy(at[J.HIPS]).addScaledVector(spine, 0.10 * K); b.copy(at[J.CHEST]).addScaledVector(spine, 0.09 * K); bone(G.torso, a, b, 0.25 * K, 0.45 * K, hoodie, out); }
+    c.subVectors(at[J.HIPN], at[J.HIPT]).normalize(); a.copy(at[J.HIPS]).addScaledVector(low, -0.10 * K); b.copy(at[J.HIPS]).addScaledVector(low, 0.16 * K); bone(G.hips, a, b, 0.235 * K, 0.35 * K, pants, c);
     const arm = sleeves === null ? 0.135 : 0.105, fore = sleeves === null ? 0.115 : 0.095, armC = sleeves ?? hoodie;
     L(J.SHN, J.ELBN, arm, armC); L(J.ELBN, J.HANDN, fore, armC); L(J.SHT, J.ELBT, arm, armC); L(J.ELBT, J.HANDT, fore, armC);
 

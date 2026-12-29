@@ -48,7 +48,7 @@ for (const run of runs) {
     const a = trace[0], b = trace[trace.length - 1]; return { s: win.s, cda: win.cda, off: (b.spdSim - a.spdSim) - (b.spdReal - a.spdReal), gained: b.spdReal - a.spdReal };
   });
   const slides = zones.map((z) => {
-    const t0 = run.samples[z.i0].t, t1 = run.samples[z.i1].t, pilot0 = makeTrackingPilot(course, ask), act = createPolicy(weights, 'angle'), wish = { side: 0, angle: 0, since: 0, kick: 0, left: 0 };
+    const t0 = run.samples[z.i0].t, t1 = run.samples[z.i1].t, pilot0 = makeTrackingPilot(course, ask), act = createPolicy(weights), wish = { side: 0, angle: 0, since: 0, kick: 0, left: 0 };
     const { trace } = evalRollout(course, run, (t, sim, ref) => {
       const i = pilot0(t, sim, ref), side = Math.sign(i.slideTarget || 0); if (side !== wish.side) { wish.side = side; wish.since = 0; } else wish.since++;
       wish.angle = Math.abs(i.slideTarget || 0); return act(i, wish, sim.bio.s, sim.s);

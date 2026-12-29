@@ -1,9 +1,9 @@
 /* Keep a level's trees off its road. A plant may stand at the curb, but no part of it may be drawn over the road lower than CLEAR metres, so nothing brushes the skater or the camera.
    High branches may arch over, as redwoods do.
-     node tools/tracks/clear_road.mjs <track-id | folder of a built level> [--check]
+     node tools/tracks/clear_road.mjs <track-id | folder of a built level> [--check | --seat]
    Runs on the finished stand.bin, so it works the same for levels made from laser points (build_stand.mjs) and from maps alone (foliage.py). Each tree in the way gets the smallest change that
    helps: a narrower crown, its lower branches taken off, a step back from the road, or, when none of that is enough, it goes. Then the file is read back and checked: exit code 1 when a plant
-   still touches the road. --check: only that. Running it twice changes nothing. */
+   still touches the road. --check: only that. --seat: first put every tree on the level's ground as it is now. Running it twice changes nothing. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -114,6 +114,13 @@ export function settle(S, world) {
   return all;
 }
 
+/// Every tree stands on the ground as it is now (near.py changes it after the trees were placed). -> how many moved by 0.1 m or more
+export function seat(S, world) {
+  const sf = {}; let n = 0;
+  for (let i = 0; i < S.n; i++) { world.surface(S.x[i], S.z[i], 0, 0, sf); const y = grid(sf.y, 10); if (Math.abs(y - S.y[i]) > .05) { S.y[i] = y; n++; } }
+  return n;
+}
+
 /** A built level's ground, roads and buildings, as the game has them. dir: the URL of its folder, with a slash at the end. */
 export async function levelWorld(dir) {
   const manifest = JSON.parse(readFileSync(new URL('laser.json', dir), 'utf8')), data = await loadWorld({ base: dir.href, dataDir: './', buildings: './buildings.bin', district: 'all', read: async (u) => cut(readFileSync(new URL(u))) });
@@ -123,11 +130,12 @@ export async function levelWorld(dir) {
 export const levelStand = (dir) => readStand(unzip(readFileSync(new URL('stand.bin', dir))));
 
 async function main([name, ...flags]) {
-  if (!name) { console.error('Usage: node tools/tracks/clear_road.mjs <track-id | folder> [--check]'); return 1; }
+  if (!name) { console.error('Usage: node tools/tracks/clear_road.mjs <track-id | folder> [--check | --seat]'); return 1; }
   const own = new URL(`../../site/v3/game/tracks/${name}/`, import.meta.url), dir = existsSync(new URL('meta.json', own)) ? own : pathToFileURL(resolve(name) + '/');
   const { world, manifest } = await levelWorld(dir), t0 = Date.now(); let S = levelStand(dir);
   if (!flags.includes('--check')) {
-    const n = S.n, all = settle(S, world);
+    const n = S.n, seated = flags.includes('--seat') ? seat(S, world) : 0, all = settle(S, world); if (seated && !all.bytes) { all.bytes = packStand(S); }
+    if (seated) console.log(`[${name}] ${seated.toLocaleString()} trees put on the new ground`);
     if (all.bytes) {
       const gz = gzipSync(all.bytes, { level: 9 }); writeFileSync(new URL('stand.bin', dir), gz); S = levelStand(dir);
       Object.assign(manifest.stand, { bytes: all.bytes.length, gz_bytes: gz.length, count: S.n, woods: S.wood.reduce((a, b) => a + b, 0) }); writeFileSync(new URL('laser.json', dir), JSON.stringify(manifest, null, 1), 'utf8');

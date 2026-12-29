@@ -157,6 +157,8 @@ export function createSim2(course, opts = {}) {
       yOut: r.yOut,
       yOutV: r.yOutV,
       xCop: r.xCop,
+      swingA: r.swingA, swingS: r.swingS, // his trunk thrown along the board and across it
+      legF0: r.legF0, legF1: r.legF1, // N on his leading and on his trailing leg
       psiPelvis: r.psiPelvis,
       psiUpper: r.psiUpper,
       wUpper: r.wUpper,

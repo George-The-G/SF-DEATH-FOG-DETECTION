@@ -95,6 +95,7 @@ world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: groun
 - `terrain.at` also answers outside its grid, from a 20 m city grid (`terrain.city`) that is pressed under the streets too.
 - Buildings stand on the drawn ground: `createWorld` sets each base to the mean of `terrain.at` under its corners and moves the roof with it, the same rule as `render/city.js`. Change both together. `walls.base` and `walls.top` from `loadWorld` stay as surveyed.
 - `loadWorld({ district })` takes `'all'` (default: both districts' fine ground, with `terrain.h` null, so use `at`), one district, or null.
+- `loadWorld({ drawn: true })` also returns what a level has only for the eye: `barriers`, `brush`, `overhead`, `paint`, each null when the level has none or the file cannot be read. The page asks for them; servers, checks and bots do not, and `server/cloud/files.mjs` does not copy them.
 - `loadWorld` also returns `routes`: the six runs as `edges: [[edge, +1 or -1], ...]` from `s0` on the first to `s1` on the last, with `poly` in the `routes.json` shape.
 
 Graph (typed arrays, identical in browser and Node):
@@ -119,7 +120,9 @@ Rebuild with `DEATHFOG_DATA=<folder> python tools/game/build_roads.py` (about 35
 
 ### New levels
 
-Gravity first is George's rule ([DESIGN.md](DESIGN.md) section 1). A level is a run in `site/v3/data/routes.json`, matched to the roads by `tools/game/build_roads.py`. Every level must:
+Gravity first is George's rule ([DESIGN.md](DESIGN.md) section 1). There are two kinds of level.
+
+**In San Francisco** a level is a run in `site/v3/data/routes.json`, matched to the roads by `tools/game/build_roads.py`. Every one must:
 
 - finish lower than it starts;
 - never rise more than 4 m above its start, and finish within 4 m of its lowest point;
@@ -128,6 +131,13 @@ Gravity first is George's rule ([DESIGN.md](DESIGN.md) section 1). A level is a 
 - have a bus that brings skaters from the finish back to the start.
 
 `tests_js/game/levels.test.mjs` checks the first three on both the map line and the game's own roads. It reads every run in the file, so a new level is covered without editing it. The cue and the bus are checked by hand. George chose to keep the two runs from the weather app that need some pushing (`PUSHED` in the test). Do not add new levels to that list.
+
+**Outside San Francisco** a level is a folder, `site/v3/game/tracks/<id>/`, built from real data by `tools/tracks/build_all.py` ([LEVELS.md](../runbooks/LEVELS.md)). No bus is needed: the way back up is a car (section 12).
+
+- **One generator (George).** `source/level.toml` says where the road is, its drop-ins, ends and named runs. Any other setting stops the build, and nothing in the code is written for one road.
+- Every run goes down: it climbs at most 4 m above its start and ends within 4 m of its lowest point (`tools/tracks/levels.py`, `tests_js/game/beyond.test.mjs`).
+- After a build the level tool runs `beyond`, `endzone`, `hilltop` and `level_events` from `tests_js/game/` over every level, and takes a new one that fails out.
+- Made objects follow rules that hold on any road (George).
 
 ## 5. Input
 
@@ -326,7 +336,7 @@ net.peers(tick, out)         // interpolated remote players, 150 ms behind
 ```
 
 - The relay stamps `seq` and `tick = now + 30` (500 ms, `RELAY_DELAY`). Everyone applies the event at that tick.
-- Pose packet: 24 bytes, and 114 for a body with `s.figure` (the new skater; `packBody` in `net/protocol.js`). A figure that grows needs a new `FIGURE` and `PROTO`. Between two of them `F.blend` mixes the figure; `F.dress(p)` turns it into a pose. A finished run says which skater rode it (`skater`), and the server replays it with him. Nearest 20 players at 10 Hz, the rest at 2 Hz.
+- Pose packet: 24 bytes, and 144 for a body with `s.figure` (the new skater; `packBody` in `net/protocol.js`). A figure that grows needs a new `FIGURE` and `PROTO`. Between two of them `F.blend` mixes the figure; `F.dress(p)` turns it into a pose. A finished run says which skater rode it (`skater`), and the server replays it with him. Nearest 20 players at 10 Hz, the rest at 2 Hz.
 - Late joiners get a traffic and NPC snapshot plus the events since. `hash()` is compared every 10 s and a mismatch reloads the snapshot.
 - Online, traffic and NPCs belong to the session and outlive a mode. A mode may start at any tick, so it counts its own time and never assumes tick 0.
 - `net.player` is 0 offline and 1 or more online. `net.peers` fills in what drawing needs, with `id` 3e6 + player and `name`.
@@ -413,7 +423,10 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 - `kind` is `hill` (hill run, race, group run), `film`, `bumper`, `bus` (drive one), `ride` (be a passenger; `modeId` is empty) or `up` (levels: the car back to the top). Activities with the same `place` share one marker. A new mode joins the world by being added to this list.
 - `createActivities({ .., level: true })` (levels in `tracks/`): every event is offered at the top of each run, from the list and the road alone, so a new level needs nothing. Hill run, race, group run, film a friend (`modes/film_friend.js`, hidden from the mode menu), film car and bumper car. What differs there: the film car takes somebody from the crowd (`parts.crowd`) on the chosen run; the bumper car's `meta.cars` is the least traffic while it lasts (`traffic.floor`), and it is put back on the road after 1.2 s beside it; on runs over 3 km the first three rivals stay within 200, 130 and 70 m of you. `tests_js/game/level_events.test.mjs` tries them on every level in the catalog. With friends a real friend is filmed instead (`film_friend` in `modes/together.js`); online on levels: NETWORK.md, "Levels".
 - On a level outside San Francisco (`tracks/`) nothing runs on a bus line, so the way back up is a car (`kind: 'up'`, `modes/drive_up.js`): `world/endzone.js` puts a row of parked cars on the shoulder near the end of every run, worked out from the road and the ground, and leaves them in `world.endZones`. All but the one you take are solid: `createParking(world, routes, only)` with a fixed list, so `world.parking` stands on levels. The drive has `skip()`, called by the page like roam's, and ends at the top of the run last begun (`toTop()` in `app.js`), as does "Back to the top" on Pause. To share it with a crew, take `hidden` off its `meta` where a level is played: it is then an event like any other in `open/match.js`, each friend in a car of their own.
-- `offRoad(world, x, z, y)` in `world/endzone.js` is how far somebody is past the road and its curb (the 3 m flat strip), in metres. `ui/offroad.js` says after 3 s off them that Pause goes back to the road or the top; never in the end zone, in a vehicle, or over a menu or a result. Levels only.
+- A level's road may have several drop-ins and ends. `routes.json` then has `runs: [{ id, name, of, from, to, a, b, .. }]` beside `routes`: `of` the road's id, `a` and `b` metres down it, no `poly`. `loadStreets` cuts them out (`world/runs.js`) and lists them after the road, each a route like any other, and adds their hash to `worldId`. `choices(routes, run)` gives the drop-ins and ends to choose from. Best scores belong to a run's id, so an id is never given to another run. One traffic and one crowd serve all: `data.run` is the longest.
+- `offRoad(world, x, z, y)` in `world/endzone.js` is how far somebody is past the road and its curb (the 3 m flat strip), in metres. `ui/message.js` says so after 3 s, on levels only, on a board or driving back up; never in the end zone, or over a menu or a result. The same part warns of a vehicle stuck on the gas and says how to drive as you get in.
+- **Getting out:** the modes at the wheel (`car`, `film`, `bus_line`, `bus_crazy`) have `leave()`, called by the page between ticks: the round ends with what was earned as its result, without a time and `unchecked`, as the way out is not in the controls the relay replays. False when nothing has begun; the page then only puts you back on your board. `roam.off()` leaves the bus you ride on. The bumper car, like the buses, puts itself back when it is stuck on the gas (`wedged`).
+- **Scores:** every number is in `sim/points.js`, which imports nothing. `scores.html` shows them all, read from that file; a new number needs words in `scores.js`. A change reaches the relay with the same release, and does not touch bests already kept.
 - An activity started from the street returns to it: finish and pause then offer "Back to the street", which puts the skater where the activity ended, facing downhill. Leaving roam calls `onExit`, or shows the opening screen.
 - Finding the way follows the gravity rule: a metre pushed uphill costs as much as 80 m of street, so a hill above you is reached from the nearest bus stop. The way ends at a stop (`line` is the bus to take, also across town) or at the goal. `open/street.js` shows it as arrows on the road, a taller column of light over the goal, and a line at the top with the distance. No simulation reads it.
 - The pause screen no longer jumps to a hilltop. It goes up to the map in the weather app, or lists places to be guided to on `game.html`.
@@ -429,7 +442,7 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 
 ### Clips
 
-Every take, from your board or from the film car, becomes a clip to watch, trim and share. So does your own ride, with Save this ride (beta only, by the same switch `clipCam`). One screen plays them all, and Clips lists them as Your rides and Filmed by you. Nothing of this feeds the simulation.
+Every take, from your board or from the film car, becomes a clip to watch, trim and share. So does your own ride, with Save in the pause menu (beta only, by the same switch `clipCam`). One screen plays them all, and Clips lists them as Your rides and Filmed by you. Nothing of this feeds the simulation.
 
 - The camera is real: `render/lens.js` puts it in the filming skater's hand (`entities.lensOf(id)`, where the arm was drawn) or on the film car's hood, and points it at the middle of the filmed skater's drawn body.
 - The player can change how a clip was filmed afterwards, because the camera is only played back: `CAM` in `render/lens.js` has the choices (zoom auto or fixed, the lens, follow the skater or not, how far they may drift from the middle). They are kept with the clip as `clip.cam`; a clip without it is locked on, with auto zoom. Beta only: `clipCam` in `site/v3/app.js` is the one switch (`?clipcam=1` on `game.html`), and without it `clip.cam` is not read.
