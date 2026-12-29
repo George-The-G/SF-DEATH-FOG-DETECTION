@@ -1,13 +1,14 @@
 /* What travels between a device and the relay (docs/game/NETWORK.md). Control messages and events are JSON text; poses, snapshots and
    finished runs are binary. Shared by the browser and the relay, so no DOM and no Node here. */
 import { NET } from '../core/const.js';
+import { MIND, NO_MIND } from '../core/inputlog.js';
 
 export const PROTO = 5;
 export const FRAME = Object.freeze({ POSES: 1, SNAPSHOT: 2, RUN: 3 }); // first byte of a binary message; one without it, POSE_BYTES or BODY_BYTES long, is one pose
 export const POSE_BYTES = 24, POSE_EVERY = 6;       // a device sends its pose every 6th tick
 export const FIGURE = 58, FINE = 2000, BODY_BYTES = POSE_BYTES + 4 + 2 * FIGURE; // the new skater sends what his drawing needs too: body.figure (MORE numbers, skater/player.js) in steps of 1 / FINE
 export const RELAY_DELAY = 30;                         // ticks from the relay's now to the moment everyone applies an event: 500 ms, so that one lost packet (200 to 300 ms) is not too late
-export const MAX_NAME = 32, MAX_RUN_TICKS = 72000, MAX_MESSAGE = 512 * 1024;
+export const MAX_NAME = 32, MAX_RUN_TICKS = 72000, MAX_MESSAGE = 512 * 1024, MAX_INPUTS = 400 * 1024; // a run with more inputs than that is not handed in: the relay would drop the connection
 export const CREW_ID = 2e6, CREW_SPAN = 16;         // a player's own crew or rivals count as people CREW_ID + 16 * player + k in junctions
 export const PARTY_MAX = 6, PARTY_REACH = 100;         // friends in one crew, and how near you must be to ask someone into yours (m)
 /// A crew's code. The device that starts a crew makes it up and it goes into the link; whoever knows it is in, so it cannot be guessed. (In the code a crew of friends is a `party`: `crew` is the pack of a mode.)
@@ -90,9 +91,27 @@ export function packState({ traffic, npc }) { const f = new Float64Array(traffic
 export function readState(bytes, nTraffic) { const f = new Float64Array(bytes.slice().buffer); return { traffic: f.subarray(0, nTraffic), npc: f.subarray(nTraffic) }; }
 
 /// Input log runs (count, steer, thr, btn) as 5 bytes each.
-export function packInputs(runs) {
+/// minds: the intents of the realistic skater (core/inputlog.js). Then each run is followed by which numbers of MIND differ from the run before (bit 15: it has no intent), and those.
+export function packInputs(runs, minds = []) {
+  if (minds.length) return packMinds(runs, minds);
   const n = runs.length / 4, out = new Uint8Array(n * 5), d = new DataView(out.buffer);
   for (let i = 0; i < n; i++) { d.setUint16(i * 5, runs[4 * i], true); d.setInt8(i * 5 + 2, runs[4 * i + 1]); d.setInt8(i * 5 + 3, runs[4 * i + 2]); d.setUint8(i * 5 + 4, runs[4 * i + 3]); } return out;
+}
+function packMinds(runs, minds) {
+  const N = MIND.length, n = runs.length / 4, d = new DataView(new ArrayBuffer(n * (7 + N))), was = new Int8Array(N); let o = 0;
+  for (let i = 0; i < n; i++) {
+    d.setUint16(o, runs[4 * i], true); d.setInt8(o + 2, runs[4 * i + 1]); d.setInt8(o + 3, runs[4 * i + 2]); d.setUint8(o + 4, runs[4 * i + 3]); let mask = 0, at = o + 7;
+    if (minds[i * N] === NO_MIND) mask = 1 << 15; else for (let k = 0; k < N; k++) { const v = minds[i * N + k]; if (v !== was[k]) { mask |= 1 << k; d.setInt8(at++, was[k] = v); } }
+    d.setUint16(o + 5, mask, true); o = at;
+  } return new Uint8Array(d.buffer, 0, o).slice();
+}
+/// { runs, minds } from packInputs(runs, minds).
+export function readMinds(bytes) {
+  const N = MIND.length, d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), runs = [], minds = [], was = new Array(N).fill(0);
+  for (let o = 0; o < bytes.length;) {
+    runs.push(d.getUint16(o, true), d.getInt8(o + 2), d.getInt8(o + 3), d.getUint8(o + 4)); const mask = d.getUint16(o + 5, true); o += 7; if (mask >> N && mask !== 1 << 15) throw new Error('bad input log');
+    if (mask >> 15) { minds.push(NO_MIND); for (let k = 1; k < N; k++) minds.push(0); } else for (let k = 0; k < N; k++) { if (mask & (1 << k)) was[k] = d.getInt8(o++); minds.push(was[k]); }
+  } return { runs, minds: Int8Array.from(minds) };
 }
 export function readInputs(bytes) {
   if (bytes.length % 5) throw new Error('bad input log'); const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = [];

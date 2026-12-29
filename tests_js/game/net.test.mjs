@@ -1,4 +1,5 @@
 /* Multiplayer without sockets: a real room, real clients and real games on the small test map, joined by a pretend network with delay and jitter. */
+import { inLine } from '../../server/relay/line.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -24,7 +25,7 @@ import { cityHash } from '../../site/v3/game/net/sync.js';
 import { seatOf } from '../../site/v3/game/modes/together.js';
 import { rng } from '../../site/v3/game/core/rng.js';
 import { createMe } from '../../site/v3/game/open/me.js';
-import { cleanLook, wornOf, FRESH } from '../../site/v3/game/open/gear.js';
+import { cleanLook, wornOf, FRESH, TOGETHER } from '../../site/v3/game/open/gear.js';
 import { blend, dress } from '../../site/v3/game/skater/player.js';
 import { createPath, createRider, onNewSkater } from '../../tools/game/playtest/bots.mjs';
 import { NET, STATE, TICK_HZ, EV } from '../../site/v3/game/core/const.js';
@@ -304,6 +305,12 @@ test('a run on the new skater is replayed with him and confirmed, in either stan
   }
 });
 
+test('a run with more inputs than can be handed in says that it is too long, not that the connection had a gap', async () => {
+  const L = lab({ checker }), a = await L.join('Ann', { newSkater: true, sim2: true }); await L.run(3); const go = newRider(), r = rng(5, 1, 0), n0 = checker.jobs.length; a.begin(run); let n = 0; Object.assign(a.game.mode.body.s, TOGETHER, { kit: null }); a.game.mode.body.setPreset(null); // as app.js does online
+  a.drive = (g) => (n++ < 32000 ? { steer: 0, thr: 0, btn: 0, intent: { heightTarget: r.int(100) / 100, foreAftTarget: r.int(100) / 100, twistTarget: r.int(100) / 100, gloveIntent: r.int(100) / 100, grabIntent: 0, footBrake: r.int(100) / 100, kickUrgency: r.int(100) / 100, leanTarget: 0, push: r.int(2) / 100, turn: r.int(5) } } : go(g));
+  for (let i = 0; i < 900 && !a.results.length; i++) await L.run(1); assert.equal(a.results.length, 1, 'he gets down'); assert.equal(a.results[0].checked, null); assert.equal(a.results[0].why, 'too long to check'); assert.equal(checker.jobs.length, n0); assert.equal(a.online.net.up, true);
+});
+
 // @sec: friends
 const CODE = 'abcdefgh0123', OTHER = 'zyxwvuts9876', mates = (d) => [...d.online.net.party.who.keys()].sort((a, b) => a - b).map((id) => d.online.net.names.get(id));
 test('friends with the same link are one crew, whoever comes and goes', async () => {
@@ -398,4 +405,11 @@ test('looking at the map: still in the crew and told of its moves, and the city 
   const L = lab(), [a, b] = await crewOf(L, ['Ann', 'Bo']); await L.run(3); let up = true; a.active = false; const pump = a.online.pump; a.online.pump = (on) => { if (up) a.online.doze(); else pump(on); return 1; }; await L.run(40);
   assert.equal(a.online.net.up, true); assert.equal(a.online.net.party.who.has(b.online.net.player), true); assert.ok(a.online.net.where(b.online.net.player)); assert.equal(a.online.stale, true); assert.equal(b.online.net.party.who.has(a.online.net.player), true); assert.equal(b.online.net.onMap(a.online.net.player), true, 'and Bo knows'); assert.equal(a.online.net.onMap(b.online.net.player), false); L.cut(); await L.run(60);
   up = false; await L.run(5); assert.equal(a.online.stale, false); assert.equal(b.online.net.onMap(a.online.net.player), true, 'not on the street yet'); assert.ok(Math.abs(a.online.tick - b.online.tick) < 60); a.active = true; a.begin(free); await L.run(3); assert.equal(b.online.net.onMap(a.online.net.player), false);
+});
+
+test('runs that come in together are checked one after the other, and none is refused', async () => {
+  let at = 0, most = 0; const order = [], check = inLine(async (j) => { most = Math.max(most, ++at); await new Promise((ok) => setTimeout(ok, 2)); at--; if (j === 3) throw new Error('gone'); if (j === 5) return new Promise(() => {}); order.push(j); return { ok: true }; }, { ms: 40 }), log = console.log; console.log = () => {};
+  try {
+    const r = await Promise.all([...Array(21).keys()].map(check)); assert.equal(most, 1); assert.deepEqual(order, [...Array(20).keys()].filter((j) => j !== 3 && j !== 5)); assert.equal(r[20].why, 'busy'); assert.equal(r[3].why, 'the checker stopped'); assert.equal(r[5].why, 'the checker stopped'); assert.equal(check.count(), 0); const one = check(30); assert.equal(check.count(), 1); assert.equal((await one).ok, true); assert.equal(check.count(), 0);
+  } finally { console.log = log; }
 });

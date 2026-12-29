@@ -6,6 +6,7 @@
    Signs: lean > 0 is right rail down, steer > 0 is the axle turned clockwise from above, into the turn, side > 0 is the road pushing the wheels toward the inside of that turn.
    Each constant says where it is from: [MEASURED], [LIT], [RIDER], [GUESS]. SI units inside. */
 import { urethane, youngOf } from './urethane.mjs';
+import { truckPoints } from '../../site/v3/game/skater/truck_points.js'; // where the parts sit: shared with the page's picture
 const { sin, cos, tan, sqrt, hypot, atan2, PI, max, min, abs } = Math, MM = 1e-3, DEG = PI / 180;
 
 export const PITCH = 25.4e-3 / 24;     // m a turn, 3/8-24 thread of reverse kingpin trucks [LIT]
@@ -34,12 +35,12 @@ const AROUND = { width: 9.5, concave: 12, flush: 0, micro: 0, wheelDia: 72, whee
 
 /** Everything about one truck that does not change as it leans. around: the deck and wheels, for wheel bite. */
 export function truckOf(spec = {}, around = {}) {
-  const t = { ...USUAL, ...spec }, bs = { ...STACK, ...spec.bs }, rs = { ...STACK, ...spec.rs }, w = { ...AROUND, ...around }, th = t.angle * DEG, s = sin(th), c = cos(th), riser = t.riser * 3.175;
+  const t = { ...USUAL, ...spec }, bs = { ...STACK, ...spec.bs }, rs = { ...STACK, ...spec.rs }, w = { ...AROUND, ...around }, th = t.angle * DEG, s = sin(th), c = cos(th), at = truckPoints({ ...t, bs, rs }), K = at.to(0, t.bias), axle = at.axle.map((v, i) => v - K[i]);
   const deep = t.seat === 'flat' ? 0 : t.seatDepth, gap = t.gap * MM, noseR = (t.cupDia / 2 - t.cupWall - t.cupPlay) * MM;
   return { spec: { ...t, bs, rs }, around: w, th, s, c, gap, bs, rs, seatDeep: deep * MM,
-    X: [-c, 0, s].map((v) => -v), Y: [0, 1, 0], Z: [s, 0, c],                              // the truck's axes in the deck's frame
-    K: [(t.kpo + (t.kpb + t.bias) * s) * MM, 0, (riser + t.bpa + (t.kpb + t.bias) * c) * MM], // its origin there
-    axle: [-t.offset * MM, 0, (t.rake - t.bias) * MM], half: t.hanger / 2 * MM,                       // the axle's middle, on the hanger
+    X: [c, 0, -s], Y: [0, 1, 0], Z: [s, 0, c],                              // the truck's axes in the deck's frame
+    K: [K[0] * MM, 0, K[1] * MM], // its origin there
+    axle: [(c * axle[0] - s * axle[1]) * MM, 0, (s * axle[0] + c * axle[1]) * MM], half: t.hanger / 2 * MM,                       // the axle's middle, on the hanger
     low: -(gap / 2 + bs.high * MM), high: gap / 2 + rs.high * MM - t.nut / 8 * PITCH, // the faces the bushings stand against; the nut counts eighths of a turn
     nose: { z: -t.bias * MM, slides: t.guide === 'ball', r: noseR, tip: t.piv * MM, mouth: (t.piv - t.cupDepth) * MM, room: t.cupPlay * MM, ball: t.pivot === 'ball', hard: t.ballStiff ?? BALL, points: t.pivot === 'ball' ? [] : cupPoints(t, noseR) },
     hole: { r: t.guide === 'ball' ? 0 : max(0, (t.hole ?? HOLE) * MM - KINGPIN) / 2, ball: t.guide === 'ball', hard: t.ballStiff ?? BALL }, rims: rimPoints(bs, rs, gap, deep * MM), wheel: { r: w.wheelDia / 2 * MM, wide: w.wheelWidth * MM, out: (w.coreW / 2 + w.set * (w.wheelWidth - w.coreW) / 2) * MM } };
@@ -80,8 +81,8 @@ export function standIn(t) {
     return { F, M, U };
   };
 }
-/** The bushing model's stack in this solver's form. force: pose => [F1, F2, F3, M1, M2, M3], pose = [d1, d2, d3, r1, r2, r3], how far the hanger's origin moved (m) and its rotation vector (rad); the moment is about that origin where it now is. It gives no energy: U is NaN. */
-export const fromStack = (force) => (d, R, q) => { const w = force(q), F = w.slice(0, 3), m = cross(d, F); return { F, M: m.map((v, i) => v + w[i + 3]), U: NaN }; };
+/** The bushing model's stack in this solver's form. force: pose => [F1, F2, F3, M1, M2, M3], pose = [d1, d2, d3, r1, r2, r3], how far the hanger's origin moved (m) and its rotation vector (rad); the moment is about that origin where it now is. It gives no energy: U is NaN. firm: N/m by which seat and kingpin hold the hanger sideways more firmly than that model says, to see how much hangs on it. */
+export const fromStack = (force, firm = 0) => (d, R, q) => { const w = force(q), F = [w[0] - firm * d[0], w[1] - firm * d[1], w[2]], m = cross(d, F); return { F, M: m.map((v, i) => v + w[i + 3]), U: NaN }; };
 function contacts(t, d, R) {
   const F = [0, 0, 0], M = [0, 0, 0], touch = { cup: 0, waist: 0, rim: 0 }; let U = 0;
   const push = (x, f) => { const m = cross(x, f); for (let i = 0; i < 3; i++) { F[i] += f[i]; M[i] += m[i]; } }, place = (p) => { const q = turn(R, p); return [q[0] + d[0], q[1] + d[1], q[2] + d[2]]; };
@@ -96,7 +97,7 @@ function contacts(t, d, R) {
 
 // @sec: balance
 /** The hanger's rest at a lean. The axle lies level on two wheels, free to steer and to roll about itself; the wheels carry `load` between them and are pushed sideways by `side` (N), along the axle; yaw (Nm) twists the axle from above. */
-function rest(t, bush, lean, load, side, yaw, q0) {
+function rest(t, bush, lean, load, side, yaw, q0, stuck = false) {
   const inTruck = (v) => [dot(v, t.X), dot(v, t.Y), dot(v, t.Z)], down = inTruck([0, sin(lean), cos(lean)]);
   const wrong = (q) => {
     const d = q.slice(0, 3), R = rotation(q.slice(3)), A = turn(R, [0, 1, 0]), h = unit(cross(A, down)), b = bush(d, R, q), k = contacts(t, d, R), at = turn(R, t.axle).map((v, i) => v + d[i]);
@@ -104,12 +105,14 @@ function rest(t, bush, lean, load, side, yaw, q0) {
     return { r: [F[0], F[1], F[2], dot(M, A) * 40, dot(M, down) * 40, dot(A, down) * 2e4], d, R, A, h, at, P, roll: -dot(M, h), U: b.U + k.U, touch: k.touch }; // roll: what the two wheels carry unevenly
   };
   let q = q0.slice(), e = wrong(q), n = hypot(...e.r);
-  for (let it = 0; it < 80 && n > 1e-3; it++) {
-    const J = q.map((_, j) => { const s = j < 3 ? 1e-8 : 1e-6, a = q.slice(), b = q.slice(); a[j] += s; b[j] -= s; const ra = wrong(a).r, rb = wrong(b).r; return ra.map((v, i) => (v - rb[i]) / (2 * s)); });
-    const step = solve6(J, e.r); if (!step) break; let k = 1, done = false;
-    for (let g = 0; g < 14; g++, k /= 2) { const p = q.map((v, i) => v - k * step[i]), f = wrong(p), m = hypot(...f.r); if (m < n) { q = p; e = f; n = m; done = true; break; } }
-    if (!done) break;
+  let wide = 1; // the bushings' tables have edges, where a slope taken over a hair leads nowhere; then it is taken over a wider stretch
+  for (let it = 0; it < 120 && n > 1e-3; it++) {
+    const J = q.map((_, j) => { const s = (j < 3 ? 1e-8 : 1e-6) * wide, a = q.slice(), b = q.slice(); a[j] += s; b[j] -= s; const ra = wrong(a).r, rb = wrong(b).r; return ra.map((v, i) => (v - rb[i]) / (2 * s)); });
+    const step = solve6(J, e.r); let k = 1, done = false;
+    if (step) for (let g = 0; g < 14; g++, k /= 2) { const p = q.map((v, i) => v - k * step[i]), f = wrong(p), m = hypot(...f.r); if (m < n * (1 - 1e-4 * k)) { q = p; e = f; n = m; done = true; break; } }
+    if (done) wide = 1; else if ((wide *= 10) > 1e5) break;
   }
+  if (n > 1e-3 && !stuck) for (const back of [1, 2, 4]) { const near = [-1, 1].map((s) => rest(t, bush, lean + s * back * 0.25 * DEG, load, side, yaw, q0, true)); for (const g of near) { const p = rest(t, bush, lean, load, side, yaw, g.q, true); if (p.off < 1e-3) return p; } } // on an edge it may come to rest from a lean just beside this one
   return { q, ...e, off: n };
 }
 /** x of J x = r, J given by columns. */

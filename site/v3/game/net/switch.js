@@ -5,6 +5,13 @@ const KEY = 'deathfog.online';
 /// Remember for the next visit whether the player wants to be online.
 export function keepWanted(storage, v) { try { storage()?.setItem(KEY, v ? '1' : '0'); } catch { /* private mode */ } }
 
+/** A page may load itself again once to get a city that did not load whole. The second time in a tab it stays as it is, or it would go on for as long as the file is missing.
+    storage() -> sessionStorage; where that is blocked nobody would remember, so never. */
+const TRIED = 'deathfog.loadedAgain';
+export function mayReload(storage) { try { const s = storage(); if (s.getItem(TRIED)) return false; s.setItem(TRIED, '1'); return s.getItem(TRIED) === '1'; } catch { return false; } }
+/// The city is whole: another time it may try again.
+export function loadedWhole(storage) { try { storage().removeItem(TRIED); } catch { /* blocked */ } }
+
 /** dial() -> Promise of what online.js join() gives. always: on whatever was remembered, for an address with ?online=. onChange(error) after every change.
     storage() -> localStorage; a function because only asking for it already throws where it is blocked. */
 export function createSwitch({ dial, storage = () => null, always = false, onChange = () => {} }) {

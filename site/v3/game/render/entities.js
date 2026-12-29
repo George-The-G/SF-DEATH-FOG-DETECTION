@@ -157,6 +157,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     for (let i = 0; i < 18; i += 3) { skidCol.array[o + i] = tmpC.r; skidCol.array[o + i + 1] = tmpC.g; skidCol.array[o + i + 2] = tmpC.b; }
     skidNext = (skidNext + 1) % SKIDS; skidUsed = Math.min(SKIDS, skidUsed + 1); skidNew = Math.min(SKIDS, skidNew + 1);
   }
+  const onDirt = (p) => { if (!groundAt || !groundAt.rough) return false; groundAt(p.x, p.z, p.y); return groundAt.o.pave === 2; }; // world/pave.js
   /* wheels: [along, across] offsets from the body centre, along the way it points */
   function mark(key, p, yaw, wheels, half) {
     // only a real slide marks the road: the sim can carry a small angle while rolling or pulling away
@@ -165,7 +166,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const c = Math.cos(yaw), sn = Math.sin(yaw), fresh = !t || frame - t.frame > 2;
     if (!t) { t = { at: [0, 0, 0, 0, 0, 0], frame }; tracks.set(key, t); }
     t.frame = frame;
-    const hex = p.chargeLvl ? SKID_HOT[Math.min(3, p.chargeLvl) - 1] : 0x020205;
+    const hex = p.chargeLvl ? SKID_HOT[Math.min(3, p.chargeLvl) - 1] : onDirt(p) ? 0x4a3824 : 0x020205; // on dirt no rubber stays, only a furrow
     for (let w = 0; w < 2; w++) {
       const [along, across] = wheels[w], x = p.x + c * along - sn * across, z = p.z + sn * along + c * across, i = w * 3;
       // the road under this wheel, not under the body's middle. groundAt has no height hint, so an answer far from the
@@ -188,7 +189,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   }
   /* smoke grows with |slide| x speed; sparks show the charge level; a burst leaves a bright trail. `tail` = metres back to the rear wheels; smoke = TYRES or WHEELS */
   function drift(p, tail, width, smoke) {
-    const amount = Math.abs(p.slide || 0) * (p.speed || 0), level = p.chargeLvl || 0, burst = p.burst > 0;
+    const dirt = (p.speed || 0) > 2 && !((p.air || 0) > 0.05) && onDirt(p) && !(groundAt.o.wet > 40), raised = dirt ? 6 + p.speed * 1.4 : 0, amount = Math.max(raised, Math.abs(p.slide || 0) * (p.speed || 0) * (dirt ? 1.6 : 1)), level = p.chargeLvl || 0, burst = p.burst > 0; // on dirt the wheels raise dust wherever they roll (world/pave.js)
     if ((amount < 1.5 && !level && !burst) || (p.air || 0) > 0.05) return;
     const yaw = p.yaw ?? p.h, c = Math.cos(yaw), sn = Math.sin(yaw), y = drawY(p.y + (memory.get(p.id)?.kerb || 0), 0) + 0.12;
     const at = (side, hex, spark, life, up) => {
@@ -196,7 +197,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       emit(x, y, z, jitter() * 1.6 - c * (spark ? 2 : 0.3), up * (0.6 + jitter()), jitter() * 1.6 - sn * (spark ? 2 : 0.3), life, spark, hex, spark ? 1 : smoke.size);
     };
     const rate = dtLast * 60;
-    if (amount >= 1.5) for (let k = Math.min(3.5, amount / 3.5) * smoke.rate * rate + jitter(); k > 0.5; k--) at(jitter() * width * 1.6, 0xffffff, false, smoke.life, 0.9);
+    if (amount >= 1.5) for (let k = Math.min(dirt && smoke === TYRES ? 1.2 : 3.5, amount / 3.5) * smoke.rate * rate + jitter(); k > 0.5; k--) at(jitter() * width * 1.6, dirt ? 0xc2a67e : 0xffffff, false, smoke.life * (dirt ? 2.4 : 1), dirt ? 0.7 : 0.9);
     if (level) for (let k = 0; k < rate; k++) at((k % 2 ? 0.5 : -0.5) * width, SPARKS[Math.min(3, level) - 1], true, 0.25, 2.2);
     if (burst) for (let k = 0; k < 2 * rate; k++) at(jitter() * width * 0.5, 0xffd27a, true, 0.3, 0.8);
   }
@@ -247,7 +248,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   /* The same with the kerb: the sidewalk is drawn higher than the street it belongs to, which the physics leaves out. groundAt.o, where there is one, is what world.surface said of the last point. */
   const footing = (p) => { const road = roadAt(p); return (x, z) => { const y = road(x, z), o = groundAt && groundAt.o; return o && o.kerb ? y + drawY(o.kerb) : y; }; };
   /** How much higher than p.y a rider's board is drawn (m): on a sidewalk, not on a bridge over it. */
-  const kerbUnder = (p) => { if (!groundAt || !groundAt.o) return 0; const g = groundAt(p.x, p.z, p.y); return Math.abs(g - p.y) < 2.5 ? groundAt.o.kerb || 0 : 0; };
+  const kerbUnder = (p) => { if (!groundAt || !groundAt.o) return 0; const g = groundAt(p.x, p.z, p.y), o = groundAt.o; return Math.abs(g - p.y) < 2.5 ? o.kerb || (o.lift > 0 ? Math.min(o.lift, Math.max(0, g - p.y)) : 0) : 0; }; // where sidewalks are ground to ride on (lift): what is missing under those whose height comes from the street, the crowd at the kerb
   const fallOn = (p, kerb) => { const road = roadAt(p); return (x, z) => road(x, z) + drawY(kerb); }; // a fall lays one plane under the whole body, so the kerb must not be a step in it
   const jointAt = (out, w, i) => out.set(w[i * 3], w[i * 3 + 1], w[i * 3 + 2]);
 
@@ -280,9 +281,10 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // speed only changes on sim ticks, so hold a guessed push for a moment or it flickers between frames
     let pushHold = mem ? Math.max(0, mem.pushHold - dtLast) : 0;
     if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && p.kick == null && pushHold > 0) name = 'push';
-    const isNew = !mem; if (isNew) { mem = { rig: createRig(morePoses), lag: 0, kerb, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), grown: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
+    const isNew = !mem; if (isNew) { mem = { rig: createRig(morePoses), lag: 0, kerb, lift: 0, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), grown: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
     mem.kit = !plain && p.kit && nK < KITS ? p.kit : null; if (mem.kit) nK++; // before the board is drawn, which comes first
     const jumped = isNew || (p.x - mem.x) ** 2 + (p.z - mem.z) ** 2 > 36 || frame - mem.seen > 30; // put somewhere else, or not drawn for a while
+    const own = (!plain && groundAt && groundAt.o && groundAt.o.lift) || 0, lift = own ? own - kerb : 0; if (!jumped && lift !== mem.lift) mem.kerb -= lift - mem.lift; mem.lift = lift; // a kerb he rides up himself is taken as softly
     mem.kerb += (kerb - mem.kerb) * (jumped ? 1 : 1 - Math.exp(-dtLast * 25)); // up and down a kerb in a few pictures
     if (jumped) { mem.fall = null; mem.rig.fresh = true; if (mem.rig.walk) resetWalk(mem.rig.walk); }
     const bailing = name === 'bail', downT = bailing ? (p.downT != null ? p.downT / 60 : mem.fall ? mem.fall.t : 0) : 0, left = BAIL_TIME - downT;

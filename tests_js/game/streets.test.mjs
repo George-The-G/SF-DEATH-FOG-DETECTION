@@ -77,3 +77,10 @@ test('the wetness figures of a run read every column of the run in ribbons.bin, 
     assert.deepEqual(r.wetCols.flat().sort((p, q) => p - q), want, r.id); assert.ok(want.length > 200);
   });
 });
+
+test('the street lists by cell: in order, every segment in the cells it passes, and an end for a place that is not a number', () => {
+  const { x0, z0, nx, nz, each, only } = road.grid, cell = (x, z) => Math.floor((z - z0) / 16) * nx + Math.floor((x - x0) / 16), lists = new Map(), of = (c) => { let l = lists.get(c); if (!l) { lists.set(c, l = []); each(c, (p, e) => { assert.ok(p >= g.polyOff[e] && p < g.polyOff[e + 1] - 1); l.push(p); }); } return l; };
+  for (let e = 0; e < g.nEdges; e += 7) for (let p = g.polyOff[e]; p < g.polyOff[e + 1] - 1; p++) assert.ok(of(cell((g.px[p] + g.px[p + 1]) / 2, (g.pz[p] + g.pz[p + 1]) / 2)).includes(p), `segment ${p}`);
+  for (const [c, l] of lists) { assert.ok(l.every((p, i) => !i || p > l[i - 1])); const m = only(c, 0); assert.ok(m === Infinity || m >= 0); }
+  assert.equal(only(0, 0), 0); assert.ok(nx * nz > lists.size); assert.equal(road.at(NaN, 0).found, false); assert.equal(road.nearest(NaN, NaN, 50), null);
+});

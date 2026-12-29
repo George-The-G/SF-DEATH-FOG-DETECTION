@@ -33,6 +33,7 @@ KEYS = {
     "route": ("id", "name", "color", "start_label", "end_label", "waypoints"),
     "checkpoint": ("id", "name", "at", "route"),
     "run": ("id", "name", "start", "end", "route"),
+    "surface": ("kind", "from", "to"),  # where the road is bad pavement or dirt, from someone who knows it (surface.py)
 }  # all a level.toml may say, in the order it is written
 
 

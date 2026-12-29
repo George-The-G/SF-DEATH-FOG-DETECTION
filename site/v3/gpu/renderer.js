@@ -9,7 +9,7 @@ export async function createGPURenderer(W, opt, webgl = false) {
   renderer.render = (scene, camera) => {
     const bg = scene.background, screen = renderer.getRenderTarget() === null; let alpha = 1;
     if (screen) { if (bg && bg.isColor) scene.background = back.copy(bg).convertLinearToSRGB(); else { renderer.getClearColor(was); alpha = renderer.getClearAlpha(); renderer.setClearColor(back.copy(was).convertLinearToSRGB(), alpha); } }
-    try { draw(scene, camera); } finally { if (screen) { if (bg && bg.isColor) scene.background = bg; else renderer.setClearColor(was, alpha); } }
+    B.check(); try { draw(scene, camera); } finally { if (screen) { if (bg && bg.isColor) scene.background = bg; else renderer.setClearColor(was, alpha); } }
   };
   const copy = renderer.copyFramebufferToTexture.bind(renderer), SCREEN = { renderTarget: null, textures: null, depth: true, stencil: false };
   /// (where, texture) as it was in 0.160, also after the picture is done.
@@ -21,6 +21,9 @@ export async function createGPURenderer(W, opt, webgl = false) {
   const clock = (on) => { const b = renderer.backend; return b.trackTimestamp = !!(on && b.isWebGPUBackend && b.device.features.has('timestamp-query')); }, took = async () => { await Promise.race([renderer.resolveTimestampsAsync('render'), new Promise((r) => setTimeout(r, 1000))]); let ms = 0; const q = renderer.backend.timestampQueryPool?.render; for (const v of q?.timestamps.values() || []) ms += v; q?.timestamps.clear(); return ms; };
   /// Resolves when the graphics chip has drawn all it was given, for speed tests.
   const gl = renderer.backend.gl, px = new Uint8Array(4), done = () => { if (!gl) return renderer.backend.device.queue.onSubmittedWorkDone(); const at = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, at); };
+  /// The graphics chip was taken away. three.js then draws nothing for ever, also when the chip comes back. So the page hears what it hears from WebGL, and nothing of a return: it starts itself again (app.js in San Francisco, lost.js on a level).
+  const gone = renderer.onDeviceLost; let lost = false; renderer.onDeviceLost = (info) => { gone.call(renderer, info); if (lost) return; lost = true; if (info.api === 'WebGPU') opt.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true })); };
+  opt.canvas.addEventListener('webglcontextrestored', (e) => e.stopImmediatePropagation());
   renderer.gpu = { ...B, W, done, clock, took, keep: false, pools: pools?.stats, name: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl' };
   return renderer;
 }

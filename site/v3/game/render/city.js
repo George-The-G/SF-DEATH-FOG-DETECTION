@@ -5,8 +5,10 @@
    lamps = three instanced meshes refilled when the player has moved 40 m. Heights are true metres in, VIEW_EX applied here. */
 import { VIEW_EX } from './scale.js';
 import { createDressing, LAMP_OUT } from './dress.js';
+import { createSigns } from './signs.js';
 import { plantPoles } from '../../city/poles.js';
 import { landMap, LAND_CELL } from '../../city/land.js';
+import { groundLook as realLook } from '../../city/real.js';
 import { parseTerrain } from '../world/terrain.js';
 import { farGround, footOf, BAND } from './farground.js';
 
@@ -356,10 +358,16 @@ const GND_VS = `${HEAD}
 const GND_FS = `#include <common>
   #include <fog_pars_fragment>
   uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight, uViewEx, uHasOcean, uForest; uniform vec4 uHole; uniform float uLap;
+  #ifdef ALOFT
+  uniform float uAloft;
+  #endif
   ${MAP_GLSL}
   /*WATER*/
   #ifdef LAND
   uniform sampler2D uLand; uniform vec4 uLandBox; // x0, z0, 1 / width, 1 / depth
+  #endif
+  #ifdef PHOTO
+  uniform sampler2D uPhoto; uniform vec4 uPhotoBox; // a part of the city whose ground has its own color (city/real.js): x0, z0, 1 / width, 1 / depth
   #endif
   #ifdef ALBEDO
   uniform sampler2D uAlbedo; uniform vec4 uAlbedoBox; // x0, z0, 1 / width, 1 / depth
@@ -459,13 +467,24 @@ const GND_FS = `#include <common>
     base = mix(base, vec3(.17, .17, .18) * (.9 + .2 * speck), 1. - smoothstep(${(SIDEWALK - 0.4).toFixed(2)}, ${(SIDEWALK + 0.4).toFixed(2)}, vRoad)); // pavement
     vec3 nBump = n;
     #endif
+    #ifdef PHOTO
+    vec2 pAt = (vW.xz - uPhotoBox.xy) * uPhotoBox.zw, pRim = min(pAt, 1. - pAt) / uPhotoBox.zw; float shot = smoothstep(0., 40., min(pRim.x, pRim.y)), pPx = length(fwidth(vW.xz));
+    float steep = smoothstep(.12, .45, 1. - n.y); vec3 pic = texture2D(uPhoto, clamp(pAt, 0., 1.), 5. * steep).rgb * 1.2; // on a steep bank a pixel would be a long stripe: there only the color of the surroundings
+    vec2 flat_ = vW.xz, side_ = vec2(vW.x + vW.z, vW.y * 1.6); // a pixel of it is a metre: closer up the ground gets a grain, a bank its layers
+    float g1 = mix(vns(flat_ * 1.9), vns(side_ * .8), steep) - .5, g2 = mix(vns(flat_ * 7.), vns(side_ * 3.1), steep) - .5;
+    base = mix(base, pic * (1. + g1 * (.5 + .5 * steep) * (1. - smoothstep(.2, .9, pPx)) + g2 * .4 * (1. - smoothstep(.06, .3, pPx))), shot);
+    #endif
     #ifdef LEVEL
     float seaMask = 0., seaSpec = 0.;
     if (uHasOcean > .5) {
       float w1 = vns(vW.xz * .035), w2 = vns(vW.xz * .14), w3 = vns(vW.xz * .48);
       float glint = 1.;
       #ifdef AFAR
-      float px = length(fwidth(vW.xz)); w2 = mix(w2, .5, smoothstep(.2, .7, px * .14)); w3 = mix(w3, .5, smoothstep(.2, .7, px * .48)); glint = mix(1., .06, smoothstep(1., 6., px)); // waves smaller than a pixel would only be grain, and a sun without waves a white sheet
+      float px = length(fwidth(vW.xz));
+      #ifdef ALOFT
+      px *= uAloft; // from the street the sea stays as it was
+      #endif
+      w2 = mix(w2, .5, smoothstep(.2, .7, px * .14)); w3 = mix(w3, .5, smoothstep(.2, .7, px * .48)); glint = mix(1., .06, smoothstep(1., 6., px)); // waves smaller than a pixel would only be grain, and a sun without waves a white sheet
       #endif
       float wave = w1 * .45 + w2 * .35 + w3 * .20;
       vec3 deepSea = vec3(.012, .052, .115), shallowSea = vec3(.024, .118, .168);
@@ -492,13 +511,20 @@ const GND_FS = `#include <common>
     #ifdef LAND
     vec2 land = texture2D(uLand, (vW.xz - uLandBox.xy) * uLandBox.zw).rg;
     float green = smoothstep(.35, .85, land.r) * smoothstep(1.5, 5., h);
+    #ifdef PHOTO
+    green *= 1. - shot;
+    #endif
     // tree crowns: blotches that fade to their average where they are smaller than a pixel
     float crown = mix(h12(floor(vW.xz / 11.)), h12(floor(vW.xz / 41.) + 7.), .4);
     crown = mix(crown, .5, smoothstep(3., 12., length(fwidth(vW.xz))));
     vec3 park = vec3(.035, .105, .058) * (.6 + .8 * crown);
     col = mix(col, park * light + vec3(.004, .009, .006), green);
     vec2 rim = min(vW.xz - uLandBox.xy, uLandBox.xy + 1. / uLandBox.zw - vW.xz); // on the map the green ends before the city's data does: the land beyond has none (macro.js)
-    if (uMap > 0.) col = mix(col, mix(mapGround(h), park, green * smoothstep(0., 1600., min(rim.x, rim.y))) * mapLit(n), uMap);
+    vec3 onMap = mix(mapGround(h), park, green * smoothstep(0., 1600., min(rim.x, rim.y)));
+    #ifdef PHOTO
+    onMap = mix(onMap, pic, .85 * shot);
+    #endif
+    if (uMap > 0.) col = mix(col, onMap * mapLit(n), uMap);
     #else
     if (uMap > 0.) col = mix(col, mapGround(h) * mapLit(n), uMap);
     #endif
@@ -572,6 +598,8 @@ export function createCity(opts) {
     /// Only the trees, for a view from high up. true while there is more to come.
     plants(eye, camera) { return !!city && city.plants(eye, camera); },
     wires(k, wind) { if (city) city.wires(k, wind); },
+    /// Seen from the map of a level: 0 the street, 1 high up.
+    aloft(k) { if (city) city.aloft(k); },
     setQuality(name) { quality = name; if (city) city.setQuality(name); },
     stats() { return city ? city.stats() : {}; },
     dispose() { gone = true; if (city) city.dispose(); city = null; },
@@ -602,7 +630,8 @@ export function levelGround({ THREE, meta, dir, srcOf }) {
   return { own, around, light(L) { look.uKey.value.copy(L.key).multiplyScalar(1 / 1.6); look.uKeyDir.value.copy(L.dir).normalize(); look.uSkyLight.value.copy(L.sky).multiplyScalar(1 / 2.2); look.uGround.value.copy(L.ground).multiplyScalar(1 / 2.2); look.uNight.value = L.night; }, end() { for (const t of [photos.albedo, photos.near, photos.at]) t?.dispose(); own.dispose(); around?.dispose(); } };
 }
 
-function buildCity({ THREE, scene, meta = null, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null, base = './', trackDir = null, srcOf = (path) => new URL(path, base).href, read = null }) {
+// rim: the light at the land's edge comes from its own slope, and aloft(k) calms the glint of the sea (seen from the map of a level)
+function buildCity({ THREE, scene, meta = null, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null, base = './', trackDir = null, srcOf = (path) => new URL(path, base).href, read = null, rim = false }) {
   const group = new THREE.Group(); group.name = 'city'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
   const surf = {};
@@ -627,7 +656,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     uClear: landmarkClear,
     ...(hosted ? { uPal: { value: PALETTE.map((h) => new THREE.Color(h)) } } : {}),
   };
-  const groundLook = { ...shared, uMap: { value: 0 }, uTime: { value: 0 }, uLap: { value: trackDir ? LAP : 0 } }; // the ground keeps the map's look longer than the walls do
+  const groundLook = { ...shared, uMap: { value: 0 }, uTime: { value: 0 }, uLap: { value: trackDir ? LAP : 0 }, uAloft: { value: 0 } }; // the ground keeps the map's look longer than the walls do
   const material = (vs, fs, uniforms, extra = {}) => new THREE.ShaderMaterial({
     uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uniforms), vertexShader: vs, fragmentShader: fs, fog: true, ...extra,
   });
@@ -647,10 +676,18 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   const photos = !hosted && trackDir ? groundPhotos({ THREE, meta, dir: trackDir, srcOf }) : null, albedoTex = photos && photos.albedo, nearTex = photos && photos.near, nearAt = photos && photos.at; if (photos) Object.assign(groundLook, photos.uniforms);
   const GND = glsl.water ? GND_FS.replace('/*WATER*/', `uniform float uTime;\n${glsl.water}`) : GND_FS;
   const hasVista = !!(trackDir && meta && meta.vista);
-  const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}), ...(trackDir ? { LEVEL: 1 } : {}), ...(albedoTex ? { ALBEDO: 1 } : {}), ...(nearTex ? { NEAR_COLOR: 1 } : {}), ...(hasVista ? { HAS_VISTA: 1 } : {}) } };
+  const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}), ...(trackDir ? { LEVEL: 1 } : {}), ...(albedoTex ? { ALBEDO: 1 } : {}), ...(nearTex ? { NEAR_COLOR: 1 } : {}), ...(hasVista ? { HAS_VISTA: 1 } : {}), ...(rim ? { AFAR: 1, ALOFT: 1 } : {}) } };
   const ring = { value: new THREE.Vector4(1, 1, 0, 0) };
   const gndMat = material(`#define NEAR\n${GND_VS}`, GND, { ...groundLook, uHole: noHole, uRing: ring }, sided);
   const farMat = material(GND_VS, GND, { ...groundLook, uHole: farHole }, sided);
+
+  /* What the ground is drawn from: heights, look, and its fine chunks. The city playground lays a second one beside it (addGround), drawn on the other side of its line (play/pair.js). */
+  function layer(terrain, at, real) {
+    if (!real) return { pressed: terrain, at, near: gndMat, far: farMat, chunks: new Map() };
+    const look = realLook(THREE, real), wear = { side: THREE.DoubleSide, defines: { ...sided.defines, ...look.defines } }, u = { ...groundLook, ...look.uniforms };
+    return { pressed: terrain, at, near: material(`#define NEAR\n${GND_VS}`, GND, { ...u, uHole: noHole, uRing: ring }, wear), far: material(GND_VS, GND, { ...u, uHole: farHole }, wear), chunks: new Map(), look };
+  }
+  const layers = [layer(pressed, hAt, hosted && world && world.photo)];
 
   // @sec: far terrain
   let farAt = null; const fo = new Float32Array(4); // the coarse ground as it is drawn; the city's is asked for with the first chunk
@@ -661,7 +698,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
     g.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(p.length / 3).fill(99), 1));
     if (level) { // light from the real slope at each corner; how everything else finds this ground
-      const n = new Float32Array(p.length), e = Math.max(level.step, 15), o = new Float32Array(6), on = (x, z, lie) => { const y = hAt(x, z); return Number.isFinite(y) ? y : lie; };
+      const n = new Float32Array(p.length), e = Math.max(level.step, 15), o = new Float32Array(6), on = (x, z, lie) => { const y = rim ? pressed.at(x, z) : hAt(x, z); return Number.isFinite(y) ? y : lie; };
       for (let k = 0; k < p.length; k += 3) { const x = p[k], z = p[k + 2], y = hAt(x, z), nx = (on(x - e, z, y) - on(x + e, z, y)) * VIEW_EX, nz = (on(x, z - e, y) - on(x, z + e, y)) * VIEW_EX, l = Math.hypot(nx, 2 * e, nz); n[k] = nx / l; n[k + 1] = 2 * e / l; n[k + 2] = nz / l; }
       g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
       farAt = (x, z, out) => { level.surface(x, z, o); out[0] = out[1] = out[2] = out[3] = 0; for (let q = 0; q < 3; q++) { const v = o[q] * 3; out[0] += o[3 + q] * p[v + 1]; for (let c = 0; c < 3; c++) out[c + 1] += o[3 + q] * n[v + c]; } return out; };
@@ -674,7 +711,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
       const cx0 = ct ? ct.x0 : 0, cz0 = ct ? ct.z0 : 0, cx1 = ct ? ct.x0 + (ct.nx - 1) * ct.cell : 0, cz1 = ct ? ct.z0 + (ct.nz - 1) * ct.cell : 0;
       // Cut out only the deep interior of terrain-far; smooth ramp from true DEM height at border down to -18 m inside eliminates steps & cracks
       const vistaHole = { value: new THREE.Vector4(cx0 + 420, cz0 + 420, cx1 - 420, cz1 - 420) };
-      const vistaMat = material(GND_VS, GND, { ...groundLook, uHole: vistaHole }, { side: THREE.DoubleSide, defines: { LEVEL: 1, VISTA: 1 } });
+      const vistaMat = material(GND_VS, GND, { ...groundLook, uHole: vistaHole }, { side: THREE.DoubleSide, defines: { LEVEL: 1, VISTA: 1, ...(rim ? { AFAR: 1, ALOFT: 1 } : {}) } });
       (async () => (await read?.(trackDir + meta.vista)) || get(new URL(trackDir + meta.vista, base).href))().then((buf) => {
         if (!group.parent) return;
         const vt = parseTerrain(buf);
@@ -706,10 +743,9 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   }
 
   // @sec: near terrain chunks
-  const chunks = new Map(); // key -> mesh
   // a whole number of cells, so chunks meet on the terrain's own vertices whatever its cell size
   const chunkSize = () => (pressed ? Math.max(1, Math.round(CHUNK / pressed.cell)) * pressed.cell : CHUNK);
-  function buildChunk(i, j) {
+  function buildChunk(i, j, { pressed, at: hAt, near: mat }) {
     if (!farAt && far && far()) { const g = far().geometry; farAt = meshSurface(g.attributes.position.array, g.attributes.normal.array, g.index.array); }
     // vertices sit on the terrain's own grid, and cells split from (i+1, j) to (i, j+1) like terrain.at()
     const size = chunkSize(), cell = pressed ? pressed.cell : Q.cell, n = Math.round(size / cell), m = n + 1, reach = cell * 1.45;
@@ -758,10 +794,11 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aRoad', new THREE.BufferAttribute(road, 1));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aFar', new THREE.BufferAttribute(low, 4)); g.setIndex(idx); g.computeBoundingSphere(); g.boundingSphere.radius += 60; // it may bend to the coarse ground
-    const mesh = new THREE.Mesh(g, gndMat); mesh.name = 'terrain-near'; mesh.matrixAutoUpdate = false; group.add(mesh);
+    const mesh = new THREE.Mesh(g, mat); mesh.name = 'terrain-near'; mesh.matrixAutoUpdate = false; group.add(mesh);
     return mesh;
   }
   let chunkAt = null;
+  const dropChunks = ({ chunks }, keep = null) => { for (const [k, mesh] of chunks) if (!keep || !keep.has(k)) { group.remove(mesh); mesh.geometry.dispose(); chunks.delete(k); } };
   function updateChunks(x, z) {
     const size = chunkSize(), ox = pressed ? mod(pressed.x0, pressed.cell) : 0, oz = pressed ? mod(pressed.z0, pressed.cell) : 0;
     const ci = Math.floor((x - ox) / size), cj = Math.floor((z - oz) / size), key = ci + ':' + cj;
@@ -772,9 +809,9 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     const want = new Set();
     for (let i = ci - Q.ring; i <= ci + Q.ring; i++) for (let j = cj - Q.ring; j <= cj + Q.ring; j++) {
       const k = i + ':' + j; want.add(k);
-      if (!chunks.has(k)) chunks.set(k, buildChunk(i, j));
+      for (const L of layers) if (!L.chunks.has(k)) L.chunks.set(k, buildChunk(i, j, L));
     }
-    for (const [k, mesh] of chunks) if (!want.has(k)) { group.remove(mesh); mesh.geometry.dispose(); chunks.delete(k); }
+    for (const L of layers) dropChunks(L, want);
   }
 
   // @sec: buildings
@@ -938,6 +975,10 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     haloMat.uniforms.uStrength.value = 0.9 * L.night; poolMat.uniforms.uStrength.value = 0.3 * L.night;
   }
 
+  /// real: a city's own ground, loadReal() in city/real.js. Its chunks come with the next update; `far` is for the map's mesh.
+  function addGround(real) { const L = layer(real.ground, (x, z) => real.ground.at(x, z), real); layers.push(L); chunkAt = null; return L; }
+  function dropGround(L) { dropChunks(L); if (!L.look) return; L.near.dispose(); L.far.dispose(); L.look.dispose(); if (L !== layers[0]) layers.splice(layers.indexOf(L), 1); }
+
   /// The ground of a wood is as green as a park's, so a wood seen from the air has no bare floor. S: all trees (standing() in trees.js).
   function woods(S) {
     if (!landTex) return; const { data, width: w, height: h } = landTex.image, b = groundLook.uLandBox.value, full = new Float32Array(w * h), a = LAND_CELL * LAND_CELL;
@@ -949,23 +990,27 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   }
   if (world && world.poles && !world.overhead) world.overhead = plantPoles(world.poles, world); // a level's poles, as tools/tracks/overhead.py found them; the city hangs its own (city/join.js)
   const dress = world && world.road && world.road.along ? createDressing({ THREE, parent: group, above: scene, woods, world, quality, dressing: drs }) : null;
+  const signs = world && world.signs ? createSigns({ THREE, parent: group, world, quality }) : null; // stop signs and traffic lights (world/signs.js)
 
   return {
-    parts: { ground: farMat, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
+    parts: { ground: layers[0].far, grounds: layers, addGround, dropGround, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
     light() { setLight(scene.userData.gameLight); }, // alone, for a view too far away for update()
-    update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); return !!dress && dress.update(focus); },
-    wires(k, wind) { if (dress) dress.setWires(k, wind); },
+    update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); if (signs) signs.update(focus); return !!dress && dress.update(focus); },
+    wires(k, wind) { if (dress) dress.setWires(k, wind); }, aloft(k) { groundLook.uAloft.value = k; },
     plants(eye, camera) { return !!dress && dress.plants(eye, camera); },
     setQuality(name) {
       if (dress) dress.setQuality(name);
+      if (signs) signs.setQuality(name);
       Q = QUALITY[name] || Q; shared.uDetail.value = Q.windows; chunkAt = null; lampX = Infinity;
-      for (const [k, mesh] of chunks) { group.remove(mesh); mesh.geometry.dispose(); chunks.delete(k); }
+      for (const L of layers) dropChunks(L);
     },
-    stats() { return { chunks: chunks.size, tiles: built.size, lamps: poles.count, boxes: data.boxes, polygons: data.polygons, drawDistance: Q.draw, ...(dress ? dress.stats() : {}) }; },
+    stats() { return { chunks: layers[0].chunks.size, tiles: built.size, lamps: poles.count, boxes: data.boxes, polygons: data.polygons, drawDistance: Q.draw, ...(dress ? dress.stats() : {}) }; },
     dispose() {
       if (dress) dress.dispose();
+      if (signs) signs.dispose();
       scene.remove(group);
       group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
+      for (const L of layers.slice()) dropGround(L);
       for (const m of [boxMat, polyMat, gndMat, farMat, haloMat, poolMat, poles.material]) m.dispose();
       if (landTex) landTex.dispose();
       if (albedoTex) albedoTex.dispose(); if (nearTex) { nearTex.dispose(); nearAt.dispose(); }

@@ -39,7 +39,7 @@ export const TABS = [
     { key: 'pads', name: 'Knee pads', kind: 'color', from: 'none', list: [NONE, ...some('black', 'white', 'red', 'orange', 'yellow', 'green', 'blue')] },
   ] },
   { id: 'board', name: 'Board', rows: [
-    { key: 'setup', name: 'Ready-made boards', kind: 'pick', from: 'ryan_zm1', only: 'sim2', list: [['ryan_zm1', 'Race ZM-1'], ['adrien_ap1', 'Race AP1'], ['freeride', 'Freeride'], ['cruiser', 'Cruiser'], ['own', 'Sliders']], say: (g) => (g.setup === 'own' ? '' : 'Set up like real ones') },
+    { key: 'setup', name: 'Ready-made boards', kind: 'pick', from: 'ryan_zm1', only: 'sim2', list: [['ryan_zm1', 'Race ZM-1'], ['adrien_ap1', 'Race AP1'], ['freeride', 'Freeride'], ['cruiser', 'Cruiser'], ['own', 'Sliders']], say: (g) => (g.setup === 'own' ? '' : 'Set up like real ones, but for now they ride with the axles 1.8 in further apart than drawn') },
     { key: 'board', name: 'Board', kind: 'pick', own: true, from: 'plain', list: BOARDS.map(([id, name]) => [id, name]), say: (g) => BOARDS.find((b) => b[0] === g.board)[3] },
     { key: 'trucks', name: 'Trucks', kind: 'range', own: true, from: 0.3, ends: ['Loose', 'Tight'], say: () => 'Loose answers a small lean. Tight wants more of your weight. Get low to steady either' },
     { key: 'rebound', name: 'Bushings', kind: 'range', own: true, from: 0.5, ends: ['Dead', 'Lively'], say: () => 'Lively ones stand the board up again by themselves' },
@@ -94,6 +94,8 @@ export const setupOf = (g) => ({ preset: g.setup === 'own' ? null : g.setup });
 const pushMph = (g) => 10 + 20 * g.push;
 /** For the ride: numbers on body.s. Strength is a factor, 1 in the middle, and from half to twice that (opt.body in skater/slide.js). */
 export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength, pushTop: pushMph(g) * 0.44704, skill: g.skill, arms: g.arms });
+/** With others everyone rides the same board (or the ready-made or own one they picked, which is handed in with the run), as strong as the next and in the same clothes, so that the relay can ride a run again: app.js and server/relay/check.mjs set it. */
+export const TOGETHER = Object.freeze({ slick: 0.4, strength: 1, trucks: 0.3, rebound: 0.5, ride: 0, pushTop: rideOf(FRESH).pushTop });
 const HW_BY_BOARD = { plain: PRESETS.cruiser, kick: PRESETS.freeride, race: PRESETS.ryan_zm1 };
 /** Map simple Board tab selections & sliders cleanly onto a full physical HardwareSpec for sim2.js (real gear presets supported via g.realPreset). */
 export function hardwareForGear(g, wheelSlick = null) {

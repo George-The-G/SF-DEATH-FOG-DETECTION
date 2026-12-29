@@ -20,7 +20,7 @@ Replaces: how stiff each shape and durometer is, the ramp-up near the limit, and
 1. Clamp the truck's baseplate to a bench, hanger free, wheels off.
 2. Hook the scale to the axle's end and pull at a right angle to the axle, in the direction that leans the hanger.
 3. At 5, 10, 15, 20 degrees of hanger lean (phone's angle meter on the hanger), read the pull. Note the distance from the kingpin to the hook.
-4. Repeat with another bushing, and the nut a turn tighter. Note the nut in turns past finger tight.
+4. Repeat with another bushing, and the nut a turn tighter. Note the nut in turns past finger tight (the model's `nut` counts eighths: times 8).
 5. Do it once with flat washers and once with cupped ones, same bushings, same nut position.
 
 Torque = pull x distance.
@@ -51,11 +51,12 @@ Replaces: how firmly seat and pivot cup hold the hanger sideways (the truck mode
 
 ## 6. Turn for a lean
 
-Replaces: how much a loaded truck really steers.
+Replaces: how much a loaded truck really steers, the truck model's least certain result. By its angle alone a 44 degree truck steers 9.5 degrees at 10 of lean, the model says 6.7 to 8.3.
 
-1. Stand on the board. Phone's angle meter on the deck at 5, 10 and 15 degrees of lean.
-2. At each, a photo from straight above of each axle against the deck's edge.
-3. Note the lean at which a wheel touches the deck, or metal touches metal.
+1. Same truck front and rear. Stand still on the board, holding on to something, with a phone's angle meter across the deck. Lean to 5, 10 and 15 degrees and hold.
+2. At each, someone else measures from the front axle's end to the rear axle's end, along the left side and along the right side.
+3. Note both lengths, the width from axle end to axle end, truck, bushings, nut and the rider's weight. Steer of each truck: sin(steer) = (long side - short side) / (2 x width). With axles 250 mm wide, 9.5 degrees makes a difference of 83 mm, 6.7 degrees 58 mm.
+4. Note the lean at which a wheel touches the deck, or metal touches metal.
 
 ## 7. Truck sizes with a calliper
 
@@ -67,7 +68,6 @@ Replaces: the deck's stiffness along and across.
 
 1. Sag: a straight edge along the deck. Measure the gap in the middle empty, then with a known weight standing there. Note the deck's thickness.
 2. Twist: clamp one truck mount flat. Hang a weight on a bar across the other mount. Phone's angle on both mounts.
-3. On a rockered deck: phone on each mount, along the board. Do the mounts tilt with the rocker?
 
 ## 9. Shoe on grip tape
 
@@ -105,4 +105,4 @@ Replaces: the guessed core (40 mm across, 30 mm wide) and side walls of every wh
 3. After a session of slides: how far up the lip's rounding the surface is scuffed, measured from where the flat ends. Says how much of the lip a slide really rides.
 4. If you ever cut up a dead wheel: a photo of the cut face beside a ruler.
 
-Most valuable first: 1 (wheel grip), 3 (rebound), 10 (ring-down), 5 (slop), 2 (bushing torque), 8 (deck). Quickest: 12 (a kitchen scale) and 13 (a ruler).
+Most valuable first: 1 (wheel grip), 6 (turn for a lean: a tape measure and a phone), 3 (rebound), 10 (ring-down), 5 (slop), 2 (bushing torque), 8 (deck). Quickest: 12 (a kitchen scale) and 13 (a ruler).

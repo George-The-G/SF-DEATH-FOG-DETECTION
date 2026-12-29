@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
 import { faults, linkFaults, reachFaults, stripFaults } from '../../site/v3/game/world/build.js';
 import { createEdge, curbBack, post, postFoot, STEP, CURB_W } from '../../site/v3/game/world/edge.js';
+import { createFences } from '../../site/v3/game/world/fence.js';
 import { lines, strands } from '../../site/v3/game/world/power.js';
 import { farGround, footOf } from '../../site/v3/game/render/farground.js';
 import { QUALITY } from '../../site/v3/game/render/city.js';
@@ -36,6 +37,18 @@ export function checkBuild(data, houses = null) {
     createEdge(world, data.edge);
     look('post', world.edge.posts, (p) => each((f) => faults(post({ ...p, foot: postFoot(p, world) }), f)));
     look('curb', world.edge.curbs, (l) => [...stripFaults(l, ground, STEP), ...each((f) => l.flatMap((p) => (curbBack(p, world) < f(p.x - p.tz * p.side * CURB_W, p.z + p.tx * p.side * CURB_W) ? [] : ['its back ends over the ground'])))]);
+  }
+  if (data.fences) { // built on the ground of each picture quality, and judged on it
+    let first = null; const said = new Set();
+    for (const f of seen) {
+      world.foot = f; const list = createFences(world, data.fences); first ||= list;
+      list.forEach(({ kind, line, objects, links, sheets }, i) => {
+        const say = (w) => said.add(`${kind} fence ${i}: ${w}`); for (const o of objects) for (const w of faults(o, f)) say(w); for (const w of linkFaults(links, objects)) say(w);
+        for (const p of line) if (world.surface(p.x, p.z, 0, 0, sf, p.y).onRoad) say('it stands on a street');
+        for (const [a, b] of sheets) if (Math.max(a[1] - f(a[0], a[2]), b[1] - f(b[0], b[2])) > 0) say('its netting ends over the ground');
+      });
+    }
+    checked.fence = first.length; wrong.push(...said);
   }
   look('wall', data.barriers || [], (b) => each((f) => {
     const dip = dips(b, f), w = WIDTH[b.kind], out = [];
@@ -67,6 +80,6 @@ export async function housesOf(dir, read) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const dir = `${pathToFileURL(resolve(process.argv[2])).href}/`, read = async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
   const data = await loadWorld({ base: '', dataDir: dir, buildings: null, drawn: true, read }), { checked, wrong } = checkBuild(data, await housesOf(dir, read)), named = JSON.parse(readFileSync(new URL('roads.json', dir), 'utf8'));
-  for (const k of ['edge', 'power', 'barriers', 'overhead', 'paint']) if (named[k] && !data[k]) wrong.push(`${named[k]} cannot be read`); // the game would open the level without it
+  for (const k of ['edge', 'power', 'barriers', 'overhead', 'paint', 'fences']) if (named[k] && !data[k]) wrong.push(`${named[k]} cannot be read`); // the game would open the level without it
   console.log(JSON.stringify(checked)); for (const w of wrong.slice(0, 40)) console.error(w); if (wrong.length) { console.error(`${wrong.length} faults`); process.exit(1); }
 }

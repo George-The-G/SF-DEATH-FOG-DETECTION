@@ -33,7 +33,7 @@ export function wheelMass(w = {}) {
 /** The deck with its grip tape, as many small pieces: its plies say what a square metre weighs. Returns the pieces summed: kg, middle, turning about it, and P = the sum of kg * (x - middle) * (z - middle). */
 export function deckMass(d, { nx = 200, nv = 24 } = {}) {
   const per = d.plies.reduce((n, p) => n + p.rho * p.t, 0) + GRIP, mid = d.t / 2 - d.drops.flush; let kg = 0, sx = 0, sz = 0, xx = 0, yy = 0, zz = 0, xz = 0;
-  for (let i = 0; i < nx; i++) { const x = -d.L + (i + 0.5) * 2 * d.L / nx, h = halfAt(d, x); for (let j = 0; j < nv; j++) { const v = -1 + (j + 0.5) * 2 / nv, y = v * h, z = mid + riseAt(d, x, v), e = 1e-3, gx = (riseAt(d, x + e, v) - riseAt(d, x - e, v)) / 2 / e, gy = (riseAt(d, x, v + e) - riseAt(d, x, v - e)) / 2 / e / max(h, 1e-6), m = per * (2 * d.L / nx) * (2 * h / nv) * sqrt(1 + gx * gx + gy * gy); /* a curved deck has more wood than its outline */ kg += m; sx += m * x; sz += m * z; xx += m * x * x; yy += m * y * y; zz += m * z * z; xz += m * x * z; } }
+  for (let i = 0; i < nx; i++) { const x = -d.ends[1] + (i + 0.5) * (d.ends[0] + d.ends[1]) / nx, h = halfAt(d, x); for (let j = 0; j < nv; j++) { const v = -1 + (j + 0.5) * 2 / nv, y = v * h, z = mid + riseAt(d, x, v), e = 1e-3, gx = (riseAt(d, x + e, v) - riseAt(d, x - e, v)) / 2 / e, gy = (riseAt(d, x, v + e) - riseAt(d, x, v - e)) / 2 / e / max(h, 1e-6), m = per * ((d.ends[0] + d.ends[1]) / nx) * (2 * h / nv) * sqrt(1 + gx * gx + gy * gy); /* a curved deck has more wood than its outline */ kg += m; sx += m * x; sz += m * z; xx += m * x * x; yy += m * y * y; zz += m * z * z; xz += m * x * z; } }
   const cx = sx / kg, cz = sz / kg, X = xx - kg * cx * cx, Z = zz - kg * cz * cz; return { kg, at: [cx, 0, cz], own: [yy + Z, X + Z, X + yy], P: xz - kg * cx * cz, bare: kg * (per - GRIP) / per };
 }
 
@@ -62,7 +62,7 @@ export function partsOf(build = {}, { weights = [], weighed = {}, feet = 0, legs
   const R = wm.R, road = min(trucks[0].axle[1], trucks[1].axle[1]) - R, edge = [d.inner + PLATE.from * MM, d.inner + PLATE.to * MM];
   weights.forEach((q, i) => {
     const kg = q.kg ?? (q.lb ?? 0) * LB; if (!(kg > 0)) return; const x = q.x != null ? q.x * MM : d.inner - (q.behind ?? 4) * IN, long = (q.long ?? 100) * MM, wide = (q.wide ?? 80) * MM, thick = q.thick != null ? q.thick * MM : kg / (DENSE.steel * long * wide), below = q.gap != null ? q.gap * MM + thick / 2 : (q.below ?? thick / 2 / MM) * MM, z = under(x) - below, a = abs(x) - long / 2, b = abs(x) + long / 2;
-    const misfit = below < thick / 2 - 1e-9 ? 'its top is in the wood' : b > d.L || wide / 2 > min(halfAt(d, x - long / 2), halfAt(d, x + long / 2)) ? 'it hangs past the deck' : b > edge[0] && a < edge[1] ? `it is in the ${x > 0 ? 'front' : 'rear'} baseplate` : z - thick / 2 <= road ? 'it is on the road' : null;
+    const misfit = below < thick / 2 - 1e-9 ? 'its top is in the wood' : b > d.ends[x > 0 ? 0 : 1] || wide / 2 > min(halfAt(d, x - long / 2), halfAt(d, x + long / 2)) ? 'it hangs past the deck' : b > edge[0] && a < edge[1] ? `it is in the ${x > 0 ? 'front' : 'rear'} baseplate` : z - thick / 2 <= road ? 'it is on the road' : null;
     parts.push(part(`weight ${i + 1}`, kg, [x, (q.y ?? 0) * MM, z], box(kg, long, wide, thick), { added: true, thick, misfit }));
   });
   if (feet > 0) xs.forEach((x, k) => { const kg = legs * (feet * LB * BODY.foot + BODY.shoe); parts.push(part(`${k ? 'back' : 'front'} foot`, kg, [x, 0, under(x) + d.t + BODY.high], box(kg, 0.1, 0.27, 0.07), { body: true })); });
