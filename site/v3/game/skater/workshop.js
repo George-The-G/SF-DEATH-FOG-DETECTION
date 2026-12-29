@@ -119,6 +119,14 @@ export function cleanBuild(o) {
 export const pack = (b) => RIDDEN.map(([path, f]) => { const v = at(b, path)[f.key]; return f.list ? f.list.findIndex((q) => q[0] === v) : v; });
 export function unpack(a) { const b = freshBuild('none'); RIDDEN.forEach(([path, f], i) => { at(b, path)[f.key] = f.list ? (f.list[a[i]] || f.list[0])[0] : a[i]; }); return b; }
 
+/** A board of his own and his weight as plain numbers, [lb or 0, 1 with a board, the board]: what a ride keeps and what a run is handed in with. Either may be missing; null: neither. */
+export const packOwn = (mine) => (mine && (mine.build || mine.lb) ? [mine.lb || 0, mine.build ? 1 : 0, ...(mine.build ? pack(cleanBuild(mine.build)) : new Array(PACKED).fill(0))].map((v) => v || 0) : null); // || 0: no -0, which JSON does not keep
+/** Is this what packOwn makes of a board and a weight the workshop allows? For numbers from somebody else (server/relay/check.mjs). There is no heaviest rider. */
+export function soundOwn(a) {
+  if (!Array.isArray(a) || a.length !== PACKED + 2 || !a.every(Number.isFinite) || (a[0] !== 0 && a[0] < LIGHTEST) || (a[1] !== 0 && a[1] !== 1)) return false;
+  const b = packOwn({ lb: a[0], build: a[1] ? unpack(a.slice(2)) : null }); return !!b && b.every((v, i) => v === a[i]);
+}
+
 /** The board as hardware.js mounts it. Weights of the parts come from their size, fitted to the ready-made ones. */
 export function specOf(b, lb = STOCK_LB) {
   const side = (q) => ({ duroA: q.duro, shape: q.shape, washer: q.washer, rebound: q.reb / 100, diameter: q.dia * MM });

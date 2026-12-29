@@ -12,6 +12,7 @@ import { levelUrl } from '../../site/v3/game/net/server.js';
 import { createSwitch } from '../../site/v3/game/net/switch.js';
 import { createHilltop } from '../../site/v3/game/open/hilltop.js';
 import { buildPlayUrl, isOnline } from '../../site/v3/game/tracks/registry.js';
+import { freshBuild } from '../../site/v3/game/skater/workshop.js';
 import { TOGETHER } from '../../site/v3/game/open/gear.js';
 import { seatOf, isOver, verdict } from '../../site/v3/game/modes/together.js';
 import { createPath, createRider, onNewSkater } from '../../tools/game/playtest/bots.mjs';
@@ -53,6 +54,13 @@ test('the realistic skater’s run is confirmed on the board it was ridden on, a
   const b = a.game.mode.body; b.s.stance = -1; Object.assign(b.s, TOGETHER, { kit: null }); b.setPreset('ryan_zm1'); // as app.js does online
   for (let i = 0; i < 900 && !a.results.length; i++) await L.run(1); assert.equal(a.results[0].checked, true, a.results[0].why); const [j] = jobs; assert.deepEqual([j.skater, j.preset, j.stance], [2, 'ryan_zm1', -1]);
   assert.equal(checkRun(whole, { ...structuredClone(j), preset: 'cruiser' }).ok, false); for (const preset of ['toString', 'mine', 3]) assert.match(checkRun(whole, { ...structuredClone(j), preset }).why, /board/);
+});
+test('a run on a board of his own is confirmed with that board and weight, and with no other', { timeout: 300000 }, async () => {
+  const jobs = [], L = room({ checker: { check: async (job) => { jobs.push(structuredClone(job)); return checkRun(whole, job); } } }), a = await L.join('Ann', { newSkater: true, sim2: true }), build = freshBuild('none'); build.rear.bs.duro += 1.5; build.wheels.dia += 0.7; await L.run(2); a.drive = skate(); a.online.parts.world.real = true;
+  const go = async (more = () => {}) => { a.results.length = 0; a.begin(modeOf('run')); const b = a.game.mode.body; Object.assign(b.s, TOGETHER, { kit: null }); b.setPreset(null, { build, lb: 240 }); for (let i = 0; i < 900 && !a.results.length; i++) { await L.run(1); if (i === 5) more(b); } return a.results[0]; };
+  const r = await go(); assert.equal(r.checked, true, r.why); const [j] = jobs, other = (i, v) => { const own = [...j.own]; own[i] = v; return checkRun(whole, { ...structuredClone(j), own }); }; assert.equal(j.own[0], 240);
+  assert.equal(other(0, 180).ok, false); assert.equal(checkRun(whole, { ...structuredClone(j), own: null }).ok, false); assert.match(other(0, 20).why, /reload/); assert.match(other(3, 400).why, /reload/); for (const own of ['x', {}, [240], j.own.map(String)]) assert.match(checkRun(whole, { ...structuredClone(j), own }).why, /reload/);
+  const q = await go((b) => b.setPreset(null, { build, lb: 200 })); assert.equal(q.checked, null, 'he changed his board on the way'); assert.equal(jobs.length, 1);
 });
 test('a film of the crowd is not handed in: the crowd is on this device only', { timeout: 300000 }, async () => {
   const runs = [], L = room({ checker: { check: async (job) => { runs.push(job); return checkRun(whole, job); } } }), a = await L.join('Ann', { more: { crowd: 14, crowds: true } }); a.begin(modeOf('film')); for (let i = 0; i < 400 && !a.game.mode.done; i++) await L.run(1); await L.run(2); assert.equal(a.game.mode.result.unchecked, true); assert.equal(runs.length, 0); assert.equal(a.results.length, 0);
