@@ -235,3 +235,8 @@ test('rocker leaves the trucks on flat mounts: the wood under a baseplate stays 
   const under = (rocker) => { const b = W.freshBuild('none'); b.rocker = rocker; b.micro = 0; b.concave = 0; const all = createBoard(T); all.set(b, { deck: 1, wheels: 2, trucks: 3 }); const p = all.group.children.find((o) => o.isMesh && o.userData.part === 'deck').geometry.attributes.position, h = b.wb * 0.0127, y = []; let mid = 1; for (let i = 0; i < p.count; i++) { const x = Math.abs(p.getX(i)); if (x >= h - 0.012 && x <= h + 0.066) y.push(p.getY(i)); if (x < 0.02) mid = Math.min(mid, p.getY(i)); } return { low: Math.min(...y), mid, hw: W.facts(b).hw }; };
   const flat = under(0); for (const r of [20, -15]) { const q = under(r); near(q.low, flat.low, 1e-6, 'level at the trucks'); near(flat.mid - q.mid, r / 1000, 0.001, 'bent in the middle'); assert.equal(q.hw.front.tanTheta, flat.hw.front.tanTheta); assert.equal(q.hw.rear.tanTheta, flat.hw.rear.tanTheta); }
 });
+
+test('a board from its saved numbers keeps the kind of pivot its trucks have', () => {
+  for (const k of ['none', 'single', 'double']) { const b = W.freshBuild(k), c = W.unpack(W.pack(b));
+    for (const e of ['front', 'rear']) { assert.equal(b[e].pivot, k === 'none' ? 'ball' : undefined, k); assert.equal(c[e].pivot, b[e].pivot, k); assert.equal(c[e].guide, b[e].guide, k); } }
+});
