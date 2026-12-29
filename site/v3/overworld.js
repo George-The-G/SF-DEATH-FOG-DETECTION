@@ -538,7 +538,7 @@ function renderTrackList() {
 
     const playHref = t.id === 'sf'
       ? SF_PAGE
-      : buildPlayUrl(t, { routeId: r?.id || '', beta: BETA, sim2: SIM2 });
+      : buildPlayUrl(t, { routeId: r?.id || '', beta: BETA, sim2: SIM2, outlook: OUTLOOK || !BETA });
     const ways = r && choices(t.routes, r), pick = (k, label, all, sel) => (all.length > 1 ? `<label class="ow-field"><span>${label}</span><select class="ow-route-pick" data-pick="${k}">${all.map((q) => `<option value="${esc(q.run.id)}"${q.id === sel ? ' selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : '');
 
     card.innerHTML = `${headHtml}
@@ -568,7 +568,7 @@ const tookRun = (t) => { if (stage?.on && stage.id === t.id) stage.choose(primar
 // @sec: managing one level, on this computer only
 async function openLevel(id) {
   const { createLevelTool } = await import('./overworld_level.js');
-  state.level?.close(); state.level = createLevelTool({ id, pane: $('pane-level'), post, showBatch, fitPoints, queueDraw, worldToScreen, reload: loadCatalog, leave: () => setTab('tracks'), play: (routeId) => buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2 }), look: (routeId) => buildViewUrl(id, routeId) });
+  state.level?.close(); state.level = createLevelTool({ id, pane: $('pane-level'), post, showBatch, fitPoints, queueDraw, worldToScreen, reload: loadCatalog, leave: () => setTab('tracks'), play: (routeId) => buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2, outlook: OUTLOOK || !BETA }), look: (routeId) => buildViewUrl(id, routeId) });
   state.selectedId = id; setTab('level'); await state.level.open();
 }
 
@@ -737,7 +737,7 @@ async function generateDrop() {
       const builtId = res.id || id;
       await loadCatalog();
       st.textContent = 'Ready! Launching skate world…';
-      location.href = buildPlayUrl({ id: builtId, baseUrl: res.baseUrl || '' }, { beta: BETA, sim2: SIM2 });
+      location.href = buildPlayUrl({ id: builtId, baseUrl: res.baseUrl || '' }, { beta: BETA, sim2: SIM2, outlook: OUTLOOK || !BETA });
       return;
     }
     st.textContent = 'Build queued on GitHub Actions (~20–60s). Polling for completion…';
@@ -749,7 +749,7 @@ async function generateDrop() {
         const sj = await sr.json();
         if (sj.status === 'ready') {
           st.textContent = 'Track ready! Opening…';
-          location.href = buildPlayUrl({ id: sj.id || id, baseUrl: sj.baseUrl || '' }, { beta: BETA, sim2: SIM2 });
+          location.href = buildPlayUrl({ id: sj.id || id, baseUrl: sj.baseUrl || '' }, { beta: BETA, sim2: SIM2, outlook: OUTLOOK || !BETA });
           return;
         }
       }
@@ -944,7 +944,7 @@ function toCity() {
   let back = false; try { const u = new URL(document.referrer); back = u.origin === location.origin && u.pathname === new URL('./', location.href).pathname && history.length > 1; } catch { /* opened by itself */ }
   if (back) history.back(); else location.href = SF_PAGE;
 }
-addEventListener('pageshow', (e) => { leaving = false; if (e.persisted) renderTrackList(); }); // the weather may have been changed on the road
+addEventListener('pageshow', (e) => { leaving = false; if (OUTLOOK && e.persisted) renderTrackList(); }); // the weather may have been changed on the road
 onNewer(() => { if (leaving) return; history.replaceState(history.state, '', `#${state.selectedId}`); location.reload(); }); // back on a map that was left open: today's roads and names
 $('ow-back').onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); toCity(); };
 

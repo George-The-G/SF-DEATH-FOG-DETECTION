@@ -16,7 +16,7 @@ if (LINK) { keepCrew(() => sessionStorage, LINK.code, Date.now()); keepWanted(()
 async function boot() {
   /* a level is opened from the Overworld, and leaving it goes back there: to the very page it came from, or to a new one when there is none */
   const cameFrom = () => { try { const u = new URL(document.referrer); return u.origin === location.origin && u.pathname.endsWith('/overworld.html') && history.length > 1; } catch { return false; } };
-  const onExit = Q.get('from') === 'overworld' ? () => { if (cameFrom()) history.back(); else location.href = `overworld.html${Q.get('beta') === '1' ? `?beta=1${list('feat').includes('-sim2') ? '&feat=-sim2' : ''}` : ''}#${encodeURIComponent(Q.get('track') || '')}`; } : null;
+  const onExit = Q.get('from') === 'overworld' ? () => { if (cameFrom()) history.back(); else location.href = `overworld.html${Q.get('beta') === '1' ? `?beta=1${['-sim2', '-outlook'].some((k) => list('feat').includes(k)) ? `&feat=${['-sim2', '-outlook'].filter((k) => list('feat').includes(k)).join()}` : ''}` : ''}#${encodeURIComponent(Q.get('track') || '')}`; } : null;
   const app = await createGameApp({
     canvas: $('gl'), root: $('ui'), say, quality: ['low', 'med', 'high'].includes(Q.get('q')) ? Q.get('q') : isTouch ? 'low' : 'med',
     onExit,

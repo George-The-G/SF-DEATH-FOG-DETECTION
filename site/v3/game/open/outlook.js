@@ -4,7 +4,7 @@
 const KEY = 'deathfog.outlook';
 /* id, name, and for the game: day = the clouds of clouds/madeup.js, fog = how thick it is on the road (0..1, the level's own without), rain = what falls */
 export const WEATHERS = [
-  { id: 'real', name: 'Real' }, { id: 'clear', name: 'Clear', day: 'clear' }, { id: 'fair', name: 'Small clouds', day: 'fair' }, { id: 'broken', name: 'Cloudy', day: 'broken' },
+  { id: 'real', name: 'Real' }, { id: 'clear', name: 'Clear', day: 'bare' }, { id: 'fair', name: 'Small clouds', day: 'fair' }, { id: 'broken', name: 'Cloudy', day: 'broken' },
   { id: 'sea', name: 'Sea of fog', day: 'sea' }, { id: 'fog', name: 'Foggy road', day: 'gray', fog: 0.68 }, { id: 'rain', name: 'Rain', day: 'rain', fog: 0.4, rain: { wx: 3, wz: 1.5, rain: 3, real: 0.4 } },
 ];
 /* sun: the height it stands at (degrees), up: while it rises; after: hours later than that */

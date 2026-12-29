@@ -10,6 +10,7 @@ export const DAYS = {
   fair: { name: 'Fair, small clouds', low: [30, 22, 28, 20, 35], mid: 5, high: 45, at: { 800: 45, 850: 10 }, rh: 40 },
   broken: { name: 'Broken clouds', low: [65, 65, 65, 65, 65], mid: 20, high: 20, at: { 800: 70, 850: 5 }, rh: 60 },
   clear: { name: 'Clear', low: [0, 0, 0, 0, 0], mid: 0, high: 8, at: {}, rh: 30 },
+  bare: { name: 'Not a cloud', low: [0, 0, 0, 0, 0], mid: 0, high: 0, at: {}, rh: 30 }, // the 8 % of the day above are a veil over the whole sky by moonlight
   /* one gray layer above every summit, so that nobody rides inside it: the fog on the road is the game's own */
   gray: { name: 'Gray all over', low: [100, 100, 100, 100, 100], mid: 60, high: 40, at: { 700: 100 }, rh: 90 },
   rain: { name: 'Rain', low: [100, 100, 100, 100, 100], mid: 90, high: 60, at: { 700: 100 }, rh: 92, rain: 3 },

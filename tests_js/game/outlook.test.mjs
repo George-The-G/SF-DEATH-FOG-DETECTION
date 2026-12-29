@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { WEATHERS, TIMES, outlookOf, readOutlook, keepOutlook, outlookWords, momentOf, createOutlook } from '../../site/v3/game/open/outlook.js';
 import { createHilltop } from '../../site/v3/game/open/hilltop.js';
 import { DAYS, madeUp, seaTop } from '../../site/v3/clouds/madeup.js';
+import { buildPlayUrl } from '../../site/v3/game/tracks/registry.js';
 import { ephemeris } from '../../site/v3/sky.js';
 
 const REAL = { weather: 'real', time: 'real' }, HOUR = 3600000, TUNA = { lat: 34.05, lon: -118.6 };
@@ -30,9 +31,9 @@ test('the game: clouds, rain, fog and the hour follow the choice, and real bring
   const log = [], real = {}, s = box(), T0 = Date.UTC(2026, 11, 29, 8); let t = T0;
   const make = () => createOutlook({ storage: s, now: () => t, go: { clouds: { real, swap: (q) => log.push(q === real ? 'real' : q) }, sky: (d) => `made ${d}`, sunAt: (ms) => ephemeris(ms, TUNA).sun.alt, rain: (w) => log.push(w ? 'rain' : 'dry'), changed: () => log.push('fog') } });
   const o = make(); o.begun(); o.apply(); assert.deepEqual(log.splice(0), ['dry', 'fog']); assert.equal(o.ms, undefined); assert.equal(o.fog, undefined); assert.equal(o.day, null);
-  o.set({ weather: 'rain' }); assert.deepEqual(log.splice(0), ['made rain', 'rain', 'fog']); assert.ok(o.fog > 0); o.set({ weather: 'clear' }); assert.deepEqual(log.splice(0), ['made clear', 'dry', 'fog']); assert.equal(o.fog, undefined);
+  o.set({ weather: 'rain' }); assert.deepEqual(log.splice(0), ['made rain', 'rain', 'fog']); assert.ok(o.fog > 0); o.set({ weather: 'clear' }); assert.deepEqual(log.splice(0), ['made bare', 'dry', 'fog']); assert.equal(o.fog, undefined);
   o.set({ time: 'golden' }); assert.deepEqual(log.splice(0), ['fog']); const g = o.ms; t += HOUR; assert.equal(o.ms, g + HOUR, 'the clouds go on'); o.apply(); assert.ok(Math.abs(o.ms - g) <= 300000, 'the next run has the same light'); log.length = 0;
-  const again = make(); assert.equal(again.day, 'clear'); again.begun(); again.apply(); assert.deepEqual(log.splice(0), ['dry', 'fog'], 'the clouds were made that way already');
+  const again = make(); assert.equal(again.day, 'bare'); again.begun(); again.apply(); assert.deepEqual(log.splice(0), ['dry', 'fog'], 'the clouds were made that way already');
   again.set(REAL); assert.deepEqual(log.splice(0), ['real', 'dry', 'fog']); assert.equal(again.ms, undefined);
 });
 
@@ -55,4 +56,16 @@ test('the sea of fog lies below the start of any road, and one rides into it', a
   for (const [top, bottom] of [[1280, 490], [650, 140], [460, 35], [250, 5]]) {
     const T = seaTop(top, bottom), i = await madeUp('sea', { ...TUNA, x: 0, y: 0, sea: T }).index(), f = i.frames[0]; assert.ok(f.top <= top - 100 && f.top > bottom + 80, `${top}: ${f.base} to ${f.top}`);
   }
+});
+
+test('a level\'s chosen sky does not wait for the forecast before it; the city\'s files load as they did', async (t) => {
+  const { createSkyDeck } = await import('../../site/v3/skydeck.js'), THREE = await import(process.env.THREE_PATH ? `file://${process.env.THREE_PATH}` : 'three').catch(() => null); if (!THREE) { t.skip('three.js is not here'); return; }
+  const rest = () => new Promise((r) => setTimeout(r, 20)), make = () => createSkyDeck({ THREE, EX: 1, isTouch: false, quad: () => ({}), ortho: null, getOrigin: () => null, soft: true }), deck = make(), city = make(), never = { index: () => new Promise(() => {}) };
+  deck.setSource(never); deck.setSource(madeUp('sea', { ...TUNA, x: 0, y: 0 })); await rest(); assert.equal(deck.on, true, 'the first one never answers');
+  let fail; deck.setSource({ index: () => new Promise((_, no) => { fail = no; }) }); deck.setSource(never); fail(new Error('late')); await rest(); assert.equal(deck.waiting, true, 'an old failure is not the new one\'s'); deck.setSource(null);
+  const asked = [], was = globalThis.fetch; globalThis.fetch = (u) => { asked.push(u); return new Promise(() => {}); }; try { city.setSource({ url: 'a' }); city.setSource({ url: 'b' }); await rest(); assert.deepEqual(asked, ['a']); } finally { globalThis.fetch = was; city.setSource(null); }
+});
+
+test('the switch goes along from the Overworld to the level', () => {
+  const feat = (o) => new URL(buildPlayUrl({ id: 'x' }, { beta: true, ...o }), 'http://a/').searchParams.get('feat'); assert.equal(feat({}), null); assert.equal(feat({ sim2: false }), '-sim2'); assert.equal(feat({ outlook: false }), '-outlook'); assert.equal(feat({ sim2: false, outlook: false }), '-sim2,-outlook');
 });
