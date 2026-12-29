@@ -16,8 +16,9 @@ export function hilltopOf(o) {
 export function trafficWords(n) { if (!n) return 'Off'; const s = 300 / n; return `${n} ${n === 1 ? 'car' : 'cars'} in 5 minutes, about one every ${s >= 90 ? `${Math.round(s / 60)} minutes` : s < 10 ? `${Math.round(s)} seconds` : `${Math.round(s / 5) * 5} seconds`}`; }
 
 /** go = { parts() -> the running city's parts or null, at() -> { x, z } of the player, hold(), resume(), changed() after the city was changed,
-    shared() -> null, or online { id of the session, alone, cars(n) for everybody }: the crowd is always one's own, the traffic is everybody's }. */
-export function createHilltop({ storage = null, menu, go }) {
+    shared() -> null, or online { id of the session, alone, cars(n) for everybody }: the crowd is always one's own, the traffic is everybody's }.
+    outlook (outlook.js) or null: the weather and the hour, chosen in the same panel. */
+export function createHilltop({ storage = null, menu, go, outlook = null }) {
   let sent = null, slid = false, value; try { value = hilltopOf(JSON.parse(storage?.getItem(KEY))); } catch { value = hilltopOf(null); }
   /** The city as chosen. A city that is so already stays as it is. */
   function apply(at = go.at()) {
@@ -30,14 +31,14 @@ export function createHilltop({ storage = null, menu, go }) {
     /// Take another choice, whole or in part.
     set(o) { value = hilltopOf({ ...value, ...o }); try { storage?.setItem(KEY, JSON.stringify(value)); } catch { /* blocked: kept for this visit */ } },
     /// In a few words, for the button that opens the panel.
-    get label() { const n = api.cars; return `${n ? `${n} cars` : 'No traffic'} · ${value.crowd === 'none' ? 'No' : CROWDS.find((c) => c[0] === value.crowd)[1]}${value.crowd === 'event' ? '' : ' crowd'}`; },
+    get label() { const n = api.cars; return `${n ? `${n} cars` : 'No traffic'} · ${value.crowd === 'none' ? 'No' : CROWDS.find((c) => c[0] === value.crowd)[1]}${value.crowd === 'event' ? '' : ' crowd'}${outlook?.words ? ` · ${outlook.words}` : ''}`; },
     /// The panel. sections: shown first, as in menu.showPanel; onPick(kind, id) comes once the panel is closed and the game goes on, with the choice in place.
     open({ head, sections = [], onPick = () => {} }) {
       const done = () => { menu.hide(); go.resume(); apply(); };
       const show = (focus) => menu.showPanel({ head, buttons: [{ id: 'go', label: 'Drop in', primary: true }], onButton: done, onBack: done,
-        sections: [...sections, { title: go.shared?.() ? 'Uphill traffic, for everyone here' : 'Uphill traffic', slide: { id: 'traffic', lo: 'Off', hi: String(MOST), min: 0, max: MOST, step: 5, value: api.cars, words: trafficWords } }, { title: 'Crowd', kind: 'hilltop-crowd', sel: value.crowd, cards: CROWDS.map(([id, name, blurb]) => ({ id, name, blurb })) }],
+        sections: [...sections, { title: go.shared?.() ? 'Uphill traffic, for everyone here' : 'Uphill traffic', slide: { id: 'traffic', lo: 'Off', hi: String(MOST), min: 0, max: MOST, step: 5, value: api.cars, words: trafficWords } }, { title: 'Crowd', kind: 'hilltop-crowd', sel: value.crowd, cards: CROWDS.map(([id, name, blurb]) => ({ id, name, blurb })) }, ...(outlook ? outlook.sections(!!go.shared?.()) : [])],
         onSlide: (_, v) => { slid = true; api.set({ traffic: v }); },
-        onPick: (kind, id) => { if (kind === 'hilltop-crowd') { api.set({ crowd: id }); show(`[data-id="${id}"]`); } else { done(); onPick(kind, id); } } }, focus);
+        onPick: (kind, id) => { if (kind === 'hilltop-crowd') { api.set({ crowd: id }); show(`[data-pick="${kind}"][data-id="${id}"]`); } else if (outlook?.picked(kind, id)) show(`[data-pick="${kind}"][data-id="${id}"]`); else { done(); onPick(kind, id); } } }, focus);
       go.hold(); show();
     },
   };
