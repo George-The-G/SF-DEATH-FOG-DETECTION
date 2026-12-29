@@ -11,7 +11,7 @@ const tri = (a, b, c, d, u, v) => (u + v <= 1 ? a + u * (b - a) + v * (c - a) : 
 export async function withNear(ground, buffer) {
   const raw = await unzip(buffer), dv = new DataView(raw); const own = dv.getUint32(0, true) === OWN; if (!own && dv.getUint32(0, true) !== MAGIC) throw new Error('bad near ground file');
   const nx = dv.getUint32(4, true), nz = dv.getUint32(8, true), x0 = dv.getFloat32(12, true), z0 = dv.getFloat32(16, true), cell = dv.getFloat32(20, true), q = dv.getFloat32(24, true);
-  const parts = new Uint8Array(raw, 28, nx * nz), first = new Uint32Array(nx * nz); let all = 0, stored = 0, triangles = 0;
+  const parts = new Uint8Array(raw, 28, nx * nz).slice(), first = new Uint32Array(nx * nz); let all = 0, stored = 0, triangles = 0; // parts: a copy, so that the whole file is not kept for it
   for (let k = 0; k < parts.length; k++) { const n = parts[k]; if (n < 2) continue; first[k] = all; all += (n + 1) * (n + 1); stored += n * n - (own ? 0 : 1); triangles += 2 * n * n; }
   const lo = new Uint8Array(raw, 28 + nx * nz, stored), hi = new Uint8Array(raw, 28 + nx * nz + stored, stored), H = new Float32Array(all), N = (i, j) => (i < 0 || j < 0 || i >= nx || j >= nz ? 0 : parts[j * nx + i]);
   const corner = (i, j) => ground.at(x0 + i * cell, z0 + j * cell);
