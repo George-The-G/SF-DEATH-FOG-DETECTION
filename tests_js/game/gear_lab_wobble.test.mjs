@@ -58,3 +58,9 @@ test('modes come once each, switch twice is forwards again, and a shake left alo
   const run = (dt) => { let x = new Array(9).fill(0); x[2] = 0.01; const peaks = []; let last = [0, 0], n = Math.round(6 / dt); for (let k = 0; k < n; k++) { const k1 = f(x), k2 = f(add(x, k1, dt / 2)), k3 = f(add(x, k2, dt / 2)), k4 = f(add(x, k3, dt)); x = x.map((v, i) => v + dt / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i])); const t = (k + 1) * dt, d = [x[1], last[0]]; if (t > 2.5 && last[0] > last[1] && last[0] > x[1] && last[0] > 0) peaks.push([t - dt, last[0]]); last = d; } const a = peaks[0], z = peaks.at(-1); return { grows: Math.log(z[1] / a[1]) / (z[0] - a[0]), hz: (peaks.length - 1) / (z[0] - a[0]) }; };
   const one = run(2e-4), half = run(1e-4); near(one.grows / m.grows, 1, 0.03, 'growth in time'); near(one.hz / m.hz, 1, 0.01, 'swings in time'); near(half.grows / one.grows, 1, 0.005, 'half the step');
 });
+
+test('split angles calm a board: the same trucks at the same angle both ends shake sooner and faster', () => {
+  const with_ = (front, rear) => { const x = freshBuild('none'); return wobbleOf(boardOf({ ...x, front: { ...x.front, angle: front }, rear: { ...x.rear, angle: rear } })); }, same = with_(40, 40), split = onset(p), o = onset(same);
+  assert.ok(o.from || o.V < split.V - 3, `same angles shake from ${o.V} m/s, split from ${split.V}`); assert.ok(worst(same, 15).grows > 1.3 * worst(p, 15).grows, 'and faster at 15 m/s');
+  assert.ok(onset(same, { per: Math.LN2 }).V < onset(p, { per: Math.LN2 }).V - 3, 'and double within a swing sooner'); assert.ok(worst(with_(55, 10), 15).grows < worst(p, 15).grows, 'a flatter rear truck calms it further');
+});

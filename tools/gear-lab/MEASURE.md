@@ -116,4 +116,15 @@ Needs an infrared thermometer (the cheap kitchen or workshop kind). Without one,
 
 Says whether wheels run 10 or 40 C warm, which the model turns into 6 to 25 % of sliding grip, and whether carving warms them as the model claims.
 
-Most valuable first: 1 (wheel grip), 6 (turn for a lean: a tape measure and a phone), 3 (rebound), 10 (ring-down), 5 (slop), 2 (bushing torque), 8 (deck). Quickest: 12 (a kitchen scale), 13 (a ruler) and 14 (a thermometer after a run).
+## 15. How hard a wheel pulls sideways when it rolls a little off its path
+
+Replaces: the wheels' stiffness near straight, which decides every speed in the wobble model and how much a board runs wide at speed. Two people, a luggage scale, tape.
+
+1. Lock the trucks so they cannot steer: a wooden wedge either side between hanger and baseplate, or the nuts done up hard on the hardest bushings you have.
+2. Tape a straight line on smooth flat ground. Stand on the board with it pointing 2 degrees off the line: over a wheelbase of 20 in that is the front axle's middle 0.7 in to the side of the rear's (3.5 mm per 100 mm).
+3. A helper tows the board along the line at walking pace by a cord from its middle, pulling along the line. You hold a second cord with the luggage scale square to the line, at the middle of the board, and read what it takes to keep the board from drifting off the line.
+4. Read it at 1, 2 and 4 degrees, and with another set of wheels.
+
+The model says about 0.3 of the weight on the board at 2 degrees (60 lb for 200 lb), growing in step with the angle up to there. Half of that and the wobble model's speeds halve; twice and a board hardly wobbles under a passenger.
+
+Most valuable first: 1 (wheel grip), 6 (turn for a lean: a tape measure and a phone), 15 (side pull off the path), 3 (rebound), 10 (ring-down), 5 (slop), 2 (bushing torque), 8 (deck). Quickest: 12 (a kitchen scale), 13 (a ruler) and 14 (a thermometer after a run).
