@@ -57,3 +57,17 @@ test('shared buffers: each thing finds its own numbers, also when two share a li
   const M = new THREE.InstancedMesh(g, mat, 2), many = Array.from({ length: 5 }, () => new THREE.InstancedMesh(g, mat, 2)); draw(M); M.instanceColor = I([1, 0, 0, 0, 1, 0], 3); draw(M); has(M, 'instanceColor', [1, 0, 0, 0, 1, 0]); has(M, 'aHome', [5, 6]);
   draw(M, ...many); for (let i = 0; i < 1300; i++) draw(M); draw(M, ...many); for (const m of [M, ...many]) has(m, 'aHome', [5, 6]); draw(A, B); has(A, 'aSize', [4, 5, 6]); has(B, 'aSize', [7, 8, 9]);
 });
+
+test('a level that loses the graphics chip starts again twice and says so, and then stops with a button', async () => {
+  const kept = globalThis, had = {}, box = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+  let loads = 0; const made = [], node = (tag) => ({ tag, style: {}, listeners: {}, setAttribute() {}, append() {}, remove() { this.gone = true; }, focus() {} }), body = { append: (e) => made.push(e) };
+  const fake = { localStorage: box(), sessionStorage: box(), location: { reload: () => loads++ }, document: { hidden: false, body, createElement: node, addEventListener() {} }, setTimeout: (f, ms) => { if (ms < 5000) f(); } };
+  for (const k in fake) { had[k] = Object.getOwnPropertyDescriptor(kept, k); Object.defineProperty(kept, k, { value: fake[k], configurable: true, writable: true }); }
+  try {
+    const { watchLost } = await import('../../site/v3/gpu/lost.js'), visit = (o = {}) => { let lost, words = ''; const start = { hidden: true, classList: { add() {} }, button: null, querySelector() { return this.button; }, querySelectorAll: () => [], append(b) { this.button = b; } }, said = made.length; watchLost({ canvas: { addEventListener: (_, f) => { lost = f; } }, box: start, say: (t) => { words = t; }, ...o }); const told = made.length > said; lost(); return { told, words, start }; };
+    const a = visit(); assert.deepEqual([a.told, loads], [false, 1]); const b = visit(); assert.deepEqual([b.told, loads], [true, 2]);
+    const c = visit(); assert.deepEqual([c.told, loads, c.start.hidden], [true, 2, false]); assert.match(c.words, /keeps losing/); c.start.button.onclick(); assert.equal(loads, 3);
+    let gone = 0; visit({ unseen: () => true, gone: () => gone++ }); assert.deepEqual([gone, loads], [1, 3]); // it only waited under the map
+    fake.localStorage.getItem = () => { throw new Error('blocked'); }; assert.match(visit().words, /keeps losing/); assert.equal(loads, 3);
+  } finally { for (const k in had) if (had[k]) Object.defineProperty(kept, k, had[k]); else delete kept[k]; }
+});

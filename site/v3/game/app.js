@@ -136,7 +136,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   say('Building the city');
 
   // @sec: renderer and scene
-  if (ownRenderer) renderer = own(await createRenderer(THREE, { canvas, alone: true, antialias: quality !== 'low', powerPreference: 'high-performance' }));
+  if (ownRenderer) renderer = own(await createRenderer(THREE, { canvas, antialias: quality !== 'low', powerPreference: 'high-performance' }));
   const farPlane = meta && meta.vista ? 58000 : (meta && meta.nx && meta.cell_m ? Math.max(12000, Math.hypot(meta.nx * meta.cell_m, (meta.ny || meta.nx) * meta.cell_m) * 1.6) : 12000);
   const scene = hostScene || new THREE.Scene(), camera = hostCamera || new THREE.PerspectiveCamera(60, 1, 0.3, farPlane), size = new THREE.Vector2();
   /* our own renderer fills the window; a renderer that was passed in is sized by its owner, and only the camera follows */
