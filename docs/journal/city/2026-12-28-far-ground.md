@@ -13,6 +13,8 @@
 - On a bank, bushes and other plants with leaves down to the ground go in toward its lower side, which hung in the air. Where the laser measured the bushes beside the road, no shrubs are made up any more: they looked like green stones stuck to the cut.
 - Added after the release: at cliff edges the survey is finer than the ground the game draws, so some bushes hung over it (more than 1 m: 497 of 68,957 on Tuna Canyon, 150 on Old San Marcos, 187 on Mount Hamilton; at most 8.3 m). They are set down on the game's ground when the level loads.
 
+**Crowns without a trunk (2026-12-29).** On Mount Hamilton some crowns hung in the sky. Where the laser measured that a crown starts high, the shader lifted the leaves but left trunk and boughs where they were. Worst on the slim round kind (`column`), whose trunk is short because its leaves usually hide it. On the seven roads about 79,000 of 437,000 trees had a lump of leaves that touched no wood, mostly by a little. Now wood and leaves go up by the same line (`CROWN_AT` in `render/trees.js`), and that kind has a longer trunk inside its crown. 106 trees at cliff edges had their foot in the air (up to 8 m, Montevina); `clear_road.mjs --seat` now puts trees on the ground that is drawn, and the seven `stand.bin` are redone with it (238 trees moved or trimmed at the roadside, 1 left out). A test looks at every tree of every level: each part must touch a part that reaches the ground.
+
 **Measured** (Tuna Canyon / Jamison Creek, 1.2 km of the first run, phone setting, Node on a cloud machine):
 
 | | before | now |

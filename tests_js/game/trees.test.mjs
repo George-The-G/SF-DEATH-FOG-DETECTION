@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
-import { createTrees, guessKind, KINDS, LUSH, packStand, QUALITY, RISE, ROOM, WIDEN, readStand, standing } from '../../site/v3/game/render/trees.js';
+import { createTrees, CROWN_AT, FEET, guessKind, KINDS, LUSH, modelOf, packStand, QUALITY, RISE, ROOM, WIDEN, readStand, standing } from '../../site/v3/game/render/trees.js';
 import { STAND, STAND_BYTES, STAND_FOR } from '../../site/v3/city/stand_files.js';
+import { loadWorld } from '../../site/v3/game/world/index.js';
 import * as own from '../../site/v3/city/laser_files.js';
 
 const THREE = process.env.THREE_PATH ? await import(pathToFileURL(process.env.THREE_PATH)) : null, skip = !THREE && 'THREE_PATH not set', EX = 1.5, HOLD = 190; // HOLD: of quality 'low'
@@ -87,4 +88,36 @@ test('a tree of a wood knows how much room it has to the next street, and no mor
   const S = run(standing(wood())), seen = new Set(); for (let i = 0; i < S.n; i++) if (S.wood[i]) { const d = Math.abs(S.x[i] - 1000), k = S.room[i]; seen.add(k); assert.ok(d >= ROOM[k] && (k === ROOM.length - 1 || d < ROOM[k + 1]), `${d} m, class ${k}`); } else assert.equal(S.room[i], 0);
   assert.equal(seen.size, ROOM.length); assert.equal(ROOM.length, 8, 'three bits');
   const raw = gunzipSync(readFileSync(new URL(`../../site/v3/${STAND}`, import.meta.url))), C = readStand(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)); assert.equal(new Set(C.room).size, 8, 'the file was made before trees knew this: run trees_stand.mjs again');
+});
+
+/// The parts of a kind's model that hang together by their corners: a trunk, a bough, a lump of leaves. pts: x, height, z, height over the lump's middle, x and z in trunk widths.
+function partsOf(kind, fine) {
+  const { position: { array: P }, aLimb: { array: L }, aShade: { array: S } } = modelOf(THREE, kind, fine).attributes, n = P.length / 3, ids = new Map(), up = [], parts = new Map();
+  const top = (i) => { while (up[i] !== i) i = up[i]; return i; }, own = Array.from({ length: n }, (_, i) => { const k = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2], L[i * 3 + 2], S[i * 2 + 1]].map((v) => v.toFixed(4)).join(); if (!ids.has(k)) { ids.set(k, up.length); up.push(up.length); } return ids.get(k); });
+  for (let i = 0; i < n; i += 3) for (const j of [1, 2]) up[top(own[i + j])] = top(own[i]);
+  for (let i = 0; i < n; i++) { const k = top(own[i]); if (!parts.has(k)) parts.set(k, []); parts.get(k).push([P[i * 3], P[i * 3 + 1], P[i * 3 + 2], L[i * 3 + 2], L[i * 3], L[i * 3 + 1]]); }
+  return [...parts.values()];
+}
+const high = new Function('yRel', 'hasM', 'measured', 'usual', 'clamp', 'smoothstep', `return ${CROWN_AT}`), clampTo = (v, a, b) => Math.min(b, Math.max(a, v)), step = (a, b, v) => { const t = clampTo((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/// How many parts of a tree neither reach the ground nor touch, by their boxes, a part that does. foot: where its crown was measured to start.
+function hanging(parts, kind, h, r, foot) {
+  const lift = KINDS[kind] === 'column' ? h : Math.min(1.92 * Math.sqrt(r * h), 1.3 * h), thick = .07 + .011 * h; // as in the shader
+  const boxes = parts.map((pts) => { const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const q of pts) [q[0] * r + q[4] * thick, high(q[1], 1, foot, FEET[kind], clampTo, step) * h + q[3] * lift, q[2] * r + q[5] * thick].forEach((v, k) => { b[k] = Math.min(b[k], v); b[k + 3] = Math.max(b[k + 3], v); }); return b; });
+  const held = boxes.map((b) => b[1] <= 0), next = boxes.filter((_, i) => held[i]);
+  while (next.length) { const a = next.pop(); boxes.forEach((b, i) => { if (!held[i] && [0, 1, 2].every((k) => a[k] <= b[k + 3] && b[k] <= a[k + 3])) { held[i] = true; next.push(b); } }); }
+  return held.filter((v) => !v).length;
+}
+test('on every level, each crown and bough hangs on a trunk that reaches the ground', { skip }, async () => {
+  const src = readFileSync(new URL('../../site/v3/game/render/trees.js', import.meta.url), 'utf8'); assert.match(src, /measured = aMorph\.x, usual = uFoot\[kind\], yLocal = \(\$\{CROWN_AT\}\) \* H \+ at\.z \* lift;/, 'the shader moves wood and leaves by this same line');
+  const models = KINDS.map((_, k) => [partsOf(k, true), partsOf(k, false)]);
+  for (const id of readdirSync(new URL('../../site/v3/game/tracks/', import.meta.url))) {
+    const file = new URL(`../../site/v3/game/tracks/${id}/stand.bin`, import.meta.url); if (!existsSync(file)) continue;
+    const raw = readFileSync(file), b = raw[0] === 0x1f ? gunzipSync(raw) : raw, S = readStand(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), seen = new Set();
+    const { terrain } = await loadWorld({ base: '', dataDir: `game/tracks/${id}/`, buildings: null, read: async (p) => { const q = readFileSync(new URL(`../../site/v3/${p}`, import.meta.url)); return q.buffer.slice(q.byteOffset, q.byteOffset + q.length); } });
+    for (let i = 0; i < S.n; i++) {
+      const over = S.y[i] - .04 * S.h[i] - terrain.at(S.x[i], S.z[i]); assert.ok(!(over > .06), `${id}: a tree of ${S.h[i]} m at ${S.x[i]}, ${S.z[i]} has its foot ${over} m in the air: node tools/tracks/clear_road.mjs ${id} --seat`); // .04: FOOT
+      const k = S.kind[i], foot = S.foot ? S.foot[i] / 255 : FEET[k], key = [k, Math.round(S.h[i]), S.r[i].toFixed(1), Math.round(foot * 32)].join(); if (seen.has(key)) continue; seen.add(key); // trees alike are looked at once
+      for (const parts of models[k]) assert.equal(hanging(parts, k, S.h[i], S.r[i], foot), 0, `${id}: a ${KINDS[k]} of ${S.h[i]} m at ${S.x[i]}, ${S.z[i]} has parts in the air`);
+    }
+  }
 });

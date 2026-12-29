@@ -179,6 +179,9 @@ function builder(fine) {
   };
 }
 
+/** A crown starts where it was measured, not where its kind usually starts: how high a point of the model at height yRel goes. The wood goes with the leaves, or the crown leaves its trunk behind; only its foot stays.
+   In words that GLSL and JavaScript both read: the shader and the test use the same line. hasM: 1 when the tree was measured. */
+export const CROWN_AT = 'clamp(yRel + hasM * (measured - usual) * .55 * smoothstep(.02, .38, yRel), -.04, 1.08)';
 const FOOT = [0, -.04, 0]; // a trunk goes a little into the ground, which may slope
 /// The model of a kind made of lumps, fine or coarse.
 export function modelOf(THREE, kind, fine) {
@@ -192,7 +195,7 @@ export function modelOf(THREE, kind, fine) {
   } else if (kind === CYPRESS) { // Monterey cypress: dark flat plates, wide at the top
     m.limb(FOOT, [.08, .7, 0], 1.3, .6); boughs(null, [.04, 0, .16], .55, [[.34, .52, .1, .44, .06], [-.4, .62, .14, .5, .065], [.3, .74, -.24, .62, .07], [-.16, .82, .2, .68, .075], [.08, .925, 0, .56, .075]], 31, .2);
   } else if (kind === CONIFER) { m.limb(FOOT, [0, .5, 0], 1.2, .5); [[.1, .4, 1], [.25, .56, .84], [.4, .7, .67], [.55, .84, .5], [.7, 1, .34]].forEach(([a, b, r], i) => m.skirt(a, b, r, 9, 41 + i));
-  } else if (kind === COLUMN) { m.limb(FOOT, [0, .2, 0]); ball(0, .34, 0, .95, .3, .12, 51); ball(.05, .62, 0, .82, .3, .12, 53); ball(0, .84, 0, .5, .16, .1, 55);
+  } else if (kind === COLUMN) { m.limb(FOOT, [0, .34, 0]); ball(0, .34, 0, .95, .3, .12, 51); ball(.05, .62, 0, .82, .3, .12, 53); ball(0, .84, 0, .5, .16, .1, 55);
   } else if (kind === PALM) { // a head of drooping fronds
     m.limb(FOOT, [0, .86, 0], .8, .75, 6);
     for (let i = 0; i < 15; i++) {
@@ -299,9 +302,8 @@ const lumps = (fine) => ({
 ${wild ? `    float yRel = position.y;
     float hasM = step(.5, aTint.w);
     float taperScale = mix(1., mix(.76, 1.24, aMorph.y), hasM * smoothstep(.45, .95, yRel) * (1. - aShade.y));
-    float footShift = hasM * (aMorph.x - uFoot[kind]) * .55 * (1. - aShade.y) * smoothstep(.02, .38, yRel);
     vec2 xy = turn(oval(at.xy) * R * taperScale + aLimb.xy * thick());
-    float yLocal = clamp(yRel + footShift, -.04, 1.08) * H + at.z * lift;
+    float measured = aMorph.x, usual = uFoot[kind], yLocal = (${CROWN_AT}) * H + at.z * lift;
     xy += leanOf() * max(0., yLocal);
     vec3 transformed = vec3(xy, yLocal).xzy;
 ` : `    vec3 transformed = vec3(turn(at.xy * R + aLimb.xy * thick()), position.y * H + at.z * lift).xzy;
