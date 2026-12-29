@@ -20,7 +20,7 @@ export function createSharp({ renderer, ground, box: [x0, z0, x1, z1], height, t
   const where = new THREE.DataTexture(new Uint8Array(W * H * 4), W, H), fade = new THREE.DataTexture(new Uint8Array(layers * 4), layers, 1); where.needsUpdate = fade.needsUpdate = true;
   renderer.initTexture(stack); stack.source.data.data = null; stack.generateMipmaps = false; // it is on the graphics card now
   const uniforms = { uTiles: { value: stack }, uWhere: { value: where }, uFade: { value: fade }, uCells: { value: new THREE.Vector3(W, H, layers) } };
-  const up = new Map(), spare = Array.from({ length: layers }, (_, i) => i), open = new Set(), failed = new Map(), boxes = new Map(), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4(), from = new THREE.Vector3(0, 0, 0), to = new THREE.Vector3(), part = new THREE.Box3(from, to);
+  const up = new Map(), spare = Array.from({ length: layers }, (_, i) => i), open = new Set(), failed = new Map(), boxes = new Map(), frustum = new THREE.Frustum(), m4 = new THREE.Matrix4();
   let wanted = [], keep = new Set(), look = 0, looked = 0, timer = 0, gone = false, came = []; // up: tiles on the card, by key; keep: those the picture needs now
 
   /** The land of a tile as a box, for what is in view and how near. */
@@ -37,16 +37,20 @@ export function createSharp({ renderer, ground, box: [x0, z0, x1, z1], height, t
     }
     where.needsUpdate = true;
   }
-  /** Pictures that came in, onto the card: a few in a frame. */
-  function lift(now) {
-    const take = came.splice(0, 4).filter((t) => {
+  /** Pictures that came in, onto the card: a few in a frame, one while the camera moves. */
+  function lift(now, most) {
+    const take = came.splice(0, most).filter((t) => {
       if (!spare.length) { let old = null; for (const u of up.values()) if (!keep.has(u.key) && (!old || u.used < old.used)) old = u; if (!old) { failed.set(t.key, now); return false; } up.delete(old.key); spare.push(old.no); }
       t.no = spare.pop(); t.born = now; t.used = look; up.set(t.key, t); return true;
     });
     if (!take.length) return;
-    for (const t of take) { // its smaller copies are made here: the card would make those of the whole stack again
-      let img = t.img; t.img = null; for (let k = 0, side = SIDE; ; k++) { part.max.set(side - 1, side - 1, 0); renderer.copyTextureToTexture3D(part, { x: 0, y: 0, z: t.no }, { image: img }, stack, k); if (side === 1) break; side >>= 1; const c = document.createElement('canvas'); c.width = c.height = side; c.getContext('2d').drawImage(img, 0, 0, side, side); img = c; }
+    /* with its smaller copies made here, or the card would make those of the whole stack again; straight to the card, because three's own way asks it five questions for each copy, and each answer waits until it is idle */
+    const gl = renderer.getContext(), to = gl.TEXTURE_2D_ARRAY; renderer.state.bindTexture(to, renderer.properties.get(stack).__webglTexture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); // three sets these three before every upload of its own
+    for (const t of take) {
+      let img = t.img; t.img = null; for (let k = 0, side = SIDE; ; k++) { gl.texSubImage3D(to, k, 0, 0, t.no, side, side, 1, gl.RGBA, gl.UNSIGNED_BYTE, img); if (side === 1) break; side >>= 1; const c = document.createElement('canvas'); c.width = c.height = side; c.getContext('2d').drawImage(img, 0, 0, side, side); img = c; }
     }
+    renderer.state.unbindTexture();
     paint();
   }
   /** Ask for what is missing. */
@@ -64,9 +68,9 @@ export function createSharp({ renderer, ground, box: [x0, z0, x1, z1], height, t
     /** All that this view wants is here. */
     get done() { return !open.size && !came.length && wanted.every((t) => up.has(keyOf(t.z, t.x, t.y)) || failed.has(keyOf(t.z, t.x, t.y))); },
     get stats() { return { up: up.size, wanted: wanted.length, open: open.size, finest: Math.max(0, ...[...up.values()].map((t) => t.z)) }; },
-    /** Before each picture. tall: its height in real pixels; loose: see tilesFor(). -> whether something still fades in. */
-    update(camera, tall, loose) {
-      const now = performance.now(); lift(now);
+    /** Before each picture. tall: its height in real pixels; loose: see tilesFor(); moving: the camera is on its way. -> whether something still fades in. */
+    update(camera, tall, loose, moving = false) {
+      const now = performance.now(); lift(now, moving ? 1 : 4);
       if (now - looked >= ASK) {
         looked = now; look++; frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
         wanted = tilesFor({ roots, metres, loose, most: Math.floor(layers * 0.6), pixel: 2 * Math.tan(camera.fov * Math.PI / 360) / tall, see: (z, x, y) => { if (outside(z, x, y)) return -1; const b = landOf(z, x, y); return frustum.intersectsBox(b) ? b.distanceToPoint(camera.position) : -1; } });
