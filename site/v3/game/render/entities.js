@@ -278,9 +278,10 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // speed only changes on sim ticks, so hold a guessed push for a moment or it flickers between frames
     let pushHold = mem ? Math.max(0, mem.pushHold - dtLast) : 0;
     if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && p.kick == null && pushHold > 0) name = 'push';
-    const isNew = !mem; if (isNew) { mem = { rig: createRig(morePoses), lag: 0, kerb, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
+    const isNew = !mem; if (isNew) { mem = { rig: createRig(morePoses), lag: 0, kerb, lift: 0, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
     mem.kit = !plain && p.kit && nK < KITS ? p.kit : null; if (mem.kit) nK++; // before the board is drawn, which comes first
     const jumped = isNew || (p.x - mem.x) ** 2 + (p.z - mem.z) ** 2 > 36 || frame - mem.seen > 30; // put somewhere else, or not drawn for a while
+    const lift = (!plain && groundAt && groundAt.o && groundAt.o.lift) || 0; if (!jumped && lift !== mem.lift) mem.kerb -= lift - mem.lift; mem.lift = lift; // a kerb he rides up himself is taken as softly
     mem.kerb += (kerb - mem.kerb) * (jumped ? 1 : 1 - Math.exp(-dtLast * 25)); // up and down a kerb in a few pictures
     if (jumped) { mem.fall = null; mem.rig.fresh = true; if (mem.rig.walk) resetWalk(mem.rig.walk); }
     const bailing = name === 'bail', downT = bailing ? (p.downT != null ? p.downT / 60 : mem.fall ? mem.fall.t : 0) : 0, left = BAIL_TIME - downT;

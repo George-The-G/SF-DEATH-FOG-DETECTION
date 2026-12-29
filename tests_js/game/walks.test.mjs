@@ -1,0 +1,63 @@
+/* Sidewalks one can ride on (game/world/walks.js): the file of driveways, the shape at a kerb and a driveway, and what a skater feels there. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
+import { APRON, FLARE, LIP, createWalks, parseDriveways } from '../../site/v3/game/world/walks.js';
+import { KERB_M } from '../../site/v3/game/world/roads.js';
+import { createBody } from '../../site/v3/game/skater/player2.js';
+import { BTN, STATE } from '../../site/v3/game/core/const.js';
+
+const base = new URL('../../site/v3/', import.meta.url), read = async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+const data = await loadWorld({ base, read }), plain = createWorld(data), g = data.graph, P = {}, Q = {}, CELL = 64;
+
+/// The file for driveways [x, z, length], as tools/game/driveways.py writes it.
+function file(list) {
+  const cells = new Map(); for (const [x, z, l] of list) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = `${i},${j}`; if (!cells.has(k)) cells.set(k, { i, j, l: [] }); cells.get(k).l.push([(x - i * CELL) * 4, (z - j * CELL) * 4, l * 10]); }
+  const all = [...cells.values()], rows = all.flatMap((c) => c.l), n = 8 + all.length * 6, v = new DataView(new ArrayBuffer(n + rows.length * 3)); v.setUint32(0, 0x57444653, true); v.setUint32(4, all.length, true);
+  all.forEach((c, k) => { v.setInt16(8 + k * 6, c.i, true); v.setInt16(10 + k * 6, c.j, true); v.setUint16(12 + k * 6, c.l.length, true); }); for (const a of [0, 1, 2]) rows.forEach((r, k) => v.setUint8(n + a * rows.length + k, r[a])); return v.buffer;
+}
+/// A long flat street with a full sidewalk on its right, and a driveway in the middle of it.
+let e = 0; const wide = createWalks(createWorld(data));
+for (; e < g.nEdges; e++) { const L = g.edgeLen[e]; if (g.edgeFlags[e] & 3 || L < 150 || Math.abs(g.py[g.polyOff[e + 1] - 1] - g.py[g.polyOff[e]]) / L > 0.004) continue; let ok = true; for (let s = L / 2 - 40; ok && s < L / 2 + 40; s += 2) ok = wide.wide(e, s, 1) > 2.9; if (ok) break; }
+const hw = g.edgeHalfW[e], mid = g.edgeLen[e] / 2, spot = (s, lat) => { plain.road.along(e, s, lat, P); return P; }, D = { ...spot(mid, hw) }, world = createWorld(data), walks = createWalks(world, parseDriveways(file([[D.x, D.z, 4]])));
+const under = (s, past, w = world) => { spot(s, hw + past); return { ...w.surface(P.x, P.z, P.tx, P.tz, {}) }; };
+
+test('the file of driveways comes back as written, and a broken one is refused', () => {
+  const d = parseDriveways(file([[-100.5, 30.25, 3.5], [900, -700, 12]])); assert.equal(d.x.length, 2);
+  assert.ok(Math.abs(d.x[0] + 100.5) <= 0.25 && Math.abs(d.z[0] - 30.25) <= 0.25 && Math.abs(d.len[0] - 3.5) < 0.06 && Math.abs(d.z[1] + 700) <= 0.25);
+  assert.throws(() => parseDriveways(new ArrayBuffer(16)), /bad/); assert.throws(() => parseDriveways(file([[1, 1, 3]]).slice(0, -1)), /short/);
+});
+
+test('a driveway cuts the kerb it lies on, on its own side only', () => {
+  const c = walks.cutsOf(e); assert.equal(c.length, 1); assert.ok(c[0].side === 1 && Math.abs(c[0].s - mid) < 0.4 && Math.abs(c[0].half - 2) < 0.01);
+  const s = c[0].s, h = c[0].half; assert.equal(walks.cutAt(e, s, 1), 1); assert.equal(walks.cutAt(e, s, -1), 0); assert.ok(Math.abs(walks.cutAt(e, s + h + FLARE / 2, 1) - 0.5) < 1e-6); assert.equal(walks.cutAt(e, s + h + FLARE, 1), 0);
+});
+
+test('the sidewalk is a kerb higher, a driveway a ramp up to it, and the street stays as it is', () => {
+  const s = walks.cutsOf(e)[0].s; for (const past of [0.3, 1, 2.5]) { const u = under(s + 12, past), v = under(s + 12, past, plain); assert.ok(u.paved && !u.onRoad && u.kerb === 0); assert.ok(Math.abs(u.y - v.y - KERB_M) < 1e-6 && Math.abs(u.lift - KERB_M) < 1e-6); assert.ok(!v.paved && v.kerb === KERB_M); }
+  const low = under(s, 0.01), half = under(s, APRON / 2); assert.ok(Math.abs(low.lift - LIP) < 0.002); assert.ok(Math.abs(half.lift - (KERB_M + LIP) / 2) < 0.005); assert.ok(half.ny < low.ny + 1e-9 && half.ny < under(s, 2).ny); assert.ok(Math.abs(under(s, 2).lift - KERB_M) < 1e-6);
+  for (const past of [-3, -0.5]) assert.deepEqual({ ...under(s, past), kerb: 0 }, { ...under(s, past, plain), kerb: 0 }); const far = under(s + 12, 5); assert.ok(!far.paved && far.lift === 0);
+});
+
+/// Ride from a place beside the kerb: past = m behind it, turn = rad off the way of the street.
+function ride(w, s, past, turn, speed, ticks, input = () => 0) {
+  const b = createBody(w, 'skater'); spot(s, hw + past); b.place(P.x, P.z, Math.atan2(P.tz, P.tx) + turn, speed); let fell = false; const from = b.s.speed;
+  for (let t = 0; t < ticks; t++) { b.step({ steer: 0, thr: 0, btn: input(t) }, { emit() {} }); if (b.s.state === STATE.BAIL) fell = true; } const u = w.surface(b.s.x, b.s.z, 0, 0, {}, b.s.y); return { lost: from - b.s.speed, fell, u, b };
+}
+const Q90 = Math.PI / 2;
+
+test('a sidewalk rolls like the street; before, it was as slow as grass', () => {
+  const now = ride(world, mid - 30, 1.5, 0, 6, 90), street = ride(world, mid - 30, -2, 0, 6, 90), old = ride(plain, mid - 30, 1.5, 0, 6, 90);
+  assert.ok(now.u.paved && !now.u.onRoad && !now.fell); assert.ok(Math.abs(now.lost - street.lost) < 0.1, `${now.lost} ${street.lost}`); assert.ok(old.lost > now.lost + 1.5);
+});
+
+test('straight into a kerb costs speed, a driveway hardly any, off a kerb none, and nobody falls', () => {
+  const s = walks.cutsOf(e)[0].s, up = ride(world, s + 15, -0.5, Q90, 4, 20), ramp = ride(world, s, -0.5, Q90, 4, 20), off = ride(world, s + 15, 0.5, -Q90, 4, 20);
+  assert.ok(up.u.paved && !up.u.onRoad && ramp.u.paved && !ramp.u.onRoad && off.u.onRoad); assert.ok(up.lost > 1.2 && up.lost < 2.2, `${up.lost}`); assert.ok(ramp.lost < 0.4, `${ramp.lost}`); assert.ok(off.lost < 0.2, `${off.lost}`); assert.ok(!up.fell && !ramp.fell && !off.fell);
+});
+
+test('an ollie clears the kerb and keeps the speed', () => {
+  const s = walks.cutsOf(e)[0].s + 15, hop = ride(world, s, -3, Q90, 5, 60, (t) => (t < 8 ? BTN.JUMP : 0)), bump = ride(world, s, -3, Q90, 5, 60);
+  assert.ok(!hop.fell && hop.lost < 0.6 && bump.lost > 1.3, `${hop.lost} ${bump.lost}`);
+});

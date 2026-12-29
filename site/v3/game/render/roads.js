@@ -3,6 +3,7 @@
    One mesh of asphalt and one of sidewalks per 500 m tile, made as the player gets near. Render only. */
 import { VIEW_EX } from './scale.js';
 import { SIDEWALK_M, KERB_M } from '../world/roads.js';
+import { APRON, FLARE, isFree, rise as riseOf, walkWidth } from '../world/walks.js';
 import { createBarriers, nearBarrier } from './barriers.js';
 import { ROOT } from '../world/build.js';
 import { createBrush, makeRoom, readBrush } from './brush.js';
@@ -59,7 +60,7 @@ const FS_PAINT = `
   else if (hw < -1.5) col = uRural > .5 ? mix(vec3(.26, .21, .16), vec3(.14, .10, .068), uForest) * (.85 + .25 * grain) : vec3(.22, .225, .235) * (.9 + .2 * grain); // embankments / skirts
   else if (hw < 0.) {
     if (uRural > .5) { col = mix(vec3(.31, .25, .185), vec3(.17, .12, .082), uForest) * (.80 + .28 * grain + .16 * patchy); }                               // rural dirt vs damp redwood needle shoulder
-    else { float j = max(band(mod(vA.y, 1.5), 0., .04, wy) * (1. - smoothstep(.08, .3, wy)), band(mod(lat, 1.5), 0., .04, wx) * (1. - smoothstep(.08, .3, wx))); col = vec3(.37, .37, .375) * (.86 + .2 * grain) * (1. - .22 * j * uPaint); }
+    else { float j = max(band(mod(vA.y, 1.5), 0., .04, wy) * (1. - smoothstep(.08, .3, wy)), band(mod(lat, 1.5), 0., .04, wx) * (1. - smoothstep(.08, .3, wx))); col = vec3(.37, .37, .375) * (.86 + .2 * grain) * (1. - .22 * j * uPaint) * (1. - .1 * vA.w); }
   }
   float wet = vWet.y < .5 ? 0. : vWet.x * .01; col *= 1. - .42 * wet;
   diffuseColor.rgb = col;`;
@@ -125,6 +126,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   });
   const walls = world.barriers && world.barriers.length ? createBarriers({ THREE, list: world.barriers, at: world.foot || (world.terrain && world.terrain.at) }) : null, walled = walls ? nearBarrier(world.barriers) : null; if (walls) group.add(walls.mesh);
   let brush = null, bushes = null, gone = false; if (world.brush) readBrush(world.brush).then((data) => { if (gone) return; bushes = data; });
+  const widthAt = walkWidth(g, road), free = isFree(road), walks = rural ? null : world.walks || null; // how wide a sidewalk is, and where driveways cut it: as it is ridden (world/walks.js)
   const armCode = (n, e) => { for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) if (g.nodeEdge[k] === e) return g.nodeArm[k]; return 0; };
 
   const away = (T, x, z) => Math.hypot(Math.max(0, Math.abs(x - T.x) - T.w), Math.max(0, Math.abs(z - T.z) - T.d)); // m from a place to a tile
@@ -248,40 +250,29 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       }
     };
     /// How high the kerb is on a strip this wide: a crack between two roadways is paved over, a median has its kerb.
-    const rise = (w) => kerbH * Math.min(1, Math.max(0, (w - 0.25) / 0.35));
+    const rise = (w) => kerbH * riseOf(w);
     /// One stretch of kerb face, sidewalk (or sloped rural dirt shoulder) and skirt between two cross-sections of [inner x z y, outer x z y, width].
-    const strip = (c0, c1, e, s0, s1, flipSide) => {
-      const v = [], paved = c0[6] < 0.45 && c1[6] < 0.45;
+    /// marks: driveways here, as [s, how much the kerb is cut] from s0 to s1. Only the kerb and the apron behind it get corners there; the rest of the sidewalk stays in one piece.
+    const strip = (c0, c1, e, s0, s1, flipSide, marks = null) => {
+      const v = [], paved = c0[6] < 0.45 && c1[6] < 0.45, face = (i, j, n) => { if (!flipSide) M.idx.push(v[i], v[j], v[i + n], v[i + n], v[j], v[j + n]); else M.idx.push(v[i], v[i + n], v[j], v[j], v[i + n], v[j + n]); };
       for (const [c, s] of [[c0, s0], [c1, s1]]) {
-        const up = rise(c[6]) * VIEW_EX, yi = c[2] * VIEW_EX, yo = (c[5] + dropOut * c[6] / W) * VIEW_EX;
-        A[1] = s; A[0] = 0; const T = paved ? ZERO4 : A; v.push(M.vert(c[0], yi - 0.05, c[1], 0, 0, T, ZERO4, ZERO2, e, s), M.vert(c[0], yi + up, c[1], 0, 0, T, ZERO4, ZERO2, e, s));
+        const up = rise(c[6]) * VIEW_EX, yi = c[2] * VIEW_EX, yo = (c[5] + dropOut * c[6] / W) * VIEW_EX, f = marks ? Math.min(0.98, APRON / Math.max(0.1, c[6])) : 0;
+        A[1] = s; A[0] = f * c[6]; const T = paved ? ZERO4 : A; if (!marks) v.push(M.vert(c[0], yi - 0.05, c[1], 0, 0, T, ZERO4, ZERO2, e, s)); v.push(M.vert(c[0] + f * (c[3] - c[0]), yi + f * (yo - yi) + up, c[1] + f * (c[4] - c[1]), 0, 0, T, ZERO4, ZERO2, e, s));
         A[0] = c[6]; v.push(M.vert(c[3], yo + up, c[4], 0, 0, T, ZERO4, ZERO2, e, s));
         v.push(M.vert(c[3], yo + up, c[4], 0, 0, S, ZERO4, ZERO2, e, s), M.vert(c[3], yo - hem(c[3], c[4], c[5]) * VIEW_EX, c[4], 0, 0, S, ZERO4, ZERO2, e, s));
       }
-      for (const [i, j] of [[0, 1], [1, 2], [3, 4]]) if (!flipSide) M.idx.push(v[i], v[j], v[i + 5], v[i + 5], v[j], v[j + 5]); else M.idx.push(v[i], v[i + 5], v[j], v[j], v[i + 5], v[j + 5]);
+      for (const [a, b] of marks ? [[0, 1], [2, 3]] : [[0, 1], [1, 2], [3, 4]]) face(a, b, marks ? 4 : 5);
+      if (!marks) return; v.length = 0;
+      for (const [s, cut] of marks) {
+        const t = (s - s0) / (s1 - s0 || 1), c = c0.map((q, k) => (k < 7 ? q + t * (c1[k] - q) : 0)), r = riseOf(c[6]), yi = c[2] * VIEW_EX, yo = c[5] * VIEW_EX, f = Math.min(0.98, APRON / Math.max(0.1, c[6])), lip = walks.heightAt(0, r, cut) * VIEW_EX;
+        A[1] = s; A[0] = 0; A[3] = cut; const T = paved ? ZERO4 : A; v.push(M.vert(c[0], yi - 0.05, c[1], 0, 0, T, ZERO4, ZERO2, e, s), M.vert(c[0], yi + lip, c[1], 0, 0, T, ZERO4, ZERO2, e, s)); A[0] = f * c[6]; v.push(M.vert(c[0] + f * (c[3] - c[0]), yi + f * (yo - yi) + r * kerbH * VIEW_EX, c[1] + f * (c[4] - c[1]), 0, 0, T, ZERO4, ZERO2, e, s)); A[3] = 0;
+      }
+      for (let k = 0; k < marks.length - 1; k++) { face(3 * k, 3 * k + 1, 3); face(3 * k + 1, 3 * k + 2, 3); }
     };
     /// Close the open end of a sidewalk.
     const cap = (c, e, s) => {
       const up = rise(c[6]) * VIEW_EX, yi = c[2] * VIEW_EX, yo = (c[5] + dropOut * c[6] / W) * VIEW_EX, q = (x, y, z) => M.vert(x, y, z, 0, 0, S, ZERO4, ZERO2, e, s);
       const a = q(c[0], yi - hem(c[0], c[1], c[2]) * VIEW_EX, c[1]), b = q(c[0], yi + up, c[1]), d = q(c[3], yo + up, c[4]), f = q(c[3], yo - hem(c[3], c[4], c[5]) * VIEW_EX, c[4]); M.idx.push(a, b, d, a, d, f);
-    };
-    const free = (x, z, y) => { const r = road.at(x, z, 0, 0, y); return !(r.onRoad && Math.abs(r.y - y) < 1.6); };
-    /// Is this stretch of a street the only one that can matter around here? Saves most of the looking.
-    const alone = (e, x, z) => {
-      const { x0, z0, nx, nz, off, items, nP, segEdge } = road.grid, i = Math.floor((x - x0) / 16), j = Math.floor((z - z0) / 16); if (i < 0 || j < 0 || i >= nx || j >= nz) return false;
-      const a = off[j * nx + i], b = off[j * nx + i + 1]; for (let k = a; k < b; k++) if (items[k] >= nP || segEdge[items[k]] !== e) return false;
-      return a === b || g.ps[items[b - 1] + 1] - g.ps[items[a]] < 45;
-    };
-    /// Width of the sidewalk beside a point of a kerb: as far as another street leaves room, and where that is less than both need, half of what is between the two kerbs, so that they meet in the middle. 0: no kerb here, the pavement goes on.
-    const widthAt = (e, s, side, full) => {
-      const hw = g.edgeHalfW[e]; road.along(e, s, side * hw, P); const x = P.x, z = P.z, y = P.y; road.along(e, s, side * (hw + 1), P); const ux = P.x - x, uz = P.z - z; if (alone(e, x, z) && alone(e, x + ux * full * 2.7, z + uz * full * 2.7)) return full;
-      const open = (d) => free(x + ux * d, z + uz * d, y);
-      if (!open(0.12) && !open(0.45)) return 0; // a junction may bulge a hand's width past the kerb
-      const most = full * 2.7; let lo = 0.45, hi = 0; if (!open(lo)) { lo = 0.12; hi = 0.45; } else for (let d = 0.9; d < most + 0.9; d += 0.9) { const at = Math.min(d, most); if (!open(at)) { hi = at; break; } lo = at; }
-      if (!hi) return full;
-      for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (open(m)) lo = m; else hi = m; }
-      open(hi + 0.05); const r = road.last; // a street over there has a sidewalk of its own to meet; the round edge of a junction has none on this side
-      return r.edge >= 0 && Math.abs(r.lat) <= g.edgeHalfW[r.edge] ? hi / 2 + 0.03 : Math.min(full, hi + 0.03);
     };
     for (let e = T.first; e < T.first + T.count; e++) {
       const hw = g.edgeHalfW[e], len = g.edgeLen[e], bridge = g.edgeFlags[e] & 1, p0 = g.polyOff[e], p1 = g.polyOff[e + 1];
@@ -296,15 +287,19 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       if (stations[stations.length - 1] < len - 1e-3) { stations.push(len); bend.push(true); }
       const full = bridge ? Math.min(W, 0.8) : W;
       for (const side of [-1, 1]) {
-        const secs = [], ss = [], openSeg = [];
+        const secs = [], ss = [], openSeg = [], drives = walks ? walks.cutsOf(e).filter((o) => o.side === side) : [];
         let last = null, ls = 0, on = false;
+        const cutsIn = (a, b) => { // the driveways between two places
+          const k = drives.filter((o) => o.s + o.half + FLARE > a && o.s - o.half - FLARE < b); if (!k.length) return null;
+          return [a, ...k.flatMap((o) => [-o.half - FLARE, -o.half, o.half, o.half + FLARE].map((d) => o.s + d)).filter((q) => q > a + 0.01 && q < b - 0.01), b].map((q) => [q, walks.cutAt(e, q, side)]);
+        };
         const add = (s, w) => {
           road.along(e, s, side * hw, P); const c = [P.x, P.z, P.y, 0, 0, 0, w], wide = w || full; road.along(e, s, side * (hw + wide), P); c[3] = P.x; c[4] = P.z; c[5] = P.y;
           if (!bridge) { const r = height(c[3], c[4], P.tx, P.tz, P.y); if (r) c[5] = r.y; const k = height(c[0], c[1], P.tx, P.tz, c[2]); if (k) c[2] = k.y; } // twin roadways at different heights are blended into each other, the kerb goes along
           secs.push(c); ss.push(s);
           if (last) {
             const ok = last[6] > 0 && w > 0; openSeg.push(last[6] >= full * 0.85 && w >= full * 0.85);
-            if (ok) { if (!on) cap(last, e, ls); strip(last, c, e, ls, s, side < 0); on = true; } else { if (on) cap(last, e, ls); on = false; }
+            if (ok) { if (!on) cap(last, e, ls); strip(last, c, e, ls, s, side < 0, cutsIn(ls, s)); on = true; } else { if (on) cap(last, e, ls); on = false; }
           }
           last = c; ls = s;
         };
