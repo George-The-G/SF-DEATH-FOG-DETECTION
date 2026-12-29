@@ -13,7 +13,7 @@ import { makeRoute } from './core/routes.js';
 import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
 import { createParking, PARKED_ID } from './world/parking.js';
-import { inEndZone, offRoad, stranded, STRANDED, clearTrees } from './world/endzone.js';
+import { inEndZone, offRoad, stranded, wayHome, STRANDED, clearTrees } from './world/endzone.js';
 import { readyLevel } from './world/level.js';
 import { clearTurnouts } from './world/edge.js';
 import { createEdgeView } from './render/edge.js';
@@ -118,7 +118,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   if (useLaserCity) data.walls = trackLaser.walls();
   if (trackDir && ownWorld && !F.stubRoutes) ({ F, world } = readyLevel(F, data)); // the relay makes the same level (server/relay/city.mjs)
   else if (ownWorld) { world = F.createWorld(data); if (setup.parking) { createParking(world, data.routes); data.worldId += PARKED_ID; data.solo = true; } }
-  if (meta && meta.biome) world.biome = meta.biome;
+  if (meta && meta.biome) world.biome = meta.biome; if (meta && meta.near_color) world.leafHue = meta.near_color.brush;
   if (trackLaser && laserManifest.trees) {
     world.greens = true;
     world.trees = await optional(trackLaser.trees(world)); if (world.trees && world.trees.stand) world.trees.stand = clearLines(clearTurnouts(clearTrees(world.trees.stand, world.endZones || []), world), world, data.power);
@@ -173,7 +173,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const outlook = madeUp ? createOutlook({ storage: (() => { try { return win.localStorage; } catch { return null; } })(), go: { get clouds() { return clouds; }, sky: (day) => skyOf(day, clouds.place), sunAt: (ms) => ephemeris(ms, meta && Number.isFinite(meta.lat) ? meta : undefined).sun.alt, rain: (w) => fx.setWeather?.(w), changed: () => game && runFog(roaming() ? nearestRun(game.mode.body.s) : choice.route) } }) : null;
   const roadFog = () => outlook?.fog ?? trackFog;
   /* a level outside the city has the app's own clouds, made from the forecast for the place, and the time it is there now */
-  const clouds = trackDir && !render && meta && Number.isFinite(meta.lat) ? await optional(import('../clouds/anywhere.js').then((m) => m.createPlaceClouds({ THREE, renderer, scene, camera, EX: VIEW_EX, isTouch, meta, first: outlook?.day ? (place) => skyOf(outlook.day, place) : null }))) : null; if (clouds) own(clouds); outlook?.begun();
+  const clouds = trackDir && !render && meta && Number.isFinite(meta.lat) ? await optional(import('../clouds/anywhere.js').then((m) => m.createPlaceClouds({ THREE, renderer, scene, camera, EX: VIEW_EX, isTouch, meta, hiDist: !!setup.hiDist, first: outlook?.day ? (place) => skyOf(outlook.day, place) : null }))) : null; if (clouds) own(clouds); outlook?.begun();
   const levelTime = () => clouds?.at || outlook?.ms || Date.now() + (setup.tod === undefined ? 0 : (setup.tod - localMinute(Date.now())) * 60000);
 
   const newSkater = !!F.createPlayerBody, address = data.solo || (trackDir && !levelOnline) ? null : setup.online ? relayUrl(setup.online, location) : SERVER, server = address && trackDir ? levelUrl(address, setup.track) : address; // a level has sessions of its own, on beta's server only for now; online play: net/switch.js
@@ -190,7 +190,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, pads: !!setup.pads, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
   const hud = own(F.createHud({ doc, root, tidy: !!setup.tidy }), 'destroy');
   /* the realistic skater's board, from the skater page. ?physics=1 shows his numbers */
-  const setBoard = () => { const b = game?.mode?.body; if (!F.sim2 || !b?.setPreset) return; const was = b.s.preset; b.setPreset(setup.preset || street.me.setup.preset); if (b.s.preset !== was) rides.changed(); };
+  const setBoard = () => { const b = game?.mode?.body; if (!F.sim2 || !b?.setPreset) return; const was = b.boardKey, { preset, own } = street.me.setup, alone = !game.parts.net.online; b.setPreset(setup.preset || preset, setup.preset || !alone ? null : own); if (b.boardKey !== was) rides.changed(); }; // with others a board he built stays at home: their results could not be checked
   const sim2Hud = F.sim2 && new URLSearchParams(location.search).has('physics') ? own(createSim2Hud({ doc, root }), 'destroy') : null;
   const store = (() => { try { return win.localStorage; } catch { return null; } })(), lessons = own(createLessons({ doc, root, storage: store, list: F.createPlayerBody ? NEW_LESSONS : LESSONS, lift: !!F.createPlayerBody, where: () => input.place?.() || null, onLearned: (q) => hud.toast(`★ ${q.name} learned`, 'good'), onDid: (q) => practise?.did(q) }), 'destroy');
   /* beta: the first time one skates, the hints can be turned off right there, under the speed */
@@ -228,7 +228,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const warning = (s) => {
     const g = game.mode, kind = g.body.kind || 'skater'; if (g.done || menu.passing || g.ride || g.aboard) return null;
     if (kind !== 'skater') { const moved = (s.x - at0.x) ** 2 + (s.z - at0.z) ** 2 > 1; if (moved || Math.abs(gas) < 40 || (!g.status.timeMs && !goingUp())) { at0.x = s.x; at0.z = s.z; if (!goingUp()) return null; } else return RESCUED.has(game.modeId) ? FREED : STUCK; }
-    if (still.tried && still.t > STRANDED.say * TICK_HZ) return SAVED;
+    if ((still.tried && still.t > STRANDED.say * TICK_HZ) || still.off > (STRANDED.long - STRANDED.say) * TICK_HZ) return SAVED;
     return trackDir && (kind === 'skater' || goingUp()) && !inEndZone(world.endZones, s.x, s.z, choice.routeId) && offRoad(world, s.x, s.z, s.y) > 0 ? OFF : null;
   };
   const exitLabel = setup.from === 'overworld' ? 'Overworld' : 'Map';
@@ -248,7 +248,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     let n = 0; const add = (o) => { if (n < RIDERS && (!o.kind || o.kind === 'skater')) { const q = sharpest[n] ||= {}; q.x = o.x; q.z = o.z; q.y = drawY(o.y, o.air || 0) + 0.85; n++; } };
     add(pose); for (const o of mates) add(o); for (const p of peers) if (m2(p, pose) < CREW * CREW) add(p); sharpest.length = n; blur.draw(sharpest);
   }
-  const wardrobe = newSkater ? own(createWardrobe({ THREE, renderer, me: street.me, F, doc, root, summary: street.summary, nickname: ONLINE ? nickname : null, onClose: () => { stand(); setBoard(); showLook(); } }), 'destroy') : null; // the skater page, for the new skater only
+  const wardrobe = newSkater ? own(createWardrobe({ THREE, renderer, me: street.me, F, doc, root, summary: street.summary, nickname: ONLINE ? nickname : null, online: () => !!game?.parts.net.online, onClose: () => { stand(); setBoard(); showLook(); } }), 'destroy') : null; // the skater page, for the new skater only
   const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve', 'sh', 'low'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
   const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; if (s.figure) (prev.figure ||= new Float32Array(s.figure.length)).set(s.figure); };
   /* a body between two ticks */
@@ -265,7 +265,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   };
   const keepAll = () => { const g = game.mode; keep(g.body.s, prev); g.actors.forEach((p, i) => keep(p, (crew[i] || (crew[i] = { prev: {}, pose: {} })).prev)); };
   const tick = () => {
-    keepAll(); let i = cleanInput(readInput()); const me = game.mode.body.s; if (stranded(still, me, i, () => saved(me))) i = { ...i, btn: i.btn | BTN.RESPAWN }; gas = i.thr; log.rec.push(i); rides.push(i); game.step(i); filmed(matchUp?.camera.filming ? reel.tick(game, aboutTake, matchUp.camera) : reel.tick(game, aboutTake)); own1?.tick(game, (game.mode.body.kind || 'skater') === 'skater' && !game.mode.ride, () => streetOf(game.mode.body.s));
+    keepAll(); let i = cleanInput(readInput()); const me = game.mode.body.s; if (stranded(still, me, i, () => saved(me), () => wayHome(world, me))) i = { ...i, btn: i.btn | BTN.RESPAWN }; gas = i.thr; log.rec.push(i); rides.push(i); game.step(i); filmed(matchUp?.camera.filming ? reel.tick(game, aboutTake, matchUp.camera) : reel.tick(game, aboutTake)); own1?.tick(game, (game.mode.body.kind || 'skater') === 'skater' && !game.mode.ride, () => streetOf(game.mode.body.s));
   };
   const ticker = createTicker(tick);
 
@@ -380,7 +380,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (!game.parts.net.online) rides.begin(game, { modeId: m.meta.id, route: open ? { x: route.start.x, z: route.start.z, h: route.start.h } : { id: route.id }, city: !!city1 || !!host, steer: street.me.board.steer }); // with others the city is not this device's to save
     log.rec = createInputLog(); tview = F.createTrafficView({ THREE, scene, traffic: game.parts.traffic, entities, quality, wrecks: world.parking || null });
     lead.set(((open && !trackDir) || HILL_MODES.includes(m.meta.id)) && route.length > 60 ? route : null); // in the open world: when you came down at the top of a run
-    seen.length = 0; const same = c.on && c.on.kind === 'skater'; if (same) { game.mode.body.load(c.on.body); game.mode.body.s.safeT = 0; stand(); }
+    seen.length = 0; const same = c.on && c.on.kind === 'skater'; if (same) { game.mode.body.load(c.on.body); game.mode.body.s.safeT = 0; stand(); setBoard(); /* the load brought back the board he had, which may not be the one for here: online his own stays at home */ }
     keepAll(); cam.setMode(setup.cam || m.meta.camera || 'chase'); finishAt = 0; if (same) { hud.show(true); return; } // the thumb stays on the stick
     cam.reset(game.mode.body.s); input.reset(); resume();
     const how = lessons.hints && driveHint(m.meta.id, !!input.schemes()); if (how) message.hint(...how);
