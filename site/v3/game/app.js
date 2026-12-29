@@ -185,7 +185,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const newSkater = !!F.createPlayerBody, address = data.solo || (trackDir && !levelOnline) ? null : setup.online ? relayUrl(setup.online, location) : SERVER, server = address && trackDir ? levelUrl(address, setup.track) : address; // a level has sessions of its own, on beta's server only for now; online play: net/switch.js
 
   // @sec: game state. phase: idle (not showing), title, play, pause, finish, clip (watching what was filmed)
-  const audio = own(F.createAudio({ win }), 'destroy'), log = { rec: null }, rides = createRideLog(), saveFile = createFileSaver({ win, doc });
+  const unseen = setup.unseen || (() => false);
+  const audio = own(F.createAudio({ win, unseen }), 'destroy'), log = { rec: null }, rides = createRideLog(), saveFile = createFileSaver({ win, doc });
   let city1 = null; // the running city of a single player in the open world
   let away = 0, game = null, tview = null, phase = 'idle', last = 0, alpha = 0, finishAt = 0, choice = null, readInput = () => input.read();
   let pals = []; // the pack of the run that just ended
@@ -203,7 +204,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   let firstRide = !!setup.tidy, offered = false; try { firstRide = firstRide && !!store && !store.getItem('deathfog.hintsOffered'); } catch { firstRide = false; }
   const offerHints = () => {
     hud.hints = lessons.hints; // the drift coach keeps quiet with them
-    if (!firstRide) return;
+    if (!firstRide || unseen()) return;
     const show = lessons.hints && !practise?.on && !game.mode.ride && (game.mode.body.kind || 'skater') === 'skater'; input.offerHints?.(show);
     if (show && !offered) { offered = true; try { store.setItem('deathfog.hintsOffered', '1'); } catch { /* storage blocked: offered again next time */ } }
   };
@@ -561,7 +562,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     newer,
     /// A page that draws the picture itself calls this once it is done.
     smear,
-    start, title, pause, resume, stop, dispose, frame, credit: () => showCredit(8000), draw, resize, hold, /** f(camera) places the camera of every frame, null gives it back */ fly(f) { flown = f; },
+    start, title, pause, resume, stop, dispose, frame, /** It waited unseen under the map (setup.unseen), and now somebody looks. */ seen() { showCredit(8000); if (phase === 'play') audio.resume(); }, draw, resize, hold, /** f(camera) places the camera of every frame, null gives it back */ fly(f) { flown = f; },
     get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, get partner() { return partner; }, street,
     /// Clips: watch(id) one of clips(), cinema has the one that is on.
     watch: (id) => watch(id, () => pauseMenu()), /** A clip that is not in the store (play/ride.js). */ showClip: (clip, said, done = () => {}) => watch(0, () => { done(); pauseMenu(); }, said, clip), get ground() { return data.worldId; }, clips: () => clips, cinema, saveRide: () => saveRide(() => pauseMenu()),

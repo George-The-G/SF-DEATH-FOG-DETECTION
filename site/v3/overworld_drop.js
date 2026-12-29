@@ -2,7 +2,7 @@
    The page of the game opens unchanged in a frame under the map: game.html for a road, index.html for San Francisco. Both pages keep their own scripts and their own three.js; only plain numbers of the camera go between them.
      map: warm(href)             a place is looked at: its frame loads already and then rests (game.rest), unseen
      map: open(href)             the frame loads if it has not, the map's camera sets off at once: one zoom to the start of the road, slower while the game is not there yet
-     game: here()                its script runs
+     game: here()                its script runs; waits: nobody has asked for it yet, so it makes no sound and offers nothing
      game: ready(game)           it has drawn its first pictures; game = { eye: where its camera stands, fly(view) puts it somewhere else (null: its own again), land(), rest(on): no pictures }
      map: both cameras go on together, and close to the ground the map fades; then it rests and gives its memory back
      game: leave()               back up to the map; the browser's Back does the same
@@ -20,7 +20,10 @@ export function createDrop({ wrap, stage, stay, back }) { // stage(): the 3D gro
     me.late = setTimeout(lost, SLOW, me); frame.title = 'Skate'; frame.inert = warm; frame.allow = 'autoplay; fullscreen; gamepad; accelerometer; gyroscope; clipboard-write; screen-wake-lock'; frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;background:#0b1020';
     frame.onload = () => { if (++loads === 1 && !me.here) lost(me); /* its script did not come */ if (loads > 1) { let to = url; try { to = frame.contentWindow.location.href; } catch { /* another site */ } if (!me.in && to.split(/[?#]/)[0] === url.split(/[?#]/)[0]) return; /* it only started anew, with other words in its address */ lost(me, to); } }; // it went on to another page: that is the browser's to show
     window.__drop = {
-      frame, here() { me.here = true; },
+      frame, get waits() { return me.warm; },
+      here() { // while it waits the keyboard stays with the map
+        me.here = true; const P = frame.contentWindow?.HTMLElement?.prototype, focus = P?.focus; if (warm && focus) P.focus = function (...a) { if (!me.warm) focus.apply(this, a); };
+      },
       ready(game) { if (now !== me || me.game) return; clearTimeout(me.late); me.game = game; if (me.warm) me.calm = setTimeout(() => game.rest?.(true), SETTLE); else arrive(me); },
       failed: (late) => { if (late || !me.in) lost(me); },
       leave: () => { if (!me.in) return; if (history.state?.drop === mine) history.back(); else leave(); },

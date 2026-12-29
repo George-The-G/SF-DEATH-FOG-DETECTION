@@ -7,7 +7,7 @@ import { createStreet } from './street.js';
 const AIR = 1, SLIDE = 2, BAIL = 4; // body.s.state, STATE in core/const.js
 const KEY = 'deathfog.muted', MUSIC_KEY = 'deathfog.music';
 
-export function createAudio({ win = window } = {}) {
+export function createAudio({ win = window, unseen = () => false } = {}) { // unseen(): the game waits under the map, where nobody expects to hear it
   const Ctx = win.AudioContext || win.webkitAudioContext;
   let ac = null, out = null, noise = null, loops = null, muted = false, level = 0;
   let music = null, street = null, musicOn = true, count = '';
@@ -81,6 +81,7 @@ export function createAudio({ win = window } = {}) {
 
   return {
     unlock() {
+      if (unseen()) return;
       if (!Ctx) return;
       if (!ac) { ac = new Ctx(); build(); }
       if (ac.state !== 'running' && ac.state !== 'closed') ac.resume()?.catch(() => {}); // iOS also reports 'interrupted'
