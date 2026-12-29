@@ -67,8 +67,8 @@ export const WOBBLE = { from: 12, full: 18, weight: 0.03, ankles: [0.6, 1.8] };
 export const CATCH = { reach: [0.07, 0.14], pull: 500, trust: [5, 5] };
 // Bringing the board the whole way round (a slide into switch, or back out of it): he presses the end that turns it on, straightens up early enough to
 // have his weight on the other side when the other end leads, and past square holds the board back while he still leans the old way.
-// shove: m of pressure off his middle; look: rad he looks ahead; wait: rad of the old lean from which he holds it back [ASSUMED, the best of 24 tried]
-export const ROUND = { brake: [0.35, 0], shove: 0.4, look: 2.4, wait: 0.15 };
+// brake: s ahead he starts to stop the turn, half and full circle; fast: s more of it for a half one at 16 m/s, or the board runs on; shove: m of pressure off his middle; look: rad he looks ahead; wait: rad of the old lean from which he holds it back [ASSUMED, the best of 24 tried]
+export const ROUND = { brake: [0.35, 0], fast: 0.6, shove: 0.4, look: 2.4, wait: 0.15 };
 const ARC = 0.5;         // share of the way his legs take up the push of that arc each tick, about 30 ms [ASSUMED]
 /** A kick. turn: Nm his back foot turns the board with, against his hips; out: m he shoves it out from under himself with a full one [ASSUMED]. */
 export const KICK = { turn: 75, out: 0.14 };
@@ -416,7 +416,7 @@ export function createBiomech(opts = {}) {
     }
     const tyreFy = fSign * ((bs.fyBoard || 0) - (bs.gloveFy || 0));
     const chestOff = clamp(slide + s.psiUpper, -1, 1), chestSpin = s.wUpper - (bs.latA || 0) / Math.max(3, sp);
-    const shove = round ? round * ROUND.shove * clamp(((intent.turnTo - slide) * round - ROUND.brake[intent.more ? 1 : 0] * slideRate * round) / 0.6, -1, 1) * clamp(1 - (s.thetaLat * round - ROUND.wait) * clamp((turned - 1) * 2, 0, 1) / 0.2, -1, 1) * clamp(tyreFy / 200, -1, 1) : clamp(-Math.max(drift, kickIn) * (1 - Math.abs(twistIn)) * (1 + (CHECK.turn - 1) * check) * (chestOff * HOLD.turned + chestSpin * HOLD.spin) * clamp(tyreFy / 200, -1, 1) + 0.3 * clamp(intent.press ?? 0, -1, 1), -0.3 - CHECK.shove * check, 0.3 + CHECK.shove * check);
+    const shove = round ? round * ROUND.shove * clamp(((intent.turnTo - slide) * round - (ROUND.brake[intent.more ? 1 : 0] + (intent.more ? 0 : ROUND.fast * clamp((sp - 8) / 8, 0, 1))) * slideRate * round) / 0.6, -1, 1) * clamp(1 - (s.thetaLat * round - ROUND.wait) * clamp((turned - 1) * 2, 0, 1) / 0.2, -1, 1) * clamp(tyreFy / 200, -1, 1) : clamp(-Math.max(drift, kickIn) * (1 - Math.abs(twistIn)) * (1 + (CHECK.turn - 1) * check) * (chestOff * HOLD.turned + chestSpin * HOLD.spin) * clamp(tyreFy / 200, -1, 1) + 0.3 * clamp(intent.press ?? 0, -1, 1), -0.3 - CHECK.shove * check, 0.3 + CHECK.shove * check);
     // 3b. Where he balances, across his path and along it: the lean at which the push of the road goes through his middle.
     const hEff = Math.max(0.42, s.hCom), weightT = m * gEff * hEff;
     const gloveRestT = -s.gloveSide * s.gloveLoad * Math.abs(s.gloveY);
