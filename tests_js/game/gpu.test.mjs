@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { preprocess, parse } from '../../site/v3/gpu/glsl.js';
-import { toWGSL } from '../../site/v3/gpu/wgsl.js';
+import { toWGSL, LOWEST } from '../../site/v3/gpu/wgsl.js';
 import { toGLSL } from '../../site/v3/gpu/fallback.js';
 import { createRoom } from '../../site/v3/gpu/pool.js';
 import { GPU, createRenderer } from '../../site/v3/gpu/index.js';
@@ -25,6 +25,12 @@ test('GLSL becomes WGSL: mixed whole numbers and floats, swizzles that are writt
     float pick(float a) { return a > .5 ? mod(a, .3) : 0.; }
     void main() { vec2 p = vUv; float b; split(k, b, p); for (int i = 0; i < 3; i++) { if (i == 1) continue; p.yx = p.xy * float(i); } vec4 c = vec4(tint, 1); c.rgb *= pick(b) + p.x; gl_FragColor = c; }`);
   assert.match(w.code, /mod_float/); assert.match(w.code, /ptr<function/); assert.match(w.code, /in_tint/); assert.doesNotMatch(w.code, /\?|undefined|\bvec4\(/); assert.match(g.code, /in_tint/); assert.match(g.code, /colour/); assert.equal((w.code.match(/{/g) || []).length, (w.code.match(/}/g) || []).length);
+});
+test('clouds: the depth of a smoothed pixel is the one WebGL takes, and a function that is handed a texture is written once a texture', () => {
+  const tex = { uDeep: { type: 'sampler2D', code: 'deep', sampler: 'deep_s', depth: true, many: true, flip: true }, uA: { type: 'sampler3D', code: 'volA', sampler: 'volA_s', flat: true }, uB: { type: 'sampler3D', code: 'volB', sampler: 'volB_s', flat: true } };
+  const w = toWGSL(parse(preprocess(`precision highp sampler3D; uniform sampler2D uDeep; uniform sampler3D uA, uB; float thick(sampler3D v, vec3 p) { return p.x > .5 ? texture(v, p).r : 0.; }
+    void main() { float d = texelFetch(uDeep, ivec2(gl_FragCoord.xy), 0).r; gl_FragColor = vec4(thick(uA, vec3(d)), thick(uB, vec3(d)), d, 1.); }`)), { outside: (n, g) => tex[n] || (n === 'gl_FragCoord' ? { type: 'vec4', code: 'at' } : outside(n, g)), stage: 'fragment' }).code;
+  assert.match(w, new RegExp(`textureLoad\\(deep, .*, ${LOWEST}\\)`)); assert.match(w, /textureSampleLevel\(volA/); assert.match(w, /textureSampleLevel\(volB/); assert.doesNotMatch(w, /undefined|sampler3D/);
 });
 test('a word the translator does not know stops it, instead of drawing something else', () => { assert.throws(() => both('void main() { gl_FragColor = nothing(1.); }')); });
 test('the shaders it starts from are complete: every part they ask for is there', () => {
