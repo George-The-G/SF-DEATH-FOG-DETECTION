@@ -1152,6 +1152,7 @@ function setPicture(v) {
 }
 /* Pixels for one of the page on the street. Picture quality moves it on beta: most of what a phone can give up down there */
 function streetRatio() {
+  if (window.__seat) return window.__seat.ratio(); // one of several views on one screen (party.js)
   const q = MENUS ? pictureChosen() : 'auto';
   if (q === 'saver') return Math.min(devicePixelRatio, 1);
   return isTouch ? Math.min(devicePixelRatio, q === 'sharp' ? 1.75 : 1.25) : Math.min(2, Math.max(1.5, devicePixelRatio));
