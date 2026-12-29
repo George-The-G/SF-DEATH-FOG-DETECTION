@@ -60,5 +60,5 @@ Nothing has been measured on a real wheel yet. `MEASURE.md` describes what Georg
 - Wear, break-in and the skin of a new wheel. Tread that stays warm from one slide to the next (the table takes a tread temperature, nothing computes it).
 - Wet roads.
 - Hook-up after a slide as a process in time. The curves are steady states.
-- Bushings, washers, pivot cup, truck, deck: next, see the plan.
+- Bushings, washers, deck: next, see the plan. The truck with its pivot cup is in: [TRUCK.md](TRUCK.md).
 - The live game reads nothing from here yet.
