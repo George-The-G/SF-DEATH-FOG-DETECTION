@@ -13,7 +13,7 @@ const CARS = 5, FEWEST = 2, GAP = 6.6;             // cars in a row, the fewest 
 const OUT = 1.25;                                  // from the road's edge to the middle of a car: all of it is off the road
 const LAST = 6, NEAR = 130, FAR = 600, STEP = 3;   // the row ends this far before the finish at the latest, and starts this far before it at the most; where there is no room, further up (m)
 const DROP = 1.2, LEVEL = 0.5;                     // the ground beside a car falls by less than this, or a guardrail stands there; a car is this near the height of its road (m)
-const SAME_END = 60, AROUND = 14, PAST = 60;       // runs that finish this close together share their cars; what counts as the end zone, round a car and round the finish (m)
+const SAME_END = 60, AROUND = 14, PAST = 60, THROUGH = 8;       // runs that finish this close together share their cars; what counts as the end zone, round a car and round the finish; a run this near a place goes through it (m)
 const LOW = 3.5, CROWN = 1.9;                       // a crown that starts lower than this (m) is in a car's way, and reaches so many times its radius at the most
 export const MY_CAR = 0xf2f4f7;                     // the paint of the one you drive
 const PAINT = [0.12, 0.83, 0.47, 0.29, 0.66], KINDS = [0, 3, 2, 0, 1]; // what the cars are (parking.js SHAPES) and their paint
@@ -22,11 +22,12 @@ const d2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z);
 /** A car on the shoulder at s metres down the route, side 1 right or -1 left, or null where none can stand. easy: also behind a guardrail or on uneven ground. */
 function carAt(world, route, s, side, k, easy) {
   const p = route.at(s, {}), o = {}, c = world.surface(p.x, p.z, p.tx, p.tz, {}); if (c.edge < 0 || c.node >= 0 || world.graph.edgeFlags[c.edge] & 3) return null; // not at a crossing, on a bridge or in a tunnel
-  const lat = side * (c.halfW + OUT) - c.lat, x = p.x - c.tz * lat, z = p.z + c.tx * lat, h = atan2(c.tz * side, c.tx * side), co = cos(h), si = sin(h); // it points the way that side drives
+  const walk = world.walks ? world.walks.wide(c.edge, c.s, side) : 0, lat = side * (c.halfW + walk + OUT) - c.lat, // behind the sidewalk, if there is one
+    x = p.x - c.tz * lat, z = p.z + c.tx * lat, h = atan2(c.tz * side, c.tx * side), co = cos(h), si = sin(h); // it points the way that side drives
   const shape = KINDS[k % KINDS.length], halfL = HALF_L * SHAPES[shape][0], halfW = HALF_W * SHAPES[shape][2], at = (a, b) => world.surface(x + co * a - si * b, z + si * a + co * b, 0, 0, o, c.y);
-  for (const a of [-halfL, 0, halfL]) for (const b of [-halfW, halfW]) if (at(a, b).onRoad || (!easy && Math.abs(o.y - c.y) > LEVEL + Math.abs(c.grade) * halfL)) return null;
+  for (const a of [-halfL, 0, halfL]) for (const b of [-halfW, halfW]) if (at(a, b).onRoad || (world.walks && o.paved) || (!easy && Math.abs(o.y - c.y) > LEVEL + Math.abs(c.grade) * halfL)) return null;
   for (const a of [-0.65, 0, 0.65]) if (world.collide(x + co * a * halfL, z + si * a * halfL, halfW + 0.1, {}).hits) return null;
-  if (!easy) for (const d of [3, 5.5]) { const w = side * (c.halfW + d) - c.lat; if (world.terrain && world.terrain.at(p.x - c.tz * w, p.z + c.tx * w) < c.y - DROP) return null; }
+  if (!easy) for (const d of [3, 5.5]) { const w = side * (c.halfW + walk + d) - c.lat; if (world.terrain && world.terrain.at(p.x - c.tz * w, p.z + c.tx * w) < c.y - DROP) return null; }
   const f = at(1.7, 0).y, b = at(-1.7, 0).y, l = at(0, -0.8).y, r = at(0, 0.8).y;
   return { edge: c.edge, x, y: (f + b) / 2, z, h, fy: (f - b) / 3.4, ry: (r - l) / 1.6, shape, paint: PAINT[k % PAINT.length], halfL, halfW, s };
 }
@@ -42,18 +43,21 @@ export function endZone(world, route) {
   return null;
 }
 
-/** The end zones of a level's runs, one for all that finish at the same place: each as endZone() gives it, plus runs: their ids, and end: { x, z }. */
+/** The end zones of a level's runs, one for all that finish at the same place: each as endZone() gives it, plus runs: their ids, end: { x, z }, and on: does the road go on below, as at a checkpoint? */
 export function endZones(world, routes) {
-  const out = []; for (const r of routes.map((q) => (q.at ? q : makeRoute(q)))) {
+  const out = [], runs = routes.map((q) => (q.at ? q : makeRoute(q))); for (const r of runs) {
     const has = out.find((q) => d2(q.end, r.end) < SAME_END * SAME_END); if (has) { has.runs.push(r.id); continue; }
     const q = endZone(world, r); if (q) out.push({ ...q, runs: [r.id], end: r.end });
   }
+  for (const q of out) q.on = runs.some((r) => goesOn(r, q.end)); // skated past by whoever goes on down the road
   return out;
 }
+/** Does this run go on for more than PAST metres after it came through a place? */
+function goesOn(r, at) { for (let s = 0, p = {}; s < r.length - PAST; s += 5) if (d2(r.at(s, p), at) < THROUGH * THROUGH) return true; return false; }
 /** The solid ones, for createParking: every car but the one that is yours to take. */
 export const parkedAt = (zones) => zones.flatMap((q) => q.cars.filter((_, k) => k !== q.mine));
-/** Is (x, z) in an end zone: beside its cars or about the finish? run: only where this run ends, as a longer one goes past the cars of the checkpoints on its way. */
-export const inEndZone = (zones, x, z, run) => (zones || []).some((q) => (!run || q.runs.includes(run)) && (d2(q.end, { x, z }) < PAST * PAST || q.cars.some((c) => d2(c, { x, z }) < AROUND * AROUND)));
+/** Is (x, z) in an end zone: beside its cars, or about the finish where the road ends there? Where it goes on, who runs off it just below is helped back like anywhere else. run: only where this run ends, as a longer one goes past the cars of the checkpoints on its way. */
+export const inEndZone = (zones, x, z, run) => (zones || []).some((q) => (!run || q.runs.includes(run)) && ((!q.on && d2(q.end, { x, z }) < PAST * PAST) || q.cars.some((c) => d2(c, { x, z }) < AROUND * AROUND)));
 
 /** How far (x, z) is past the road and its curb, in metres: 0 on them. The curb is the flat strip beside every street that is as high as the road (roads.js). y: the body's ground height, which tells a bridge from what is under it. */
 export function offRoad(world, x, z, y) {

@@ -5,7 +5,7 @@ try:
     import numpy as np
     import pytest
 
-    from tools.tracks.paint import lines_on
+    from tools.tracks.paint import lines_on, rows
 except ImportError as e:  # the release check has neither pytest nor the map packages
     raise unittest.SkipTest(f"needs pytest and the map packages: {e}") from e
 
@@ -46,3 +46,11 @@ def test_bright_dirt_beside_the_road_is_no_edge_line():
 def test_paint_ends_where_it_ends():
     v = lines_on(LINE, survey("double", False, until=1000))[:, 0]
     assert abs(np.flatnonzero(v == 2).max() * 5 - 1000) < 60
+
+
+def test_every_row_of_paint_has_a_length():
+    t = np.linspace(0, 42.2, 9)
+    v = np.array([[0, 0]] * 8 + [[-1, -1]])  # what is said of the last place is of no way at all
+    assert rows(t, v) == [[0.0, 42.2, 0, 0]]
+    v[3:] = 1, 0
+    assert rows(t, v) == [[0.0, 15.8, 0, 0], [15.8, 42.2, 1, 0]]

@@ -59,7 +59,7 @@
    "pushed_m": 0.0
   }
  ],
- "seconds": 35.5,
+ "seconds": 10.9,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 1024,
@@ -156,9 +156,9 @@
     "count": 242
    },
    {
-    "name": "coast redwood",
-    "scientific": "Sequoia sempervirens",
-    "count": 233
+    "name": "Pacific poison oak",
+    "scientific": "Toxicodendron diversilobum",
+    "count": 235
    }
   ]
  },

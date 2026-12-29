@@ -496,6 +496,7 @@ function primaryRoute(t) {
   if (!routes.length) return null;
   const chosenId = state.selectedRouteId[t.id];
   return (chosenId && routes.find((r) => r.id === chosenId))
+    || routes.find((r) => r.first) // what the level says is its run (ends_at in level.toml)
     || routes.reduce((a, b) => ((b.drop || 0) > (a.drop || 0) ? b : a), routes[0]);
 }
 

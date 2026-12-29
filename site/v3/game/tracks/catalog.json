@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2026-12-29T09:40:54Z",
+ "generated_iso": "2026-12-29T22:43:44Z",
  "tracks": [
   {
    "id": "cowtown-024520",
@@ -179,7 +179,7 @@
    "tier": "lidar-hd",
    "trees_count": 20536,
    "buildings_count": 1,
-   "total_kb": 1609.2,
+   "total_kb": 1611.0,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -189,7 +189,74 @@
      "length": 3739.1,
      "drop": 462.2,
      "climb_m": 0.0,
-     "pushed_m": 0.0
+     "pushed_m": 0.0,
+     "checkpoints": [
+      {
+       "id": "top",
+       "name": "Top",
+       "at": [
+        38.38474,
+        -122.08786
+       ]
+      },
+      {
+       "id": "stop-yylv",
+       "name": "Checkpoint 1",
+       "at": [
+        38.38875,
+        -122.07854
+       ]
+      },
+      {
+       "id": "bottom",
+       "name": "Bottom",
+       "at": [
+        38.38542,
+        -122.06155
+       ]
+      }
+     ]
+    },
+    {
+     "id": "cowtown-024520-top-stop-yylv",
+     "name": "Cowtown: Top to Checkpoint 1",
+     "color": "#5ef2ff",
+     "length": 1587.0,
+     "drop": 216.3,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "cowtown-024520-run",
+     "from": {
+      "id": "top",
+      "name": "Top"
+     },
+     "to": {
+      "id": "stop-yylv",
+      "name": "Checkpoint 1"
+     },
+     "a": 0.0,
+     "b": 1587.0,
+     "first": true
+    },
+    {
+     "id": "cowtown-024520-stop-yylv-bottom",
+     "name": "Cowtown: Checkpoint 1 to Bottom",
+     "color": "#5ef2ff",
+     "length": 2152.1,
+     "drop": 245.9,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "cowtown-024520-run",
+     "from": {
+      "id": "stop-yylv",
+      "name": "Checkpoint 1"
+     },
+     "to": {
+      "id": "bottom",
+      "name": "Bottom"
+     },
+     "a": 1587.0,
+     "b": 3739.1
     }
    ]
   },
@@ -368,9 +435,9 @@
    "view_ex": 1.0,
    "dominant_biome": "redwood",
    "tier": "lidar-hd",
-   "trees_count": 38892,
+   "trees_count": 38890,
    "buildings_count": 9,
-   "total_kb": 1795.8,
+   "total_kb": 1799.0,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -559,9 +626,9 @@
    "view_ex": 1.0,
    "dominant_biome": "redwood",
    "tier": "lidar-hd",
-   "trees_count": 62328,
+   "trees_count": 62324,
    "buildings_count": 37,
-   "total_kb": 2140.5,
+   "total_kb": 2143.1,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -750,9 +817,9 @@
    "view_ex": 1.0,
    "dominant_biome": "redwood",
    "tier": "lidar-hd",
-   "trees_count": 81491,
+   "trees_count": 81473,
    "buildings_count": 55,
-   "total_kb": 2791.1,
+   "total_kb": 2795.5,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1075,9 +1142,9 @@
    "view_ex": 1.0,
    "dominant_biome": "chaparral",
    "tier": "lidar-hd",
-   "trees_count": 67312,
+   "trees_count": 67294,
    "buildings_count": 57,
-   "total_kb": 3000.6,
+   "total_kb": 3002.7,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1266,9 +1333,9 @@
    "view_ex": 1.0,
    "dominant_biome": "chaparral",
    "tier": "lidar-hd",
-   "trees_count": 106627,
+   "trees_count": 106327,
    "buildings_count": 1303,
-   "total_kb": 3582.0,
+   "total_kb": 3619.8,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1457,9 +1524,9 @@
    "view_ex": 1.0,
    "dominant_biome": "chaparral",
    "tier": "lidar-hd",
-   "trees_count": 3755,
+   "trees_count": 3735,
    "buildings_count": 10,
-   "total_kb": 1113.3,
+   "total_kb": 1114.3,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1648,9 +1715,9 @@
    "view_ex": 1.0,
    "dominant_biome": "chaparral",
    "tier": "lidar-hd",
-   "trees_count": 76894,
+   "trees_count": 76869,
    "buildings_count": 638,
-   "total_kb": 3706.2,
+   "total_kb": 3727.2,
    "preview": "preview.jpg",
    "routes": [
     {

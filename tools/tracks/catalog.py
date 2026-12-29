@@ -208,7 +208,7 @@ def build_catalog(tracks_dir: Path, *, base_url: str = "", refresh_previews: boo
                 "drop": r.get("drop", 0),
                 "climb_m": r.get("climb_m", 0),
                 "pushed_m": r.get("pushed_m", 0),
-                **{k: r[k] for k in ("of", "from", "to", "a", "b") if k in r},
+                **{k: r[k] for k in ("of", "from", "to", "a", "b", "first") if k in r},
             })
         if not routes and meta.get("routes"):
             routes = meta["routes"]

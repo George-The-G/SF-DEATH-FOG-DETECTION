@@ -18,6 +18,7 @@ import { dips, DEEP, WIDTH } from '../../site/v3/game/render/barriers.js';
 import { plantPoles } from '../../site/v3/city/poles.js';
 import { COLS, fetcher, parse, ringOf, rootsOf } from '../../site/v3/city/laser_parts.js';
 
+const TALLEST = 75; // m: the tallest tower a survey has shown is 50 m, and one at the edge of it is measured to its wire. A taller one was made up where a wire was lost over a canyon
 const OFF = 12; // m a tower's measured foot may lie above or below the game's ground, which is coarse away from the road
 const PLINTH = 12; // m a house may reach down: more than that and its place or its measured foot is wrong
 const UNDER = 4; // m of air every wire keeps above the ground
@@ -31,7 +32,7 @@ export function checkBuild(data, houses = null) {
   if (data.power) {
     const all = lines(data.power, ground), low = (f) => (x, z, y) => Math.min(ground(x, z, y), f(x, z)), deep = seen.map((f) => lines(data.power, low(f)).objects); let i = 0;
     look('tower', all.objects, (o) => [...new Set(deep.flatMap((d, k) => faults(d[i], (x, z) => low(seen[k])(x, z, o.parts[0].a[1])))), ...(i++, []), ...(o.parts.some(({ a: [x, y, z] }) => { const s = world.surface(x, z, 0, 0, sf, y); return s.onRoad && y < s.y + 1; }) ? ['it stands on a street'] : [])]);
-    data.power.towers.forEach(([x, z, foot], i) => { const y = data.terrain.at(x, z); if (!Number.isFinite(y)) wrong.push(`tower ${i}: it stands outside the level's ground`); else if (Math.abs(y - foot) > OFF) wrong.push(`tower ${i}: its foot is ${(foot - y).toFixed(1)} m off the ground`); });
+    data.power.towers.forEach(([x, z, foot, top], i) => { const y = data.terrain.at(x, z); if (top - foot > TALLEST) wrong.push(`tower ${i}: ${Math.round(top - foot)} m tall, which no tower is`); if (!Number.isFinite(y)) wrong.push(`tower ${i}: it stands outside the level's ground`); else if (Math.abs(y - foot) > OFF) wrong.push(`tower ${i}: its foot is ${(foot - y).toFixed(1)} m off the ground`); });
     checked.wire = all.links.length; for (const f of linkFaults(all.links, all.objects)) wrong.push(f);
     strands(data.power, all).forEach((s, i) => { const least = Math.min(...s.map(([x, y, z]) => y - ground(x, z, y))); if (!(least > UNDER)) wrong.push(`wire ${i}: ${least.toFixed(1)} m above the ground`); });
   }

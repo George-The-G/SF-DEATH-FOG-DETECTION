@@ -45,7 +45,7 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 | File | What it is |
 |---|---|
 | `*.bin`, `*.json`, `*.jpg` | The built level, what players download, about 2 MB |
-| `source/level.toml` | Where the road is, its checkpoints (`[[checkpoint]]`) named runs (`[[run]]`), and where it is dirt or bad pavement (`[[surface]]`). Nothing else can be set, so that one generator makes every level |
+| `source/level.toml` | Where the road is, its checkpoints (`[[checkpoint]]`) named runs (`[[run]]`), which checkpoint is the bottom for most who ride it (`ends_at` of a `[[route]]`: the map then offers the run from the top to there first), and where it is dirt or bad pavement (`[[surface]]`). Nothing else can be set, so that one generator makes every level |
 | `source/report.json` | What the last build got from each step of the generator, and what is missing |
 | `source/sources.json` | Everything that went in: links, licences, dates, and how to fetch it again. It is public |
 

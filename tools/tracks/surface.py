@@ -107,7 +107,7 @@ def of_map(streets: list[dict], osm: dict, to_scene) -> dict[str, list]:
             kind = np.where(d <= WAY_M, ways[1][k], 0)
             for a, b, _ in spans(t, kind):
                 if b - a < min(SHORT_M, 0.8 * t[-1]):
-                    kind[(t >= a) & (t < b)] = 0
+                    kind[(t >= a - STEP_M / 4) & ((t < b - STEP_M / 4) | (b >= t[-1] - STEP_M / 4))] = 0  # a and b are rounded
         if kind.any():
             out[str(n)] = spans(t, kind)
     return out

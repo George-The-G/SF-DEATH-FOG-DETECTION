@@ -123,6 +123,13 @@ def gutters(found: dict[str, list], level: Path) -> None:
                 p[3] = min(p[3], 0)
 
 
+def rows(t: np.ndarray, v: np.ndarray) -> list[list]:
+    """[[from, to, center, edges], ...] of a street without holes. t: metres of its places; v: what is there. Each place stands for the way to the next one, so the last has none."""
+    v = v[:-1]
+    cut = np.r_[0, np.flatnonzero((np.diff(v, axis=0) != 0).any(1)) + 1, len(v)]
+    return [[round(float(t[i]), 1), round(float(t[j]), 1), *map(int, v[i])] for i, j in zip(cut, cut[1:])]
+
+
 def add_paint(level: Path, lidar_dir: Path, *, out: Path | None = None, log: Callable[[str], None] = print) -> dict:
     """Read the paint on a finished level's runs and write it into the level, or into out."""
     meta = json.loads((level / "meta.json").read_text(encoding="utf-8"))
@@ -154,8 +161,7 @@ def add_paint(level: Path, lidar_dir: Path, *, out: Path | None = None, log: Cal
         if on.sum() * ALONG_M < SHORT_M and on.mean() < 0.8:  # only crosses a run
             continue
         v = np.where(on[:, None], what[k], -1)  # a run may cover only a part of a street
-        cut = np.r_[0, np.flatnonzero((np.diff(v, axis=0) != 0).any(1)) + 1, len(v)]
-        found[str(n)] = [[round(float(t[i]), 1), round(float(t[min(j, len(t) - 1)]), 1), *map(int, v[i])] for i, j in zip(cut, cut[1:])]
+        found[str(n)] = rows(t, v)
     gutters(found, level)
     to = out or level
     (to / "paint.json").write_text(json.dumps(found, separators=(",", ":")), encoding="utf-8")

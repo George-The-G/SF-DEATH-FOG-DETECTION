@@ -24,6 +24,7 @@ STEEL_H = 20.0  # m: lines as high as this, and all with two circuits, stand on 
 ONE_LEG, ON_TIP = 2.6, 1.9  # m: arms up to this half width stand on one pole, and how far the wire on its tip is above the others
 HANG = 1.4  # m a wire hangs below its arm, as in power.js
 CLEAR = 7.0  # m: least height of a wire above the ground
+VERGE, ROOM = 0.5, [w / 4 for w in range(20, 5, -1)]  # m: least room between a foot and a street, and half widths of a steel foot, widest first (power.js draws none wider)
 
 
 def places(kind: str, w: float, d: float) -> list[tuple[float, float]]:
@@ -122,6 +123,29 @@ def within(file: dict, lo: tuple[float, float], hi: tuple[float, float]) -> dict
     used = {d: n for n, d in enumerate(sorted({file["towers"][t][5] for t in number}))}
     towers = [[*file["towers"][t][:5], used[file["towers"][t][5]]] for t in number]
     return {**file, "towers": towers, "designs": [file["designs"][d] for d in used], "wires": [[number[i], p, number[j], q, sag] for i, p, j, q, sag in wires]}
+
+
+def off_streets(file: dict, streets: list[tuple[np.ndarray, float]]) -> dict:
+    """A steel tower beside a street gets half the width its foot has room for, as the last number of its row: the laser shows where its middle is, never how wide it stands.
+    streets: (points of the middle line, half width). One too close for even the narrowest keeps none, and the build check names it."""
+    A, B = (np.concatenate([p[k] for p, _ in streets] or [np.zeros((0, 2))]) for k in (slice(None, -1), slice(1, None)))
+    half = np.concatenate([np.full(len(p) - 1, hw) for p, hw in streets] or [np.zeros(0)])
+    d = B - A
+
+    def free(q: np.ndarray) -> bool:
+        u = np.clip(((q - A) * d).sum(1) / np.maximum(1e-9, (d * d).sum(1)), 0, 1)[:, None]
+        return bool((np.linalg.norm(A + d * u - q, axis=1) > half + VERGE).all())
+
+    towers = []
+    for t in file["towers"]:
+        row, a = list(t), math.radians(t[4])
+        if len(d) and file["designs"][t[5]]["kind"] == "lattice":
+            legs = np.array([[m * math.cos(a) - n * math.sin(a), m * math.sin(a) + n * math.cos(a)] for m in (-1, 1) for n in (-1, 1)])
+            room = next((w for w in ROOM if all(free(np.array(t[:2]) + leg * w) for leg in legs)), None)
+            if room and room < ROOM[0]:
+                row.append(room)
+        towers.append(row)
+    return {**file, "towers": towers}
 
 
 def fit(raw: dict, ground: Callable[[float, float], float]) -> dict:

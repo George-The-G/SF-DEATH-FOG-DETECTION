@@ -16,7 +16,7 @@ except ImportError as e:  # the release check has no map packages
     raise unittest.SkipTest(f"needs the map packages: {e}") from e
 
 LEVEL = Path(__file__).resolve().parents[1] / "site/v3/game/tracks/old-san-marcos"
-FILES = ("city.bin", "laser.json", "meta.json", "roads.bin", "roads.json")
+FILES = ("city.bin", "laser.json", "meta.json", "roads.bin", "roads.json", "sidewalks.json")
 
 
 class Roofs(unittest.TestCase):

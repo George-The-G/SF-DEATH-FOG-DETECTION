@@ -51,6 +51,7 @@ PER_PLACE = 5  # photos: the middle one of each year, way of looking and kind
 CAMERA_M = 2.0  # height of a camera on a car
 SEES = (3.0, 14.0)  # m ahead in which a photo shows the edge well enough to count
 SHARE, LEAST = 0.4, 2  # of the photos that see a place, how many must show the curb, and how many there must be
+CURB_OUT = 0.45  # m a curb reaches beyond the asphalt of its street
 CURB_RUN, CURB_GAP, CURB_H = 12.0, 14.0, 0.15  # m: shortest curb, longest hole closed, height (asphalt dikes are about 6 inches)
 
 # posts
@@ -67,7 +68,7 @@ ROUGH = 0.12  # m between neighbouring cells: more is a bank or a ditch
 # @sec: the road
 def streets(track_dir: Path) -> list[dict]:
     """The streets the runs go down, as places every STEP metres: { e, s, p, r (to the right), hw, near (on a run), free (on a run and away from junctions),
-    walk (width of the sidewalk left and right, 0 none) }."""
+    walk (width of the sidewalk left and right, 0 none), patches (x, z, radius of the asphalt where streets meet) }."""
     edges, nodes = _read_roads_bin(track_dir / "roads.bin")
     runs = json.loads((track_dir / "routes.json").read_text(encoding="utf-8"))["routes"]
     tree = cKDTree(np.array([[q[0], q[2]] for r in runs for q in r["poly"]]))
@@ -87,7 +88,7 @@ def streets(track_dir: Path) -> list[dict]:
         free = near.copy()
         for x, z, r in joints:
             free &= np.hypot(p[:, 0] - x, p[:, 1] - z) > r + JOINT
-        out.append({"e": e, "s": s, "p": p, "r": _normals(p), "hw": hw, "near": near, "free": free, "walk": walk[e]})
+        out.append({"e": e, "s": s, "p": p, "r": _normals(p), "hw": hw, "near": near, "free": free, "walk": walk[e], "patches": nodes})
     return out
 
 
@@ -171,6 +172,12 @@ def fetch_photos(track_dir: Path, cache: Path, log: Callable[[str], None] = prin
     return photos
 
 
+def on_patch(st: dict, side: int) -> np.ndarray:
+    """Per place of a street: would a curb on that side (-1 left, 1 right) stand on the round patch of asphalt where streets meet? It can reach farther out than the street is wide."""
+    q = st["p"] + st["r"] * side * (st["hw"] + CURB_OUT)
+    return np.array([np.hypot(*(q - n[:2]).T) < n[2] + 0.1 for n in st.get("patches", ())]).reshape(-1, len(q)).any(0)
+
+
 def curbs(road: list[dict], photos: list[dict]) -> list[list]:
     """Where most photos show a curb. -> [[street, side, from, to, height in cm], ...]"""
     if not road or not photos:
@@ -209,7 +216,7 @@ def curbs(road: list[dict], photos: list[dict]) -> list[list]:
     for k, st in enumerate(road):
         c = slice(first[k], first[k + 1])
         for side in (0, 1):
-            on = (all_[side, c] >= LEAST) & (yes[side, c] >= SHARE * np.maximum(all_[side, c], 1)) & st["free"]
+            on = (all_[side, c] >= LEAST) & (yes[side, c] >= SHARE * np.maximum(all_[side, c], 1)) & st["free"] & ~on_patch(st, side * 2 - 1)
             out += [[st["e"], side * 2 - 1, round(st["s"][a], 1), round(st["s"][b], 1), round(CURB_H * 100)] for a, b in _runs(on, CURB_GAP, CURB_RUN)]
     return out
 
