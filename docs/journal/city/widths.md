@@ -57,7 +57,7 @@ A check that does not use the curb file: utility poles, placed by the laser surv
 
 **Parked cars** (`site/v3/game/world/parking.js`). `roads.bin` marks a street with a measured width (flag 8). There the cars stand on the road along the curb: on both sides where 11 m stay free between them, on one side where 9.7 m stay free (11 m on a hill run; 10.3 m until the whole city was done, which left most 12.2 m streets empty) and a bus still has its lane, otherwise nowhere; the empty curb stays empty. Of 1,599 measured km, 131 have both sides, 537 one, 930 none: those are under 11.6 m or need the room for lanes. On Potrero, before that change: free width at the narrowest spot of a street, cars and all, middle value: 11.2 m before, 12.6 m now; the Potrero run 11.1 m before, 13.0 m now. A 12.8 m street has 10.4 to 10.7 m beside a car, a little less than before. Traffic drives through parked cars less often than before (346 against 910 of 169,000 looks, all while turning in or out of driveways or corners).
 
-**On beta.** The city `widths` in `site/v3/city/cities.js`, files in `city/sets.js`. The normal page keeps the laser city. Online play is in the old city on both pages, so its server needs no change.
+**On beta.** The city `widths` in `site/v3/city/cities.js`, files in `city/sets.js`. The normal page keeps the laser city. Online play on beta is in this city since 2026-12-29 (`city/made.js`), on the normal page in the old one.
 
 **What failed on the way.** With the curbs laid on the map instead of on the buildings, poles stood 1.2 m behind the north curbs and 0.1 m behind the east ones; that is how the second offset showed.
 
