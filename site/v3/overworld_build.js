@@ -114,7 +114,7 @@ const PARTS = [
 export function createBuild({ THREE, parent, camera, sf, dir, meta, at, box, ex, heart, reach, beyond = 0, touch, changed, read }) {
   setViewEx(ex); const root = new THREE.Group(), work = createWork(), low = heightMap(THREE, at, box), state = { done: [], left: null, failed: [] }, waves = []; root.name = 'build'; parent.add(root);
   const c = { THREE, root, camera, at, ex, heart, read, touch, warm: !sf, biome: meta.biome || null, // warm: the walls' colours by day, as in the levels
-    each: [], ends: [] }; let gone = false, was = 0, clock = 0;
+    each: [], ends: [] }; let gone = false, quick = false, was = 0, clock = 0;
   const wave = (edge) => { const w = { upTo: Infinity, front: 0, t: 0, pace: (reach + edge) / CROSS ** 2, from: Math.max(clock, (waves.at(-1)?.from ?? -GAP) + GAP), end: reach + edge, uniforms: { uHeart: { value: new THREE.Vector2(...heart) }, uFront: { value: 0 }, uEdge: { value: edge }, uLow: { value: low }, uBox: { value: new THREE.Vector4(...box) } } }; return w; };
   const first = wave(EDGE.ground); first.end += beyond;
   (async () => {
@@ -131,11 +131,12 @@ export function createBuild({ THREE, parent, camera, sf, dir, meta, at, box, ex,
   return {
     state, /** Has every part grown to its end? */ get done() { return state.left === 0 && waves.every((w) => w.front >= w.end); },
     /** The map's own ground, which the city's takes the place of ('under'), and the ground a road brings along ('show'). */ wear: (m, how) => wear(m, first, how),
+    /** No waves: each part stands at once, for who wants no animations. */ atOnce() { quick = true; },
     /** Before each picture. v = { eye, far: m from the camera to what it looks at, high: of the picture in CSS px, fov, still: nothing else moves } */
     update(v) {
       const now = performance.now(), dt = Math.min(.05, (now - was) / 1000); was = now; clock += dt; work.run(STEP); let more = work.busy; for (const f of c.each) if (f(v) === true) more = true;
       for (const w of waves) {
-        if (w.front < w.end) { more = true; if (clock >= w.from) { w.t += dt; w.front = Math.min(w.end, w.upTo, w.pace * w.t ** 2); if (w.front === w.upTo) w.t = Math.sqrt(w.front / w.pace); } } // a wave that waits for its next houses goes on at its own pace afterwards
+        if (w.front < w.end) { more = true; if (quick) w.front = Math.min(w.end, w.upTo); else if (clock >= w.from) { w.t += dt; w.front = Math.min(w.end, w.upTo, w.pace * w.t ** 2); if (w.front === w.upTo) w.t = Math.sqrt(w.front / w.pace); } } // a wave that waits for its next houses goes on at its own pace afterwards
         w.uniforms.uFront.value = w.front;
       }
       return more;

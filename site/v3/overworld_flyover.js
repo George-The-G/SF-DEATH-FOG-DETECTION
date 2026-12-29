@@ -6,7 +6,6 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { parseTerrain } from './game/world/terrain.js';
 import { createSharp, sharpen } from './overworld_sharp.js';
-import { createBuild } from './overworld_build.js';
 import { FLAT_FOV, between, cameraOf, groundOf, metresPerPixel, poseOf, zoomFor } from './overworld_fly.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
@@ -153,12 +152,12 @@ export function createStage(go) { // go.builds: places build themselves (overwor
   /** Bring a level in, out of sight. -> whether it can be shown. */
   async function load(track) {
     const mine = ++asked; if (level?.id === track.id) return !lost;
-    let files; try { files = await filesOf(track, builds()); } catch { return false; } const ground = groundOf({ lat: track.lat, lon: track.lon, ...files.meta });
+    const B = builds() ? await import('./overworld_build.js').catch(() => null) : null; let files; try { files = await filesOf(track, !!B); } catch { return false; } const ground = groundOf({ lat: track.lat, lon: track.lon, ...files.meta });
     if (mine !== asked || lost || !ground || !files.routes.some((r) => r.poly?.length > 1)) return false;
     drop(); const { sf, city, vista } = files, ex = sf ? CITY_EX : 1, group = new THREE.Group(), x1 = city.x0 + (city.nx - 1) * city.cell, z1 = city.z0 + (city.nz - 1) * city.cell, air = [], tile = go.tile, changed = go.soon; level = { id: track.id, files, ground, ex, group, air, lines: [], places: [], once: 0 };
     const step = Math.max(1, Math.ceil(Math.max(city.nx, city.nz) / 440)), fine = { x0: city.x0, z0: city.z0, nx: Math.floor((city.nx - 1) / step) + 1, nz: Math.floor((city.nz - 1) / step) + 1, cell: city.cell * step }, a = files.meta.ground_albedo;
     const heights = (x, z) => Math.max(sf ? 0 : -50, city.h[clamp(Math.round((z - city.z0) / city.cell), 0, city.nz - 1) * city.nx + clamp(Math.round((x - city.x0) / city.cell), 0, city.nx - 1)]) * ex;
-    const site = builds(), wears = [], plain = site && sf; // site: the place builds itself out of the map one comes from; plain: its ground is one of the parts, so no photos at all
+    const site = !!B, wears = [], plain = site && sf; // site: the place builds itself out of the map one comes from; plain: its ground is one of the parts, so no photos at all
     let map = files.picture, pic = a && ((x, z) => [(x - a.x0) / a.width_m, 1 - (z - a.z0) / a.depth_m]); if (!map && !plain) { const p = airPhoto(ground, [city.x0, city.z0, x1, z1], 12, tile, changed); air.push(p); map = p.tex; pic = p.pic; }
     const deep = (x, z) => Math.min(x - city.x0, x1 - x, z - city.z0, z1 - z); // m from the edge of its own ground
     /* the land around it: the level's own wide view, or a plain */
@@ -182,7 +181,7 @@ export function createStage(go) { // go.builds: places build themselves (overwor
     }
     if (site) {
       const road = files.routes.find((r) => r.id === files.routes[0].id).poly, mid = sf ? ground.to(...TOWN) : [road[0][0], road[0][2]], reach = Math.max(...[[city.x0, city.z0], [x1, city.z0], [city.x0, z1], [x1, z1]].map(([x, z]) => Math.hypot(x - mid[0], z - mid[1])));
-      level.build = createBuild({ THREE, parent: group, camera, sf, dir: files.dir, meta: files.meta, at: (x, z) => city.at(x, z), box: [city.x0, city.z0, x1, z1], ex, heart: mid, reach, beyond: sf ? 0 : WIDE, touch: matchMedia('(pointer: coarse)').matches, changed, read: (u) => get(u, 'arrayBuffer') });
+      level.build = B.createBuild({ THREE, parent: group, camera, sf, dir: files.dir, meta: files.meta, at: (x, z) => city.at(x, z), box: [city.x0, city.z0, x1, z1], ex, heart: mid, reach, beyond: sf ? 0 : WIDE, touch: matchMedia('(pointer: coarse)').matches, changed, read: (u) => get(u, 'arrayBuffer') });
       for (const [m, how] of wears) level.build.wear(m, how);
     }
     scene.add(group); return true;
@@ -274,12 +273,12 @@ export function createStage(go) { // go.builds: places build themselves (overwor
     /** From the flat map, seen as v (see above()), to the ground: how = 'tour' flies down the road first, 'tip' only tips over, 'cut' is there at once. */
     enter(v, how) {
       if (!level || lost) return; on = true; go.canvas.style.visibility = 'visible'; const from = above(v); pose = from;
-      if (how === 'cut') { rest(); go.frame(); } else if (how === 'tour') tour(from, true); else { const to = whole(); run(1300, (t) => ({ pose: between(from, to, ease(t / 1300)), flat: 1 - smoothstep(0, FADE, t) }), rest); }
+      if (how === 'cut') { level.build?.atOnce(); rest(); go.frame(); } else if (how === 'tour') tour(from, true); else { const to = whole(); run(1300, (t) => ({ pose: between(from, to, ease(t / 1300)), flat: 1 - smoothstep(0, FADE, t) }), rest); }
     },
     /** Once more down the road. */
     again() { if (on && pose) tour(pose, false); },
     /** All of the road, from wherever one is. */
-    whole(calm) { if (!on) return; if (calm) { rest(); go.frame(); return; } const from = pose, to = whole(); run(900, (t) => ({ pose: between(from, to, ease(t / 900)) }), rest); },
+    whole(calm) { if (!on) return; if (calm) { level.build?.atOnce(); rest(); go.frame(); return; } const from = pose, to = whole(); run(900, (t) => ({ pose: between(from, to, ease(t / 900)) }), rest); },
     /** Back up to the flat map: then(view) with the view { lat, lon, zoom } to go on from. */
     leave(calm, then) {
       if (!on) return; const [lat, lon] = level.ground.from(pose.x, pose.z), v = { lat, lon, zoom: clamp(zoomFor(lat, pose.half * 2 / go.view().h * 1.25), 4, 15.5) }, from = pose, to = above(v), end = () => { hide(); then(v); };
