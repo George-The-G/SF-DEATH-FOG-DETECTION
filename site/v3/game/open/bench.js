@@ -16,7 +16,7 @@ export function said(f, v) {
 const firm = (h) => (h < 1 ? 'Too soft to stand up under you' : h < 1.6 ? 'Very loose' : h < 2.2 ? 'Loose' : h < 4.5 ? 'Medium' : h < 7 ? 'Tight' : 'Very tight');
 const metres = (r) => (r > 99 ? 'straight on' : `${r.toFixed(r < 10 ? 2 : 1)} m`);
 /** One line about a board. */
-export const about = (b) => `${facts(b, garage.lb).axles.toFixed(1)} in · ${n1(b.front.angle, 0)}/${n1(b.rear.angle, 0)}° · ${n1(b.wheels.dia)} mm`;
+export const about = (b) => `${facts(b).axles.toFixed(1)} in · ${n1(b.front.angle, 0)}/${n1(b.rear.angle, 0)}° · ${n1(b.wheels.dia)} mm`;
 
 // @sec: pictures
 const P = (...a) => a.map((v) => v.toFixed(1)).join(' ');
