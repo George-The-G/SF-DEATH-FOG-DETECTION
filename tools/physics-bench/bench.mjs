@@ -18,6 +18,7 @@ import { STORE, riders, loadRider, addRider, ledger } from './library.mjs';
 import { rideThumbs } from './rider.mjs';
 import { rideAll, judge, versus, TESTS } from './score.mjs';
 
+process.stdout.on('error', () => {}); // the reader of a pipe may stop early; saving goes on
 const args = process.argv.slice(2), cmd = args[0], flag = (n) => args.includes(`--${n}`), opt = (n, d) => (flag(n) ? args[args.indexOf(`--${n}`) + 1] : d);
 const num = (x, d = 1) => (x === null || x === undefined || Number.isNaN(x) ? '-' : x.toFixed(d)), pad = (s, n) => String(s).padEnd(n), dec = (u) => (u === 'g' ? 2 : u === '%' ? 0 : 1);
 const git = (root) => { try { return execFileSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'unknown'; } };
@@ -76,7 +77,7 @@ if (cmd === 'files') {
   const [ha, hb] = [args[1], args[2]].map((n) => JSON.parse(readFileSync(resolve(STORE, 'scores', `${n}.json`), 'utf8'))); if (JSON.stringify(ha.road) !== JSON.stringify(hb.road)) { console.error('The roads were rebuilt between these two scores. Score both versions again on the same roads.'); process.exit(2); }
   const limitOf = (h, id) => h.scores.find((q) => q.name === id)?.limit ?? 0;
   const [A, B] = [a, b].map((f) => JSON.parse(readFileSync(f, 'utf8'))); console.log(`${pad('', 48)}${pad(args[1], 12)}${pad(args[2], 12)}${pad('change', 9)}${pad('95 % range', 16)}verdict`);
-  for (const t of TESTS) { const v = versus(t, A, B, limitOf(ha, t.id)), d = dec(t.unit); if (v) console.log(`${pad(t.say, 48)}${pad(num(v.from, d), 12)}${pad(num(v.to, d), 12)}${pad(num(v.change, d + 1), 9)}${pad(`${num(v.spread[0], d + 1)} to ${num(v.spread[1], d + 1)}`, 16)}${v.verdict}`); }
+  for (const t of TESTS) { const v = versus(t, A, B, limitOf(ha, t.id)), d = dec(t.unit); if (v) console.log(`${pad(t.say, 48)}${pad(num(t.unit === '%' ? 100 - v.from : v.from, d), 12)}${pad(num(t.unit === '%' ? 100 - v.to : v.to, d), 12)}${pad(num(v.change, d + 1), 9)}${pad(`${num(v.spread[0], d + 1)} to ${num(v.spread[1], d + 1)}`, 16)}${v.verdict}${v.turns.length && v.verdict === 'can not be told' ? `: depends on ${v.turns.join(', ')}` : ''}`); }
 } else if (cmd === 'check') {
   const wheel = (k, f) => ({ tweak: (hw) => { hw.wheel[k] *= f; } }), CHANGES = [['sliding friction 5 % less', wheel('muSlideBase', 0.95)], ['sliding friction 5 % more', wheel('muSlideBase', 1.05)], ['sliding friction 15 % less', wheel('muSlideBase', 0.85)], ['sliding friction 15 % more', wheel('muSlideBase', 1.15)],
     ['peak grip 25 % less', wheel('muPeak', 0.75)], ['no fading with speed', wheel('speedHalfV', 1000)], ['fades twice as fast', wheel('speedHalfV', 0.5)], ['rolling resistance x 3', wheel('crr', 3)], ['wheels half as stiff', wheel('cornerStiff', 0.5)]];
@@ -87,6 +88,7 @@ if (cmd === 'files') {
   } else {
     const { execFile } = await import('node:child_process'), got = (await Promise.all(Array.from({ length: CORES }, (_, k) => new Promise((ok, no) => { execFile(process.execPath, [fileURLToPath(import.meta.url), ...args, '--part', k], { maxBuffer: 1e8 }, (e, out) => (e ? no(e) : ok(JSON.parse(out)))); })))).flat().sort((x, y) => x.i - y.i);
     console.log(`${pad('What is changed on purpose', 30)}${PICK.map((t) => pad(t.id, 14)).join('')}`);
-    for (const r of got) console.log(pad(r.name, 30) + r.got.map((v) => pad(!v ? '-' : v.verdict === 'identical' ? '=' : v.verdict === 'no clear difference' ? '~' : `${v.verdict} ${v.change > 0 ? '+' : ''}${num(v.change, 2)}`, 14)).join(''));
+    for (const r of got) console.log(pad(r.name, 30) + r.got.map((v) => pad(!v ? '-' : v.verdict === 'identical' ? '=' : v.verdict === 'no clear difference' ? '~' : v.verdict === 'can not be told' ? '?' : `${v.verdict} ${v.change > 0 ? '+' : ''}${num(v.change, 2)}`, 14)).join(''));
+    console.log('\n= identical, ~ no clear difference, ? depends on what is not known about the ride. Numbers: change in error, + is worse.');
   }
 } else { console.log(readFileSync(new URL(import.meta.url), 'utf8').split('*/')[0].slice(3)); }

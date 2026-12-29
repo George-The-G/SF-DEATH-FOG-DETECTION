@@ -25,7 +25,8 @@ test('the physics that made a ride scores as right', () => {
 
 test('physics that is wrong on purpose scores worse, and a change too small to tell is not rewarded', () => {
   const limit = judge(T('slide.speed'), base.rows).limit, v = (tweak) => versus(T('slide.speed'), base.rows, rideAll(P, good, { change: { tweak }, unknowns: false }).rows, limit);
-  assert.equal(v((hw) => { hw.wheel.muSlideBase *= 0.8; }).verdict, 'worse'); assert.equal(v((hw) => { hw.wheel.muSlideBase *= 1.25; }).verdict, 'worse');
+  assert.equal(v((hw) => { hw.wheel.muSlideBase *= 0.8; }).verdict, 'worse'); assert.equal(v((hw) => { hw.wheel.speedHalfV *= 1000; }).verdict, 'worse');
+  assert.notEqual(v((hw) => { hw.wheel.muSlideBase *= 1.25; }).verdict, 'better');
   assert.equal(v((hw) => { hw.wheel.muSlideBase *= 1.03; }).verdict, 'no clear difference'); assert.equal(v(null).verdict, 'identical');
 });
 

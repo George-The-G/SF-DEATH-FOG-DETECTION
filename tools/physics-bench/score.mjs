@@ -54,7 +54,7 @@ export function spread(rows, f, { times = 1000, seed = 1 } = {}) {
 }
 
 // @sec: the tests
-const SPEED = 'km/h', LEAST = { 'km/h': 0.1, g: 0.005, '%': 0.01, deg: 0.3 }; // a smaller change than this doesn't matter, however sure it is
+const SPEED = 'km/h', LEAST = { 'km/h': 0.1, g: 0.015, '%': 1, deg: 0.3 }; // a smaller change than this doesn't matter, however sure it is
 /** The tests: name, which pieces, what is compared, unit. */
 export const TESTS = [
   { id: 'roll.speed', kind: 'roll', say: 'Speed gained rolling straight, 3 s', unit: SPEED },
@@ -94,12 +94,18 @@ export function judge(test, rows) {
 }
 
 /** Is `b` better than `a` on the same pieces? Paired, so that what the pieces have in common drops out. An average error smaller than `limit` is not held
-    against either: the weight on his hand or the day's temperature could explain it, and a benchmark that rewarded it would teach the physics those. */
+    against either. And a verdict has to hold whatever is assumed about the ride: if a lighter hand or a colder day would turn it round, the recordings
+    can't tell, and a benchmark that said "better" would teach the physics those. */
 export function versus(test, A, B, limit = 0) {
-  const at = new Map(B.map((r) => [r.key, r])), P = A.filter((r) => r.kind === test.kind && at.has(r.key)).map((r) => [r, at.get(r.key)]);
-  const val = { 'slide.force': (r) => (r.force === null || r.forceReal === null ? null : r.force - r.forceReal), 'slide.path': (r) => (r.sure ? r.bend : null), 'carve.hold': (r) => (r.loose ? 1 : 0), 'rider.angle': (r) => r.angle, 'rider.top': (r) => r.top, 'rider.falls': (r) => r.fell }[test.id] || ((r) => r.off);
-  const Q = P.map(([a, b]) => ({ place: a.place, a: val(a), b: val(b) })).filter((q) => q.a !== null && q.b !== null); if (Q.length < 5) return null;
-  const left = (a) => { const m = mean(a); return Math.sqrt(Math.max(0, mean(a.map((x) => (x - m) ** 2)) + Math.max(0, Math.abs(m) - limit) ** 2)); };
+  const at = new Map(B.map((r) => [r.key, r])), P = A.filter((r) => r.kind === test.kind && at.has(r.key)).map((r) => [r, at.get(r.key)]), share = test.unit === '%', part = test.id === 'slide.force' ? 1 : 0;
+  const val = { 'slide.force': (r) => (r.force === null || r.forceReal === null ? null : r.force - r.forceReal), 'slide.path': (r) => (r.sure ? r.bend : null), 'carve.hold': (r) => (r.loose ? 100 : 0), 'rider.angle': (r) => r.angle, 'rider.top': (r) => r.top, 'rider.falls': (r) => 100 * r.fell }[test.id], moves = !val || part;
+  const Q = P.map(([a, b]) => ({ place: a.place, a: val ? val(a) : a.off, b: val ? val(b) : b.off, moved: moves ? a.moved : {} })).filter((q) => q.a !== null && q.b !== null); if (Q.length < 5) return null;
+  const left = (a) => { const m = mean(a); return share ? m : Math.sqrt(Math.max(0, mean(a.map((x) => (x - m) ** 2)) + Math.max(0, Math.abs(m) - limit) ** 2)); };
   const f = (k) => left(k.map((i) => Q[i].b)) - left(k.map((i) => Q[i].a)), sp = spread(Q, f), d = f(Q.map((_, i) => i));
-  return { id: test.id, n: Q.length, from: left(Q.map((q) => q.a)), to: left(Q.map((q) => q.b)), lean: [mean(Q.map((q) => q.a)), mean(Q.map((q) => q.b))], limit, change: d, spread: sp, verdict: Q.every((q) => Math.abs(q.a - q.b) < 1e-9) ? 'identical' : Math.abs(d) < LEAST[test.unit] ? 'no clear difference' : sp[1] < 0 ? 'better' : sp[0] > 0 ? 'worse' : 'no clear difference' };
+  // the same question with each unknown at either end, now counting the whole error
+  const turns = Object.keys(Q[0].moved || {}).filter((n) => [-1, 1].some((w) => { const e = (key) => rms(Q.map((q) => q[key] + w * q.moved[n][part])); return (e('b') - e('a')) * d < 0; }));
+  const together = Math.hypot(...Object.keys(Q[0].moved || {}).map((n) => mean(Q.map((q) => q.moved[n][part])))), whole = (key, w) => rms(Q.map((q) => q[key] + w * together)); // and with several of them a little off at once
+  if (together && !turns.length && [-1, 1].some((w) => (whole('b', w) - whole('a', w)) * d < 0)) turns.push('several of these together');
+  const verdict = Q.every((q) => Math.abs(q.a - q.b) < 1e-9) ? 'identical' : Math.abs(d) < LEAST[test.unit] || !(sp[1] < 0 || sp[0] > 0) ? 'no clear difference' : turns.length ? 'can not be told' : d < 0 ? 'better' : 'worse';
+  return { id: test.id, n: Q.length, from: left(Q.map((q) => q.a)), to: left(Q.map((q) => q.b)), lean: [mean(Q.map((q) => q.a)), mean(Q.map((q) => q.b))], limit, change: d, spread: sp, turns, verdict };
 }
