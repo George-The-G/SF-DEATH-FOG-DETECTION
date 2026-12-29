@@ -7,7 +7,7 @@
 import { BTN } from '../core/const.js';
 import { createEntities } from '../render/entities.js'; // its own: inside the city, F.createEntities gives the ones that stand in the street
 import { createBoard } from '../render/board.js';
-import { SHAPE_OF, buildOf, freshBuild, facts } from '../skater/workshop.js';
+import { SHAPE_OF, pictureOf, freshBuild, facts } from '../skater/workshop.js';
 import { PRESETS } from '../skater/hardware.js';
 import { DRAWN_AS, hardwareForGear } from './gear.js';
 import { makeRoom } from './room.js';
@@ -47,8 +47,8 @@ const FOV = 30, HOVER = 0.42, ease = (x) => x * x * (3 - 2 * x);
 
 /** The board he has on the page, as a build: his own, or the ready-made one or the sliders taken apart. */
 export function boardShown(me, real) {
-  if (real && me.garage?.riding) return me.garage.riding; const setup = me.chosen('setup'); if (real && PRESETS[setup]) return buildOf(PRESETS[setup], SHAPE_OF[setup]);
-  const g = Object.fromEntries(['board', 'trucks', 'rebound', 'wheels'].map((k) => [k, me.chosen(k)])); return buildOf(hardwareForGear(g), Object.keys(DRAWN_AS).find((k) => DRAWN_AS[k] === g.board) || 'double');
+  if (real && me.garage?.riding) return me.garage.riding; const setup = me.chosen('setup'); if (real && PRESETS[setup]) return pictureOf(PRESETS[setup], SHAPE_OF[setup]);
+  const g = Object.fromEntries(['board', 'trucks', 'rebound', 'wheels'].map((k) => [k, me.chosen(k)])); return pictureOf(hardwareForGear(g), Object.keys(DRAWN_AS).find((k) => DRAWN_AS[k] === g.board) || 'double');
 }
 
 export function createStudio({ THREE, renderer, me, F, still = false }) {
