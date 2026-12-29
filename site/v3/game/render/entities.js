@@ -23,7 +23,7 @@ import { tameLimbs } from './human.js';
 import { J, JOINTS, BONE, TILT_LIFT, createRig, stepRig, stanceOf } from './rig.js';
 import { createWalk, stepWalk, resetWalk } from './walk.js';
 import { createOnFoot, onFootFree, footDown } from './onfoot.js';
-import { sizeOf, pressed, rolled, aside, onEnd, held, reach, CATCH } from './carry.js';
+import { sizeOf, pressed, rolled, aside, onEnd, held, holdAt, reach, CATCH } from './carry.js';
 import { HOLDS, MOVES } from './moves.js';
 import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
 import { STATE } from '../core/const.js';
@@ -418,11 +418,11 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       from = pressed(B, w.q, [(c * 2 * r) / l, (hi - lo) / l, (n * 2 * r) / l], rolledTo); const k = ease01(w.q / 0.4); for (let i = 0; i < 3; i++) { from.at[i] = g0.at[i] + (from.at[i] - g0.at[i]) * k; }
     }
     if (w.carry <= 0) { if (from) setBoard(from, w.end); return; }
-    const lifts = !w.pop || !from, down = !popping(w), h = held(joints, heading, side, w.end, K, B, down ? w.k0 : w.carry, lifts ? null : from, w.y); let k = 1, hand = lifts ? ease01((w.carry - 0.4) / 0.5) : ease01((w.carry / CATCH - 0.25) / 0.6);
-    if (lifts || down) { k = ease01(w.carry / (down ? w.k0 : 1)); hand = Math.min(hand, ease01((k - 0.45) / 0.4)); }
+    const lifts = !w.pop || !from, down = !popping(w), h = held(joints, heading, side, w.end, K, B, down ? w.k0 : w.carry, lifts ? null : from, w.y); let k = 1, off = 0, hand = lifts ? ease01((w.carry - 0.4) / 0.5) : ease01(w.carry / CATCH / 0.55);
+    if (lifts || down) { k = ease01(w.carry / (down ? w.k0 : 1)); off = ease01((0.93 - k) / 0.39); hand = Math.min(hand, 1 - off); } // off: his hand lets go, and away from the board, not through it
     setBoard(h, w.end);
-    if (k < 1) { toQ.setFromRotationMatrix(basis.extractRotation(board)); fromQ.setFromRotationMatrix(basis.makeBasis(X.set(...g0.x).multiplyScalar(w.end).normalize(), Y.set(...g0.y).normalize(), Z.crossVectors(X, Y))); to.set(...h.at); from1.set(...g0.at).lerp(to, k); const b1 = Math.sin(Math.PI * k) * 0.16 * K; from1.x += h.F.out[0] * b1; from1.y += 0.04 * b1; from1.z += h.F.out[2] * b1; board.compose(from1, fromQ.slerp(toQ, k), scl.setScalar(S)); }
-    reach(joints, h.F, h.hand, K, hand, h.over);
+    if (k < 1) { toQ.setFromRotationMatrix(basis.extractRotation(board)); fromQ.setFromRotationMatrix(basis.makeBasis(X.set(...g0.x).multiplyScalar(w.end).normalize(), Y.set(...g0.y).normalize(), Z.crossVectors(X, Y))); to.set(...h.at); from1.set(...g0.at).lerp(to, k); const b1 = Math.sin(Math.PI * k) * 0.16 * K; from1.x += h.F.out[0] * b1; from1.y += 0.04 * b1; from1.z += h.F.out[2] * b1; board.compose(from1, fromQ.slerp(toQ, k), scl.setScalar(S)); e0 = board.elements; const on = { at: [e0[12], e0[13], e0[14]], x: [e0[0], e0[1], e0[2]].map((q) => (q / S) * w.end), y: [e0[4] / S, e0[5] / S, e0[6] / S], g: h.g, over: h.over }; const was = holdAt(h, B, side); h.hand = holdAt(on, B, side).map((q, i) => q + h.hand[i] - was[i] + h.F.out[i] * 0.86 * K * off * (lifts ? 1 : w.k0)); h.y = on.y; }
+    reach(joints, h.F, h.hand, K, hand, h.y.map((q) => -q));
   }
   const from1 = v(), popping = (w) => w.was > 0;
   /* a distant skater: eleven boxes from the same joints */
