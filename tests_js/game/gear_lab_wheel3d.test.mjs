@@ -39,6 +39,14 @@ test('wheel in 3D: a table is read between its states, and a load outside it is 
   const f = footprint(t, 20, 0); near(f.sink, 0.6, 1e-9, 'half way between the two sinks'); near(f.line[0], 0.4, 1e-9, 'and between their loads');
   const g = footprint(t, 24, 0.6), h = footprint(t, 24, -0.6); near(g.sink, 0.6, 1e-9, 'with side force the solved loads are higher'); assert.ok(g.line[0] > g.line.at(-1)); near(g.line[0], h.line.at(-1), 1e-9, 'mirror image');
   near(footprint(t, 24, 5).line[0], g.line[0], 1e-9, 'past the largest side force it stays'); near(footprint(t, 5, 0).a[0], Math.sqrt(10) * Math.sqrt(0.5), 1e-9, 'a small load: length with the root of the load'); near(footprint(t, 60, 0).line[0], 2 * 30 / 50, 1e-9, 'a large one: line load with the load');
+  /* the sink follows the power law between the solved sinks, and `rate` is that curve's slope */
+  const p = gather(shape, [{ out: [st(0, 10, 0, 0), st(-1, 12, 0.6, -1)] }, { out: [st(0, 10 * 2 ** 1.3, 0, 0), st(-1, 12 * 2 ** 1.3, 0.6, -1)] }], opt, { sink: [0.4, 0.8], mu: 1.5 }), mid = footprint(p, 16, 0), step = (footprint(p, 16.16, 0).sink - footprint(p, 15.84, 0).sink) / 0.32;
+  near(mid.sink, 0.4 * 1.6 ** (1 / 1.3), 1e-9, 'sink by the power law'); near(mid.rate, 1 / step, 1e-3 * mid.rate, 'rate is the slope'); near(mid.rate, 1.3 * 16 / mid.sink, 1e-9, 'and the power times load over sink');
+  for (const F of [4, 40]) near(footprint(p, F, 0).rate, 1.3 * F / footprint(p, F, 0).sink, 1e-9, 'outside the solved loads the same power');
+  /* a sink whose push failed has one state: it is read as it is, at any side force */
+  const one = gather(shape, [{ out: [st(0, 10, 0, 0)] }, { out: [st(0, 30, 0, 0), st(-1, 36, 0.6, -1)] }], opt, { sink: [0.3, 0.9], mu: 1.5 });
+  for (const q of [-0.6, 0, 0.6]) for (const F of [5, 10, 20, 50]) { const r = footprint(one, F, q); assert.ok(r.sink > 0 && r.rate > 0 && r.line.every(Number.isFinite) && r.a.every(Number.isFinite), `one state, load ${F}, side ${q}`); }
+  const alone = footprint({ ...one, sinks: one.sinks.slice(0, 1) }, 20, 0.3); near(alone.line[0], 2 * 10 / 50, 1e-9, 'one sink with one state: scaled'); near(alone.rate, (4 / 3) * 20 / alone.sink, 1e-9, 'with the power 4/3');
 });
 
 test('wheel in 3D: the stored tables give the wheel model a footprint that carries its load', () => {

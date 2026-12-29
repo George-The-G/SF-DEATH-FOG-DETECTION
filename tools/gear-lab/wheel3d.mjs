@@ -4,7 +4,7 @@
    The section: running surface flat over `patch`, rounded with `lipR` on both sides up to 60 degrees or to the wheel's `width`, whichever comes first; from there a straight side wall to the edge of the core. [GUESS: real side walls are hollowed or bulged, each maker his own]
    No rolling: the running surface is pressed and pushed, not fed through. What a rolling, sliding running surface does with this pressure and stiffness stays with wheel.mjs. */
 import { solid, floor } from './solid.mjs';
-const { PI, sin, cos, asin, sqrt, abs, max, min, ceil, hypot } = Math;
+const { PI, sin, cos, asin, sqrt, abs, max, min, ceil, hypot, log } = Math;
 
 /* Blocks: 0.8 mm across at the lips growing to 4 mm at mid width, 1 mm along the road, five layers. Against 0.5, 3 and 0.8 mm the load across the running surface differs by under 2 % and its middle by 0.02 mm; against seven layers the wheel is 3 % too stiff and the load's middle within 0.15 mm (usual wheel with square lips, pressed 0.9 mm, pushed up to 0.8 of its load). */
 export const MESH = { lip: 0.8, most: 4, along: 1.0 };
@@ -25,7 +25,7 @@ export function outline(w, { lip = MESH.lip, most = MESH.most, ratio = 1.35 } = 
 export function slice(w, { lip = MESH.lip, most = MESH.most, along = MESH.along, fineTo = 8, reach = 1, nr = 5, skin = 1.9 } = {}) {
   const R = w.R * 1e3, rc = w.coreDia * 500, cw = w.coreW * 1e3, rim = outline(w, { lip, most }), ny = rim.length - 1, ye = rim.at(-1).y;
   if (!(cw < 2 * ye) || !(rc < R - rim[0].drop - 2)) throw new Error('the core does not fit inside this wheel');
-  const yc = w.set * (2 * ye - cw) / 2;
+  const yc = w.set * (2 * ye - cw) / 2; // NOTE: by the solved outline's width, which ends where the lip's rounding has turned 60 degrees; strips() in wheel.mjs counts `set` by the wheel's whole width. The two differ where a lip is not round to its edge (usual wheel: core at 7.7 mm here, 8.5 there)
   const xs = [0]; for (const h of graded(fineTo, along, 1, along)) xs.push(xs.at(-1) + h); for (const h of graded(reach * R - fineTo, along * 1.5, 1.5, 8)) xs.push(xs.at(-1) + h); const nk = xs.length - 1;
   const g = [0]; for (let i = 0; i < nr; i++) g.push(g.at(-1) + skin ** (nr - 1 - i)); for (let i = 0; i <= nr; i++) g[i] /= g[nr]; // from the core outward, thinner toward the running surface
   const row = nr + 1, per = row * (nk + 1), n = per * (ny + 1), X = new Float64Array(3 * n), id = (i, k, j) => j * per + k * row + i, flat = new Uint8Array(n), bond = new Uint8Array(n);
@@ -82,12 +82,18 @@ export function gather(shape, paths, opt = MESH, grid = GRID) {
   return { shape, mesh: opt, mu: grid.mu, ...rowsOf(shape, opt), sinks: grid.sink.map((sink, i) => { const out = paths[i].out, back = paths[i].back ?? out.map(mirror); return { sink, states: [...back.slice(1), ...out].sort((p, q) => p.Fy / p.Fz - q.Fy / q.Fz) }; }).filter((s) => s.states.length) };
 }
 
-/** The footprint a table gives under load F (in units of E: N / MPa = mm2) with the road pushing sideways with q times the load (positive: toward the board). Returns { y[], dy[], line[] (E mm per mm of width), a[] (mm), sink (mm) }.
-    Between solved states it is read off in a straight line; past the largest side force it stays as it was there; under loads outside the solved ones the nearest is scaled as a line contact scales (length with the root of the load). */
+/** The footprint a table gives under load F (in units of E: N / MPa = mm2) with the road pushing sideways with q times the load (positive: toward the board). Returns { y[], dy[], line[] (E mm per mm of width), a[] (mm), sink (mm), rate (E mm: how the load grows with the sink there) }.
+    Between solved states it is read off in a straight line, the sink along the power law the two solved sinks beside it give; past the largest side force it stays as it was there; under loads outside the solved ones the nearest is scaled as a line contact scales (length with the root of the load). */
 export function footprint(table, F, q) {
-  const at = table.sinks.map(({ sink, states }) => { let k = 1; while (k < states.length - 1 && states[k].Fy / states[k].Fz < q) k++; const A = states[k - 1], B = states[k], qa = A.Fy / A.Fz, qb = B.Fy / B.Fz, f = states.length < 2 ? 0 : max(0, min(1, (q - qa) / (qb - qa || 1))), mix = (u, v) => u + f * (v - u); return states.length < 2 ? { sink, Fz: A.Fz, line: A.line, a: A.a } : { sink, Fz: mix(A.Fz, B.Fz), line: A.line.map((v, j) => mix(v, B.line[j])), a: A.a.map((v, j) => mix(v, B.a[j])) }; });
-  let k = 1; while (k < at.length - 1 && at[k].Fz < F) k++; const A = at[k - 1], B = at[min(k, at.length - 1)];
-  if (F <= A.Fz || at.length < 2) { const c = F / A.Fz; return { y: table.y, dy: table.dy, line: A.line.map((v) => v * c), a: A.a.map((v) => v * sqrt(c)), sink: A.sink * c ** 0.75 }; }
-  if (F >= B.Fz) { const c = F / B.Fz; return { y: table.y, dy: table.dy, line: B.line.map((v) => v * c), a: B.a.map((v) => v * sqrt(c)), sink: B.sink * c ** 0.75 }; }
-  const f = (F - A.Fz) / (B.Fz - A.Fz), mix = (u, v) => u + f * (v - u); return { y: table.y, dy: table.dy, line: A.line.map((v, j) => mix(v, B.line[j])), a: A.a.map((v, j) => sqrt(mix(v * v, B.a[j] * B.a[j]))), sink: mix(A.sink, B.sink) }; // the length's square goes with the load
+  const at = table.sinks.map(({ sink, states }) => {
+    if (states.length < 2) return { sink, Fz: states[0].Fz, line: states[0].line, a: states[0].a }; // a sink whose push failed: only pressed straight down
+    let k = 1; while (k < states.length - 1 && states[k].Fy / states[k].Fz < q) k++; const A = states[k - 1], B = states[k], qa = A.Fy / A.Fz, qb = B.Fy / B.Fz, f = max(0, min(1, (q - qa) / (qb - qa || 1))), mix = (u, v) => u + f * (v - u);
+    return { sink, Fz: mix(A.Fz, B.Fz), line: A.line.map((v, j) => mix(v, B.line[j])), a: A.a.map((v, j) => mix(v, B.a[j])) };
+  });
+  /* the load grows as a power of the sink (about 1.3: more than a flat punch's 1, less than a ball's 1.5), taken from the two solved sinks beside the load; with one sink only, 4/3 */
+  const power = (A, B) => (A === B ? 4 / 3 : log(B.Fz / A.Fz) / log(B.sink / A.sink)), scaled = (S, n) => { const c = F / S.Fz, sink = S.sink * c ** (1 / n); return { y: table.y, dy: table.dy, line: S.line.map((v) => v * c), a: S.a.map((v) => v * sqrt(c)), sink, rate: n * F / sink }; };
+  let k = 1; while (k < at.length - 1 && at[k].Fz < F) k++; const A = at[k - 1], B = at[min(k, at.length - 1)], n = power(A, B);
+  if (F <= A.Fz || at.length < 2) return scaled(A, n);
+  if (F >= B.Fz) return scaled(B, n);
+  const f = (F - A.Fz) / (B.Fz - A.Fz), mix = (u, v) => u + f * (v - u), sink = A.sink * (F / A.Fz) ** (1 / n); return { y: table.y, dy: table.dy, line: A.line.map((v, j) => mix(v, B.line[j])), a: A.a.map((v, j) => sqrt(mix(v * v, B.a[j] * B.a[j]))), sink, rate: n * F / sink }; // the length's square goes with the load
 }

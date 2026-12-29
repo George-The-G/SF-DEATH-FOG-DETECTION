@@ -53,7 +53,7 @@ export function press(w, st, Fz, Fy = 0, nx = NX) {
   }
   const rows = [], as = []; let area = 0, peak = 0, e2 = 0, cy = 0, wide = 0;
   for (let j = 0; j < st.length; j++) { const s = st[j], h = delta - s.drop + tilt * s.y, a = h > 0 ? sqrt(2 * w.R * h) : 0, row = new Float64Array(nx); if (a) { wide += dy; e2 += 0.5 * kn[j] * h * h * dy; for (let i = 0; i < nx; i++) { const x = a - (i + 0.5) * 2 * a / nx, p = kn[j] * (h - x * x / (2 * w.R)); row[i] = p; peak = max(peak, p); area += 2 * a / nx * dy; cy += p * s.y * 2 * a / nx * dy; } } rows.push(row); as.push(a); }
-  return { p: rows, a: as, kt: kn.map((k) => k * SHEAR_TO_SQUEEZE), delta, tilt, area, peak, wide, centre: cy / Fz, stored: e2, long: 2 * max(...as), stiff: Fz / delta, lips: lipLoad(st, rows, as) / Fz };
+  return { p: rows, a: as, kt: kn.map((k) => k * SHEAR_TO_SQUEEZE), delta, tilt, area, peak, wide, centre: cy / Fz, stored: e2, long: 2 * max(...as), stiff: Fz / delta, spring: 1.5 * Fz / delta, lips: lipLoad(st, rows, as) / Fz };
 }
 
 /* the load that sits on the lips' rounding, N */
@@ -70,7 +70,7 @@ function pressSolved(w, st, Fz, Fy, nx) {
     rows.push(row); as.push(a); kt.push(st.Es * (HERTZ / a + THIN / s.t) * SHEAR_TO_SQUEEZE); wide += dy; area += 2 * a * dy; sum += L * dy; cy += L * dy * s.y; e2 += 2 * L * a / (3 * PI * w.R) * dy;
   }
   const fit = Fz / sum; for (const row of rows) for (let i = 0; i < nx; i++) row[i] *= fit; // the strips are not the solve's own rows: what reading between them lost or won is put right
-  return { p: rows, a: as, kt, delta: f.sink * 1e-3, tilt: 0, area, peak: peak * fit, wide, centre: cy / sum, stored: e2 * fit, long: 2 * max(...as), stiff: Fz / (f.sink * 1e-3), lips: lipLoad(st, rows, as) / Fz, solved: true };
+  return { p: rows, a: as, kt, delta: f.sink * 1e-3, tilt: 0, area, peak: peak * fit, wide, centre: cy / sum, stored: e2 * fit, long: 2 * max(...as), stiff: Fz / (f.sink * 1e-3), spring: f.rate * E * 1e-3, lips: lipLoad(st, rows, as) / Fz, solved: true };
 }
 
 /** Side force at slip angle alpha (rad) and speed V (m/s) under load Fz, on friction table mu (frictionTable). side 1: the outside wheels of a turn, -1 the inside ones.
