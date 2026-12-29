@@ -14,11 +14,9 @@ import { createOneWorld } from './oneworld.js';
 import { createGuide } from './guide.js';
 import { makeLevels, spotRoute, runWet, wetWord, fogWord } from './levels.js';
 import { withOthers } from './cities.js';
-import { createParking, PARKED_ID } from '../game/world/parking.js';
-import { createWalks, WALKS_ID } from '../game/world/walks.js';
+import { makeCity } from './made.js';
 import { createSigns } from '../game/world/signs.js';
-import { createStairs } from '../game/world/stairs.js';
-import { keepWanted } from '../game/net/switch.js';
+import { keepWanted, loadedWhole, mayReload } from '../game/net/switch.js';
 
 const DROP = 72, REARM = 260;      // zoomed in closer than DROP metres you land; after coming back up you must first be REARM away
 const NEAR_BY = 3500;              // camera nearer than this (m): what moves is drawn on every frame
@@ -35,11 +33,8 @@ export async function createCityView(host, { show = true } = {}) {
   if (laser) files.set('data/buildings.bin', NO_WALLS); // the walls come with the laser city, so the old one's are not fetched
   const [F, , , data] = await Promise.all([loadParts({ newSkater: !!host.newSkater, sim2: !!host.sim2 }), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
-  if (host.ground().measured) { data.worldId += host.ground().plain ? '-land-plain' : '-land'; data.solo = true; }
-  if (laser) { data.walls = laser.walls(); data.graph = Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: laser.passages }); data.worldId += `-laser${laser.name ? `-${laser.name}` : ''}`; data.solo = true; } // other walls make another world: no online play in it
-  const world = F.createWorld(data), laid = []; if (laser && laser.drives) { const out = (what) => (e) => { console.warn(`${what} left out:`, e); return null; }, [D, L] = await Promise.all([laser.drives().catch(out('driveways')), laser.stairs ? laser.stairs().catch(out('stairs')) : null]);
-    createWalks(world, D); if (L) createStairs(world, L); data.worldId += `${L ? '-stairs' : ''}${D ? '' : '-no-driveways'}${WALKS_ID}`; data.solo = true; } // without one of the files it is another world
-  if (host.parking) { createParking(world, data.routes); data.worldId += PARKED_ID; data.solo = true; } await pause(); // cars one can run into are another world too
+  const { world, whole } = await makeCity({ F, data, measured: !!host.ground().measured, fine: host.ground().fine, plain: !!host.ground().plain, laser, parking: !!host.parking }), laid = []; await pause(); // everything that can be felt, as the server makes it
+  if (host.place === null || (host.place && !whole)) data.solo = true; else loadedWhole(() => sessionStorage); // nobody to meet in this city, or a part of it did not load
   if (laser && laser.signs) await laser.signs().then((s) => createSigns(world, s)).catch((e) => console.warn('stop signs and lights left out:', e)); // stop signs and traffic lights, only for the eye
   if (laser && laser.real) { const R = await laser.real().catch((e) => { console.warn('colors and bushes left out:', e); return null; }); if (R) { world.photo = R; world.bushes = R.bushes; } } // for the eye only (real.js)
   if (laser && host.greens) world.greens = true; // the trees of game/render/trees.js
@@ -140,14 +135,15 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   function ensureApp() {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
-      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, fastCam: !!host.fastCam, pads: !!host.pads, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends, sim2: !!host.sim2 }, others,
+      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { place: host.place || '', online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, fastCam: !!host.fastCam, pads: !!host.pads, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends, sim2: !!host.sim2 }, others,
       sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, graphics: host.graphics, sharp: (k) => { life.sharp = k; host.invalidate(4); },
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
-  /* online play is in the old city for now: the page opens again in it, or back in its own, on the same street (trail.js) */
-  function others(on) {
-    if (!on && !new URLSearchParams(location.search).has('city')) return false; // already in the page's own city
-    keepWanted(() => localStorage, on); location.search = withOthers(location.search, on); return true;
+  /* online play in another city than this page's: the page opens again in it, or back in its own, on the same street (trail.js) */
+  function others(on, byItself = false) {
+    if (!on && (host.ownCity || !new URLSearchParams(location.search).has('city'))) return false; // already in the page's own city
+    const to = withOthers(location.search, on, host.ownCity), again = to === location.search; if (again && byItself && !mayReload(() => sessionStorage)) return false; // the same address: a part of the city had not loaded
+    keepWanted(() => localStorage, on); if (again) location.reload(); else location.search = to; return true;
   }
   function dropIn() { const t = controls.target, route = spotRoute(world, t.x, t.z); if (route) land(route); else guide.message('No street here. Move the map over a street and try again.'); }
 

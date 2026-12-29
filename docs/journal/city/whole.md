@@ -6,7 +6,7 @@ date: 2026-12-29
 status: open
 how: What George liked on the hills of 14th Avenue, for all of San Francisco. Every street takes its height from the laser survey every 1.5 m instead of every 10 m, and the ground beside every street and under every stairway follows the survey too, down to 1.25 m where it needs to. Speed humps are left out of the heights, because they get a shape of their own.
 good: Steep blocks are as steep as in reality and flat crossings are flat. The rock faces on Twin Peaks Boulevard and O'Shaughnessy Boulevard stand where they stand on street photos. Stairs and sidewalks no longer end over a hole.
-bad: 6 MB more to load than the city of today, and 10 to 13 % more triangles in a picture. Behind the houses the ground is only roughly right. A few junctions beside tunnels are still 1 to 2 m off. Banks are plain gray outside Golden Gate Heights.
+bad: 5 MB more to load than the city of today, and 10 to 13 % more triangles in a picture. Behind the houses the ground is only roughly right. A few junctions beside tunnels are still 1 to 2 m off. Banks are plain gray outside Golden Gate Heights.
 score: Streets 1 cm off the survey (middle value; 7 cm before), 95 % within 8 cm (38 before). Ground 9 to 18 m from the middle of a street 19 cm off (42 before), 95 % within 0.73 m (2.92 before). It stands above a street at none of 1,975,116 places. Not timed on a phone.
 looks: George on the hills of Golden Gate Heights, 2026-12-29, "Looks good, proceed". The whole city he has seen on three before and after pictures.
 decision: George, 2026-12-29: "Yes, beta after the review". The normal page needs a yes of its own.
@@ -39,7 +39,7 @@ What is left over 1 m: junctions beside tunnels (Broadway, Stockton), a point of
 
 The drop behind a sidewalk is within 0.72 m in 95 % of places, 1.46 before. At 75 of 1,090,695 places on a sidewalk (31 by over 0.3 m) the ground is higher than the check expects; those I looked at are the wall up to a higher roadway, or a place that the check takes for a lower street.
 
-**Size.** The first file had 28.8 million triangles in 8 MB. Three rules bring it to 16.1 million and 4.9 MB:
+**Size.** The first file had 28.8 million triangles in 8 MB. Three rules bring it to 16.1 million and 4.9 MB, and a height in one byte instead of two to 4.0 MB:
 - Beyond 18 m from the middle of a street, behind the fronts, the ground may be 1.5 m off instead of 0.5.
 - Under the pavement nobody sees it, so it lies lower there and its shape does not count.
 - Up to five of the 81 points of a 10 m square may be further off, up to three times: a light well, a garage ramp, a car.
@@ -55,11 +55,13 @@ What counts as off is only what the survey saw: under a house nobody sees the gr
 | Moffitt Street, Glen Park | 2.47 to 2.72 million | 614 to 733 |
 | 14th Avenue | 2.06 to 2.27 million | 480 to 515 |
 
-The ground adds triangles but no drawing steps. On Moffitt Street I counted by layer: the extra steps are the bushes of Golden Gate Heights, over 2 km away and a handful in each square (`game/render/brush.js`). Reading the ground file takes 0.4 s in a container and keeps 55 MB in memory.
+The ground adds triangles but no drawing steps. On Moffitt Street I counted by layer: the extra steps are the bushes of Golden Gate Heights, over 2 km away and a handful in each square (`game/render/brush.js`). Reading the ground file takes 0.4 s in a container and keeps 53 MB in memory. The online server may lay only the squares it is asked for (`lazy`, 16 by 16 cells, 48 kept): 12 MB, the same heights to the last digit at 120,000 places.
 
 **Against photos.** Mapillary photos of Twin Peaks Boulevard (8582,-7490) and O'Shaughnessy Boulevard (8960,-5579) show the steep bank right behind the road that now stands there.
 
-**A file that does not load.** The city opens without the roof colors, the ground's picture or the bushes. Without the finer ground it stands on the plain one, and the world is named `-land-plain` instead of `-land`, because one rides on other ground there.
+**A file that does not load.** The city opens without the roof colors, the ground's picture or the bushes. Without the finer ground it stands on the plain one, and the world is named `-land-plain`, because one rides on other ground there, and online play in it is off.
+
+**Online.** Phone, game server and run checker make the same city (`site/v3/city/made.js`, `tests_js/game/online_city.test.mjs`). The versions of the finer ground and of its corrections are in the world's name (`-land.<near>.<patch>`), so nobody meets a player who stands on other ground. The game server only names that ground, because cars, buses and city skaters stay on the streets. The run checker lays it square by square near the rider, which keeps 12 MB instead of 53, and gets the same heights to the last digit.
 
 **Riding.** Two computer riders on the six hill runs: 11 of 12 finish. The drifter gets stuck in a yard at 6705,-8088 near the end of `ggh-orange`; in the city of today another rider gets stuck at the same spot, so the trap is older. Trees: 174 of 294,827 stand over 0.4 m too high.
 

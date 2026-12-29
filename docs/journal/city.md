@@ -12,7 +12,7 @@ Experiments 1 to 22, with their numbers, are in [`../../spikes/pointcloud/RESEAR
 | Where | City |
 |---|---|
 | Live | the laser city, as on beta, since 2026-12-25 |
-| Online play | the old city (`?city=today`), until the server has the new one: DataSF footprints, about 8 bytes a building, 13 to 34 % of roof area within 0.5 m on three test squares |
+| Online play | on beta the page's own city, on the normal page the old one (`?city=today`): DataSF footprints, about 8 bytes a building, 13 to 34 % of roof area within 0.5 m on three test squares |
 | Beta | laser city: fitted recipes plus tapered solids, laser heights for streets and bridges, freeways, trees, wires and poles (PR 149, 155, 164); since 2026-12-24 with "More shapes" (solids at a quarter of the error threshold, 92.5 %) and "Joined freeways" (heights solved together, freeways pass below street bridges) (PR 175). Loading time and memory as before |
 
 PR 168 (merged into the side branch) makes an experiment into a named city in one command and builds freeways with less memory.

@@ -68,4 +68,5 @@ The reviewer rode down every flight (3,262 rides), over 1,400 random curbs and l
 - Walls between two roadways answered differently depending on who had looked at a street first (21 of 57,483 places), which online play and replays cannot have. Vehicles also asked without their height and could be put on the other roadway.
 - People of the crowd who sit or stand at the curb take their height from the street, and were drawn up to 14 cm inside the sidewalk. The drawing now adds what is missing; what the crowd does stays the same with and without sidewalks.
 - Rolling off a curb counted as a jump for a car or bus in 13 of 73 rides at 3 m/s. In a city with curbs their springs take 11 cm more.
-- Without the file of driveways or stairs the ground is another one, so the world now has another name (`-no-driveways`).
+- Without the file of driveways or stairs the ground is another one, so the world now has another name.
+- Online, sidewalks and stairs are two lines in PARTS of `site/v3/city/made.js`. The one who checks a run lays them, the server of a session only names them, because traffic goes the same way without them. If one of the two files does not load, that part is left out, the city has another name, and nobody is met there.
