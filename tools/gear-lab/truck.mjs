@@ -28,7 +28,7 @@ const turn = (R, p) => [dot(R[0], p), dot(R[1], p), dot(R[2], p)];
 
 // @sec: geometry
 /** What a truck needs that the tuning page may not say. */
-export const USUAL = { angle: 50, rake: 3, hanger: 165, riser: 0, offset: 17, kpb: 40, bpa: 19, gap: 5, seat: 'chamfer', kpo: 26, seatDepth: 2, piv: 52, pivot: 'cup', cupDepth: 12.5, cupDia: 17.8, cupWall: 2.5, cupDuro: 92, cupPlay: 0, guide: 'hole', bias: 0, nut: 1 };
+export const USUAL = { angle: 50, rake: 3, hanger: 165, riser: 0, offset: 17, kpb: 40, bpa: 19, gap: 5, seat: 'chamfer', kpo: 26, seatDepth: 2, piv: 52, pivot: 'cup', cupDepth: 12.5, cupDia: 17.8, cupWall: 2.5, cupDuro: 92, cupPlay: 0, guide: 'hole', bias: 0, nut: 8 };
 const STACK = { duro: 87, shape: 'barrel', dia: 24, reb: 65, high: 14, washer: 'large_flat', cupH: 4 };
 const AROUND = { width: 9.5, concave: 12, flush: 0, micro: 0, wheelDia: 72, wheelWidth: 52, coreW: 30, set: 0 }; // in, then mm; set as in wheel.mjs: 1 core at the inner lip, 0 center, -1 core at the outer lip
 
@@ -40,7 +40,7 @@ export function truckOf(spec = {}, around = {}) {
     X: [-c, 0, s].map((v) => -v), Y: [0, 1, 0], Z: [s, 0, c],                              // the truck's axes in the deck's frame
     K: [(t.kpo + (t.kpb + t.bias) * s) * MM, 0, (riser + t.bpa + (t.kpb + t.bias) * c) * MM], // its origin there
     axle: [-t.offset * MM, 0, (t.rake - t.bias) * MM], half: t.hanger / 2 * MM,                       // the axle's middle, on the hanger
-    low: -(gap / 2 + bs.high * MM), high: gap / 2 + rs.high * MM - t.nut * PITCH,          // the faces the bushings stand against
+    low: -(gap / 2 + bs.high * MM), high: gap / 2 + rs.high * MM - t.nut / 8 * PITCH, // the faces the bushings stand against; the nut counts eighths of a turn
     nose: { z: -t.bias * MM, slides: t.guide === 'ball', r: noseR, tip: t.piv * MM, mouth: (t.piv - t.cupDepth) * MM, room: t.cupPlay * MM, ball: t.pivot === 'ball', hard: t.ballStiff ?? BALL, points: t.pivot === 'ball' ? [] : cupPoints(t, noseR) },
     hole: { r: t.guide === 'ball' ? 0 : max(0, (t.hole ?? HOLE) * MM - KINGPIN) / 2, ball: t.guide === 'ball', hard: t.ballStiff ?? BALL }, rims: rimPoints(bs, rs, gap, deep * MM), wheel: { r: w.wheelDia / 2 * MM, wide: w.wheelWidth * MM, out: (w.coreW / 2 + w.set * (w.wheelWidth - w.coreW) / 2) * MM } };
 }

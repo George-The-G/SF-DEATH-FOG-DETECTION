@@ -25,6 +25,10 @@ test('the torque that holds a lean is what the springs store plus what the rider
   }
 });
 
+test('the nut is in eighths of a turn, as on the tuning page', () => {
+  const high = (nut) => truckOf({ ...TRUCKS.caliber44, nut }).high; near(high(0) - high(8), 25.4e-3 / 24, 1e-12, 'one turn');
+});
+
 test('left mirrors right, with the side force too', () => {
   const t = truckOf(TRUCKS.paris50), [r] = sweep(t, { leans: [12 * D], side: 200 }), [l] = sweep(t, { leans: [-12 * D], side: -200 });
   near(r.steer, -l.steer, 1e-6, 'steer'); near(r.height, l.height, 1e-7, 'height'); near(r.hold, -l.hold, 1e-3, 'hold'); near(r.bite, l.bite, 1e-6, 'bite');

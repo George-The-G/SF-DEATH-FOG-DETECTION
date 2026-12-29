@@ -5,7 +5,7 @@
    [GUESS] Height. Riot doesn't measure where the pivot line lies above the deck. The live game takes `pa` as a height and `to` as a length along the kingpin, which they are not; the same is done here (bpa, kpb) so that heights agree with the game until a truck is measured. They come out near 60 mm.
    [GUESS] kpo (bolts to kingpin), cupDuro of stock cups, nut, which bushings are in. Seat depth of the Paris: Riot gives a chamfer and 0; 1 mm is taken, since a chamfer centers. Every pivot is taken as a round-ended pin. */
 const IN = 25.4, side = (duro, shape = 'barrel', washer = 'large_flat', dia = 24, high = 14) => ({ duro, shape, washer, dia, high, reb: 65 });
-const riot = (name, angle, hanger, h, b, more) => ({ name, angle, hanger, rake: h.rake, offset: h.off * IN, gap: h.gap * IN, bias: h.bias * IN, piv: (h.kp + h.len) * IN, kpb: b.to * IN, bpa: b.pa * IN, kpo: 26, nut: 1, ...(h.hole && { hole: h.hole * IN, cupDia: b.cav * IN, cupWall: (b.cav - h.dia) / 2 * IN, cupDepth: (h.kp + h.len - b.to) * IN, cupDuro: 92 }), seat: h.deep ? 'cb' : 'flat', seatDepth: (h.deep ?? 0) * IN, bs: side(87), rs: side(85, 'barrel', 'small_flat'), ...more });
+const riot = (name, angle, hanger, h, b, more) => ({ name, angle, hanger, rake: h.rake, offset: h.off * IN, gap: h.gap * IN, bias: h.bias * IN, piv: (h.kp + h.len) * IN, kpb: b.to * IN, bpa: b.pa * IN, kpo: 26, nut: 8, ...(h.hole && { hole: h.hole * IN, cupDia: b.cav * IN, cupWall: (b.cav - h.dia) / 2 * IN, cupDepth: (h.kp + h.len - b.to) * IN, cupDuro: 92 }), seat: h.deep ? 'cb' : 'flat', seatDepth: (h.deep ?? 0) * IN, bs: side(87), rs: side(85, 'barrel', 'small_flat'), ...more });
 const zm = { kp: 0.913, gap: 0.405, bias: 0 }, zmMore = { pivot: 'ball', guide: 'ball' };
 export const TRUCKS = {
   caliber44: riot('Caliber II, 44 degrees, 168 mm', 44, 168, { kp: 1.52, len: 0.53, dia: 0.502, off: 0.712, rake: 0, gap: 0.195, bias: -0.03, hole: 0.695, deep: 0.0625 }, { to: 1.562, pa: 0.725, cav: 0.7 }),
@@ -26,7 +26,7 @@ export const CLAIMS = [
   { from: 'rider', says: 'Precision trucks on bearings have far less play than cast ones', ask: (get, T) => get(T.zm55).play < 0.2 * get(T.paris50).play },
   { from: 'rider', says: 'A riser puts off wheel bite', ask: (get, T, set) => { const [a, b] = by(get, T, set, 'riser', 0, 3); return b.bite > a.bite + 1; } },
   { from: 'rider', says: 'Bigger wheels bite sooner', ask: (get, T, set) => { const [a, b] = by(get, T, set, 'deck.wheelDia', 65, 80); return b.bite < a.bite - 1; } },
-  { from: 'rider', says: 'Tightening the nut stiffens the truck', ask: (get, T, set) => { const [a, b] = by(get, T, set, 'nut', 0, 3); return b.spring > a.spring && b.hold10 > a.hold10; } },
+  { from: 'rider', says: 'Tightening the nut stiffens the truck', ask: (get, T, set) => { const [a, b] = by(get, T, set, 'nut', 0, 16); return b.spring > a.spring && b.hold10 > a.hold10; } },
   { from: 'rider', says: 'Harder bushings resist lean more', ask: (get, T, set) => { const [a, b] = by(get, T, set, 'bs.duro', 78, 95); return b.spring > a.spring; } },
   { from: 'rider', says: 'Deeper seats feel tighter: less play', ask: (get, T, set) => { const [a, b] = by(get, T, set, 'seatDepth', 0.5, 4); return b.play < a.play; } },
 ];
