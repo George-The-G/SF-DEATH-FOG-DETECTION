@@ -97,3 +97,10 @@ class Report(unittest.TestCase):
         d = json.loads(p.read_text())
         p.write_text(json.dumps({**d, "steps": d["steps"][:-1]}))
         self.assertIn("anew", features.read_report(self.level)[-1]["missing"])
+
+
+def test_lane_paint_tells_measured_lines_from_a_road_nobody_could_look_at(tmp_path):
+    f, tell = tmp_path / "paint.json", next(s for s in features.STEPS if s.id == "paint").tell
+    for lines, words in ([[0, 100, 0, 1]], "100 m with edge lines"), ([[0, 100, 2, 0]], "100 m of center line"), ([[0, 100, 0, 0]], "seen to have no lines"), ([[0, 100, -1, -1]], ""):
+        f.write_text(json.dumps({"0": lines}))
+        assert tell(f) == (words, "")

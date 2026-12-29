@@ -56,8 +56,10 @@ def _overhead(f: Path) -> tuple[str, str]:
 
 
 def _paint(f: Path) -> tuple[str, str]:
-    m = sum(p[1] - p[0] for lines in _json(f).values() for p in lines if p[2] > 0)
-    return (f"{_len(m)} of center line" if m else ""), ""
+    looked = [p for lines in _json(f).values() for p in lines if p[2] >= 0]  # from, to, center line (0 none), edge lines (1 yes)
+    m, e = (sum(p[1] - p[0] for p in looked if p[k] > 0) for k in (2, 3))
+    text = _and(f"{_len(m)} of center line" if m else "", f"{_len(e)} with edge lines" if e else "")
+    return text or ("seen to have no lines" if looked else ""), ""
 
 
 def _edge(f: Path) -> tuple[str, str]:
