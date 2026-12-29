@@ -24,9 +24,10 @@ export function createStudio({ THREE, renderer, me, F }) {
   const world = { minute: 0, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, onRoad: true, edge: 0, s: x, lat: 0, halfW: 500, tx: hx < 0 ? -1 : 1, tz: 0, grade: 0, node: -1, wet: 0 }), collide: (x, z, r, o = {}) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x, z) => ({ x, z, tx: 1, tz: 0, edge: 0, s: x }) };
   let body = null, t = 0, owed = 0, loop = LOOPS.look, view = VIEWS.look, yaw = view.yaw, up = view.up, facing = 0, tall = view.tall, mid = view.at, calm = 0; const pose = {}, input = { steer: 0, thr: 0, btn: 0 }, env = { tick: 0, wetMinute: 0, cars: null }, still = new THREE.Vector2();
 
-  function fresh() { body = F.createPlayerBody(world, 'skater'); Object.assign(body.s, me.ride); body.place(0, 0, 0, loop.v); t = 0; facing = 0; ents.clear(); }
+  let riding = null; const onBoard = () => { const { preset, own } = me.setup, key = JSON.stringify([preset, own]); if (key !== riding) { riding = key; body.setPreset?.(preset, own); } }; // the board he has on the page, under him at once
+  function fresh() { body = F.createPlayerBody(world, 'skater'); riding = null; onBoard(); Object.assign(body.s, me.ride); body.place(0, 0, 0, loop.v); t = 0; facing = 0; ents.clear(); }
   function tick() {
-    const s = body.s, end = loop.steps[loop.steps.length - 1][0]; Object.assign(s, me.ride); if (t >= end) t = 0; const step = loop.steps.find((q) => t < q[0]), way = s.stance;
+    onBoard(); const s = body.s, end = loop.steps[loop.steps.length - 1][0]; Object.assign(s, me.ride); if (t >= end) t = 0; const step = loop.steps.find((q) => t < q[0]), way = s.stance;
     input.steer = step[1] * way; input.thr = step[2]; input.btn = step[3]; t++; env.tick++;
     if (s.speed > 0.3 && !(input.btn & S)) { const k = 1 + Math.max(-0.01, Math.min(0.03, (loop.v - s.speed) * 0.02)); s.vx *= k; s.vz *= k; } // no hill here: between slides something has to keep him going
     body.step(input, env); if (s.afoot || (s.speed < 1.2 && !(input.btn & S)) || s.safeT > 0) { s.safeT = 0; if (++calm > 50) { calm = 0; fresh(); } } else calm = 0; // off, or stopped: once it has been seen, from the start

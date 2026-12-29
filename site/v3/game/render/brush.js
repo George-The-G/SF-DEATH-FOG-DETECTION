@@ -4,6 +4,8 @@
    many cards of the first so many bushes: two numbers. Far away a bush moves with the ground it stands on (SEAT in farground.js). A bush is a handful of cards with sprigs on them, some growing outward, some lying on its surface, lit as if it were round. The sprig is painted here, no picture is loaded. */
 
 import { SEAT } from './farground.js';
+import { clearTrees } from '../world/endzone.js';
+import { clearTurnouts } from '../world/edge.js';
 
 const MAGIC = 0x31424644; // "DFB1"
 const CARDS = 34, FEW = 3, FULL = 40, SIZE = 0.62, GROW = 0.42; // cards of leaves in a bush, up close and far away; m up to which all are there; how large they are against its radius; how they grow as others go
@@ -12,6 +14,7 @@ export const HOLD = { low: 170, med: 260, high: 360 };          // a bush w metr
 export const cardsAt = (d) => Math.min(CARDS, Math.max(FEW, CARDS * FULL / Math.max(d, 1)));
 // linear colours, by eye from the matched photos of Tuna Canyon: olive, dark oak green, grey sage, dry twigs
 const TINTS = [[0.118, 0.116, 0.060], [0.072, 0.084, 0.040], [0.158, 0.144, 0.094], [0.190, 0.142, 0.080]], SHARE = [0.45, 0.70, 0.88, 1];
+const MOIST = [0.25, 0.90, 0.95, 1]; // the same in redwood and coastal land: plants beside Jamison Creek and HWY 35 are 0.06 to 0.08, 0.07 to 0.10, 0.04 to 0.05 in 42 street photos, near the second tint
 
 const unzip = async (b) => (new DataView(b).getUint16(0, true) === 0x8b1f ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b);
 
@@ -85,8 +88,14 @@ const LEAVES = `
 /// The survey is finer than the ground the game draws: at the edge of a cliff it can be metres higher, and a bush would hang in the air. at(x, z) = the ground of the level.
 export function setDown({ x, y, z }, at) { for (let i = 0; i < y.length; i++) { const g = at(x[i], z[i]); if (g < y[i]) y[i] = g; } }
 
-/// Bushes of a level around the camera. data: readBrush(). ground: world.farGround (render/city.js). update(eye) once a frame, eye = the camera in drawn space.
-export function createBrush({ THREE, data, ground = null, quality = 'med' }) {
+/// Bushes in the way of a parked car or in a turnout get no size, so they are never drawn; their place in the file stays.
+export function makeRoom(data, world) {
+  const S = clearTurnouts(clearTrees({ n: data.n, x: data.x, z: data.z, i: Uint32Array.from({ length: data.n }, (_, i) => i) }, world.endZones || [], 1.5), world); if (S.n === data.n) return data;
+  const stay = new Uint8Array(data.n); for (const i of S.i) stay[i] = 1; for (let i = 0; i < data.n; i++) if (!stay[i]) data.r[i] = data.h[i] = 0; return data;
+}
+
+/// Bushes of a level around the camera. data: readBrush(). ground: world.farGround (render/city.js). hue: of this road's leaves against those of TINTS (near_color.brush in meta.json, tools/tracks/near_color.py). update(eye) once a frame, eye = the camera in drawn space.
+export function createBrush({ THREE, data, ground = null, quality = 'med', hue = [1, 1, 1], moist = false }) {
   const group = new THREE.Group(); group.name = 'brush';
   const shape = cards(THREE), leaf = sprig(THREE), hold = { value: HOLD[quality] || HOLD.med }, ring = ground ? ground.ring : { value: new THREE.Vector4(-1e9, -1e9, 1e9, 1e9) };
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
@@ -104,8 +113,8 @@ export function createBrush({ THREE, data, ground = null, quality = 'med' }) {
     const n = s.count, bush = new Float32Array(n * 4), tint = new Float32Array(n * 4), more = new Float32Array(n * 3), goes = new Float32Array(n); let lo = Infinity, hi = -Infinity;
     const list = Array.from({ length: n }, (_, k) => { const i = s.from + k, last = 1 / Math.sqrt(Math.max(rnd(x[i], z[i], 4), 1 / 64)); return [Math.sqrt(r[i] * h[i] * 1.12) * last, last, i]; }).sort((a, b) => b[0] - a[0]); // the ones that stay longest first
     list.forEach(([end, last, i], k) => {
-      const u = rnd(x[i], z[i], 1), t = TINTS[SHARE.findIndex((v) => u <= v)], w = 0.8 + 0.4 * rnd(x[i], z[i], 2); goes[k] = end;
-      bush.set([x[i], y[i] - Math.max(0.12 * h[i], sunk(i)), z[i], r[i]], k * 4); tint.set([t[0] * w, t[1] * w, t[2] * w, rnd(x[i], z[i], 3)], k * 4); more.set([h[i] * 1.12, ground ? ground.low(x[i], z[i]) : 0, last], k * 3); lo = Math.min(lo, y[i]); hi = Math.max(hi, y[i] + h[i]);
+      const u = rnd(x[i], z[i], 1), t = TINTS[(moist ? MOIST : SHARE).findIndex((v) => u <= v)], w = 0.8 + 0.4 * rnd(x[i], z[i], 2); goes[k] = end;
+      bush.set([x[i], y[i] - Math.max(0.12 * h[i], sunk(i)), z[i], r[i]], k * 4); tint.set([t[0] * w * hue[0], t[1] * w * hue[1], t[2] * w * hue[2], rnd(x[i], z[i], 3)], k * 4); more.set([h[i] * 1.12, ground ? ground.low(x[i], z[i]) : 0, last], k * 3); lo = Math.min(lo, y[i]); hi = Math.max(hi, y[i] + h[i]);
     });
     const g = new THREE.InstancedBufferGeometry(); g.index = shape.index; for (const k of ['position', 'normal', 'uv', 'aCard']) g.setAttribute(k, shape.attributes[k]);
     g.setAttribute('aBush', new A(bush, 4)); g.setAttribute('aTint', new A(tint, 4)); g.setAttribute('aMore', new A(more, 3)); g.instanceCount = 0;
