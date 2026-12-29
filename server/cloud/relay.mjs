@@ -18,7 +18,7 @@ export class Room extends DurableObject {
 
   load(level, city) {
     return this.loading ||= cityFrom(this.env.FILES, { walls: false, level, city }).then((made) => {
-      const checker = { waiting: 0, check: (job) => this.check({ ...job, level, city }) }, how = level ? LEVEL_ROOM : {};
+      const line = this.check, checker = { get waiting() { return line.count(); }, check: (job) => this.check({ ...job, level, city }) }, how = level ? LEVEL_ROOM : {};
       this.room = createRoom({ city: made, now: () => performance.now(), density: Number(this.env.DENSITY ?? 1), ...how, limit: { players: Number(this.env.PLAYERS ?? 20), ...how.limit }, checker, log: console.log });
     }).catch((e) => { this.loading = null; throw e; });
   }

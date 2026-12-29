@@ -18,6 +18,7 @@ export async function loadWorld({ base = './', dataDir = 'game/data/', buildings
   const wallsP = !buildings ? null : dir === 'game/data/' ? get(buildings) : get(buildings).catch(() => null); // a level may have no buildings, the city must
   const nearP = streetsP.then(({ meta: m }) => (m.near && district === 'all' ? get(dir + m.near) : null)); // a level's measured ground beside its road
   const edgeP = streetsP.then(({ meta: m }) => (m.edge ? get(dir + m.edge).then((b) => JSON.parse(new TextDecoder().decode(b))) : null)); // its curbs, posts and turnouts (edge.js)
+  const surfaceP = streetsP.then(({ meta: m }) => (m.surface ? get(dir + m.surface).then((b) => JSON.parse(new TextDecoder().decode(b))) : null)); // where it is bad pavement or dirt (pave.js): it rides differently there, so everyone gets it
   const humpsP = streetsP.then(({ meta: m }) => (m.humps ? get(dir + m.humps).then((b) => JSON.parse(new TextDecoder().decode(b))) : null)); // its speed humps (humps.js): they change the ride, so whoever checks one needs them too
   const sidewalksP = streetsP.then(({ meta: m }) => (m.sidewalks ? get(dir + m.sidewalks).then((b) => JSON.parse(new TextDecoder().decode(b))) : null)); // which side of which street has a sidewalk (walks.js): the same
   const picture = (key) => streetsP.then(({ meta: m }) => (drawn && m[key] ? get(dir + m[key]).catch((e) => { console.warn(`${m[key]} left out:`, e); return null; }) : null)), text = (key, v = null) => picture(key).then((b) => {

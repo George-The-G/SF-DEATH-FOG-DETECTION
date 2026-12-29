@@ -19,6 +19,7 @@ from tools.tracks.edge import streets
 from tools.tracks.road_signs import SINCE, in_squares, squares_beside
 
 KIND = "object--support--utility-pole"
+PHOTOS = 10  # as many must show it: what fewer do is as often a burnt tree or a fence post (39 poles of Mount Hamilton Road, looked at one by one)
 OUT_M = 16.0  # m from the middle of a run's street within which poles are looked for
 OFF_M = 5.0  # m a photo's pole may be off
 SEEN = 0.6  # share of a post's height with points in it that makes it surely one: a place taken at random has less
@@ -41,15 +42,17 @@ def known(level: Path, meta: dict, runs: np.ndarray, raw: Path, log: Callable[[s
     osm, cache, squares = raw / f"{tid}_osm.json", raw / f"{tid}_poles.json", [list(q) for q in squares_beside(runs, OUT_M + OFF_M)]
     out = [(*scene(q["lon"], q["lat"]), True) for q in json.loads(osm.read_text(encoding="utf-8"))["elements"] if q["type"] == "node" and q.get("tags", {}).get("power") == "pole"] if osm.exists() else []
     kept = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else {}
-    if kept.get("squares") != squares:
+    if kept.get("squares") != squares or any("photos" not in f for f in kept["poles"]):
         try:
-            kept = {"squares": squares, "poles": in_squares([tuple(q) for q in squares], KIND, lambda x, z: back.transform(x + x0, y0 - z))}
+            kept = {"squares": squares, "poles": in_squares([tuple(q) for q in squares], KIND, lambda x, z: back.transform(x + x0, y0 - z), ",images")}
+            for f in kept["poles"]:
+                f["photos"] = len(f.pop("images", {}).get("data", []))
         except (OSError, ValueError) as err:
             log(f"overhead: street photos could not be read ({err}); poles from the survey and the map alone")
             return out
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps(kept), encoding="utf-8")
-    return out + [(*scene(*f["geometry"]["coordinates"]), False) for f in sorted(kept["poles"], key=lambda f: f["id"]) if (f.get("last_seen_at") or "") >= SINCE]
+    return out + [(*scene(*f["geometry"]["coordinates"]), False) for f in sorted(kept["poles"], key=lambda f: f["id"]) if f["photos"] >= PHOTOS and (f.get("last_seen_at") or "") >= SINCE]
 
 
 def stand(said: list[tuple[float, float, bool]], street: dict, post: Callable[[np.ndarray], tuple[np.ndarray, float] | None], taken: np.ndarray) -> list[dict]:
@@ -70,7 +73,7 @@ def stand(said: list[tuple[float, float, bool]], street: dict, post: Callable[[n
             side = float((q - street["p"][k]) @ street["r"][k])
             if sure and abs(side) < street["hw"] - 1:
                 sure, side = False, 0.0  # a truck, or a branch over the road
-            tries.append({"s": float(street["s"][k]), "side": side, "sure": sure, "rank": (not sure, not mapped, -(hit[1] if hit else 0))})
+            tries.append({"s": float(street["s"][k]), "side": side, "sure": sure, "backed": sure or mapped, "rank": (not sure, not mapped, -(hit[1] if hit else 0))})
     out: list[dict] = []
     for t in sorted(tries, key=lambda t: t["rank"]):
         if abs(t["side"]) < hw:  # it cannot be on the road: beside it, on the side it is on or, where that is not clear, on that of the nearest pole
@@ -135,5 +138,7 @@ def add_known(net: dict, level: Path, meta: dict, pts: np.ndarray, aside: Callab
             x = np.array([np.interp(t["s"], st["s"], st[k][:, c]) for k in ("p", "r") for c in (0, 1)])
             poles.append({**t, "xz": aside(x[:2] + x[2:] * t["side"]), "street": st["e"]})
     more = string(poles, ground)
+    keep = [bool(q["backed"] or p[5]) for q, p in zip(poles, more["poles"])]  # one that nothing but photos shows and that carries no wire is as often a tree
+    poles, more["poles"] = [q for q, k in zip(poles, keep) if k], [p for p, k in zip(more["poles"], keep) if k]
     log(f"overhead: {len(poles)} poles only in street photos or on the map, {sum(q['sure'] for q in poles)} of them also in the survey; {len(more['wires'])} wires between them by rule")
     return {"poles": net["poles"] + more["poles"], "wires": net["wires"] + more["wires"], "said": len(poles)}

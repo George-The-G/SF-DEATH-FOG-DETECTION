@@ -37,7 +37,7 @@ def test_every_land_gets_every_step_in_order(level, style):
 
 def test_without_the_survey_an_offline_build_keeps_the_coarse_ground(level):
     lv, build, ran = level
-    assert not build("california_dry", download=False) and ran == ["surface"], "that one needs no survey"
+    assert not build("california_dry", download=False) and ran == ["sidewalks", "surface", "humps", "signs"], "those need no survey"
     assert sorted(f.name for f in lv.iterdir()) == ["meta.json", "roads.json", "source"]
     assert json.loads((lv / "roads.json").read_text()) == {"streets": []}
     assert "near_color" not in json.loads((lv / "meta.json").read_text())
