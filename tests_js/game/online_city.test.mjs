@@ -8,6 +8,7 @@ import { loadGround } from '../../site/v3/city/ground.js';
 import { filesOf, loadLaser, loadLaserGround } from '../../site/v3/city/laser.js';
 import { makeCity, partsOf, PARTS, riddenFiles } from '../../site/v3/city/made.js';
 import { DEFAULT, HOSTED, placeOf, withOthers } from '../../site/v3/city/cities.js';
+import { loadedWhole, mayReload } from '../../site/v3/game/net/switch.js';
 import { cityUrl } from '../../site/v3/game/net/server.js';
 import { createCityClock, cityHash } from '../../site/v3/game/net/sync.js';
 import { createEventQueue } from '../../site/v3/game/core/events.js';
@@ -20,8 +21,8 @@ import { startRelay } from '../../server/relay/relay.mjs';
 const site = new URL('../../site/v3/', import.meta.url), read = async (p) => { const b = readFileSync(new URL(p, site)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 const NAME = DEFAULT.beta, F = await loadParts({ stub: ['city', 'roads', 'sky', 'fx', 'entities', 'trafficView', 'camera', 'input', 'menu', 'hud', 'audio'] });
 /* as app.js and city/join.js do it */
-async function onPhone() {
-  const land = await loadLaserGround(read, NAME), get = async (p) => land.get(p) || read(p), ground = await loadGround(get, land.get('near')), laser = await loadLaser(read, NAME), files = new Map(ground.files);
+async function onPhone(open = read) {
+  const land = await loadLaserGround(open, NAME), get = async (p) => land.get(p) || read(p), ground = await loadGround(get, land.get('near')), laser = await loadLaser(read, NAME), files = new Map(ground.files);
   const data = await loadWorld({ base: '', keep: false, buildings: null, read: async (p) => files.get(p) || get(p) }); data.terrain = ground.terrain; return { F, data, ...await makeCity({ F, data, measured: true, fine: land.fine, plain: land.plain, laser, parking: true }) };
 }
 const phone = await onPhone(), checker = await loadCity({ city: NAME }), relay = await loadCity({ city: NAME, walls: false }), old = await loadCity({ walls: false });
@@ -29,7 +30,7 @@ let seed = 7; const rnd = () => (seed = Math.imul(seed ^ (seed >>> 15), 22468225
 const g = phone.data.graph, spot = () => { const p = Math.floor(rnd() * g.px.length); return [g.px[p] + 60 * (rnd() - 0.5), g.pz[p] + 60 * (rnd() - 0.5), 0.3 + 1.7 * rnd()]; };
 
 test('phone, server and checker give the city the same name, the old city another, and all can be had at once', () => {
-  assert.ok(phone.whole); assert.equal(checker.data.worldId, phone.data.worldId); assert.equal(relay.data.worldId, phone.data.worldId); assert.match(phone.data.worldId, /-land[.0-9a-f]*-laser-\w+.*-cars$/);
+  assert.ok(phone.whole); assert.equal(checker.data.worldId, phone.data.worldId); assert.equal(relay.data.worldId, phone.data.worldId); assert.match(phone.data.worldId, /-land\.[0-9a-f]{10}\.[0-9a-f]{10}-laser-\w+-[0-9a-f]{10}\.[0-9a-f]{10}.*-cars$/);
   assert.notEqual(old.data.worldId, phone.data.worldId); assert.ok(!old.data.worldId.includes('-')); assert.notEqual(old.data.graph, relay.data.graph);
 });
 
@@ -44,9 +45,8 @@ test('walls made near a rider push exactly as all of them do, also over the edge
 test('the finer ground, which the checker lays only near a rider, is the same to the last digit; without it the city has another name and is not whole', async () => {
   let fine = 0; const a = {}, b = {}; for (let i = 0; i < 40000; i++) { const [x, z] = spot(); assert.ok(Object.is(checker.data.terrain.at(x, z), phone.data.terrain.at(x, z))); phone.world.surface(x, z, 0, 0, a); checker.world.surface(x, z, 0, 0, b); assert.deepEqual(b, a); if (phone.data.terrain.near?.parts(x, z) > 1) fine++; }
   assert.ok(fine > 10000, `${fine} on finer ground`); assert.ok(!relay.data.terrain.near);
-  const make = (o) => { const data = { worldId: 'a', graph: {} }; return makeCity({ F: { createWorld: () => ({}) }, data, measured: true, parking: false, laser: { name: 'n', walls: () => null, passages: null, parts: async () => ({ whole: true, list: [] }) }, ...o }).then((c) => [data.worldId, c.whole]); };
-  assert.deepEqual(await make({ fine: 'aa.bb' }), ['a-land.aa.bb-laser-n', false]); assert.deepEqual(await make({ fine: 'aa.bb', plain: true }), ['a-land-plain-laser-n', false]);
-  const warn = console.warn; console.warn = () => {}; const F2 = await filesOf(read, NAME), land = await loadLaserGround(async (p) => { if (p === F2.NEAR) throw new Error('404'); return read(p); }, NAME); console.warn = warn; assert.equal(land.plain, true);
+  const warn = console.warn; console.warn = () => {}; const { NEAR } = await filesOf(read, NAME), bare = await onPhone(async (p) => { if (p === NEAR) throw new Error('404'); return read(p); }); console.warn = warn;
+  assert.equal(bare.whole, false); assert.match(bare.data.worldId, /-land-plain-laser-/); assert.ok(!bare.data.terrain.near);
 });
 
 test('the same parked cars for phone and checker, with bus stops kept free', () => {
@@ -66,9 +66,16 @@ test('a part of the city: its version is in the name, and without it the city is
   const good = await partsOf(F1, async () => { if (!asked++) throw new Error('once'); return raw; }, { parts }); assert.deepEqual([good.whole, good.list.length, good.list[0].version, good.list[0].what], [true, 1, '00aa11bb22', 3]);
   const warn = console.warn; console.warn = () => {}; const bad = await partsOf(F1, async () => { throw new Error('404'); }, { parts }); console.warn = warn; assert.deepEqual(bad, { whole: false, list: [] });
   const named = await partsOf(F1, () => assert.fail('read'), { parts, ridden: false }); assert.deepEqual([named.whole, named.list[0].version], [true, '00aa11bb22']); assert.equal((await partsOf(F1, async () => raw, { parts: [{ ...parts[0], traffic: true }], ridden: false })).list[0].what, 3);
-  const make = (l) => { const data = { worldId: 'a', graph: {} }; return makeCity({ F: { createWorld: () => ({}) }, data, measured: true, laser: { name: 'n', walls: () => null, passages: null, parts: async () => l } }).then(() => data.worldId); };
-  assert.equal(await make(good), 'a-land-laser-n-x.00aa11bb22'); assert.equal(await make(bad), 'a-land-laser-n');
+  const make = (l, files = { FILE: 'lasercity/city.0a.bin', GROUND: 'lasercity/ground.0b.bin' }) => { const data = { worldId: 'a', graph: {} }; return makeCity({ F: { createWorld: () => ({}) }, data, measured: true, laser: { name: 'n', files, walls: () => null, passages: null, parts: async () => l } }).then(() => data.worldId); };
+  assert.equal(await make(good), 'a-land-laser-n-0a.0b-x.00aa11bb22'); assert.equal(await make(bad), 'a-land-laser-n-0a.0b');
+  assert.equal(await make(bad, { FILE: 'lasercity/city.0c.bin', GROUND: 'lasercity/ground.0b.bin', TREES: 'lasercity/trees.0d.bin' }), 'a-land-laser-n-0c.0b'); // other houses, or another ground: another city
   const files = await filesOf(read, NAME); assert.ok(riddenFiles(files).includes(files.FILE) && riddenFiles(files).includes(files.GROUND) && !riddenFiles(files).includes(files.TREES)); assert.equal(new Set(PARTS.map((p) => p.id)).size, PARTS.length);
+});
+
+test('a city that did not load whole is loaded again by itself only once', () => {
+  const kept = new Map(), tab = () => ({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }), blocked = () => { throw new Error('blocked'); };
+  assert.deepEqual([mayReload(tab), mayReload(tab)], [true, false]); loadedWhole(tab); assert.equal(mayReload(tab), true); assert.equal(mayReload(blocked), false); loadedWhole(blocked);
+  assert.equal(mayReload(() => ({ getItem: () => null, setItem() {} })), false); // a browser that forgets
 });
 
 test('where one meets others: on beta in its own city, on the normal page in the old one', () => {
