@@ -38,7 +38,7 @@ test('the estimate finds the prices a device has, and never a negative one', () 
 });
 test('the slowest place names what costs most there; the copied text has every run', () => {
   const runs = RUNS([2, 6, 1.5, 4, 1]), s = slowest(runs[2], 1)[0]; assert.equal(s.ms, Math.max(...runs[2].stops.map((q) => q.ms))); assert.equal(s.most, 'plants');
-  const R = { bench: 1, way: 'quick', made: '2026-12-29T01:00Z', app: null, device: { browser: 'Safari 27', system: 'iOS', gpu: 'Apple GPU', window: [390, 844], pixelRatio: 3, webgpu: 'yes' }, interrupted: 0, lost: [{ name: 'X', why: 'gone' }], runs }, t = brief(R); assert.doesNotMatch(t, /undefined|NaN/); for (const r of runs) assert.ok(t.includes(r.name)); assert.match(t, /not measured: X: gone/);
+  const R = { bench: 1, way: 'quick', made: '2026-12-29T01:00Z', app: null, device: { browser: 'Safari 27', system: 'iOS', gpu: 'Apple GPU', window: [390, 844], pixelRatio: 3, webgpu: 'yes' }, interrupted: 0, lost: [{ name: 'X', why: 'gone' }], runs }, t = brief(R); assert.doesNotMatch(t, /undefined|NaN/); for (const r of runs) assert.ok(t.includes(r.name)); assert.match(t, /not measured: X: gone/); assert.doesNotMatch(t, /screen not kept on/); assert.match(brief({ ...R, screenKeptOn: false }), /screen not kept on/);
 });
 test('the made-up weather answers as the service does', async () => {
   const get = forecast('fair', undefined, Date.UTC(2026, 9, 1, 22)), many = await (await get('https://a.b/?latitude=1,2')).json(), one = await (await get('https://a.b/?latitude=1')).json(); assert.equal(many.length, 25); assert.equal(one.hourly.time.length, many[0].hourly.time.length); assert.ok(one.hourly.geopotential_height_900hPa.length);
@@ -58,6 +58,9 @@ test('Stop with nothing finished empties the queue and goes back', async (t) => 
   const m = new Map([['deathfog.benchride', JSON.stringify({ full: false, back: 'there', pages: [1, 2], at: 0, runs: [], lost: [], interrupted: 0 })]]);
   globalThis.sessionStorage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; t.after(() => { delete globalThis.sessionStorage; });
   let to = ''; await quit([], [], 0, (u) => { to = u; }); assert.equal(to, 'there'); assert.equal(readQueue(), null);
+});
+test('down on the street the city hides everything else on the page, but not the benchmark: its bar with Stop, and its results', () => {
+  const rules = readFileSync(new URL('city/city.css', V3), 'utf8').match(/body\.cl-(on-street|going) > :not\([^,{]*/g); assert.equal(rules?.length, 2); for (const r of rules) assert.ok(r.includes(':not(.bench)'), r);
 });
 test('files that cannot be used say why; sizes are held against each other run by run', () => {
   const run = (id, size, ms) => ({ id, name: id, stops: [{ size, ms, swing: 1, without: {} }] }), file = (...runs) => JSON.stringify({ runs });
