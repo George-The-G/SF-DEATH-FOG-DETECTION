@@ -1,5 +1,9 @@
 """Poles that only street photos or the open map know (tools/tracks/photo_poles.py)."""
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 try:
     import numpy as np
@@ -25,6 +29,15 @@ class Poles(unittest.TestCase):
         got = stand([(103, 3)], posts=[(100, 6)])
         self.assertEqual([(q["s"], q["side"], q["sure"]) for q in got], [(100, 6, True)])
 
+    def test_what_few_photos_show_is_no_pole(self):
+        seen = [{"id": str(n), "geometry": {"coordinates": [-122.0, 37.0 + n / 1e4]}, "last_seen_at": "2024", "images": {"data": [{}] * n}} for n in (3, P.PHOTOS - 1, P.PHOTOS, 40)]
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(P, "in_squares", return_value=seen) as ask:
+            for _ in range(2):  # the second time from what was kept
+                got = P.known(Path(d) / "road", {"id": "road", "crs": "EPSG:32610", "x0": 0, "y0": 0}, np.zeros((1, 2)), Path(d), print)
+                self.assertEqual([q[2] for q in got], [False, False])
+            self.assertEqual(ask.call_count, 1)
+            self.assertEqual({q["photos"] for q in json.loads((Path(d) / "road_poles.json").read_text())["poles"]}, {3, P.PHOTOS - 1, P.PHOTOS, 40})
+
     def test_one_pole_seen_from_several_places_is_one(self):
         self.assertEqual(len(stand([(100, 5), (106, 6), (94, 5), (140, 5)])), 2)
 
@@ -41,6 +54,13 @@ class Poles(unittest.TestCase):
             for x, y, z in (w[:3], w[3:6]):
                 self.assertLess(min(np.hypot(p[0] - x, p[1] - z) for p in net["poles"]), P.SIDE_M + 0.1)
                 self.assertTrue(107 < y < 110.4)
+
+    def test_a_lone_one_that_only_photos_show_is_left_out(self):
+        pts = np.array([[x, z, 100.0, 0, 2] for x in range(0, 301, 2) for z in range(-20, 21, 2)], float)
+        said = [(20, 6, False), (60, 6, False), (180, 6, False), (280, 6, True)]  # the last is on the map
+        with mock.patch.object(P, "streets", return_value=[STREET]), mock.patch.object(P, "known", return_value=said):
+            net = P.add_known({"poles": [], "wires": []}, Path("."), {}, pts, lambda q: q, Path("."), lambda s: None)
+        self.assertEqual(([round(q[0]) for q in net["poles"]], net["said"], len(net["wires"])), ([20, 60, 280], 3, 3))
 
 
 if __name__ == "__main__":

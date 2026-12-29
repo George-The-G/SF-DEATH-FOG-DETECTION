@@ -113,11 +113,11 @@ def squares_beside(runs: np.ndarray, reach: float) -> list[tuple[int, int]]:
     return sorted({(int(i), int(j)) for d in ((-reach, -reach), (-reach, reach), (reach, -reach), (reach, reach)) for i, j in np.floor((runs + d) / BOX)})
 
 
-def in_squares(squares: list[tuple[int, int]], kinds: str, away: Callable[[float, float], tuple[float, float]]) -> list[dict]:
-    """What Mapillary recognized there of these kinds, each thing once. away: x, z -> lon, lat."""
+def in_squares(squares: list[tuple[int, int]], kinds: str, away: Callable[[float, float], tuple[float, float]], more: str = "") -> list[dict]:
+    """What Mapillary recognized there of these kinds, each thing once. more: further fields, each after a comma. away: x, z -> lon, lat."""
     def one(q: tuple[int, int]) -> list[dict]:
         a, b = away(q[0] * BOX, (q[1] + 1) * BOX), away((q[0] + 1) * BOX, q[1] * BOX)
-        return photo_lights.ask("map_features", fields="id,object_value,geometry,aligned_direction,last_seen_at", bbox=f"{a[0]:.6f},{a[1]:.6f},{b[0]:.6f},{b[1]:.6f}", limit=2000, object_values=kinds)
+        return photo_lights.ask("map_features", fields="id,object_value,geometry,aligned_direction,last_seen_at" + more, bbox=f"{a[0]:.6f},{a[1]:.6f},{b[0]:.6f},{b[1]:.6f}", limit=2000, object_values=kinds)
 
     with cf.ThreadPoolExecutor(6) as pool:
         return list({f["id"]: f for page in pool.map(one, squares) for f in page}.values())
