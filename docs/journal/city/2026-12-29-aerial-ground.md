@@ -23,4 +23,13 @@
 - A bend tighter than the road is wide (Montevina, 7 m radius): the two arms of the road cover the same ground at different heights, and the ground followed the nearer one, up to 1 m above the asphalt of the other. Now it stays under the lowest (`folds()` in `near.py`). No place on the asphalt of the seven roads has ground above it.
 - No room for the pickup cars: on true ground two of Montevina's three ends had no level place beside the road, and the cars stood up to 316 m back. `turnouts()` in `near.py` now cuts a strip 34 m long and 3.4 m wide beside the road, within 130 m of an end that has no room, where it takes the least digging. This ground is made up, not measured. Two on Montevina (cars about 100 m before the end), none on the other three new roads. A checkpoint moved later gets its strip when the level is built again.
 
-**Open.** The brush of dry hills (`brush.py`) still runs only there; redwood and coast keep the generated plants. Speed on a phone: not measured. Tuna Canyon, Old San Marcos and Mount Hamilton have the new colors, but their ground was not built again with `folds()`.
+**Open.** Speed on a phone: not measured. Tuna Canyon, Old San Marcos and Mount Hamilton have the new colors, but their ground was not built again with `folds()`.
+
+**Bushes on every kind of land (same day).** `brush.py` ran only on dry hills. Under tall trees it also found almost nothing (1,738 bushes on Jamison Creek), because any crown above a place ruled it out. Now only boughs between 4.5 and 8 m do: under a higher crown there is air, and the points below it are real undergrowth. Bushes: Jamison Creek 14,975, HWY 35 38,667, Montevina 30,297, Tuna Canyon 71,872 (68,957 before).
+
+- Colors: 42 street photos of Jamison Creek and HWY 35 (Mapillary, networklanman and others, CC BY-SA 4.0), with the asphalt of each as its grey card, show darker, greener plants than Tuna Canyon and hardly any dry twigs, so moist land uses another mix of the same four leaf colors. The hue is then turned by half of what the aerial photo says about the road (`leaf_tint()`).
+- The made-up ferns stood up to 1.8 m high between the real bushes, also on Montevina's bare banks. Where the survey looked, they may now be 0.35 m high: what is higher it would have seen.
+- No bush stands in a parked car or in a turnout (`makeRoom()` in `brush.js`).
+- Not checked: how many real plants the survey misses under dense trees.
+
+**Riders stuck under a bank (same day).** The review counted 45 of 182 riders over Montevina's edge who needed the Reset. The number stays, because the banks are real; the wait was the problem. 19 of them were slipping about first, up to 58 s in all, which did not count as standing still. Now it does when the road is over them and they come no nearer (`stranded()` in `world/endzone.js`). Longest wait on Montevina 18 s, 90 % within 13 s (18 before); at most 28 s on all seven roads.

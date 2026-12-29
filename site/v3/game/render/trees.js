@@ -401,6 +401,8 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
   const intoBank = (x, z, rad, most) => { if (!ground) return 0; const q = .7 * rad, y = ground.at(x, z), low = Math.min(ground.at(x - q, z), ground.at(x + q, z), ground.at(x, z - q), ground.at(x, z + q)); return low < y ? Math.min(most, .7 * (y - low)) : 0; };
   /// Where the laser survey measured the bushes beside a level's road (brush.js), none are made up: on a bank they stood out as green stones in the air.
   const surveyed = (x, z) => { const near = world.brush && world.terrain && world.terrain.near; return !!near && near.parts(x, z) > 1; };
+  /// Those it leaves out are lower than this (m, BRUSH_M in tools/tracks/brush.py): that is how high a made-up fern may be there.
+  const UNSEEN = .35, small = (x, z, h) => (h > UNSEEN && surveyed(x, z) ? UNSEEN / h : 1);
   /* squares: { x0, z0, size, n, reach: when each tree goes, as sizeOf / sqrt(rank), the largest first, tree, more, tint, morph, solid, card, mesh } */
   let cells = [], shown = null, job = null, bornAt = -1, S = null, near = [], floor = []; // S: the numbers while building; near: see gather()
   function square(x0, z0, size, ids) {
@@ -452,7 +454,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
       const big = (isRedwood ? .85 : .7) + (isNatural ? .7 : .6) * hash(b + i, a);
       let h = (k === FERN ? (isRedwood ? 1.15 : .95) : k === GRASS ? .8 : (isRedwood ? 1.45 : 1.3)) * big;
       let rad = (k === FERN ? (isRedwood ? 1.75 : 1.4) : k === GRASS ? (isNatural ? .85 : .8) : isNatural ? 1.55 : 1.5) * big;
-      if (isNatural) { const s = fits(x, z, k, rad); h *= s; rad *= s; }
+      if (isNatural) { const s = Math.min(fits(x, z, k, rad), k === FERN ? small(x, z, h) : 1); h *= s; rad *= s; }
       T.push(x, (sf.y - (!isNatural ? 0 : k === SHRUB ? Math.max(.22, intoBank(x, z, rad, .4 * h)) : .06)) * VIEW_EX, z, h); M.push(Math.min(255, (isNatural ? Math.floor : Math.round)(rad * 25)), k, Math.floor(v * 256), wild ? Math.floor(endOf(q) / CARPET * 255) : 0); out.low.push(low0(x, z));
     }
     out.done = n; return out;
@@ -472,7 +474,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
       const q = (i + w) / count, knd = isRedwood ? sort(q, slopeSteep ? 0 : .22, slopeSteep ? .78 : .62) : sort(q, slopeSteep ? 0 : .32, slopeSteep ? .28 : .2);
       if (knd === SHRUB && surveyed(x, z)) continue;
       let h = (knd === GRASS ? .72 : knd === SHRUB ? (isRedwood ? 1.35 : 1.15) : (isRedwood ? 1.10 : .85)) * big;
-      let r = (knd === GRASS ? .85 : knd === SHRUB ? (isRedwood ? 1.55 : 1.35) : (isRedwood ? 1.65 : 1.10)) * big; { const s = fits(x, z, knd, r); h *= s; r *= s; }
+      let r = (knd === GRASS ? .85 : knd === SHRUB ? (isRedwood ? 1.55 : 1.35) : (isRedwood ? 1.65 : 1.10)) * big; { const s = Math.min(fits(x, z, knd, r), knd === FERN ? small(x, z, h) : 1); h *= s; r *= s; }
       const sink = knd === SHRUB ? Math.max(0.28, intoBank(x, z, r, 0.4 * h)) : 0.08; // root firmly into sloped hillsides so bushes never float
       T.push(x, (sf.y - sink) * VIEW_EX, z, h); M.push(Math.min(255, Math.floor(r * 25)), knd, Math.floor(v * 256), Math.floor(endOf(q) / CARPET * 255)); out.low.push(low0(x, z));
     }

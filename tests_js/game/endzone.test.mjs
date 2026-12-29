@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
-import { endZones, parkedAt, inEndZone, offRoad, stranded, STRANDED, clearTrees } from '../../site/v3/game/world/endzone.js';
+import { endZones, parkedAt, inEndZone, offRoad, stranded, STRANDED, wayHome, clearTrees } from '../../site/v3/game/world/endzone.js';
 import { createParking } from '../../site/v3/game/world/parking.js';
 import { createActivities, activitiesAt } from '../../site/v3/game/world/activities.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
@@ -89,7 +89,7 @@ test('a skater who cannot get back up a real bank is put back on the road, and n
     for (let t = 0; t < 40 * TICK_HZ; t++) {
       const q = b.s, i = { steer: 0, thr: 0, btn: 0 };
       if (t > TICK_HZ) { if (q.onRoad) return t / TICK_HZ; const n = world.nearestRoad(q.x, q.z, 400), e = wrap(Math.atan2(n.z - q.z, n.x - q.x) - (q.speed > 0.5 ? Math.atan2(q.vz, q.vx) : q.h)); i.steer = Math.max(-127, Math.min(127, Math.round(e * 200))); if (q.speed < 5 && t % 60 < 18) { i.thr = 76; i.btn = 16; } }
-      if (help && stranded(k, q, i, () => true)) i.btn |= BTN.RESPAWN; b.step(i, { tick: t, wetMinute: 0, cars: none }, () => {});
+      if (help && stranded(k, q, i, () => true, () => wayHome(world, q))) i.btn |= BTN.RESPAWN; b.step(i, { tick: t, wetMinute: 0, cars: none }, () => {});
     } return null;
   };
   const places = []; for (let s = 60; s < r.length - 60; s += 480) for (const side of [-1, 1]) places.push([s, side]);
@@ -99,4 +99,10 @@ test('a skater who cannot get back up a real bank is put back on the road, and n
   const s = { x: 5, z: 5, onRoad: false, afoot: false }, push = { steer: 0, thr: 76, btn: 0 }, idle = { steer: 0, thr: 0, btn: 0 }, wait = (body, input, may = () => true, move = 0) => { const k = { x: 0, z: 0, t: 0, tried: false }, q = { ...body }; for (let t = 0; t < 10 * TICK_HZ; t++) { q.x += move; if (stranded(k, q, input, may)) return t / TICK_HZ; } return null; };
   assert.ok(Math.abs(wait(s, push) - STRANDED.secs) < 0.1); assert.equal(wait(s, idle), null, 'one who stopped to look stays'); assert.equal(wait({ ...s, afoot: true }, push), null); assert.equal(wait({ ...s, onRoad: true }, push), null);
   assert.equal(wait(s, push, () => false), null, 'nor in an end zone'); assert.equal(wait(s, push, () => true, 0.02), null, 'nor while he gets on');
+
+  /* on a bank: home is up metres above him and far metres away, and comes nearer by `nearer` a second */
+  const bank = (up, { nearer = 0, speed = 1, move = 0.02, input = push } = {}) => { const k = { x: 0, z: 0, t: 0, tried: false }, q = { ...s, speed }; for (let t = 0; t < 30 * TICK_HZ; t++) { q.x += move; if (stranded(k, q, input, () => true, () => ({ up, far: 100 - nearer * t / TICK_HZ }))) return t / TICK_HZ; } return null; };
+  assert.ok(Math.abs(bank(3, { move: 0 }) - STRANDED.bank) < 0.1, 'sooner under a bank'); assert.ok(bank(3) < STRANDED.bank + 0.2, 'slipping about is no better than standing');
+  assert.equal(bank(0.5), null, 'on level ground he may go where he likes'); assert.equal(bank(3, { nearer: 1.5 }), null, 'nor one who climbs'); assert.equal(bank(3, { speed: 8, move: 0.13 }), null, 'nor one who rides');
+  assert.ok(Math.abs(bank(9, { speed: 8, move: 0.13 }) - STRANDED.long) < 0.1, 'far below he comes back after a while, riding or not'); assert.equal(bank(9, { input: idle }), null, 'one who looks at the view stays');
 });
