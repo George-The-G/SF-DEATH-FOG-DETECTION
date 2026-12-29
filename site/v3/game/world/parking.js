@@ -101,23 +101,31 @@ export function parkedOn(world, e, kerb = null, bays = world.bays) {
 export { SHAPES };
 export const PARKED_ID = '-cars'; // at the end of session.worldId where cars are solid: the same ride goes another way there
 
+/** Which streets can have a car near a place: (x, z) -> their numbers, in order. In two plain arrays, 2 MB for the whole city. */
+function edgeCells(g) {
+  const each = (fn) => { for (let e = 0; e < g.nEdges; e++) if (!(g.edgeFlags[e] & 3)) for (let q = g.polyOff[e]; q < g.polyOff[e + 1] - 1; q++) {
+    const m = g.edgeHalfW[e] + REACH; fn(e, Math.floor((Math.min(g.px[q], g.px[q + 1]) - m) / CELL), Math.floor((Math.max(g.px[q], g.px[q + 1]) + m) / CELL), Math.floor((Math.min(g.pz[q], g.pz[q + 1]) - m) / CELL), Math.floor((Math.max(g.pz[q], g.pz[q + 1]) + m) / CELL));
+  } };
+  let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity; each((e, a, b, c, d) => { i0 = Math.min(i0, a); i1 = Math.max(i1, b); j0 = Math.min(j0, c); j1 = Math.max(j1, d); }); if (i1 < i0) return () => NONE;
+  const w = i1 - i0 + 1, n = w * (j1 - j0 + 1), go = new Uint32Array(n + 1), last = new Int32Array(n);
+  const walk = (put) => { last.fill(-1); each((e, a, b, c, d) => { for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const k = (j - j0) * w + i - i0; if (last[k] !== e) { last[k] = e; put(k, e); } } }); };
+  walk((k) => { go[k + 1]++; }); for (let k = 0; k < n; k++) go[k + 1] += go[k]; const items = new (g.nEdges > 65535 ? Uint32Array : Uint16Array)(go[n]), fill = go.slice(); walk((k, e) => { items[fill[k]++] = e; });
+  return (x, z) => { const i = Math.floor(x / CELL), j = Math.floor(z / CELL); if (!(i >= i0 && i <= i1 && j >= j0 && j <= j1)) return NONE; const k = (j - j0) * w + i - i0; return items.subarray(go[k], go[k + 1]); };
+}
+
 /** Make the cars of this world solid: sets world.parking, and world.meet(x, z, r, out, y, up), which is world.collide with the parked cars. up: how high above the road (m).
     graph.edgeFree: half of each street's width that parked cars leave free. routes = loadWorld().routes, the runs.
     only: just these cars, each as parkedOn() gives it plus its edge, in place of the city's rule: a level's (world/endzone.js). */
 export function createParking(world, routes = [], only = null) {
-  const g = world.graph, cells = new Map(), raw = new Map(), made = new Map(), sf = {}, box = {}, wall = {}; let bays = null, told = '', loose = [], version = 0, ticks = 0;
-  const runs = new Set((routes || []).flatMap((r) => (r.edges || []).map(([e]) => e))), kerb = new Map(); g.edgeFree = Float32Array.from(g.edgeHalfW);
-  for (let e = 0; e < g.nEdges; e++) { const k = kerbs(g, e, runs.has(e)); if (k) { kerb.set(e, k); if (k.l || k.r) g.edgeFree[e] -= STRIP; } }
-  for (let e = 0; e < g.nEdges; e++) if (!(g.edgeFlags[e] & 3)) for (let q = g.polyOff[e]; q < g.polyOff[e + 1] - 1; q++) {
-    const m = g.edgeHalfW[e] + REACH, x0 = Math.min(g.px[q], g.px[q + 1]) - m, x1 = Math.max(g.px[q], g.px[q + 1]) + m, z0 = Math.min(g.pz[q], g.pz[q + 1]) - m, z1 = Math.max(g.pz[q], g.pz[q + 1]) + m;
-    for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const c = i * 65536 + j, l = cells.get(c); if (!l) cells.set(c, [e]); else if (l[l.length - 1] !== e) l.push(e); }
-  }
+  const g = world.graph, raw = new Map(), made = new Map(), sf = {}, box = {}, wall = {}; let bays = null, told = '', loose = [], version = 0, ticks = 0;
+  const runs = new Set((routes || []).flatMap((r) => (r.edges || []).map(([e]) => e))); g.edgeFree = Float32Array.from(g.edgeHalfW);
+  for (let e = 0; e < g.nEdges; e++) { const k = kerbs(g, e, runs.has(e)); if (k && (k.l || k.r)) g.edgeFree[e] -= STRIP; }
+  let cells = null; const about = (x, z) => (cells ||= edgeCells(g))(x, z); // made when somebody first asks: a relay never does
   /** Bus stops are known once the city runs (npc/crowd.js): then the streets are laid out anew without cars there. */
   function fresh() {
     if (world.bays === bays) return; bays = world.bays; const now = JSON.stringify(bays || []); if (now !== told) { told = now; raw.clear(); made.clear(); version++; }
   }
-  const all = (e) => { let l = raw.get(e); if (!l) raw.set(e, l = only ? only.filter((c) => c.edge === e) : parkedOn(world, e, kerb.get(e))); return l; };
-  const about = (x, z) => cells.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)) || NONE;
+  const all = (e) => { let l = raw.get(e); if (!l) raw.set(e, l = only ? only.filter((c) => c.edge === e) : parkedOn(world, e, kerbs(g, e, runs.has(e)) || undefined)); return l; };
   const on = (e) => { fresh(); let l = made.get(e); if (!l) { made.set(e, l = all(e).filter((c) => !about(c.x, c.z).some((o) => o < e && all(o).some((q) => clash(q, c))))); l.forEach((c, i) => { c.key = e * 128 + i; c.gone = loose.some((q) => q.key === c.key); }); } return l; };
   const store = (key) => on(Math.floor(key / 128))[key % 128];
 

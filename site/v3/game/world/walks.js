@@ -8,7 +8,6 @@ import { SIDEWALK_M, KERB_M } from './roads.js';
 export const APRON = 1.1, FLARE = 0.5, LIP = 0.012;     // m: depth of a driveway's slope, length of its sloping sides, what is left of the kerb there
 const BRIDGE_W = 0.8, EDGE = 0.4;                       // m: sidewalk on a bridge; behind the pavement its height is lost over this much
 const CELL = 64, ON_KERB = 3.5, STEP = 2;               // m: squares of the file, how far off our kerb a driveway may lie, how close widths are kept
-export const WALKS_ID = '-walks';                       // at the end of session.worldId: the same ride goes another way there
 
 // @sec: file
 /** Driveways and corner ramps: "SFDW", u32 squares; per square i16 x, i16 z (in 64 m), u16 count; then all x, all z (u8, a quarter of a metre), all lengths (u8, a tenth of a metre). Written by tools/game/driveways.py. -> { cells: Map, x, z, len } */
