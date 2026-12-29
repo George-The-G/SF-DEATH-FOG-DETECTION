@@ -18,13 +18,13 @@ function playback(player, events) {
     step(t) { q.drain(t, (e) => { for (const f of fns) f(e); }); }, drain: (t, fn) => q.drain(t, fn), pose() {}, peers(t, out) { out.length = 0; return out; }, save: () => null, load() {} };
 }
 const BODIES = { 1: createNewBody, 2: createRealBody }; // by job.skater
-/** job = { session, player, start: { tick, traffic, npc }, events, from, mode, route, match, stance, skater, preset, runs, claim: { score, timeMs, hash } }. skater: 1 = ridden with the new skater, 2 = with the realistic one, on the ready-made board `preset` (null: the plain one), anything else today's. match: { k, n } when ridden with friends (match.mjs).
+/** job = { session, player, start: { tick, traffic, npc }, events, from, mode, route, match, stance, skater, preset, runs, minds, claim: { score, timeMs, hash } }. skater: 1 = ridden with the new skater, 2 = with the realistic one, on the ready-made board `preset` (null: the plain one), anything else today's. match: { k, n } when ridden with friends (match.mjs).
     Returns { ok, why, score, timeMs }. cache = an object kept between calls. */
 export function checkRun(town, job, cache = {}) {
   const mode = town.F.modes.find((m) => m.meta.id === job.mode), route = town.routes.get(job.route) || null;
   if (!mode || (mode.meta.needsRoute && !route)) return { ok: false, why: 'unknown mode or hill' };
   if (cache.id !== job.session.seed + ':' + job.session.epochMs) { cache.parts = makeParts(town, job.session, null); cache.id = job.session.seed + ':' + job.session.epochMs; }
-  const net = playback(job.player, job.events), parts = { ...cache.parts, net, ...(BODIES[job.skater] ? { createPlayerBody: BODIES[job.skater] } : {}) }, log = createInputLog(job.runs), city = createCityClock(parts, net.drain);
+  const net = playback(job.player, job.events), parts = { ...cache.parts, net, ...(BODIES[job.skater] ? { createPlayerBody: BODIES[job.skater] } : {}) }, log = createInputLog(job.runs, job.minds), city = createCityClock(parts, net.drain);
   const stance = job.stance ?? 1; if (stance !== 1 && stance !== -1) return { ok: false, why: 'unknown stance' };
   const real = job.skater === 2, preset = job.preset ?? null; if (real && preset !== null && !(typeof preset === 'string' && Object.hasOwn(PRESETS, preset))) return { ok: false, why: 'unknown board' };
   city.load(job.start); city.run(job.from);

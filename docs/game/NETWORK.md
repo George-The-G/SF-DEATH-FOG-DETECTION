@@ -82,6 +82,7 @@ When the free hours of the day are used up, Cloudflare refuses the session. The 
 - `from` is the connection, never the message. A player speaks for themselves and for their own crew, `payload.player` = 2e6 + 16 x id + 0..15.
 - Junction events must be within 120 m of the sender's last pose (400 m for a crew), and one player may send 15 a second. Each player can have one run in the checker at a time, and hand in one every 5 s.
 - With others everyone rides the same board or the ready-made one they picked, equally strong, and clothes make no difference to the wind (`TOGETHER` in `game/open/gear.js`). `skater` in the head of a run says which skater rode it (2: the realistic one) and `preset` on which ready-made board; the checker takes only boards it knows.
+- The inputs of the realistic skater come with his intent (`minds` in the head of the run says so): after each run of equal inputs, two bytes for which numbers of `MIND` changed, then those (`packInputs` in `net/protocol.js`). More than 400 KB is not handed in, and the run stays unconfirmed.
 - A run counts as confirmed when replaying its inputs from the relay's own copy of the city, with the relay's own list of events, gives the same score, time and end state. Its length must match the relay's clock, so it cannot be played in slow motion.
 - A run with a connection gap or a pause in it is shown to its player and not confirmed.
 
