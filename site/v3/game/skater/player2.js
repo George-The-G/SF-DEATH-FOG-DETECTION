@@ -12,6 +12,7 @@ import { HELD as PAID, DRIFT } from '../sim/points.js';
 import { createVehicle } from '../sim/vehicle.js';
 import { createStreet } from './street.js';
 import { createSim2, isSlide } from './sim2.js';
+import { CAUGHT } from './groove.js';
 import { createRide, LEG } from './ride2.js';
 import { createRider, MOVE, FOOT, RIDER } from './rider.js';
 import { PRESETS, applySliders } from './hardware.js';
@@ -231,6 +232,7 @@ export function createBody(world, kind = 'skater') {
     // How near he is to where nothing brings him back over the board. Leaning on his hand deep in a slide is no wobble.
     const tip = bs.speed > 4 ? Math.max(Math.abs(b.tipLat), Math.abs(b.tipLon)) : 0;
     s.wobble = riding ? clamp((tip - 0.6) * 1.2, 0, 1) : 0;
+    s.rail = riding ? clamp(ride.s.caught / CAUGHT.ticks, 0, 1) : 0; if (riding && ride.s.rub) { s.wobble = Math.max(s.wobble, s.rail); s.load = Math.max(s.load, 0.8 + 0.2 * Math.max(ride.s.rub, s.rail)); } // caught in a groove he feels it before it throws him: the picture shakes, the wheels scrape
     s.tuck = riding ? clamp((0.58 - b.hCom) / 0.14, 0, 1) : 0;
     s.airbrake = riding && !m.foot ? clamp((b.hCom - 0.84) / 0.12, 0, 1) : 0;
     s.carve = s.sh = clamp(b.thetaLat / 0.75, -1.5, 1.5);
