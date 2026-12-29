@@ -68,10 +68,12 @@ export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, loc
     },
     /** board: the deck. under: the same, level: what the wheels hang from. turned: how far the axles steer. */
     board(kit, board, under, turned, deck) {
-      if (!M) make(); const k = SHAPES[kit.board] ? kit.board : 'plain', B = SHAPES[k], [size, wide, out] = B.wheel;
-      push(M.deck[k], board, local.identity(), deck); local.compose(a.set(0, 0.006, 0), flat, s.set(0.985, 1, 0.94)); push(M.grip[k], board, local, GRIP);
+      if (!M) make(); const k = SHAPES[kit.board] ? kit.board : 'plain', B = SHAPES[k], W = kit.built, [size, wide] = W ? W.wheel : B.wheel, L = B.along;
+      /* one from the workshop is as long and wide as he made it, though never so short that his hands miss it in a grab */
+      const lx = W ? Math.min(1.07, Math.max(0.86, W.long)) / (L[L.length - 1][0] - L[0][0]) : 1, wz = W ? W.wide / 2 / Math.max(...L.map((q) => q[1])) : 1;
+      push(M.deck[k], board, local.compose(a.set(0, 0, 0), flat, s.set(lx, 1, wz)), deck); local.compose(a.set(0, 0.006, 0), flat, s.set(0.985 * lx, 1, 0.94 * wz)); push(M.grip[k], board, local, GRIP);
       for (const sx of [-1, 1]) {
-        const x = sx * B.axle, yaw = -sx * turned, sn = Math.sin(turned) * sx;
+        const T = W && (sx > 0 ? W.front : W.rear), x = sx * (T ? T.x : B.axle), out = T ? T.half : B.wheel[2], turns = T ? turned * T.steer : turned, yaw = -sx * turns, sn = Math.sin(turns) * sx;
         box(M.box, board, x, -0.02, 0, 0.1, 0.014, 0.06, kit.trucks); box(M.box, under, x - 0.012 * sx, -0.036, 0, 0.045, 0.03, 0.04, kit.trucks); box(M.box, under, x, -0.052, 0, 0.03, 0.026, out * 2 - wide, kit.trucks, 0, yaw);
         for (const sz of [-1, 1]) { const z = sz * out; box(M.wheel, under, x - sz * sn * out, -0.1 + size / 2, z, size, size, wide, kit.wheels, 0, yaw); box(M.wheel, under, x - sz * sn * out, -0.1 + size / 2, z, size * 0.46, size * 0.46, wide + 0.006, CORE, 0, yaw); }
       }

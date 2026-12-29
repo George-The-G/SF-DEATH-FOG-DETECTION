@@ -320,7 +320,7 @@ export function createBiomech(opts = {}) {
   /** Step one 60 Hz biomechanical tick from board state `bs`, mounted hardware `hw`, continuous `intent`, and `env`. */
   function step(bs, hw, intent = ZERO_INTENT, env = {}) {
     const m = cfg.mass;
-    const massScale = clamp(m / 90.7, 0.65, 1.35);
+    const massScale = Math.max(m / 90.7, 0.65); // no upper end: whoever weighs more has the muscles for it (George, 2026-12-29)
     const str = clamp(cfg.strength * (0.65 + 0.35 * s.energy), 0.35, 2.2);
     const leanRaw = clamp(intent.leanTarget ?? 0, -1, 1);
     s.leanFilt += (leanRaw - s.leanFilt) * 0.18;

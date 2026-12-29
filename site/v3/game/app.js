@@ -23,6 +23,7 @@ import { createMessage, driveHint, OFF, STUCK, FREED, SAVED } from './ui/message
 import { createRideLog, physicsId } from './core/ride.js';
 import { WHEELS, STEER } from './open/me.js';
 import { wornOf, rideOf, FRESH } from './open/gear.js';
+import { createPartner, wayAt } from './partner/index.js';
 import { createFileSaver } from './ui/savefile.js';
 import { createReel } from './core/clip.js';
 import { createRideReel } from './core/reel.js';
@@ -82,7 +83,7 @@ const optional = (p) => p.catch((e) => { console.warn('game:', e.message); retur
 ///   sky: { epochMs(), fogAt(x, z) -> 0..1 }: time of the sky and fog from outside. onExit(): "Main menu" leaves the game instead of showing its title
 ///   sharp(ratio): draw this many pixels for one of the page while a video is made, 0 = as usual again; only for a renderer that was passed in
 ///   others(on) -> bool: the page can open again in the city that has online play (true), or in its own (false); for a page whose own city has none (data.solo)
-///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic, poses, clipCam, newSkater, crowds, parking } (what game.html takes from its address). friends: riding with friends, open/crew.js. crowds: see npc/crowd.js. poses: every key frame of the skaters (render/frames.js). fastCam: the follow cam and blur of render/feel.js. outlook: weather and hour of a level can be chosen (open/outlook.js). clipCam: the Camera button and the views on the clip screen, and your own rides among the clips. classic: the title is the list of modes, for tests
+///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic, poses, clipCam, newSkater, crowds, parking, company } (what game.html takes from its address). friends: riding with friends, open/crew.js. crowds: see npc/crowd.js. poses: every key frame of the skaters (render/frames.js). fastCam: the follow cam and blur of render/feel.js. outlook: weather and hour of a level can be chosen (open/outlook.js). clipCam: the Camera button and the views on the clip screen, and your own rides among the clips. classic: the title is the list of modes, for tests
 export async function createGameApp(options) {
   const undo = []; // frees everything made here, newest first
   const dispose = () => { while (undo.length) undo.pop()(); };
@@ -190,7 +191,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
   const hud = own(F.createHud({ doc, root, tidy: !!setup.tidy }), 'destroy');
   /* the realistic skater's board, from the skater page. ?physics=1 shows his numbers */
-  const setBoard = () => { const b = game?.mode?.body; if (!F.sim2 || !b?.setPreset) return; const was = b.s.preset; b.setPreset(setup.preset || street.me.setup.preset); if (b.s.preset !== was) rides.changed(); };
+  const setBoard = () => { const b = game?.mode?.body; if (!F.sim2 || !b?.setPreset) return; const was = b.boardKey, { preset, own } = street.me.setup, alone = !game.parts.net.online; b.setPreset(setup.preset || preset, setup.preset || !alone ? null : own); if (b.boardKey !== was) rides.changed(); }; // with others a board he built stays at home: their results could not be checked
   const sim2Hud = F.sim2 && new URLSearchParams(location.search).has('physics') ? own(createSim2Hud({ doc, root }), 'destroy') : null;
   const store = (() => { try { return win.localStorage; } catch { return null; } })(), lessons = own(createLessons({ doc, root, storage: store, list: F.createPlayerBody ? NEW_LESSONS : LESSONS, lift: !!F.createPlayerBody, where: () => input.place?.() || null, onLearned: (q) => hud.toast(`★ ${q.name} learned`, 'good'), onDid: (q) => practise?.did(q) }), 'destroy');
   /* beta: the first time one skates, the hints can be turned off right there, under the speed */
@@ -218,7 +219,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const matchUp = crewUp ? createMatch({ menu, hud, world, routes, title: (id) => F.modes.find((m) => m.meta.id === id)?.meta.name || 'Event', go: { net: () => shared.session?.net || null, names: (id) => shared.session?.net.names.get(id) || 'Your friend', free: () => (phase === 'play' || phase === 'pause') && !(wardrobe && wardrobe.on) && !!shared.session, mode: () => game && game.mode, tick: () => game.tick,
     start: (c) => { practise?.stop(); start({ ...c, street: true }); }, ride: (r) => { if (!roaming() || game.mode.ride) start({ modeId: 'roam', route: spotRoute(r.end.x, r.end.z, 0) }); else if (phase === 'pause') resume(); if (game.mode.board(game.parts.traffic.lines.findIndex((l) => l.id === r.id))) rides.changed(); } } }) : null;
   // @sec: hilltop: how much is going on on a level's road, chosen at its top
-  const hilltop = trackDir ? createHilltop({ storage: store, menu, outlook, go: { parts: () => game && game.parts, at: () => game.mode.body.s, hold: () => hold(), resume: () => resume(), changed: () => rides.changed(), shared: () => { const o = shared.session; return o && using === o ? { id: o.session?.seed, alone: !o.net.names.size, cars: (n) => o.cars(n) } : null; } } }) : null;
+  const hilltop = trackDir ? createHilltop({ storage: store, menu, outlook, go: { parts: () => game && game.parts, at: () => game.mode.body.s, hold: () => hold(), resume: () => resume(), changed: () => rides.changed(), shared: () => { const o = shared.session; return o && using === o ? { id: o.session?.seed, alone: !o.net.names.size, cars: (n) => o.cars(n) } : null; }, company: () => !!partner && !game.parts.net.online } }) : null;
   const lead = createLead({ world }), leadView = own(createLeadView({ THREE, scene, camera, pixels: () => innerHeight })), leadHud = own(createLeadHud({ doc, root }), 'destroy');
   const roaming = () => !!game && game.modeId === 'roam', goingUp = () => !!game && (choice.modeId === 'drive_up' || choice.modeId === 'ride_along');
   const message = own(createMessage({ doc, root }), 'destroy');
@@ -248,7 +249,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     let n = 0; const add = (o) => { if (n < RIDERS && (!o.kind || o.kind === 'skater')) { const q = sharpest[n] ||= {}; q.x = o.x; q.z = o.z; q.y = drawY(o.y, o.air || 0) + 0.85; n++; } };
     add(pose); for (const o of mates) add(o); for (const p of peers) if (m2(p, pose) < CREW * CREW) add(p); sharpest.length = n; blur.draw(sharpest);
   }
-  const wardrobe = newSkater ? own(createWardrobe({ THREE, renderer, me: street.me, F, doc, root, summary: street.summary, nickname: ONLINE ? nickname : null, onClose: () => { stand(); setBoard(); showLook(); } }), 'destroy') : null; // the skater page, for the new skater only
+  const wardrobe = newSkater ? own(createWardrobe({ THREE, renderer, me: street.me, F, doc, root, summary: street.summary, nickname: ONLINE ? nickname : null, online: () => !!game?.parts.net.online, onClose: () => { stand(); setBoard(); showLook(); } }), 'destroy') : null; // the skater page, for the new skater only
   const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve', 'sh', 'low'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
   const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; if (s.figure) (prev.figure ||= new Float32Array(s.figure.length)).set(s.figure); };
   /* a body between two ticks */
@@ -265,8 +266,11 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   };
   const keepAll = () => { const g = game.mode; keep(g.body.s, prev); g.actors.forEach((p, i) => keep(p, (crew[i] || (crew[i] = { prev: {}, pose: {} })).prev)); };
   const tick = () => {
-    keepAll(); let i = cleanInput(readInput()); const me = game.mode.body.s; if (stranded(still, me, i, () => saved(me), () => wayHome(world, me))) i = { ...i, btn: i.btn | BTN.RESPAWN }; gas = i.thr; log.rec.push(i); rides.push(i); game.step(i); filmed(matchUp?.camera.filming ? reel.tick(game, aboutTake, matchUp.camera) : reel.tick(game, aboutTake)); own1?.tick(game, (game.mode.body.kind || 'skater') === 'skater' && !game.mode.ride, () => streetOf(game.mode.body.s));
+    keepAll(); let i = cleanInput(readInput()); const me = game.mode.body.s; if (stranded(still, me, i, () => saved(me), () => wayHome(world, me))) i = { ...i, btn: i.btn | BTN.RESPAWN }; gas = i.thr; log.rec.push(i); rides.push(i); game.step(i); partner?.step(me, together()); filmed(matchUp?.camera.filming ? reel.tick(game, aboutTake, matchUp.camera) : reel.tick(game, aboutTake)); own1?.tick(game, (game.mode.body.kind || 'skater') === 'skater' && !game.mode.ride, () => streetOf(game.mode.body.s));
   };
+  /* somebody to come down a level's road with, by himself in the background. Only a picture here, and not online: the others wouldn't see him */
+  const ways = trackDir && setup.company && F.sim2 ? routes.filter((r) => !r.of) : [], partner = ways.length ? own(createPartner({ body: F.createPlayerBody(world, 'skater'), base, dir: trackDir, blend: { keep, mix: between }, roadAt: (x, z) => wayAt(ways, x, z, run && (run.of || run.id)) })) : null, his = {};
+  const together = () => { const g = game.mode; return hilltop.value.company === 'rider' && (roaming() || choice.modeId === 'run') && !choice.crew && (g.body.kind || 'skater') === 'skater' && !g.ride && !g.aboard && !g.body.s.afoot && !goingUp() && !game.parts.net.online; };
   const ticker = createTicker(tick);
 
   // @sec: clips. Both ways of filming (modes/follow.js on a board, modes/film.js in the car) are kept as they happen, and so is your own ride (core/reel.js). All are watched and shared from here
@@ -380,7 +384,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (!game.parts.net.online) rides.begin(game, { modeId: m.meta.id, route: open ? { x: route.start.x, z: route.start.z, h: route.start.h } : { id: route.id }, city: !!city1 || !!host, steer: street.me.board.steer }); // with others the city is not this device's to save
     log.rec = createInputLog(); tview = F.createTrafficView({ THREE, scene, traffic: game.parts.traffic, entities, quality, wrecks: world.parking || null });
     lead.set(((open && !trackDir) || HILL_MODES.includes(m.meta.id)) && route.length > 60 ? route : null); // in the open world: when you came down at the top of a run
-    seen.length = 0; const same = c.on && c.on.kind === 'skater'; if (same) { game.mode.body.load(c.on.body); game.mode.body.s.safeT = 0; stand(); }
+    seen.length = 0; const same = c.on && c.on.kind === 'skater'; if (same) { game.mode.body.load(c.on.body); game.mode.body.s.safeT = 0; stand(); setBoard(); /* the load brought back the board he had, which may not be the one for here: online his own stays at home */ }
     keepAll(); cam.setMode(setup.cam || m.meta.camera || 'chase'); finishAt = 0; if (same) { hud.show(true); return; } // the thumb stays on the stick
     cam.reset(game.mode.body.s); input.reset(); resume();
     const how = lessons.hints && driveHint(m.meta.id, !!input.schemes()); if (how) message.hint(...how);
@@ -458,6 +462,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   // @sec: frame
   const vehicle = (p) => p.kind === 'bus' || p.kind === 'car';
   const mark = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.4, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0x5ef2ff, toneMapped: false })); mark.visible = false; scene.add(mark); // over the player in the pack view
+  const HIS = { jacket: 'violet', deck: 'red', top: 'suit' }; // what the partner wears
   const CREW = 14, m2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2; // the pack view keeps only skaters this near in the picture, so one straggler does not pull it far back
   const drawOne = (p) => (vehicle(p) ? entities.vehicle(p) : entities.skater(p));
   const orbit = { x: routes[0].start.x, z: routes[0].start.z, h: routes[0].start.h, speed: 0, air: 0, vx: 0, vz: 0, y: groundAt(routes[0].start.x, routes[0].start.z), state: 0 };
@@ -516,6 +521,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       drawPals(dt, s); mates.length = 0; g.actors.forEach((p, i) => { const c = crew[i], o = c ? between(p, alpha, c.prev, c.pose) : p; drawOne(o); if (m2(o, s) < CREW * CREW) mates.push(o); });
       const { npc, net, crowd: others } = game.parts; for (let i = 0; i < npc.n; i++) { const o = actorPose[i] || (actorPose[i] = {}); npc.view(i, a10, o); if ((o.x - s.x) ** 2 + (o.z - s.z) ** 2 < 90000) entities.skater(o); }
       if (others) crowdView.draw(others, s, a10, dt);
+      const he = partner?.look(alpha, his); if (he) { he.look = HIS; he.kind = 'skater'; wear(he); drawOne(he); }
       mark.visible = cam.mode === 'pack'; mark.position.set(s.x, focus.y + 2.3 * ENTITY_SCALE, s.z); mark.scale.setScalar(ENTITY_SCALE);
       net.peers(game.tick, peers); for (const p of peers) { wear(p); drawOne(p); }
       const with1 = matchUp && phase === 'play' ? matchUp.frame(s, peers, dt) : ''; if (crewUp && phase === 'play') crewUp.frame(s, peers, dt); askName(dt);
@@ -551,7 +557,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     /// A page that draws the picture itself calls this once it is done.
     smear,
     start, title, pause, resume, stop, dispose, frame, draw, resize, hold, /** f(camera) places the camera of every frame, null gives it back */ fly(f) { flown = f; },
-    get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, street,
+    get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, get partner() { return partner; }, street,
     /// Clips: watch(id) one of clips(), cinema has the one that is on.
     watch: (id) => watch(id, () => pauseMenu()), /** A clip that is not in the store (play/ride.js). */ showClip: (clip, said, done = () => {}) => watch(0, () => { done(); pauseMenu(); }, said, clip), get ground() { return data.worldId; }, clips: () => clips, cinema, saveRide: () => saveRide(() => pauseMenu()),
     from: F.from, renderer, camera, scene, world, routes, clouds, get online() { return shared.session; }, shared,
