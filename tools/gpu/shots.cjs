@@ -1,6 +1,6 @@
 /* Draws the same places of a level with today's WebGL and with the WebGPU bridge (site/v3/gpu), in a container, and saves the pictures.
      node tools/gpu/shots.cjs <today|gpu|webgl> <out folder> [level] [metres,metres,...] [extra address words]
-   Needs THREE160 and THREE187, folders of the unpacked npm packages, and Playwright. The clock and the dice are held, the clouds left out. Compare with tools/gpu/compare.py. It says nothing about speed. */
+   Needs THREE160 and THREE187, folders of the unpacked npm packages, and Playwright. The clock and the dice are held, the clouds left out. Compare with tools/webgpu-trial/alike.py. It says nothing about speed. */
 const fs = require('fs'), http = require('http'), path = require('path'), { chromium } = require('playwright'); const site = path.resolve(__dirname, '../../site/v3'), [, , way, out, level = 'old-san-marcos', spots = '600,1700,1950,4500', extra = ''] = process.argv;
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.html': 'text/html', '.css': 'text/css', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml' }, T = { '0.160.0': process.env.THREE160 || '/tmp/t160/package', '0.187.0': process.env.THREE187 || '/tmp/three187/package' };
 (async () => {
@@ -14,17 +14,19 @@ const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'a
       const s = new Uint8Array(b.getMappedRange()), o = new Uint8Array(w * h * 4), sw = how.format.startsWith('bgra'); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * row + x * 4, k = (y * w + x) * 4; o[k] = s[i + (sw ? 2 : 0)]; o[k + 1] = s[i + 1]; o[k + 2] = s[i + (sw ? 0 : 2)]; o[k + 3] = 255; } b.destroy(); return o; };
   });
   await p.addInitScript(() => { let s = 7; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; });
-  const t0 = Date.now(), url = `http://127.0.0.1:${srv.address().port}/game.html?test=1&track=${level}&beta=1&feat=-outlook,-company&tod=960&seed=7${way === 'today' ? '' : `&gpu=${way === 'gpu' ? 1 : 'webgl'}`}${extra}`; await p.goto(url);
+  const t0 = Date.now(), url = `http://127.0.0.1:${srv.address().port}/game.html?test=1&track=${level}&beta=1&feat=-outlook,-company&tod=${process.env.TOD || 960}&seed=7${way === 'today' ? '' : `&gpu=${way === 'gpu' ? 1 : 'webgl'}`}${extra}`; await p.goto(url);
   await p.waitForFunction(() => window.__game?.ready || document.getElementById('load').classList.contains('bad'), null, { timeout: 240000 }); if (!(await p.evaluate(() => !!window.__game))) { console.log(await p.locator('#loaderr').textContent()); process.exit(1); } console.log('ready', (Date.now() - t0) / 1000);
   await p.evaluate(() => { const G = window.__game; G.autoLoop(false); G.start({ modeId: 'roam', routeId: G.routes[0].id }); });
-  for (const m of spots.split(',').map(Number)) {
+  for (const m of spots.split(',')) { // 600: standing at 600 m; r600: 1.5 s of riding from there, with the skater, the display and the speed blur
     const t = Date.now(), info = await p.evaluate(async (m) => {
-      const G = window.__game, R = G.renderer, r = G.routes[0], c = G.camera; let s = 0, i = 1; for (; i < r.px.length - 1; i++) { const d = Math.hypot(r.px[i] - r.px[i - 1], r.pz[i] - r.pz[i - 1]); if (s + d > m) break; s += d; } const far = Math.min(r.px.length - 1, i + 6), ex = 1;
+      const ride = m[0] === 'r'; m = +m.replace('r', ''); const G = window.__game, R = G.renderer, r = G.routes[0], c = G.camera; let s = 0, i = 1; for (; i < r.px.length - 1; i++) { const d = Math.hypot(r.px[i] - r.px[i - 1], r.pz[i] - r.pz[i - 1]); if (s + d > m) break; s += d; } const far = Math.min(r.px.length - 1, i + 6), ex = 1;
+      if (ride) { let T = 1e5 + m * 100; performance.now = () => T; const h = Math.atan2(r.pz[i + 1] - r.pz[i], r.px[i + 1] - r.px[i]); G.app.frame(T); G.game.mode.put(r.px[i], r.pz[i], h, 20); G.app.cam.reset(G.game.mode.body.s); const draw = R.render, no = () => {}; R.render = no; for (let k = 0; k < 90; k++) { T += 1000 / 60; if (k > 87) R.render = draw; G.app.frame(T); if (k % 15 === 14) await new Promise((o) => setTimeout(o, 50)); } T += 1000 / 60; G.app.frame(T); } else {
       const y = G.world.surface(r.px[i], r.pz[i], 0, 0, {}, 1e4).y; const real = R.render; R.render = () => {}; let at = performance.now();
       c.position.set(r.px[i], y * ex + 3, r.pz[i]); c.lookAt(r.px[far], G.world.surface(r.px[far], r.pz[far], 0, 0, {}, 1e4).y + 1, r.pz[far]); c.updateMatrixWorld();
       const keep = [c.position.clone(), c.quaternion.clone()], put = () => { c.position.copy(keep[0]); c.quaternion.copy(keep[1]); c.updateMatrixWorld(); c.updateProjectionMatrix(); };
       G.app.lookFrom?.(c); R.render = real; void at; const S = G.scene; for (let k = 0; k < 3; k++) { put(); S.traverse((o) => { if (o.userData.around) o.userData.around(c); }); R.setRenderTarget(null); R.render(S, c); await new Promise((o) => setTimeout(o, 250)); }
-      put(); R.render(S, c); const cv = document.createElement('canvas'), q = R.domElement; cv.width = q.width; cv.height = q.height; const g = cv.getContext('2d'); if (R.gpu?.name === 'webgpu') { const im = g.createImageData(q.width, q.height); im.data.set(await window.__screen()); g.putImageData(im, 0, 0); } else g.drawImage(q, 0, 0); return { png: cv.toDataURL('image/png').split(',')[1], calls: R.info.render.calls ?? R.info.render.drawCalls, drawCalls: R.info.render.drawCalls, triangles: R.info.render.triangles, gpu: R.gpu && { name: R.gpu.name, ...R.gpu.stats } };
+      put(); R.render(S, c); }
+      const cv = document.createElement('canvas'), q = R.domElement; cv.width = q.width; cv.height = q.height; const g = cv.getContext('2d'); if (R.gpu?.name === 'webgpu') { const im = g.createImageData(q.width, q.height); im.data.set(await window.__screen()); g.putImageData(im, 0, 0); } else g.drawImage(q, 0, 0); return { png: cv.toDataURL('image/png').split(',')[1], calls: R.info.render.calls ?? R.info.render.drawCalls, drawCalls: R.info.render.drawCalls, triangles: R.info.render.triangles, gpu: R.gpu && { name: R.gpu.name, ...R.gpu.stats } };
     }, m);
     fs.writeFileSync(path.join(out, `${m}.png`), Buffer.from(info.png, 'base64')); delete info.png; console.log(m, JSON.stringify(info), (Date.now() - t) / 1000);
   }
