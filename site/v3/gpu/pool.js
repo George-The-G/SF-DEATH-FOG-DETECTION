@@ -54,6 +54,8 @@ export function createPools(W, renderer) {
     let S = told.get(g); if (S) return S; told.set(g, S = { v: false, seen: new Set() });
     for (const k of ['setAttribute', 'deleteAttribute']) { const was = g[k]; g[k] = function (...q) { if (k !== 'setAttribute' || this.attributes[q[0]] !== q[1]) { for (const L of S.seen) L.swapped = { v: true }; S.seen.clear(); } return was.apply(this, q); }; } return S;
   }
+  /// The same lists of numbers under the same names: only then may two things share a place. A colour that comes later makes it another list.
+  const alike = (a, b) => a.length === b.length && a.every(([k, q], i) => k === b[i][0] && q === b[i][1]);
   /// Where a thing is laid. One place a list of numbers: two shapes over the same instances share it. An instanced mesh brings its own instances, so it is known by itself: many of them may share one shape (shoes and hands).
   function slotOf(o, g) {
     const who = o.isInstancedMesh ? o : g, first = o.isInstancedMesh ? o.instanceMatrix : null; let L = slots.get(who);
@@ -62,10 +64,10 @@ export function createPools(W, renderer) {
     const what = sort(o, g); if (!what) return loose(); const lead = what.parts[0][1], n = what.per ? Math.min(...what.parts.map(([, a]) => a.count)) : lead.count; if (!n || n > SMALL) return loose();
     const line = `${what.per ? 'i' : 'm'}${what.index ? 'x' : ''}|${layout(what.parts)}`; let S = stores.get(line); if (!S) stores.set(line, S = createStore(what.parts, what.per, !!what.index));
     if (L) release(L); else who.addEventListener('dispose', () => { const now = slots.get(who); if (now && !now.loose) release(now); slots.delete(who); });
-    let s = what.per ? slots.get(lead) : null; if (!s) { s = { n, at: -1, iat: 0, ni: what.index ? what.index.count : 0, store: null, home: S, seen: 0, version: -1, changes: 0, since: frame, parts: what.parts, index: what.index }; if (what.per) slots.set(lead, s); }
-    L = { g, first, tint: o.instanceColor || null, swapped: { v: false }, watch: [...what.parts.map(([, a]) => a), ...what.shape.map(([, a]) => a), ...(g.index ? [g.index] : [])], s, what, count: g.index ? g.index.count : g.attributes.position.count }; slots.set(who, L); swaps(g).seen.add(L); return L;
+    let s = what.per ? slots.get(lead) : null; if (s && !alike(s.parts, what.parts)) s = null; if (!s) { s = { n, at: -1, iat: 0, ni: what.index ? what.index.count : 0, store: null, home: S, seen: 0, version: -1, changes: 0, since: frame, parts: what.parts, index: what.index, users: new Set() }; if (what.per) slots.set(lead, s); }
+    L = { g, first, tint: o.instanceColor || null, swapped: { v: false }, watch: [...what.parts.map(([, a]) => a), ...what.shape.map(([, a]) => a), ...(g.index ? [g.index] : [])], s, what, count: g.index ? g.index.count : g.attributes.position.count }; slots.set(who, L); s.users.add(L); swaps(g).seen.add(L); return L;
   }
-  const release = (L) => { told.get(L.g)?.seen.delete(L); if (L.s?.store) L.s.store.free(L.s); };
+  const release = (L) => { told.get(L.g)?.seen.delete(L); L.s?.users.delete(L); if (L.s?.store) L.s.store.free(L.s); };
   const same = (a, b) => { for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false; return true; };
   /// The kind a thing belongs to right now.
   function kindOf(o, g, m, L) {
@@ -95,7 +97,7 @@ export function createPools(W, renderer) {
       s.seen = frame; const K = kindOf(o, g, m, L), r = g.drawRange; if (K.seen !== frame) { K.seen = frame; K.list.length = 0; on.push(K); } K.list.push(item);
       item.gpuCount = Math.max(0, Math.min(r.count, L.count - r.start)); item.gpuSlot = s; item.gpuMany = o.isInstancedMesh ? Math.min(o.count, s.n) : g.isInstancedBufferGeometry ? Math.min(g.instanceCount, s.n) : 1;
     }
-    if (frame % REST === 0) for (const S of stores.values()) for (const s of [...S.all]) if (frame - s.seen > REST) S.free(s);
+    if (frame % REST === 0) for (const S of stores.values()) for (const s of [...S.all]) if (frame - s.seen > REST) { S.free(s); for (const L of s.users) { told.get(L.g)?.seen.delete(L); L.swapped = { v: true }; } s.users.clear(); } // nobody remembers a thing that may be gone; one that comes back is laid anew
     if (frame % REST === 0) for (const [k, K] of kinds) if (frame - K.seen > REST) { kinds.delete(k); K.mesh = null; }
     if (list.length > 1) { stats.kinds = on.length; stats.things = list.length - rest.length; stats.alone = rest.length; } return { rest, on };
   }

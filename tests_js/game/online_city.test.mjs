@@ -52,7 +52,13 @@ test('the finer ground, which the checker lays only near a rider, is the same to
 test('sidewalks, driveways and stairways are the same for phone and checker, whatever each looked at first', () => {
   const W = phone.world, at = []; for (let k = 0; k < W.stairs.count; k += 6) for (const f of W.stairs.lay(k)) for (let i = 0; i < f.n; i += 4) at.push([f.x[i], f.z[i], f.y[i]]); const steps = at.length; for (let e = 0; e < g.nEdges; e += 3) for (const o of [-1, 1]) { const p = {}; W.road.along(e, g.edgeLen[e] * rnd(), o * (g.edgeHalfW[e] + 3 * rnd()), p); at.push([p.x, p.z, p.y]); }
   at.sort((p, q) => q[0] - p[0]); let up = 0, stairs = 0; for (const [x, z, y] of at) { const a = W.surface(x, z, 0, 0, {}, y), b = checker.world.surface(x, z, 0, 0, {}, y); assert.deepEqual(b, a); if (a.lift > 0.05) up++; if (a.steps) stairs++; assert.deepEqual(checker.world.collide(x, z, 0.35, {}, y), W.collide(x, z, 0.35, {}, y)); }
-  assert.ok(steps > 1000 && stairs > 400 && up > 1000, `${steps} ${stairs} ${up}`); assert.ok(!relay.world.walks && !relay.world.stairs); assert.match(phone.data.worldId, /-walks\.[0-9a-f]{10}-stairs\.[0-9a-f]{10}-cars$/);
+  assert.ok(steps > 1000 && stairs > 400 && up > 1000, `${steps} ${stairs} ${up}`); assert.ok(!relay.world.walks && !relay.world.stairs); assert.match(phone.data.worldId, /-walks\.[0-9a-f]{10}-stairs\.[0-9a-f]{10}-humps\.[0-9a-f]{10}.*-cars$/);
+});
+
+test('speed humps lift phone and checker alike; the server only names them', () => {
+  const W = phone.world, q = {}; let up = 0; for (const h of W.humps.list) for (let i = 0; i < 12; i++) { W.road.along(h.e, g.edgeLen[h.e] * rnd(), g.edgeHalfW[h.e] * 2 * (rnd() - 0.5), q); if (i > 3) { q.x = h.x + 4 * (rnd() - 0.5); q.z = h.z + 4 * (rnd() - 0.5); }
+    const a = W.surface(q.x, q.z, 0, 0, { bump: 0 }), b = checker.world.surface(q.x, q.z, 0, 0, { bump: 0 }); assert.deepEqual(b, a); if (W.humps.over(q.x, q.z, a.y) > 0.03) up++; }
+  assert.ok(W.humps.list.length > 1000 && up > 3000, `${W.humps.list.length} ${up}`); assert.ok(!relay.world.humps);
 });
 
 test('the same parked cars for phone and checker, with bus stops kept free', () => {

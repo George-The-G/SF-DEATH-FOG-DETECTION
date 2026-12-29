@@ -71,8 +71,8 @@ jobs:
         run: node server/cloud/publish.mjs
         env:                        # only this step sees the token
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      # Beta's server then gets a short test without the token: six scripted players on the new skater. Both servers share one free allowance a day, so it stays small.
+      # Beta's server then gets a short test without the token: six scripted players on the realistic skater. Both servers share one free allowance a day, so it stays small.
       - if: github.ref_name != 'v3-dev' && steps.publish.outputs.at
-        run: npm ci --ignore-scripts --no-audit --no-fund --prefix server/relay && node server/cloud/load.mjs --at "$AT" --n 6 --sec 170 --skater new --city beta
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix server/relay && node server/cloud/load.mjs --at "$AT" --n 6 --sec 170 --skater real --city beta
         env:
           AT: ${{ steps.publish.outputs.at }}

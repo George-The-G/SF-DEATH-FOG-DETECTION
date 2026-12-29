@@ -8,6 +8,7 @@
      L.walls()                                             for createWorld(), in the form of game/world/walls.js parseWalls()
    Near the camera every part is drawn; farther out a building is one block, unless its parts differ in height; far away only the roofs, as before. */
 import { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_BYTES, GROUND, GROUND_BYTES } from './laser_files.js';
+import { Files } from './ground.js';
 import { STAND, STAND_BYTES, STAND_FOR } from './stand_files.js';
 import { SETS } from './sets.js';
 import { PARTS, partsOf } from './made.js';
@@ -90,7 +91,7 @@ export function hangWires({ poles, wires }, world) {
 /// The unpacked file of streets and ground -> Map(path under site/v3/ -> ArrayBuffer): the same files as in game/data/, on the heights of the laser.
 export function parseGround(buffer) {
   const dv = new DataView(buffer); if (dv.getUint32(0, true) !== 0x3142474c) throw new Error('laser ground: not the right file'); const at = 8 + dv.getUint32(4, true), list = Object.entries(JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, at - 8))));
-  return new Map(list.map(([name, [o, n]]) => { if (at + o + n > buffer.byteLength) throw new Error('laser ground: cut short'); return [name, buffer.slice(at + o, at + o + n)]; }));
+  return new Files(list.map(([name, [o, n]]) => { if (at + o + n > buffer.byteLength) throw new Error('laser ground: cut short'); return [name, buffer.slice(at + o, at + o + n)]; }));
 }
 const OWN = { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_BYTES, GROUND, GROUND_BYTES };
 /** Which files the city is made of: its own, those of another city of cities.js (sets.js), or those of a named variant for trying things (spikes/pointcloud/variant.mjs). */

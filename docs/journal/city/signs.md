@@ -1,7 +1,7 @@
 ---
 id: signs
 name: Stop signs and traffic lights
-where: Playground only, the whole city
+where: Whole San Francisco (`whole` in city/sets.js), beta when PR 383 goes in
 date: 2026-12-29
 status: open
 how: Stop signs stand where the city's list has them. Traffic lights stand where street photos show them, on a post or on an arm over the street, with the lights for walkers; one set of rules builds them all. A lamp shows what the game's cars obey at that junction. Only for the eye, nothing collides.

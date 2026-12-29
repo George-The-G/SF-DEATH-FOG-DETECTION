@@ -132,6 +132,19 @@
    "decision": "George, 2026-12-29, asked whether closer laser points can bring out San Francisco's sudden changes from flat to steep. Playground first.",
    "file": "docs/journal/city/heights.md"
   },
+  "humps": {
+   "name": "Speed humps on the streets",
+   "where": "Beta, the whole city",
+   "date": "2026-12-29",
+   "status": "open",
+   "how": "The city lists which blocks have speed humps, cushions and raised crossings, but not where on the block. The laser survey shows them as bumps a hand high, so a program finds each one there. Blocks where they were built after the survey get theirs evenly spread. You ride the same shape that is drawn, with the white arrowheads San Francisco paints on them.",
+   "good": "1,566 humps on 1,028 blocks, two thirds of them in their measured place. They look like the street photos. His knees take them up. Nobody falls from rolling straight over one, from walking speed to 49 mph, and it costs hardly any speed. A cushion has gaps that a board fits through.",
+   "bad": "511 humps are newer than the survey, so their place on the block is a guess. The yellow warning signs are missing, and so are raised crossings inside a junction. The finer street heights already hold a faint, smeared copy of some humps, until those heights are built again without them.",
+   "score": "Of 703 blocks from before the survey, 584 show exactly as many as the city lists. About 200 to 320 triangles each, 540 at most, no extra drawing steps. Not timed on a phone yet.",
+   "looks": "George has not seen it yet.",
+   "decision": "George, 2026-12-29: yes to the missing San Francisco details, speed humps among them, without getting in the way of the other work there.",
+   "file": "docs/journal/city/humps.md"
+  },
   "laser": {
    "name": "Laser city",
    "where": "On the live site and beta since 2026-12-25, with \"More shapes\" and \"Joined freeways\"",
@@ -186,7 +199,7 @@
   },
   "signs": {
    "name": "Stop signs and traffic lights",
-   "where": "Playground only, the whole city",
+   "where": "Whole San Francisco (`whole` in city/sets.js), beta when PR 383 goes in",
    "date": "2026-12-29",
    "status": "open",
    "how": "Stop signs stand where the city's list has them. Traffic lights stand where street photos show them, on a post or on an arm over the street, with the lights for walkers; one set of rules builds them all. A lamp shows what the game's cars obey at that junction. Only for the eye, nothing collides.",
