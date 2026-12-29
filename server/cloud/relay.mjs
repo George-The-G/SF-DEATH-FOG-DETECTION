@@ -24,9 +24,9 @@ export class Room extends DurableObject {
     if (this.busy >= 4) return { ok: null, why: 'busy' }; this.busy++;
     try { return await this.env.CHECKER.getByName(job.level ? `level:${job.level}` : job.city ? `city:${job.city}` : 'checker').check(job); } catch (e) { console.log(`run checker: ${e.message}`); return { ok: null, why: 'the checker stopped' }; } finally { this.busy--; }
   }
-  /// The rounds run while there is a session. Without one nothing keeps this object awake, and it costs nothing.
+  /// The rounds run while there is a session. Without one nothing keeps this object awake, and it costs nothing. Its city goes too: the other sessions may share its 128 MB.
   wake() {
-    this.timer ??= setInterval(() => { try { this.room.tick(); } catch (e) { console.log(`round failed: ${e.stack}`); } if (!this.room.session) { clearInterval(this.timer); this.timer = null; } }, ROUND_MS);
+    this.timer ??= setInterval(() => { try { this.room.tick(); } catch (e) { console.log(`round failed: ${e.stack}`); } if (!this.room.session) { clearInterval(this.timer); this.timer = null; if (!this.pending) this.room = this.loading = null; } }, ROUND_MS);
   }
 
   async fetch(request) {

@@ -22,7 +22,7 @@ const NAME = HOSTED[0], F = await loadParts({ stub: ['city', 'roads', 'sky', 'fx
 /* as app.js and city/join.js do it */
 async function onPhone() {
   const land = await loadLaserGround(read, NAME), get = async (p) => land.get(p) || read(p), ground = await loadGround(get), laser = await loadLaser(read, NAME), files = new Map(ground.files);
-  const data = await loadWorld({ base: '', own: 'phone', buildings: null, read: async (p) => files.get(p) || get(p) }); data.terrain = ground.terrain; return { F, data, ...await makeCity({ F, data, measured: true, laser, parking: true }) };
+  const data = await loadWorld({ base: '', keep: false, buildings: null, read: async (p) => files.get(p) || get(p) }); data.terrain = ground.terrain; return { F, data, ...await makeCity({ F, data, measured: true, laser, parking: true }) };
 }
 const phone = await onPhone(), checker = await loadCity({ city: NAME }), relay = await loadCity({ city: NAME, walls: false }), old = await loadCity({ walls: false });
 let seed = 7; const rnd = () => (seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9 | 0, (seed >>> 0) / 4294967296);
@@ -55,8 +55,9 @@ test('traffic and skaters go the same way on a server without walls', () => {
 
 test('a part of the city: its version is in the name, and without it the city is not whole', async () => {
   const raw = new Uint8Array([1, 2, 3]).buffer, F1 = { X: 'lasercity/x.00aa11bb22.bin', X_BYTES: 3 }, parts = [{ key: 'X', id: 'x', read: (b) => b.byteLength, put() {} }, { key: 'Y', id: 'y' }]; let asked = 0;
-  const good = await partsOf(F1, async () => { if (!asked++) throw new Error('once'); return raw; }, parts); assert.deepEqual([good.whole, good.list.length, good.list[0].version, good.list[0].what], [true, 1, '00aa11bb22', 3]);
-  const warn = console.warn; console.warn = () => {}; const bad = await partsOf(F1, async () => { throw new Error('404'); }, parts); console.warn = warn; assert.deepEqual(bad, { whole: false, list: [] });
+  const good = await partsOf(F1, async () => { if (!asked++) throw new Error('once'); return raw; }, { parts }); assert.deepEqual([good.whole, good.list.length, good.list[0].version, good.list[0].what], [true, 1, '00aa11bb22', 3]);
+  const warn = console.warn; console.warn = () => {}; const bad = await partsOf(F1, async () => { throw new Error('404'); }, { parts }); console.warn = warn; assert.deepEqual(bad, { whole: false, list: [] });
+  const named = await partsOf(F1, () => assert.fail('read'), { parts, ridden: false }); assert.deepEqual([named.whole, named.list[0].version], [true, '00aa11bb22']); assert.equal((await partsOf(F1, async () => raw, { parts: [{ ...parts[0], traffic: true }], ridden: false })).list[0].what, 3);
   const make = (l) => { const data = { worldId: 'a', graph: {} }; return makeCity({ F: { createWorld: () => ({}) }, data, measured: true, laser: { name: 'n', walls: () => null, passages: null, parts: async () => l } }).then(() => data.worldId); };
   assert.equal(await make(good), 'a-land-laser-n-x.00aa11bb22'); assert.equal(await make(bad), 'a-land-laser-n');
   const files = await filesOf(read, NAME); assert.ok(riddenFiles(files).includes(files.FILE) && riddenFiles(files).includes(files.GROUND) && !riddenFiles(files).includes(files.TREES)); assert.equal(new Set(PARTS.map((p) => p.id)).size, PARTS.length);

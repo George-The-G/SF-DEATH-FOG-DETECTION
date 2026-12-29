@@ -4,16 +4,18 @@
 import { createParking, PARKED_ID } from '../game/world/parking.js';
 
 /** { key: its file in a city's list (sets.js: key and key + '_BYTES'), id: a word for the city's name, read(buffer) -> what is in the file, put(world, that) }, in the order they are put in.
+    traffic: true if cars, buses or city skaters go another way because of it. All others are only for whoever rides: the session server, where nobody does, then names them without reading them.
     A city whose list lacks the file is made without it. */
 export const PARTS = [];
 
 /** Of a city's list, the files that the server needs too. The rest is only for the eye. */
 export const riddenFiles = (F) => ['FILE', 'GROUND', ...PARTS.map((p) => p.key)].map((k) => F[k]).filter(Boolean);
 
-/// The parts that this city has, read. get(file, bytes) -> the unpacked file, tried twice. A part that does not load is left out, and `whole` is then false.
-export async function partsOf(F, get, parts = PARTS) {
+/// The parts that this city has, read. get(file, bytes) -> the unpacked file, tried twice. A part that does not load is left out, and `whole` is then false. ridden: false where nobody rides.
+export async function partsOf(F, get, { ridden = true, parts = PARTS } = {}) {
   let whole = true; const list = await Promise.all(parts.filter((p) => F[p.key]).map(async (p) => {
-    const file = F[p.key], bytes = F[`${p.key}_BYTES`]; try { return { ...p, version: /([0-9a-f]+)\.bin$/.exec(file)[1], what: p.read(await get(file, bytes).catch(() => get(file, bytes))) }; } catch (e) { console.warn(`${p.id} left out:`, e); whole = false; return null; }
+    const file = F[p.key], bytes = F[`${p.key}_BYTES`], version = /([0-9a-f]+)\.bin$/.exec(file)[1]; if (!ridden && !p.traffic) return { id: p.id, version, put() {} };
+    try { return { ...p, version, what: p.read(await get(file, bytes).catch(() => get(file, bytes))) }; } catch (e) { console.warn(`${p.id} left out:`, e); whole = false; return null; }
   }));
   return { whole, list: list.filter(Boolean) };
 }

@@ -8,13 +8,13 @@ const fetchRead = async (url) => { const r = await fetch(url); if (!r.ok) throw 
 
 /// Load the city (or a custom track at dataDir). base is the URL of site/v3/. read(url) may replace fetch (Node). district picks fine ground: 'all', patch id, or null.
 /// ground: heights that are already made (city/ground.js); the files of the ground are then not read.
-/// own: a name for streets that read() gives in place of the files at base, so that both can be had side by side.
+/// keep: false on a server, which can hold several cities, each only as long as somebody is in it (loadStreets).
 /// drawn: also what a level has only for the eye (barriers, brush, overhead, paint). Without it, or when such a file cannot be read, they are null: a missing picture never keeps a level from opening, and the online server does not get these files.
-export async function loadWorld({ base = './', dataDir = 'game/data/', buildings = 'data/buildings.bin', district = 'all', onProgress = null, read = fetchRead, drawn = false, own = '', ground: laid = null } = {}) {
+export async function loadWorld({ base = './', dataDir = 'game/data/', buildings = 'data/buildings.bin', district = 'all', onProgress = null, read = fetchRead, drawn = false, keep = true, ground: laid = null } = {}) {
   const dir = dataDir.endsWith('/') ? dataDir : `${dataDir}/`;
   const at = (p) => (typeof base === 'string' ? base + p : new URL(p, base).href);
   let done = 0; const get = async (p) => { const b = await read(at(p)); done++; if (onProgress) onProgress(Math.min(1, done / 5)); return b; };
-  const streetsP = loadStreets({ base, dataDir: dir, read, own }), fineP = laid ? [] : streetsP.then(({ meta: m }) => Promise.all(Object.keys(m.districts || {}).filter((k) => district === 'all' || k === district).map((k) => get(dir + m.districts[k].terrain))));
+  const streetsP = loadStreets({ base, dataDir: dir, read, keep }), fineP = laid ? [] : streetsP.then(({ meta: m }) => Promise.all(Object.keys(m.districts || {}).filter((k) => district === 'all' || k === district).map((k) => get(dir + m.districts[k].terrain))));
   const wallsP = !buildings ? null : dir === 'game/data/' ? get(buildings) : get(buildings).catch(() => null); // a level may have no buildings, the city must
   const nearP = streetsP.then(({ meta: m }) => (m.near && district === 'all' ? get(dir + m.near) : null)); // a level's measured ground beside its road
   const edgeP = streetsP.then(({ meta: m }) => (m.edge ? get(dir + m.edge).then((b) => JSON.parse(new TextDecoder().decode(b))) : null)); // its curbs, posts and turnouts (edge.js)

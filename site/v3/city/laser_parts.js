@@ -66,7 +66,7 @@ export function nearParts(buffer) {
     const p = 12 + i * 16, count = dv.getUint32(p + 8, true), len = dv.getUint32(p + 12, true); if (o + len > u8.length) throw new Error('laser city: cut short');
     const open = () => unpack(own, count).parts, own = u8.subarray(o, o + len), P = open(), q = { open, first, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity }; o += len; first += P.length / COLS;
     for (let k = 0; k < P.length; k += COLS) { const r = wide(P, k); q.x0 = Math.min(q.x0, P[k] - r); q.x1 = Math.max(q.x1, P[k] + r); q.z0 = Math.min(q.z0, P[k + 1] - r); q.z1 = Math.max(q.z1, P[k + 1] + r); }
-    const W = wallsOf([{ parts: P }]); for (let k = 0; k < W.nb; k++) { x0 = Math.min(x0, W.x[k] - (Math.abs(W.hw[k] * W.co[k]) + Math.abs(W.hd[k] * W.si[k]))); z0 = Math.min(z0, W.z[k] - (Math.abs(W.hw[k] * W.si[k]) + Math.abs(W.hd[k] * W.co[k]))); } // to the last digit as createWalls() has it
+    if (q.x0 < x0 || q.z0 < z0) { const W = wallsOf([{ parts: P }]); for (let k = 0; k < W.nb; k++) { x0 = Math.min(x0, W.x[k] - (Math.abs(W.hw[k] * W.co[k]) + Math.abs(W.hd[k] * W.si[k]))); z0 = Math.min(z0, W.z[k] - (Math.abs(W.hw[k] * W.si[k]) + Math.abs(W.hd[k] * W.co[k]))); } } // to the last digit as createWalls() has it
     squares.push(q);
   }
   return { x0, z0, find(x0, x1, z0, z1) {

@@ -16,7 +16,7 @@ import { baysOf } from '../../site/v3/game/npc/crowd.js';
 export async function buildCity({ F, base, read, town = false, walls = true, level = '', city = '' }) {
   if (city) return buildMeasured({ F, base, read, walls, city });
   if (level) return buildLevel({ F, base, read, walls, level });
-  const data = await F.loadWorld(town ? {} : { base, read }); if (!walls) data.walls = null; const world = F.createWorld(data);
+  const data = await F.loadWorld(town ? {} : { base, read, keep: false }); if (!walls) data.walls = null; const world = F.createWorld(data);
   let night = null; if (!town) { night = await read(base + NIGHT.file).catch(() => null); if (night) world.setWet(wetOf(night)); }
   return { F, data, world, weatherId: weatherIdOf(night), routes: new Map((town ? F.stubRoutes : data.routes).map((r) => [r.id, makeRoute(r)])) };
 }
@@ -24,13 +24,13 @@ export async function buildCity({ F, base, read, town = false, walls = true, lev
 async function buildMeasured({ F, base, read, walls, city }) {
   if (!HOSTED.includes(city)) throw new Error(`no city ${city}`);
   const mine = (f) => read(base + f), get = fetcher(mine), files = await filesOf(mine, city), land = await loadLaserGround(mine, city), from = (f) => (land.has(f) ? Promise.resolve(land.get(f)) : mine(f));
-  const data = await F.loadWorld({ base, read: (u) => from(u.slice(base.length)), buildings: null, own: city, ground: (await loadGround(from)).terrain });
-  const near = walls ? nearParts(await get(files.FILE, files.BYTES)) : null, { world, whole } = await makeCity({ F, data, measured: true, laser: { name: city, walls: () => near, passages: null, parts: () => partsOf(files, get) }, parking: true });
+  const data = await F.loadWorld({ base, read: (u) => from(u.slice(base.length)), buildings: null, keep: false, ground: (await loadGround(from)).terrain });
+  const near = walls ? nearParts(await get(files.FILE, files.BYTES)) : null, { world, whole } = await makeCity({ F, data, measured: true, laser: { name: city, walls: () => near, passages: null, parts: () => partsOf(files, get, { ridden: walls }) }, parking: true });
   if (!whole) throw new Error(`the city ${city} is not complete`); return { F, data, world, city, weatherId: weatherIdOf(null), routes: new Map(data.routes.map((r) => [r.id, makeRoute(r)])) };
 }
 /* as app.js loads a level: the walls of its measured buildings, where it has them */
 async function buildLevel({ F, base, read, walls, level }) {
-  const dir = `game/tracks/${level}/`, data = await F.loadWorld({ base, read, dataDir: dir, buildings: walls ? `${dir}buildings.bin` : null });
+  const dir = `game/tracks/${level}/`, data = await F.loadWorld({ base, read, keep: false, dataDir: dir, buildings: walls ? `${dir}buildings.bin` : null });
   if (walls) { const m = JSON.parse(new TextDecoder().decode(await read(`${base}${dir}laser.json`).catch(() => new TextEncoder().encode('{}')))); if (m.city) data.walls = wallsOf(parse(await fetcher((f) => read(base + f))(dir + m.city.file, m.city.bytes)).squares); }
   const L = readyLevel(F, data); return { F: L.F, data, world: L.world, level, weatherId: weatherIdOf(null), routes: new Map(data.routes.map((r) => [r.id, makeRoute(r)])) };
 }
