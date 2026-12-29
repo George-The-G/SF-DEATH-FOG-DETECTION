@@ -84,7 +84,7 @@ export function sense(intent, w, r, b, p = WEIGHTS) {
   if (w.angle && Math.abs(lean) > 0.05) intent = { ...intent, edge: lean > 0 ? 1 : -1 }; // the side his hand is on
   if (w.side) w.last = w.side; else if (Math.abs(b.slide) > 0.25) w.last = b.slide > 0 ? 1 : -1; else if (Math.abs(lean) > 0.1) w.last = lean > 0 ? 1 : -1;
   // In a plain carve the thumb goes straight to the body.
-  if (!w.side && Math.abs(b.slide) <= 0.2 && !(w.since < 60 && Math.abs(r.balanceErr) > 0.3)) { if (p.length < SIZE) return intent; think(intent, w, r, b, p, w.last, lean, rate, false); return { ...intent, tense: [y[OUT], y[OUT + 1], y[OUT + 2]] }; }
+  if (!w.side && Math.abs(b.slide) <= 0.2 && !(w.since < 60 && Math.abs(r.balanceErr) > 0.3)) return intent;
   // His shoulders still going with the slide as the board comes square, he goes on round into a 180 at that pace. Turning them back before it is square catches it. While the board still swings the other way (`still`, rad/s) he waits: throwing his weight across then, he fell.
   if (w.side && !w.round && !w.left && turn * w.side > OVER.on && r.hold * w.side > OVER.at && b.slide * w.side > OVER.slide && rate * w.side > -OVER.still) { goRound(w, w.side, b.slide, b.fakie); w.led = 1; }
   if (w.led && w.round && !(turn * w.round > OVER.on)) { // his shoulders stop: from here on he holds it at this angle, on whichever side of square
