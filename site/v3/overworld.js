@@ -15,7 +15,7 @@ import {
 import { choices } from './game/world/runs.js';
 import { WEATHERS, TIMES, readOutlook, keepOutlook } from './game/open/outlook.js';
 import { flight } from './overworld_fly.js';
-import { placeLabels } from './overworld_labels.js';
+import { placeLabels, around, pill } from './overworld_labels.js';
 import { onNewer } from './fresh.js';
 import { createAhead, spared } from './held.js';
 
@@ -210,38 +210,55 @@ function viewOf(points) {
 
 const LABEL_FONT = '600 15px "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
 let pins = []; // the places of this frame; drawLabels() names them once all stand
+let taps = []; // what a tap can take in the picture as it was last drawn: { box: of a name or a square, line: from a name to its square, square: [x, y], act }
 
 /** A place as the city map writes it: a small square in its own colour; its name follows in drawLabels(). */
-function drawPin(x, y, color, label, r = 5, showLabel = true, gap = r + 8) {
+function drawPin(x, y, color, label, r = 5, showLabel = true, gap = r + 8, { act = null, chosen = false } = {}) {
+  const p = { x, y, r, gap, color, act, chosen, label: showLabel ? label : '' }; drawSquare(p); pins.push(p);
+}
+function drawSquare({ x, y, r, color }) {
   ctx.fillStyle = 'rgba(9, 15, 30, .85)'; ctx.fillRect(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4);
   ctx.fillStyle = color; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
-  pins.push({ x, y, r, gap, label: showLabel ? label : '' });
 }
 
 const slots = new Map(), textWide = new Map(), KEEP_OFF = '.ow-title, #ow-back, #ow-search-form, .ow-layers, #ow-glide, #ow-in3d, #ow-panel, #ow-zoom, #ow-credit';
 /** What lies on the map and must stay readable, as boxes. */
 const covers = () => [...document.querySelectorAll(KEEP_OFF)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }));
-/** The names in white with a thin line under them, the chosen road's first (it is drawn last). Where places crowd together a name moves aside and an arrow leads back to its place (overworld_labels.js). */
+/** The names in white with a thin line under them that runs on to their place, the chosen road's first (it is drawn last) and in a pill. Where places crowd together a name moves aside (overworld_labels.js). */
 function drawLabels(road = []) {
   const W = canvas.clientWidth, H = canvas.clientHeight, seen = new Map();
-  ctx.save(); ctx.font = LABEL_FONT; ctx.shadowColor = 'rgba(9, 15, 30, .95)'; ctx.shadowBlur = 6; ctx.fillStyle = ctx.strokeStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.lineWidth = 1.25; ctx.lineCap = 'round';
+  ctx.save(); ctx.font = LABEL_FONT; ctx.textBaseline = 'middle'; ctx.lineWidth = 1.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const wide = (t) => { if (!textWide.has(t)) textWide.set(t, ctx.measureText(t).width); return textWide.get(t); };
   for (const p of pins) { p.wide = p.label ? wide(p.label) : 0; const n = seen.get(p.label) || 0; seen.set(p.label, n + 1); p.key = `${p.label}/${n}`; }
-  for (const o of placeLabels([...pins].reverse(), { w: W, h: H, blocks: covers(), road, last: slots })) {
-    const y = o.pin.label && o.y0 + 9;
-    if (o.arrow) {
-      const [ax, ay, bx, by] = o.arrow, a = Math.atan2(by - ay, bx - ax); ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
-      for (const k of [-0.5, 0.5]) { ctx.moveTo(bx, by); ctx.lineTo(bx - 7 * Math.cos(a + k), by - 7 * Math.sin(a + k)); } ctx.stroke(); ctx.stroke();
-    }
-    ctx.fillText(o.pin.label, o.x0, y - 1); ctx.fillText(o.pin.label, o.x0, y - 1); ctx.fillRect(o.x0, y + 10, o.x1 - o.x0, 1.5);
+  const names = placeLabels([...pins].reverse(), { w: W, h: H, blocks: covers(), road, last: slots });
+  for (const o of names) if (o.pin.chosen) {
+    const b = pill(o.pin, o); ctx.beginPath(); ctx.roundRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, Math.min(17, (b.y1 - b.y0) / 2)); // a taller one is a rounded box: its ends stay off the name
+    ctx.fillStyle = 'rgba(9, 15, 30, .72)'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke();
+    for (const p of pins) drawSquare(p); // the pill may lie over its own and its neighbours'
   }
+  ctx.shadowColor = 'rgba(9, 15, 30, .95)'; ctx.shadowBlur = 6; ctx.fillStyle = ctx.strokeStyle = '#fff';
+  for (const { pin, x0, x1, y0, line: [ax, ay, bx, by] } of names) {
+    ctx.beginPath(); ctx.moveTo(x0, ay); ctx.lineTo(x1, ay); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.stroke();
+    ctx.fillText(pin.label, x0, y0 + 9); ctx.fillText(pin.label, x0, y0 + 9);
+  }
+  taps = [...names.filter((o) => o.pin.act).map((o) => ({ box: o, line: o.line, act: o.pin.act })),
+    ...pins.filter((p) => p.act).map((p) => ({ box: around(p, { x0: p.x, x1: p.x, y0: p.y, y1: p.y }), square: [p.x, p.y], act: p.act }))];
   ctx.restore(); pins = [];
+}
+/** What a tap at (x, y) takes: the square it hits, else the nearest name, line or square within a thumb's reach. */
+function tapped(x, y) {
+  let best = null, near = 10;
+  const off = (b) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.y0 - y, 0, y - b.y1));
+  for (const t of taps) if (t.square && !off(t.box)) { const d = Math.hypot(t.square[0] - x, t.square[1] - y); if (d < near) { near = d; best = t; } }
+  if (best) return best;
+  for (const t of taps) { const d = Math.min(off(t.box), t.line ? pointToPolylineDist(x, y, [t.line.slice(0, 2), t.line.slice(2)]) : Infinity); if (d < near) { near = d; best = t; } }
+  return best;
 }
 document.fonts?.ready.then(() => { textWide.clear(); queueDraw(); });
 
-function drawAreaCircle(cx, cy, rad, { sel, label, dotColor }) {
-  if (sel) { ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255, 255, 255, .84)'; ctx.stroke(); ctx.restore(); }
-  drawPin(cx, cy, dotColor, label, 5, true, sel ? Math.min(rad, 40) + 7 : 13);
+/** A road seen from too far to draw: one square and its name. */
+function drawArea(cx, cy, { id, sel, label, dotColor }) {
+  drawPin(cx, cy, dotColor, label, 5, true, sel ? 16 : 13, { chosen: sel, act: state.tab === 'tracks' ? () => selectTrack(id, { frameMap: true }) : null });
 }
 
 function trackScreenGeometry(t, w, h) {
@@ -331,7 +348,8 @@ function drawMap() {
     const shortTitle = t.name.replace(/\s*\(.*?\)\s*$/, '');
 
     if (g.isArea) {
-      drawAreaCircle(g.cx, g.cy, g.rad, {
+      drawArea(g.cx, g.cy, {
+        id: t.id,
         sel,
         label: 'San Francisco',
         dotColor: '#f2c230',
@@ -340,7 +358,8 @@ function drawMap() {
     }
 
     if (g.spanPx < MERGE_PX) {
-      drawAreaCircle(g.cx, g.cy, g.rad, {
+      drawArea(g.cx, g.cy, {
+        id: t.id,
         sel,
         label: shortTitle,
         dotColor: '#5ef2ff',
@@ -360,12 +379,13 @@ function drawMap() {
       ctx.stroke();
       ctx.restore();
     }
-    const stops = sel && stopsOf(t); if (stops) for (const q of [...stops].sort((a, b) => !!a.on - !!b.on)) { const [x, y] = worldToScreen(...q.at, w, h); drawPin(x, y, q.on === 'from' ? '#5ef2ff' : q.on === 'to' ? '#f2c230' : '#ffffff', q.name, q.on ? 7 : 5.5, true); }
+    const stops = sel && stopsOf(t); if (stops) for (const q of [...stops].sort((a, b) => !!a.on - !!b.on)) { const [x, y] = worldToScreen(...q.at, w, h); drawPin(x, y, q.on === 'from' ? '#5ef2ff' : q.on === 'to' ? '#f2c230' : '#ffffff', q.name, q.on ? 7 : 5.5, true, undefined, { act: () => takeStop(q) }); }
+    const pick = state.tab === 'tracks' && !sel ? { act: () => selectTrack(t.id, { frameMap: true }) } : {};
     if (!stops && g.sScreen) {
-      drawPin(g.sScreen[0], g.sScreen[1], '#5ef2ff', sel ? 'Start' : shortTitle, sel ? 7 : 5.5, true);
+      drawPin(g.sScreen[0], g.sScreen[1], '#5ef2ff', sel ? 'Start' : shortTitle, sel ? 7 : 5.5, true, undefined, pick);
     }
     if (!stops && g.eScreen && (!g.sScreen || Math.hypot(g.eScreen[0] - g.sScreen[0], g.eScreen[1] - g.sScreen[1]) >= 20)) {
-      drawPin(g.eScreen[0], g.eScreen[1], '#f2c230', sel ? 'Finish' : '', sel ? 6.5 : 4.5, sel);
+      drawPin(g.eScreen[0], g.eScreen[1], '#f2c230', sel ? 'Finish' : '', sel ? 6.5 : 4.5, sel, undefined, pick);
     }
   }
   if (stage?.on) { // the flat map as a clear sheet on the ground
@@ -413,7 +433,7 @@ function drawPlaces(w, h) {
   for (const q of stage.places) drawPin(...stage.spot(q.at), q.color, q.name, 5.5);
   if (t.id !== 'sf') {
     const stops = stopsOf(t) || [t.end_ll && { at: t.end_ll, on: 'to', name: 'Finish' }, { at: t.start_ll, on: 'from', name: 'Start' }].filter(Boolean);
-    for (const q of [...stops].sort((a, b) => !!a.on - !!b.on)) drawPin(...worldToScreen(...q.at, w, h), q.on === 'from' ? '#5ef2ff' : q.on === 'to' ? '#f2c230' : '#ffffff', q.name, q.on ? 7 : 5.5);
+    for (const q of [...stops].sort((a, b) => !!a.on - !!b.on)) drawPin(...worldToScreen(...q.at, w, h), q.on === 'from' ? '#5ef2ff' : q.on === 'to' ? '#f2c230' : '#ffffff', q.name, q.on ? 7 : 5.5, true, undefined, { act: q.run ? () => takeStop(q) : null });
   }
   drawLabels(roadPx(t, w, h));
 }
@@ -912,6 +932,8 @@ function hitStop(sx, sy, w, h) {
   for (const q of stopsOf(t) || []) { const [x, y] = worldToScreen(...q.at, w, h), d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; best = q; } }
   return best;
 }
+/** Dropping in at a checkpoint. */
+function takeStop(q) { state.selectedRouteId[state.selectedId] = q.run.id; tookRun(state.tracks.find((t) => t.id === state.selectedId)); renderTrackList(); queueDraw(); }
 /** Generous hit-test across every track's road polyline, start/end pins, and merged/SF area circles. */
 function hitTestTrack(sx, sy, w, h) {
   if (state.tab !== 'tracks' || stage?.on) return null;
@@ -1009,7 +1031,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
   if (!drag) {
     if (hitActivePin(e.clientX, e.clientY, w, h)) canvas.style.cursor = 'grab';
-    else if (hitTestTrack(e.clientX, e.clientY, w, h)) canvas.style.cursor = 'pointer';
+    else if (tapped(e.clientX, e.clientY) || hitTestTrack(e.clientX, e.clientY, w, h)) canvas.style.cursor = 'pointer';
     else canvas.style.cursor = '';
     return;
   }
@@ -1052,7 +1074,8 @@ canvas.addEventListener('pointerup', (e) => {
     return;
   }
   if (state.tab === 'level') { state.level.tap(la, lo); return; }
-  const stop = hitStop(e.clientX, e.clientY, w, h); if (stop) { state.selectedRouteId[state.selectedId] = stop.run.id; tookRun(state.tracks.find((t) => t.id === state.selectedId)); renderTrackList(); queueDraw(); return; }
+  const name = tapped(e.clientX, e.clientY); if (name) { if (!stage?.leaving) name.act(); return; }
+  const stop = hitStop(e.clientX, e.clientY, w, h); if (stop) { takeStop(stop); return; }
   if (stage?.on) { if (!stage.leaving) stage.whole(!glides()); return; } // a tap ends the flight and shows all of the road
   const hit = hitTestTrack(e.clientX, e.clientY, w, h);
   if (hit) selectTrack(hit.id, { frameMap: true });
