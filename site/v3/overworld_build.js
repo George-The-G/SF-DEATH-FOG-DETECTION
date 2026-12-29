@@ -7,7 +7,7 @@
 import { setViewEx } from './game/render/scale.js';
 import { besideThePage, landTint, steady } from './overworld_prepare.js';
 import { build } from './city/laser.js';
-import { loadGround } from './city/ground.js';
+import { loadGround, Files } from './city/ground.js';
 import { createStreets } from './city/streets.js';
 import { createTrees } from './game/render/trees.js';
 import { levelGround } from './game/render/city.js';
@@ -73,7 +73,8 @@ function wear(m, wave, how) {
 // @sec: what a place consists of. Each maker takes what overworld_prepare.js made of the files
 const meshOf = (T, { pos, col, normal, index }, m) => { const g = new T.BufferGeometry(); for (const [n, a, unit] of [['position', pos], ['normal', normal], ['color', col, true]]) g.setAttribute(n, new T.BufferAttribute(a, 3, !!unit)); g.setIndex(new T.BufferAttribute(index, 1)); return new T.Mesh(g, m); };
 function* makeGround(c, d, wave) {
-  const T = c.THREE, m = wear(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), wave, 'ground'), o = meshOf(T, d, m); let G = null; loadGround(async (n) => { const b = d.files.get(n); if (!b) throw new Error(`${n} is not there`); return b; }).then((g) => { G = g; }, () => { G = { at: c.at }; });
+  const T = c.THREE, m = wear(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), wave, 'ground'), o = meshOf(T, d, m), files = new Files(d.files); let G = null; // a worker hands over a plain Map: the names in the published page carry a version
+  loadGround(async (n) => { const b = files.get(n); if (!b) throw new Error(`${n} is not there`); return b; }).then((g) => { G = g; }, (e) => { if (files.size) console.warn('finer ground left out:', e.message); G = { at: c.at }; });
   while (!G) yield true; c.at = G.at; o.renderOrder = 1; o.frustumCulled = false; c.root.add(o); c.ends.push(() => { o.geometry.dispose(); m.dispose(); });
 }
 function* makeStreets(c, { arrays, graph }, wave) {

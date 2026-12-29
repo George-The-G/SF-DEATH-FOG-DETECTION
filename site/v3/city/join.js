@@ -15,6 +15,7 @@ import { createGuide } from './guide.js';
 import { makeLevels, spotRoute, runWet, wetWord, fogWord } from './levels.js';
 import { withOthers } from './cities.js';
 import { makeCity } from './made.js';
+import { Files } from './ground.js';
 import { keepWanted, loadedWhole, mayReload } from '../game/net/switch.js';
 
 const DROP = 72, REARM = 260;      // zoomed in closer than DROP metres you land; after coming back up you must first be REARM away
@@ -28,7 +29,7 @@ const pause = () => new Promise((ok) => setTimeout(ok, 0)); // let the page draw
 /** host = cityHost() in app.js. show = skaters and traffic are wanted on the map. Resolves once the map has its look; `awake` resolves once the city runs and can be joined. */
 export async function createCityView(host, { show = true } = {}) {
   const { THREE, scene, camera, controls, canvas, renderer } = host, quality = host.quality();
-  const files = new Map(host.ground().files), laser = host.laser ? await host.laser() : null, fetched = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
+  const files = new Files(host.ground().files), laser = host.laser ? await host.laser() : null, fetched = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
   if (laser) files.set('data/buildings.bin', NO_WALLS); // the walls come with the laser city, so the old one's are not fetched
   const [F, , , data] = await Promise.all([loadParts({ newSkater: !!host.newSkater, sim2: !!host.sim2 }), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
