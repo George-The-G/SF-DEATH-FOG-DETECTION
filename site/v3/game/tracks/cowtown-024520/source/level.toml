@@ -1,0 +1,14 @@
+# Auto-generated Overworld track spec
+[track]
+id = "cowtown-024520"
+name = "Cowtown"
+has_ocean = false
+
+[[route]]
+id = "cowtown-024520-run"
+name = "Cowtown"
+color = "#5ef2ff"
+waypoints = [
+  "38.38473,-122.08792",
+  "38.38541,-122.06156",
+]
