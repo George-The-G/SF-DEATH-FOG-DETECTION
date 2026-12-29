@@ -450,8 +450,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       places: () => street.places, name: (q) => (q[0].kind === 'up' ? ['Parked cars', endName(q)].filter(Boolean).join(', ') : topName(q[0].route)), words: (q) => (q[0].kind === 'up' ? 'Drive from here back up the road.' : `${km(q.map((a) => a.route).reduce((a, b) => (b.length > a.length ? b : a)))}.`), top: (q) => (q[0].kind === 'hill' ? q[0].route : null),
       dress(b) { if (newSkater) street.me.dressUp(b); else { b.color = street.me.color; b.deck = street.me.deck; } }, standing: street.standing, tune(c) { if (setup.tidy) c.setView?.(street.me.view); if (setup.fastCam) c.setFeel?.(street.me.feel); },
       crew: () => crewUp, offer: () => { const o = matchUp?.open; return o && o.note === 'Join' ? o : null; }, approach() { if (aloft) { coming = performance.now(); shared.session?.pump(false); } },
-      start: (route) => { sky.setMix?.(1); start({ modeId: 'roam', route }); }, leave: () => leave(),
-      draw(at, dt, t, k) { focus.x = at.x; focus.y = at.y; focus.z = at.z; sky.setMix?.(k); surroundings(dt, t, 0); },
+      start: (route) => { sky.setMix?.(1); city.aloft?.(0); start({ modeId: 'roam', route }); }, leave: () => leave(),
+      draw(at, dt, t, k) { focus.x = at.x; focus.y = at.y; focus.z = at.z; sky.setMix?.(k); city.aloft?.(Math.min(1, (1 - k) * 2)); surroundings(dt, t, 0); },
     } }));
   }).catch((e) => { making = null; throw e; });
   async function goUp() {
@@ -481,7 +481,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   function soar() { ground(); aloft = performance.now(); shared.session?.doze(); beat = setInterval(() => { const t = performance.now(); if (t - aloft > ALOFT_MS) { ground(); shared.rest(); } else if (t - coming > 2000) shared.session?.doze(); }, 1000); }
   undo.push(ground);
   /* stay: the player goes up to the map */
-  function stop(stay = false) { if (phase === 'above') { map.close(); sky.setMix?.(1); city1 = null; phase = 'idle'; clear(); } if (phase === 'idle') { if (!stay && aloft) { ground(); shared.rest(); } return; } matchUp?.quit(''); cinema.close(); if (wardrobe) wardrobe.close(); menu.dropPassing(); pals.length = 0; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); sim2Hud?.show(false); message.hide(); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); if (stay && crewUp?.code && shared.wanted && shared.state !== 'failed') soar(); else shared.rest(); using = host; last = 0; clear(); }
+  function stop(stay = false) { if (phase === 'above') { map.close(); sky.setMix?.(1); city.aloft?.(0); city1 = null; phase = 'idle'; clear(); } if (phase === 'idle') { if (!stay && aloft) { ground(); shared.rest(); } return; } matchUp?.quit(''); cinema.close(); if (wardrobe) wardrobe.close(); menu.dropPassing(); pals.length = 0; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); sim2Hud?.show(false); message.hide(); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); if (stay && crewUp?.code && shared.wanted && shared.state !== 'failed') soar(); else shared.rest(); using = host; last = 0; clear(); }
   /* nothing of a finished game stays in a scene that is still drawn */
   function clear() { entities.begin(); entities.end(0); tags.begin(); tags.end(); mateView?.clear(); mark.visible = false; gateView.update(null, focus, 0); guide(null, 0, 0); if (fx.hide) fx.hide(); }
   undo.push(() => { if (host && phase !== 'idle') host.pump(false); phase = 'idle'; end(); });

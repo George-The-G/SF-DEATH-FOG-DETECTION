@@ -356,6 +356,9 @@ const GND_VS = `${HEAD}
 const GND_FS = `#include <common>
   #include <fog_pars_fragment>
   uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight, uViewEx, uHasOcean, uForest; uniform vec4 uHole; uniform float uLap;
+  #ifdef ALOFT
+  uniform float uAloft;
+  #endif
   ${MAP_GLSL}
   /*WATER*/
   #ifdef LAND
@@ -465,7 +468,11 @@ const GND_FS = `#include <common>
       float w1 = vns(vW.xz * .035), w2 = vns(vW.xz * .14), w3 = vns(vW.xz * .48);
       float glint = 1.;
       #ifdef AFAR
-      float px = length(fwidth(vW.xz)); w2 = mix(w2, .5, smoothstep(.2, .7, px * .14)); w3 = mix(w3, .5, smoothstep(.2, .7, px * .48)); glint = mix(1., .06, smoothstep(1., 6., px)); // waves smaller than a pixel would only be grain, and a sun without waves a white sheet
+      float px = length(fwidth(vW.xz));
+      #ifdef ALOFT
+      px *= uAloft; // from the street the sea stays as it was
+      #endif
+      w2 = mix(w2, .5, smoothstep(.2, .7, px * .14)); w3 = mix(w3, .5, smoothstep(.2, .7, px * .48)); glint = mix(1., .06, smoothstep(1., 6., px)); // waves smaller than a pixel would only be grain, and a sun without waves a white sheet
       #endif
       float wave = w1 * .45 + w2 * .35 + w3 * .20;
       vec3 deepSea = vec3(.012, .052, .115), shallowSea = vec3(.024, .118, .168);
@@ -572,6 +579,8 @@ export function createCity(opts) {
     /// Only the trees, for a view from high up. true while there is more to come.
     plants(eye, camera) { return !!city && city.plants(eye, camera); },
     wires(k, wind) { if (city) city.wires(k, wind); },
+    /// Seen from the map of a level: 0 the street, 1 high up.
+    aloft(k) { if (city) city.aloft(k); },
     setQuality(name) { quality = name; if (city) city.setQuality(name); },
     stats() { return city ? city.stats() : {}; },
     dispose() { gone = true; if (city) city.dispose(); city = null; },
@@ -602,7 +611,7 @@ export function levelGround({ THREE, meta, dir, srcOf }) {
   return { own, around, light(L) { look.uKey.value.copy(L.key).multiplyScalar(1 / 1.6); look.uKeyDir.value.copy(L.dir).normalize(); look.uSkyLight.value.copy(L.sky).multiplyScalar(1 / 2.2); look.uGround.value.copy(L.ground).multiplyScalar(1 / 2.2); look.uNight.value = L.night; }, end() { for (const t of [photos.albedo, photos.near, photos.at]) t?.dispose(); own.dispose(); around?.dispose(); } };
 }
 
-// rim: the light at the land's edge comes from its own slope (seen from the map of a level)
+// rim: the light at the land's edge comes from its own slope, and aloft(k) calms the glint of the sea (seen from the map of a level)
 function buildCity({ THREE, scene, meta = null, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null, base = './', trackDir = null, srcOf = (path) => new URL(path, base).href, read = null, rim = false }) {
   const group = new THREE.Group(); group.name = 'city'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
@@ -628,7 +637,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     uClear: landmarkClear,
     ...(hosted ? { uPal: { value: PALETTE.map((h) => new THREE.Color(h)) } } : {}),
   };
-  const groundLook = { ...shared, uMap: { value: 0 }, uTime: { value: 0 }, uLap: { value: trackDir ? LAP : 0 } }; // the ground keeps the map's look longer than the walls do
+  const groundLook = { ...shared, uMap: { value: 0 }, uTime: { value: 0 }, uLap: { value: trackDir ? LAP : 0 }, uAloft: { value: 0 } }; // the ground keeps the map's look longer than the walls do
   const material = (vs, fs, uniforms, extra = {}) => new THREE.ShaderMaterial({
     uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uniforms), vertexShader: vs, fragmentShader: fs, fog: true, ...extra,
   });
@@ -648,7 +657,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   const photos = !hosted && trackDir ? groundPhotos({ THREE, meta, dir: trackDir, srcOf }) : null, albedoTex = photos && photos.albedo, nearTex = photos && photos.near, nearAt = photos && photos.at; if (photos) Object.assign(groundLook, photos.uniforms);
   const GND = glsl.water ? GND_FS.replace('/*WATER*/', `uniform float uTime;\n${glsl.water}`) : GND_FS;
   const hasVista = !!(trackDir && meta && meta.vista);
-  const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}), ...(trackDir ? { LEVEL: 1 } : {}), ...(albedoTex ? { ALBEDO: 1 } : {}), ...(nearTex ? { NEAR_COLOR: 1 } : {}), ...(hasVista ? { HAS_VISTA: 1 } : {}) } };
+  const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}), ...(trackDir ? { LEVEL: 1 } : {}), ...(albedoTex ? { ALBEDO: 1 } : {}), ...(nearTex ? { NEAR_COLOR: 1 } : {}), ...(hasVista ? { HAS_VISTA: 1 } : {}), ...(rim ? { AFAR: 1, ALOFT: 1 } : {}) } };
   const ring = { value: new THREE.Vector4(1, 1, 0, 0) };
   const gndMat = material(`#define NEAR\n${GND_VS}`, GND, { ...groundLook, uHole: noHole, uRing: ring }, sided);
   const farMat = material(GND_VS, GND, { ...groundLook, uHole: farHole }, sided);
@@ -675,7 +684,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
       const cx0 = ct ? ct.x0 : 0, cz0 = ct ? ct.z0 : 0, cx1 = ct ? ct.x0 + (ct.nx - 1) * ct.cell : 0, cz1 = ct ? ct.z0 + (ct.nz - 1) * ct.cell : 0;
       // Cut out only the deep interior of terrain-far; smooth ramp from true DEM height at border down to -18 m inside eliminates steps & cracks
       const vistaHole = { value: new THREE.Vector4(cx0 + 420, cz0 + 420, cx1 - 420, cz1 - 420) };
-      const vistaMat = material(GND_VS, GND, { ...groundLook, uHole: vistaHole }, { side: THREE.DoubleSide, defines: { LEVEL: 1, VISTA: 1 } });
+      const vistaMat = material(GND_VS, GND, { ...groundLook, uHole: vistaHole }, { side: THREE.DoubleSide, defines: { LEVEL: 1, VISTA: 1, ...(rim ? { AFAR: 1, ALOFT: 1 } : {}) } });
       (async () => (await read?.(trackDir + meta.vista)) || get(new URL(trackDir + meta.vista, base).href))().then((buf) => {
         if (!group.parent) return;
         const vt = parseTerrain(buf);
@@ -955,7 +964,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     parts: { ground: farMat, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
     light() { setLight(scene.userData.gameLight); }, // alone, for a view too far away for update()
     update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); return !!dress && dress.update(focus); },
-    wires(k, wind) { if (dress) dress.setWires(k, wind); },
+    wires(k, wind) { if (dress) dress.setWires(k, wind); }, aloft(k) { groundLook.uAloft.value = k; },
     plants(eye, camera) { return !!dress && dress.plants(eye, camera); },
     setQuality(name) {
       if (dress) dress.setQuality(name);
