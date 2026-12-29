@@ -19,6 +19,14 @@ export const postFoot = (p, world) => under(p.x, p.z, p.y, world);
 export const curbBack = (p, world) => under(p.x - p.tz * p.side * (CURB_W + 0.08), p.z + p.tx * p.side * (CURB_W + 0.08), p.y - 1.6 * p.h, world) - 0.1; // m, the height at which the back of a curb ends
 const EDGE_ID = '-edge1'; // part of the world's id: everyone online must have the same edges
 
+/// Is a place within ROOMY of a parked car's outline? What stands beside the road (posts, curbs, fences) is left out there.
+export function roomy(world) {
+  const cars = (world.endZones || []).flatMap((q) => q.cars).map((c) => ({ ...c, co: cos(c.h), si: sin(c.h) }));
+  return ({ x, z }) => cars.some((c) => {
+    const dx = x - c.x, dz = z - c.z, u = Math.max(0, Math.abs(dx * c.co + dz * c.si) - c.halfL), v = Math.max(0, Math.abs(dz * c.co - dx * c.si) - c.halfW); return u * u + v * v < ROOMY * ROOMY;
+  });
+}
+
 /** Give the world its edges: world.edge = { curbs: [{ x, y, z, tx, tz, side, h }][], posts: [{ x, y, z, tx, tz, side }], turnouts }, and world.meet() that knows them. file: edge.json, or null.
     Returns what to add to the world's id. Comes after world.endZones and createParking (parking.js), whose meet() it extends:
     beside the parked cars there is no post and no curb, wherever a checkpoint is put. */
@@ -29,10 +37,7 @@ export function createEdge(world, file) {
   const put = (x, z, o) => { const k = key(Math.floor(x / CELL), Math.floor(z / CELL)), l = grid.get(k); if (l) { if (l.at(-1) !== o) l.push(o); } else grid.set(k, [o]); };
   const at = (e, s, side, out) => { world.along(e, s, side * (g.edgeHalfW[e] + out), P); return { x: P.x, y: P.y, z: P.z, tx: P.tx, tz: P.tz, side }; };
 
-  const cars = (world.endZones || []).flatMap((q) => q.cars).map((c) => ({ ...c, co: cos(c.h), si: sin(c.h) }));
-  const parked = ({ x, z }) => cars.some((c) => { // within ROOMY of a car's outline
-    const dx = x - c.x, dz = z - c.z, u = Math.max(0, Math.abs(dx * c.co + dz * c.si) - c.halfL), v = Math.max(0, Math.abs(dz * c.co - dx * c.si) - c.halfW); return u * u + v * v < ROOMY * ROOMY;
-  });
+  const parked = roomy(world);
 
   const curbs = file.curbs.flatMap(([e, side, from, to, cm]) => {
     const n = Math.max(1, Math.ceil((to - from) / STEP)), line = [];

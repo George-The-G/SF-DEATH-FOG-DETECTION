@@ -123,9 +123,11 @@ def _outline(b64: str) -> list[list[float]]:
 
 
 def fetch_photos(track_dir: Path, cache: Path, log: Callable[[str], None] = print) -> list[dict]:
-    """What Mapillary recognized as curb in photos along the runs, kept in cache. -> [{ x, z, look (degrees from north), round, seen (shapes in all), curbs }]"""
+    """What Mapillary recognized as curb or fence in photos along the runs, kept in cache. -> [{ x, z, look (degrees from north), round, seen (shapes in all), curbs, fences }]"""
     if cache.exists():
-        return json.loads(cache.read_text(encoding="utf-8"))
+        kept = json.loads(cache.read_text(encoding="utf-8"))
+        if all("fences" in q for q in kept):  # a cache from before fences were kept is asked for again
+            return kept
     import mapbox_vector_tile  # noqa: F401  before anything is asked: a cache made without it would have no shapes
 
     m = json.loads((track_dir / "meta.json").read_text(encoding="utf-8"))
@@ -153,7 +155,7 @@ def fetch_photos(track_dir: Path, cache: Path, log: Callable[[str], None] = prin
             if shapes:
                 x, y = back.transform(lo, la)
                 out.append({"x": round(x - m["x0"], 1), "z": round(m["y0"] - y, 1), "look": round(c, 1), "round": key[2], "seen": len(shapes),
-                            "curbs": [_outline(d["geometry"]) for d in shapes if d["value"] == "construction--barrier--curb"]})
+                            **{k + "s": [_outline(d["geometry"]) for d in shapes if d["value"] == f"construction--barrier--{k}"] for k in ("curb", "fence")}})
         return out
 
     with cf.ThreadPoolExecutor(12) as pool:

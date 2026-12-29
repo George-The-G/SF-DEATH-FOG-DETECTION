@@ -104,6 +104,14 @@ export default async function road(host) {
       for (const [k, [, [e, side, from, wide, step]]] of big(E.turnouts, (t) => t[3].reduce((a2, w) => a2 + w, 0), 4).entries()) look(`t${k}`, `Turnout, ${Math.round((wide.length - 1) * step)} m long`, e, side, from + wide.length * step / 2, 2);
       for (const [k, [, [e, side, s2]]] of big(E.posts, (o) => E.posts.filter((r) => r[0] === o[0] && r[1] === o[1] && Math.abs(r[2] - o[2]) < 30).length, 200).filter((o, i) => i % 66 === 0).slice(0, 3).entries()) look(`p${k}`, 'Marker posts in a bend', e, side, s2, POST_OUT);
     }
+    const N = meta.fences && await get(`../game/tracks/${last}/${meta.fences}`), called = { wire: 'Ranch fence', boards: 'Board fence', chain: 'Chain link', gate: 'Gate' }; // the two longest of each kind
+    if (N) {
+      const road = createRoadSurface(graph), P = {};
+      for (const kind of Object.keys(called)) for (const [k, [, e, side, a2, b2, out]] of N.fences.filter((f) => f[0] === kind).sort((u, v) => v[4] - v[3] - u[4] + u[3]).slice(0, 2).entries()) {
+        const s = (a2 + b2) / 2, lat = side * (graph.edgeHalfW[e] + out), from = (s2, l, up) => { road.along(e, Math.min(graph.edgeLen[e], Math.max(0, s2)), l, P); const [q] = moved([P], zero.get(last), zero.get(id)); return [q.x, q.y + up, q.z]; };
+        views.push({ id: `f${kind}${k}`, name: `${called[kind]}${kind === 'gate' ? '' : `, ${Math.round(b2 - a2)} m long`}`, p: from(s - (s > 14 ? 13 : -13), 0, 1.7), t: from(s, lat * 0.8, 0.7) });
+      }
+    }
   } catch (e) { console.warn('no views of the road edge:', e); }
   try { // high-voltage lines of the newest version (game/render/power.js): the towers nearest to the road, seen from it, and where the wires cross it
     const last = list.at(-1).id, f = await get(`../game/tracks/${last}/roads.json`), W = f && f.power && await get(`../game/tracks/${last}/${f.power}`), here = (x, y, z) => { const [q] = moved([{ x, y, z }], zero.get(last), zero.get(id)); return [q.x, q.y, q.z]; };
