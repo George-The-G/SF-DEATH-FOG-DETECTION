@@ -59,9 +59,9 @@ const FS_PAINT = `
     float shade = .84 + .24 * rib + .16 * grain;
     col = vec3(.43, .46, .49) * shade;                                                                                   // weathered galvanized Caltrans W-beam steel
   }
-  else if (hw < -1.5) col = uRural > .5 ? mix(vec3(.26, .21, .16), vec3(.14, .10, .068), uForest) * (.85 + .25 * grain) : vec3(.22, .225, .235) * (.9 + .2 * grain); // embankments / skirts
+  else if (hw < -1.5) col = vA.w < -.5 ? mix(vec3(.26, .21, .16), vec3(.14, .10, .068), uForest) * (.85 + .25 * grain) : vec3(.22, .225, .235) * (.9 + .2 * grain); // embankments / skirts
   else if (hw < 0.) {
-    if (uRural > .5) { col = mix(vec3(.31, .25, .185), vec3(.17, .12, .082), uForest) * (.80 + .28 * grain + .16 * patchy); }                               // rural dirt vs damp redwood needle shoulder
+    if (vA.w < -.5) { col = mix(vec3(.31, .25, .185), vec3(.17, .12, .082), uForest) * (.80 + .28 * grain + .16 * patchy); }                               // rural dirt vs damp redwood needle shoulder
     else { float j = max(band(mod(vA.y, 1.5), 0., .04, wy) * (1. - smoothstep(.08, .3, wy)), band(mod(lat, 1.5), 0., .04, wx) * (1. - smoothstep(.08, .3, wx))); col = vec3(.37, .37, .375) * (.86 + .2 * grain) * (1. - .22 * j * uPaint) * (1. - .1 * vA.w); }
   }
   float wet = vWet.y < .5 ? 0. : vWet.x * .01; col *= 1. - .42 * wet;
@@ -129,7 +129,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   });
   const walls = world.barriers && world.barriers.length ? createBarriers({ THREE, list: world.barriers, at: world.foot || (world.terrain && world.terrain.at) }) : null, walled = walls ? nearBarrier(world.barriers) : null; if (walls) group.add(walls.mesh);
   let brush = null, bushes = null, gone = false; if (world.brush) readBrush(world.brush).then((data) => { if (gone) return; bushes = data; });
-  const widthAt = walkWidth(g, road), free = isFree(road), walks = rural ? null : world.walks || null; // how wide a sidewalk is, and where driveways cut it: as it is ridden (world/walks.js)
+  const widthAt = walkWidth(g, road), free = isFree(road), walks = world.walks || null; // how wide a sidewalk is, and where driveways cut it: as it is ridden (world/walks.js)
   const armCode = (n, e) => { for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) if (g.nodeEdge[k] === e) return g.nodeArm[k]; return 0; };
 
   const away = (T, x, z) => Math.hypot(Math.max(0, Math.abs(x - T.x) - T.w), Math.max(0, Math.abs(z - T.z) - T.d)); // m from a place to a tile
@@ -178,8 +178,10 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   };
 
   function buildWalk(T) {
-    const M = builder(weather.at), A = [0, 0, -1, 0], S = [0, 0, -2, 0], RAIL = [0, 0, -3, 0], POST = [0, 0, -4, 0], W = rural ? Math.min(1.85, road.side) : SIDEWALK_M; // no wider than the ground beside it leaves free
-    const kerbH = rural ? -0.02 : KERB, dropOut = rural ? -0.20 : 0;
+    const M = builder(weather.at), A = [0, 0, -1, 0], S = [0, 0, -2, 0], RAIL = [0, 0, -3, 0], POST = [0, 0, -4, 0], SHOULDER = Math.min(1.85, road.side); // no wider than the ground beside it leaves free
+    let W, kerbH, dropOut, dirt = null; /// From here on a sidewalk with its kerb is laid or, where there is none, a dirt shoulder as on a mountain road.
+    const lay = (bare) => { if (bare === dirt) return; dirt = bare; W = bare ? SHOULDER : SIDEWALK_M; kerbH = bare ? -0.02 : KERB; dropOut = bare ? -0.20 : 0; A[3] = S[3] = bare ? -1 : 0; };
+    const bareAt = (e, side) => (walks ? !walks.fullAt(e, side) : rural), fullAt = (e, side) => (bareAt(e, side) ? SHOULDER : walks ? walks.fullAt(e, side) : SIDEWALK_M); lay(rural);
     const gndAt = (x, z) => (world.terrain && world.terrain.at ? world.terrain.at(x, z) : NaN), footAt = world.foot || gndAt; // the ground itself; the lowest that is drawn there, near or far
     /// How deep the skirt goes at a place (m). In a level down to the ground, however far that is: in a hairpin the lower road takes the ground away from under the upper one, whose underside would show.
     let deck = false; const hem = (x, z, y) => { const gap = !deck ? y - footAt(x, z) + 0.4 : 0; return gap > SKIRT ? Math.min(gap, 18) : SKIRT; };
@@ -294,11 +296,11 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         stations.push(sNext); bend.push(true);
       }
       if (stations[stations.length - 1] < len - 1e-3) { stations.push(len); bend.push(true); }
-      const full = bridge ? Math.min(W, 0.8) : W;
       for (const side of [-1, 1]) {
+        const bare = bareAt(e, side), rails = wantRails && (bare || !walks), full = bridge ? Math.min(W, 0.8) : fullAt(e, side); lay(bare);
         const line = []; for (let p = p0; p < p1; p++) { const q = Math.min(p, p1 - 2), L = g.ps[q + 1] - g.ps[q] || 1, lat = side * hw, y = g.py[p] + lat * g.pbank[p], r = height(g.px[p] + lat * road.mx[p], g.pz[p] + lat * road.mz[p], (g.px[q + 1] - g.px[q]) / L, (g.pz[q + 1] - g.pz[q]) / L, y); line.push(r ? r.y : y); } // the edge of the asphalt as buildRoad draws it
         const edgeY = (s) => { let i = 0; while (i < line.length - 2 && g.ps[p0 + i + 1] < s) i++; const a = g.ps[p0 + i], t = Math.min(1, Math.max(0, (s - a) / (g.ps[p0 + i + 1] - a || 1))); return line[i] + t * (line[i + 1] - line[i]); };
-        const secs = [], ss = [], openSeg = [], drives = walks ? walks.cutsOf(e).filter((o) => o.side === side) : [];
+        const secs = [], ss = [], openSeg = [], drives = walks && !bare ? walks.cutsOf(e).filter((o) => o.side === side) : [];
         let last = null, ls = 0, on = false;
         const cutsIn = (a, b) => { // the driveways between two places
           const k = drives.filter((o) => o.s + o.half + FLARE > a && o.s - o.half - FLARE < b); if (!k.length) return null;
@@ -307,7 +309,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         const add = (s, w) => {
           road.along(e, s, side * hw, P); const c = [P.x, P.z, P.y, 0, 0, 0, w], wide = w || full; road.along(e, s, side * (hw + wide), P); c[3] = P.x; c[4] = P.z; c[5] = P.y;
           if (!bridge) { const r = height(c[3], c[4], P.tx, P.tz, P.y); if (r) c[5] = r.y; c[2] = edgeY(s); } // twin roadways at different heights are blended into each other, the kerb goes along
-          if (wantRails) { const f = (2 * w + 0.2) / wide; c[7] = w >= full * 0.85 || (w > 0.3 && road.twin(c[0] + (c[3] - c[0]) * f, c[1] + (c[4] - c[1]) * f, P.tx, P.tz, P.y)); } // room for a rail: also over a lower roadway
+          if (rails) { const f = (2 * w + 0.2) / wide; c[7] = w >= full * 0.85 || (w > 0.3 && road.twin(c[0] + (c[3] - c[0]) * f, c[1] + (c[4] - c[1]) * f, P.tx, P.tz, P.y)); } // room for a rail: also over a lower roadway
           secs.push(c); ss.push(s);
           if (last) {
             const ok = last[6] > 0 && w > 0; openSeg.push(last[7] && c[7]);
@@ -326,7 +328,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
             const w = walks.wide(e, s, side), v = [], top = PARAPET * ENTITY_SCALE; for (const [d, h] of [[w - WALL_W, -0.3], [w - WALL_W, top], [w, top], [w, -0.5]]) { road.along(e, s, side * (hw + d), P); const r = height(P.x, P.z, P.tx, P.tz, P.y); v.push(M.vert(P.x, (r ? r.y : P.y) * VIEW_EX + h, P.z, 0, 0, S, ZERO4, ZERO2, e, s)); }
             if (before) for (let k = 0; k < 3; k++) face(before, v, k); before = v; }
         }
-        if (wantRails && openSeg.length >= 3) {
+        if (rails && openSeg.length >= 3) {
           // Whole-edge continuous guardrail planner (arc-length aware since stations are dense on curves!)
           const want = openSeg.map((ok, i) => {
             if (!ok) return false;
@@ -357,7 +359,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     if (world.humps) for (const q of world.humps.list) if (q.e >= T.first && q.e < T.first + T.count) { const a = g.edgeA[q.e], b = g.edgeB[q.e]; buildHump(M, q, g, road, [[g.edgeLanesF[q.e], g.edgeLanesB[q.e], g.edgeClass[q.e], armCode(a, q.e) + 4 * armCode(b, q.e)], [g.nodeR[a], g.nodeR[b]]]); }
     if (world.stairs) for (const f of stairsOf(T)) { const i = f.n >> 1, r = road.at(f.x[i], f.z[i], 0, 0), near = r.edge >= 0; buildStairs(M, f, near ? r.edge : T.first, near ? r.s : 0, (x, z) => gndAt(x, z) || 0); buildRails(M, f, near ? r.edge : T.first, near ? r.s : 0, world.stairs); }
     /// Does the sidewalk of a street already lie here?
-    const laid = (x, z, y) => { const r = road.at(x, z, 0, 0, y); if (r.edge < 0) return false; const e = r.edge, hw = g.edgeHalfW[e], out = Math.abs(r.lat) - hw, side = r.lat < 0 ? -1 : 1, s = r.s; return out > 0 && out < W && s > 0 && s < g.edgeLen[e] && widthAt(e, s, side, W) >= out; };
+    const laid = (x, z, y) => { const r = road.at(x, z, 0, 0, y); if (r.edge < 0) return false; const e = r.edge, hw = g.edgeHalfW[e], out = Math.abs(r.lat) - hw, side = r.lat < 0 ? -1 : 1, s = r.s; return out > 0 && s > 0 && s < g.edgeLen[e] && widthAt(e, s, side, fullAt(e, side)) >= out; };
     /// Where the pavement ends in one direction from a junction: its own outline, or past the square end of a wider street. 0: a street leads away here.
     const edgeOf = (n, c, s) => {
       const x = g.nodeX[n], z = g.nodeZ[n], at = (r) => free(x + c * r, z + s * r, g.nodeY[n] + (g.nodeGx[n] * c + g.nodeGz[n] * s) * r), r = rim(n, c, s); if (at(r + 0.12)) return r;
@@ -372,9 +374,10 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       const O = []; for (let i = 0; i < K; i++) { const t = i / K * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), r = edgeOf(n, c, s); O.push(r && [c * r, s * r, r < g.nodeR[n] - 0.05]); }
       for (let i = 0; i <= K; i++) {
         const p = O[i % K], a = O[(i + K - 1) % K] || p, b = O[(i + 1) % K] || p; if (!p) { if (on) cap(last, e, l); on = false; last = null; continue; }
-        const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[1] - a[1]) / d, nz = (a[0] - b[0]) / d, ox = p[0] + nx * W, oz = p[1] + nz * W;
+        const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[1] - a[1]) / d, nz = (a[0] - b[0]) / d, corner = walks ? walks.corner(n, p[0], p[1]) : rural ? 0 : SIDEWALK_M, wide = corner || SHOULDER, ox = p[0] + nx * wide, oz = p[1] + nz * wide;
         if (road.twin(x + ox, z + oz, nz, -nx, y + gx * ox + gz * oz)) { if (on) cap(last, e, l); on = false; last = null; continue; } // the wall of the street beside it goes on here
-        const q = [x + p[0], z + p[1], y + gx * p[0] + gz * p[1], x + ox, z + oz, y + gx * ox + gz * oz, W, p[2]], h = height(q[3], q[4], 0, 0, q[5]); if (h) q[5] = h.y; let made = false;
+        const q = [x + p[0], z + p[1], y + gx * p[0] + gz * p[1], x + ox, z + oz, y + gx * ox + gz * oz, wide, p[2]], h = height(q[3], q[4], 0, 0, q[5]); if (h) q[5] = h.y; let made = false;
+        if (dirt !== !corner) { if (on) cap(last, e, l); on = false; lay(!corner); }
         if (last) {
           const mx = (last[0] + q[0]) / 2, mz = (last[1] + q[1]) / 2, ux = (last[3] + q[3]) / 2 - mx, uz = (last[4] + q[4]) / 2 - mz, at = (f) => free(mx + ux * f, mz + uz * f, q[2]), dl = Math.hypot(q[0] - last[0], q[1] - last[1]);
           if (at(0.12) && at(0.85) && at(0.5) && !(last[7] && q[7] && covered(last, q[2]) && covered(q, q[2]))) { if (!on) cap(last, e, l); strip(last, q, e, l, l + dl, true); made = true; }
