@@ -32,7 +32,7 @@ const BASICS = [
   ['Push', 'Swipe down at the side of the screen, by the foot'], ['Steer', 'Thumb along the bottom, left and right'], ['Tuck', 'Thumb all the way forward'],
   ['Slide, to slow down', 'Swipe to a side and stay out there. Bring the thumb back to the middle before you lift it'], ['Ollie', 'Throw the thumb up over the line and let go'],
   ['Grab', 'Rest your other thumb on the screen, then slide. Still is Melon, up Nose, down Tail, left Indy, right Stalefish'],
-  ['Walk', 'The Walk button, once you are slow enough'], ['Stuck', 'Pause, then Reset'],
+  ['Walk', 'The Walk button, once you are slow enough'], ['Stuck', 'Tap the message at the top, or Pause, then Reset'],
 ];
 /* the same for whoever is at the wheel: what it is, one thumb, keys, gamepad. bus: only there */
 const DRIVING = [

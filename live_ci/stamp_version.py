@@ -2,7 +2,7 @@
 
 The viewer's files are served from plain addresses, so a phone or browser can keep running an old script against new ones for a while. This gives every script, style and
 game data file a ?v=<hash of all of them> address: the hash changes exactly when one of them changes, so a change reaches everyone whole with the next deploy, and nothing is
-downloaded again in between. Stamped, wherever they are named as a quoted path in index.html, game.html, overworld.html and the scripts of the viewer, city/, clouds/, play/ and game/: relative .js paths,
+downloaded again in between. Stamped, wherever they are named as a quoted path in index.html, game.html, overworld.html and the scripts of the viewer, city/, clouds/, play/, gpu/ and game/: relative .js paths,
 .css paths, and game/data/ files, also those that game/data/roads.json names. Every place that loads a script must get the same address, or the browser runs it twice.
 Also writes version.json ({version, commit, changed}), which the "(i)" pop-up shows; the commit comes from $DEATHFOG_COMMIT as "<hash> <ISO date>".
 Also writes game/tracks/files.json, what a level needs with sizes and hashes (site/v3/held.js), and names the scripts of a level in game.html, so that on beta they are asked for all at once instead of one finding the next.
@@ -14,7 +14,7 @@ import re
 import sys
 
 STAMP = re.compile(r"\?v=[0-9a-f]+")
-CODE = ("", "ui", "city", "game", "clouds", "play", "animations")      # "": the files of the viewer itself, without its other folders
+CODE = ("", "ui", "city", "game", "clouds", "play", "animations", "gpu")      # "": the files of the viewer itself, without its other folders
 TEXT = (".js", ".css", ".json")
 PAGES = ("index.html", "game.html", "animations.html", "overworld.html")
 NAMED = re.compile(r"""(['"])(\.{1,2}/[\w./-]+\.js|[\w./-]+\.css|game/data/[\w.-]+)(?:\?v=[0-9a-f]+)?\1""")
@@ -38,7 +38,7 @@ def files(root):
 
 AHEAD = re.compile(r"<!-- scripts ahead.*?-->(?:\n<script>.*?</script>)?", re.S)
 LINKS = re.compile(r"""(['"])(\.{1,2}/[\w./-]+\.js)(?:\?v=[0-9a-f]+)?\1""")
-APART = ("play/", "game/stubs/", "clouds/film.js", "clouds/switch.js")      # opened by hand only
+APART = ("play/", "game/stubs/", "clouds/film.js", "clouds/switch.js", "gpu/renderer.js")      # opened by hand only, or with gpu=1
 
 
 def scripts(root, first="game/main.js"):
