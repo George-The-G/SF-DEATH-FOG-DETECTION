@@ -30,7 +30,7 @@ export const MOVES = {
 /* which moves show a setting, and from where. Chosen by measuring how far apart the joints are with the slider at its two ends (tests_js/game/studio.test.mjs). */
 export const SHOWS = {
   stance: { moves: ['roll', 'carve'] }, strength: { moves: ['carve', 'heelUp'] }, push: { moves: ['push'], view: 'whole' }, skill: { moves: ['toe', 'link'] }, arms: { moves: ['carve', 'toe'] },
-  height: { moves: ['ollie'], view: 'jump' }, wind: { moves: ['fast', 'toeUp'] }, kick: { moves: ['heelUp', 'toe'] }, width: { moves: ['roll', 'carve'], view: 'feet' }, front: { moves: ['roll', 'heel'], view: 'feet' }, back: { moves: ['heelUp', 'toe'], view: 'feet' },
+  height: { moves: ['roll', 'carve', 'heel'], view: 'whole' }, wind: { moves: ['fast', 'toeUp'] }, kick: { moves: ['heelUp', 'toe'] }, width: { moves: ['roll', 'carve'], view: 'feet' }, front: { moves: ['roll', 'heel'], view: 'feet' }, back: { moves: ['heelUp', 'toe'], view: 'feet' },
 };
 /* where the camera stands: how much of the window's free height the picture is (m), the height looked at, the first turn round him (rad, 0 = ahead of him) and up, and how wide it has to be beside that height */
 const VIEWS = {
@@ -141,7 +141,7 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
   let shown = ''; const api = {
     bench: null,
     /// Which tab is open.
-    show(id) { tab = id; key = null; list = ['mix']; body = null; cut = true; tip = open = 0; near2 = 1; mine = false; ents.clear(); if (board) board.group.visible = shade.visible = id === 'board'; if (three) choice(false); path = null; api.bench = null; shown = ''; aim(); },
+    show(id) { tab = id; key = null; list = ['mix']; start(); body = null; cut = true; tip = open = 0; near2 = 1; mine = false; ents.clear(); if (board) board.group.visible = shade.visible = id === 'board'; if (three) choice(false); path = null; api.bench = null; shown = ''; aim(); },
     /// The row of the Skater tab that is being set, or null for a bit of everything. He goes over to its moves from where he is.
     demo(k) { if (tab !== 'skater' || k === key || (k && !SHOWS[k])) return; key = k; list = k ? SHOWS[k].moves : ['mix']; start(); aim(); },
     get doing() { if (tab !== 'skater' || !key || !body) return ''; const m = move(); return m.say + (m.free ? `, ${Math.round(body.s.speed / 0.44704)} mph` : ''); },
