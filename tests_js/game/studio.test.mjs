@@ -43,8 +43,14 @@ test('hovering, the axles are where they were measured, and leaning keeps the wh
   const { createBoard } = await import('../../site/v3/game/render/board.js'), b = createBoard(THREE), paint = { deck: 1, wheels: 2, trucks: 3 }, phi = 0.17;
   for (const shape of ['none', 'single', 'double']) {
     const build = freshBuild(shape); build.front.riser = 4; const { hw } = facts(build); assert.ok(b.set(build, paint)); assert.ok(!b.set(build, paint), 'not made again for nothing'); assert.ok(Math.abs(b.end('front') - hw.lf) < 1e-9 && Math.abs(b.end('rear') + hw.lr) < 1e-9);
-    b.lean(phi); b.group.updateMatrixWorld(true); const turns = b.group.children.filter((o) => !o.isMesh); assert.equal(turns.length, 2); assert.ok(Math.abs(heightOf(build.front) + 4 * EIGHTH - hw.front.rideHeight * 1000) < 0.02, 'half an inch of riser');
+    b.lean(phi); b.group.updateMatrixWorld(true); const turns = b.group.children.filter((o) => o.name === 'truck'); assert.equal(turns.length, 2); assert.ok(Math.abs(heightOf(build.front) + 4 * EIGHTH - hw.front.rideHeight * 1000) < 0.02, 'half an inch of riser');
     for (const o of turns) { const front = o.position.x > 0, axle = new THREE.Vector3(0, 0, 1).transformDirection(o.matrixWorld), want = Math.sin(phi) * Math.tan((build[front ? 'front' : 'rear'].angle * Math.PI) / 180); assert.ok(Math.abs(axle.y) < 1e-6); assert.ok(Math.abs(axle.x / axle.z - (front ? -want : want)) < 1e-6); }
     b.group.traverse((o) => { if (o.isMesh) assert.ok(o.geometry.attributes.position.array.every(Number.isFinite)); });
+    // a line drawn along a measure is as long as the measure
+    b.lean(0); const long = (key, end, side) => { const l = b.measure(key, end, side).lines[0]; return l[0].distanceTo(l[1]) * 1000; }, t = build.front, is = (v, w, say) => assert.ok(Math.abs(v - w) < 0.05, `${shape} ${say}: ${v} against ${w}`);
+    is(long('height', 'front'), heightOf(t), 'height'); is(long('rake', 'front'), Math.abs(t.rake), 'rake'); is(long('offset', 'front'), Math.abs(t.offset), 'offset'); is(long('kpb', 'front'), t.kpb, 'kpb'); is(long('hanger', 'front'), t.hanger, 'hanger'); is(long('riser', 'front'), 4 * EIGHTH, 'riser');
+    is(long('dia', 'front', 'rs'), t.rs.dia, 'bushing'); is(long('wheel', 'rear'), build.wheels.dia, 'wheel'); is(long('patch', 'rear'), build.wheels.patch, 'patch'); is(long('length'), build.length * 25.4, 'length'); is(long('width'), build.width * 25.4, 'width'); is(long('wb'), build.wb * 25.4, 'wheelbase'); is(long('axles'), hw.wheelbaseAxle * 1000, 'axle to axle');
+    // a tap finds the part, a wheel of glass lets it through
+    b.group.updateMatrixWorld(true); const wheel = new THREE.Raycaster(new THREE.Vector3(hw.lf, b.measure('height', 'front').lines[0][1].y - 0.02, 1), new THREE.Vector3(0, 0, -1), 0, 1); assert.deepEqual(b.hit(wheel), { part: 'wheels', end: 'front' }); b.ghost('front', 1, 1); assert.notEqual(b.hit(wheel)?.part, 'wheels'); b.ghost('front', 1, 0);
   } b.dispose(); assert.equal(b.group.children.length, 0);
 });
