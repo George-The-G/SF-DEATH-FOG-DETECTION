@@ -427,7 +427,7 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft
     U.uDeckW.value = rt.w.texture; U.uDeckN.value = rt.n.texture; U.uHiT.value = rt.hi.texture;
   }
   async function fetchIndex() {
-    if (!st.src || st.fetching) return; st.fetching = true; const src = st.src;
+    const src = st.src; if (!src || (st.fetching && (!src.index || st.fetching === src))) return; st.fetching = src; // a source that makes its own index (a level's weather) does not wait for the one before it
     try {
       const get = async () => { const r = await fetch(src.url, { cache: 'no-store' }); if (!r.ok) throw new Error('http ' + r.status); return r.json(); };
       const p = parseSky(await (src.index ? src.index() : get())); if (src !== st.src) return;
@@ -436,7 +436,7 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft
       const now = st.ms; // a newer run: keep the noise where it is
       if (st.sky && now) { const o = drift(skyBracket(st.sky.frames, now), now), n = drift(skyBracket(p.frames, now), now); st.off = [st.off[0] + o[0] - n[0], st.off[1] + o[1] - n[1]]; }
       st.sky = p; st.bad = false; st.failed.clear(); st.sig = '';
-    } catch (e) { if (!st.sky) st.bad = true; } finally { st.fetching = false; }
+    } catch (e) { if (!st.sky && (src === st.src || !src.index)) st.bad = true; } finally { if (st.fetching === src) st.fetching = false; }
   }
   function load(f) {
     if (st.tex.has(f.file) || st.pending.has(f.file) || st.failed.has(f.file)) return;
