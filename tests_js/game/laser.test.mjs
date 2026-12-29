@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { landmarkParts } from '../../site/v3/city/landmarks.js';
 import { COLS, filesOf, loadLaser, loadLaserGround, parseGround, parse, parseTrees, parseWires, plantTrees, hangWires, simple, solidOf, together, unpack, wallsOf } from '../../site/v3/city/laser.js';
@@ -148,4 +149,16 @@ test('only beta loads it, and the wall shader still has the places it changes', 
   const vs = text('game/render/city.js'); for (const s of ['vRoofAt = p.xz * sc.xz; vSize = sc.xzy;', 'instanceMatrix[3].xz', 'if (p.y < .5) p.y =']) assert.ok(vs.includes(s), s);
   const mat = { isShaderMaterial: true, vertexShader: 'void main(){ hs(instanceMatrix[3].xz); vRoofAt = p.xz * sc.xz; vSize = sc.xzy; }', uniforms: {}, clone() { return { ...this }; } }, m = together(mat, true);
   assert.equal(m.uniforms, mat.uniforms); assert.match(m.vertexShader, /attribute vec2 aHome[\s\S]*hs\(aHome\)[\s\S]*vTop = 1000\.;\s*\}$/);
+});
+
+const T3 = process.env.THREE_PATH;
+test('far squares are drawn together: whatever comes and goes, each far one is there once with its own colors, and nothing of the others', { skip: T3 && existsSync(T3) ? false : 'needs THREE_PATH' }, async () => {
+  const THREE = await import(pathToFileURL(T3).href), group = L.build({ THREE }), tiles = group.userData.lod, spot = (m, i) => [...m.instanceMatrix.array.subarray(i * 16, i * 16 + 16), ...m.instanceColor.array.subarray(i * 3, i * 3 + 3)].join();
+  const near = new Set(tiles.flatMap((t) => t.near)), far = group.children.filter((o) => !near.has(o)); assert.ok(far.length * 5 < tiles.length, `${far.length} for ${tiles.length} squares`); assert.ok(far.every((o) => !o.visible));
+  const check = () => {
+    const want = tiles.filter((t) => t.far[0].visible).flatMap((t) => t.near.flatMap((m) => Array.from({ length: m.count }, (_, i) => spot(m, i)))).sort(), got = far.filter((o) => o.visible).flatMap((o) => Array.from({ length: o.count }, (_, i) => spot(o, i))).sort(); assert.equal(got.length, want.length); assert.ok(got.every((v, i) => v === want[i]));
+    for (const t of tiles) if (t.far[0].visible) assert.ok(far.some((o) => o.visible && t.near.every((m) => o.boundingSphere.center.distanceTo(m.boundingSphere.center) + m.boundingSphere.radius <= o.boundingSphere.radius + .1)), 'in view when its square is'); return want.length;
+  };
+  const set = (f) => tiles.forEach((t, i) => { for (const m of t.far) m.visible = f(i); }); let k = 7; const some = () => (k = (k * 16807) % 2147483647) % 3 === 0;
+  set((i) => i % 5 === 0); assert.ok(check() > 1000); for (let n = 0; n < 3; n++) { set(some); check(); } set(() => true); assert.equal(check(), tiles.reduce((n, t) => n + t.near.reduce((q, m) => q + m.count, 0), 0)); set(() => true); set(some); check(); set(() => false); assert.equal(check(), 0); assert.ok(far.every((o) => !o.visible));
 });

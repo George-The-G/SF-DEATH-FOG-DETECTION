@@ -16,6 +16,7 @@ import { FLAT, GABLE_U, GABLE_V, HIP, SHED_U, SHED_V, ROUND, SOLID, COLS, solidO
 export { COLS, solidOf, unpack, wallsOf, parse } from './laser_parts.js';
 
 const FINE = 750;                      // m: squares nearer to the camera than this get all their parts
+const FAR_BLOCK = 1500;                // m: so much of the far city is drawn at once, a multiple of the squares' 500
 
 /// For farther out: a building whose parts are about equally high and fill their common outline becomes one block; of the others the larger parts stay, as blocks.
 export function simple({ parts: P }) {
@@ -182,9 +183,10 @@ export function together(mat, roof = false, solid = false) {
   return m;
 }
 
+/// block: m of far city in one draw; 0 = every far mesh by itself, as before, to time the difference.
 /// later: start empty; the squares come one by one through userData.add(square) (overworld_build.js), and there are no numbers for the bus camera.
 /// ground(x, z): the lowest ground drawn at a place (world.foot); every wall then goes down into it. Without it they end at the measured foot, and dress() brings a material that takes them SINK deeper.
-export function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false, ground = null, later = false }) {
+export function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false, ground = null, later = false, block = FAR_BLOCK }) {
   const G = shapes(THREE), group = Object.assign(new THREE.Group(), { name: 'buildings' }), tiles = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), size = new THREE.Vector3();
   const lo = new THREE.Color(warm ? 0xb5a694 : 0x56647f), hi = new THREE.Color(warm ? 0xe8e3d8 : 0xaabcdf), col = new THREE.Color(), hips = [.2, .4, .6, .8, 1].map((k) => [k, G.hip(k)]);
   let wall = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: warm ? 0x050504 : 0x0b1224 }), slope = warm ? new THREE.MeshLambertMaterial({ color: 0x8f7a68, emissive: 0x040302 }) : wall, solid = new THREE.MeshLambertMaterial({ color: warm ? 0xf2eee6 : 0xffffff, emissive: warm ? 0x060605 : 0x0b1224 }); const matFar = wall.clone(); matFar.color.setScalar(farTint); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = matFar.polygonOffsetUnits = -1;
@@ -211,10 +213,22 @@ export function build(squares, { THREE, far: lod = true, farTint = .92, warm = f
     return Object.entries(L).filter(([, l]) => l.length).map(([k, l]) => mesh(l, k in G ? G[k] : hips[k][1], home, k !== 'box' && k !== 'round' && !caps[k], caps[k]));
   }
 
+  /// Far away every part is the same plain shape, so all far squares of a stretch of `block` are drawn at once: on a street with a wide view the far ones were more than half of all draws, square by square.
+  const blocks = new Map(); function afar(q, near) { // -> what stands for the square's far parts: only `visible` can be set
+    const key = block ? `${Math.floor(q.x0 / block)},${Math.floor(q.y0 / block)}` : blocks.size, own = { near, n: near.reduce((n, m) => n + m.count, 0), ball: near.slice(1).reduce((b, m) => b.union(m.boundingSphere), near[0].boundingSphere.clone()) }; let B = blocks.get(key);
+    if (!B) { const g = new THREE.BufferGeometry(); for (const k in G.far.attributes) g.setAttribute(k, G.far.attributes[k]); g.setIndex(G.far.index); g.boundingSphere = G.far.boundingSphere; blocks.set(key, B = { room: 0, shown: [], mesh: new THREE.InstancedMesh(g, matFar, 0) }); B.mesh.boundingSphere = new THREE.Sphere(); B.mesh.matrixAutoUpdate = false; B.mesh.visible = false; group.add(B.mesh); }
+    B.room += own.n; const { mesh: f, shown } = B, put = (o, at) => { for (const m of o.near) { f.instanceMatrix.array.set(m.instanceMatrix.array, at * 16); f.instanceColor.array.set(m.instanceColor.array, at * 3); at += m.count; } return at; };
+    const laid = (from, at) => { // everything from shown[from] on anew
+      if (f.instanceMatrix.count < B.room) { f.dispose(); f.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(B.room * 16), 16); f.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(B.room * 3), 3); from = at = 0; }
+      for (const o of shown.slice(from)) at = put(o, at); f.count = at; f.visible = at > 0; if (!at) return; f.instanceMatrix.needsUpdate = f.instanceColor.needsUpdate = true; f.boundingSphere.copy(shown[0].ball); for (const o of shown) f.boundingSphere.union(o.ball);
+    };
+    return { get visible() { return shown.includes(own); }, set visible(v) { const i = shown.indexOf(own); if (v === i >= 0) return; if (v) { shown.push(own); laid(shown.length - 1, f.count); } else { shown.splice(i, 1); laid(i, shown.slice(0, i).reduce((n, o) => n + o.n, 0)); } } };
+  }
+
   const add = (q) => {
     const plain = simple(q); if (!plain.length) return; const near = meshes(plain, q); let hmax = 0, ymin = Infinity; for (let k = 0; k < plain.length; k += COLS) { hmax = Math.max(hmax, plain[k + 5] + (plain[k + 7] >= SOLID ? plain[k + 6] : 0)); ymin = Math.min(ymin, q.foot[plain[k + 8]] || 0); } for (const m of near) { m.visible = true; group.add(m); }
     const t = { x0: q.x0, x1: q.x0 + 500, z0: -q.y0 - 500, z1: -q.y0, yBase: Number.isFinite(ymin) ? ymin : 0, near, far: [], isFar: false, hmax, plain: near, q, fine: null };
-    if (lod) for (const m of near) { const f = new THREE.InstancedMesh(G.far, matFar, m.count); f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.instanceColor; f.boundingSphere = m.boundingSphere; f.matrixAutoUpdate = false; f.visible = false; group.add(f); t.far.push(f); }
+    if (lod) for (const l of block ? [near] : near.map((m) => [m])) t.far.push(afar(q, l));
     tiles.push(t);
   };
   if (later) group.userData.add = add; else squares.forEach(add);
