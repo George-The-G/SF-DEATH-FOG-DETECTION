@@ -14,6 +14,7 @@ test('publishing beta reaches only its own Worker, from the side branch', async 
   for (const k of ['routes', 'triggers', 'd1_databases', 'services', 'account_id', 'env']) assert.throws(() => inspect({ ...c, [k]: [] }), /not allowed/);
   const yml = await text('.github/workflows/beta.yml'), on = yml.slice(yml.indexOf('\non:'), yml.indexOf('\npermissions:'));
   assert.match(on, /branches: \["claude\/project-thread-3tee9c"\]/); assert.doesNotMatch(on, /pull_request|workflow_run|dispatch/);
+  assert.match(yml.slice(yml.indexOf('group: beta\n')), /^group: beta\n\s+cancel-in-progress: false/, 'merges in a row must not keep beta from ever being published');
   assert.equal(yml.match(/secrets\./g).length, 1); assert.doesNotMatch(yml, /pages: write|contents: write|actions: write/);
 });
 
