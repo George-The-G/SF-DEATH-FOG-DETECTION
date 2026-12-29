@@ -30,7 +30,7 @@ Trucks are given in the tuning page's fields (mm, degrees, turns). Extra here: `
 - **Rake** adds height and stability upright, and changes nothing about the turn, as geometry says.
 - **Tightening the nut** stiffens the truck and costs turn: 0.89 degrees per degree of lean at finger tight, 0.77 at three turns.
 - **Bolts to kingpin** only moves the axle, so it only changes the wheelbase.
-- **Lean ends at the wheel on the deck**, not at metal, for every truck here on a 9.5 in deck with 72 mm wheels: 17 degrees for the cast trucks, 14 and 9 for the ZM-1. Those are ridden on narrower decks or with risers. Metal follows at about 28 degrees in the cast ones, the kingpin meeting its hole, which rests on a guess.
+- **Lean ends at the wheel on the deck**, not at metal, for every truck here on a 9.5 in deck with 72 mm wheels: 17 degrees for the cast trucks, 14 and 9 for the ZM-1, whose rear is taken here without the 8.5 mm riser the race board has under it. They are ridden on narrower decks too. Metal follows at about 28 degrees in the cast ones, the kingpin meeting its hole, which rests on a guess.
 - The tuning page lets the nut go to 16 turns. That is 17 mm, more than a bushing. About 4 is the most that makes sense.
 
 ## Checks
