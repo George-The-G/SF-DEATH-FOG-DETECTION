@@ -21,7 +21,7 @@ function createGrounds({ THREE, scene, line }) {
   let one = null, had = null, map = null, twin = null; const made = new Map();
   const of = (c) => { const P = one.parts; if (!c.real || c.real === had) return P.grounds[0]; if (!made.has(c)) made.set(c, P.addGround(c.real)); return made.get(c); };
   return {
-    start(v) { one = v.one; map = one.terrain(); had = v.world.photo || null; },
+    start(v, real) { one = v.one; map = one.terrain(); had = real; },
     /// Every frame: a's ground, and b's beside it.
     show(a, b) {
       if (!one || !map) return; const A = of(a), B = b && of(b); map.material = A.far; const two = !!B && B !== A;
@@ -60,7 +60,7 @@ export function createPair(host) {
   }
   const draw = host.fog.renderFrame; let counted = null;
   host.fog.renderFrame = (...x) => {
-    if (a && settle.done && (a.real || (b && b.real) || grounds)) { if (!grounds) { if (!line) line = createCut(THREE, renderer); grounds = createGrounds({ THREE, scene, line }); grounds.start(settle.done); } grounds.show(a, b); }
+    if (a && settle.done && (a.real || (b && b.real) || grounds)) { if (!grounds) { if (!line) line = createCut(THREE, renderer); grounds = createGrounds({ THREE, scene, line }); grounds.start(settle.done, first().real); } grounds.show(a, b); }
     if (b) frame(); if (!counted) return draw(...x);
     const I = renderer.info; I.autoReset = false; I.reset(); try { draw(...x); } finally { counted({ triangles: I.render.triangles, calls: I.render.calls, shapes: I.memory.geometries }); counted = null; I.autoReset = true; } // a picture is drawn in several steps: count them all
   };
