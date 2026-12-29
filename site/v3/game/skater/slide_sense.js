@@ -68,7 +68,7 @@ export function sense(intent, w, r, b, p = WEIGHTS) {
   if (w.far && !w.round && turn * lean > 0 && Math.abs(turn) > OVER.on && Math.abs(lean) > 0.2 && (!w.side || across < LOOSE[0] + LOOSE[1]) && !w.left) {
     w.side = lean > 0 ? 1 : -1; w.since = 0; w.kick = Math.min(1, Math.abs(turn) / 4); w.left = KICK;
   }
-  if (w.angle && Math.abs(lean) > 0.2) intent = { ...intent, edge: lean > 0 ? 1 : -1 }; // the side his hand is on
+  if (w.angle && Math.abs(lean) > 0.05) intent = { ...intent, edge: lean > 0 ? 1 : -1 }; // the side his hand is on
   if (w.side) w.last = w.side; else if (Math.abs(b.slide) > 0.25) w.last = b.slide > 0 ? 1 : -1; else if (Math.abs(lean) > 0.1) w.last = lean > 0 ? 1 : -1;
   // In a plain carve the thumb goes straight to the body.
   if (!w.side && Math.abs(b.slide) <= 0.2 && !(w.since < 60 && Math.abs(r.balanceErr) > 0.3)) return intent;
