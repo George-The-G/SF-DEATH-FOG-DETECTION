@@ -4,7 +4,8 @@ import { VIEW_EX } from './scale.js';
 
 const HEAD = 0.035, GROOVE = 0.08, SLIT = 0.06;     // m: the rail's head to both sides of its line, how far the groove for the flange reaches inwards, half the steel with the cable's slot in it
 const LIFT = 0.012, LOOK = 1, FLAT = 0.008, SPAN = 24, CELL = 8; // m: over the street; how often its height is looked at, how far a strip may be off it, the longest piece; look-up squares
-const BED = 1.7, BED_UP = 0.06;                    // m: half the pavement of a track that runs beside the street, where there would be grass, and how far it is over the ground
+const STEP = 1.5;                                   // m: the surface does not jump farther than this beside a track
+const BED = 1.95, BED_UP = 0.06;                    // m: half the pavement of a track that runs beside the street, where there would be grass, and how far it is over the ground
 const ZERO4 = [0, 0, 0, 0], ZERO2 = [0, 0], RANK = 6; // over every street where they compete for the same pixel
 export const CODE = -5;                            // in place of a half width: roads.js paints these by it
 
@@ -25,11 +26,16 @@ export function buildTracks(M, list, world, first, count, own) {
   if (!list.length) return; const top = drawnTop(M, list), U = {}, g = world.graph, mine = new Set(own), others = new Set(); let e = first, s0 = 0; const done = new Map();
   for (let q = first; q < first + count; q++) for (const n of [g.edgeA[q], g.edgeB[q]]) if (!mine.has(n)) others.add(n); // junctions that the next tile draws
   const pad = (x, z, y) => { let h = -Infinity; for (const n of others) { const dx = x - g.nodeX[n], dz = z - g.nodeZ[n]; if (Math.abs(dx) > g.nodeR[n] || Math.abs(dz) > g.nodeR[n] || world.road.pads.inside(n, dx, dz) < 0) continue; const v = g.nodeY[n] + g.nodeGx[n] * dx + g.nodeGz[n] * dz; if (Math.abs(v - y) < 1) h = Math.max(h, v); } return h; };
-  let bare = false; const high = (x, z, tx, tz, y) => { const u = world.surface(x, z, tx, tz, U, y); if (u.edge >= 0) { e = u.edge; s0 = u.s; } bare = !(u.onRoad || u.paved); return Math.max(u.y, top(x, z, u.y), pad(x, z, u.y)) + (bare ? BED_UP + LIFT : LIFT); };
+  let bare = false; const high = (x, z, tx, tz, y) => { const u = world.surface(x, z, tx, tz, U, y); if (u.edge >= 0) { e = u.edge; s0 = u.s; } bare = !(u.onRoad || u.paved); if (Math.abs(u.y - y) > STEP) return y + LIFT; /* the edge of a bridge overhead */ return Math.max(u.y, top(x, z, u.y), pad(x, z, u.y)) + LIFT; };
+  /// Where grass would lie under a track, between its rails or at one of them: how high its bed's top is, the same all across. null: street or pavement all the way.
+  const beds = new Map(), bedAt = (t, i, q, n, dx, dz, y) => {
+    let l = beds.get(t.p[i]); if (!l) beds.set(t.p[i], l = new Map()); const key = q / n; if (l.has(key)) return l.get(key); const [cx, cz] = t.p[i], [ex, ez] = t.p[i + 1], L = Math.hypot(dx, dz) || 1, h = GAUGE[t.kind] / 2; let grass = false, m = -Infinity;
+    for (const o of [0, h, -h]) { const v = high(cx + key * (ex - cx) - dz / L * o, cz + key * (ez - cz) + dx / L * o, dx, dz, y); m = Math.max(m, v - LIFT); grass ||= bare; } const out = grass ? m + BED_UP : null; l.set(key, out); return out;
+  };
   const linesOf = (t) => { let l = done.get(t); if (!l) { const g = GAUGE[t.kind] / 2, w = [[g + HEAD, g - GROOVE, 0], [-g - HEAD, -g + GROOVE, 0]]; if (t.kind) w.push([-SLIT, SLIT, 1]); w.push([-BED, BED, 2]); done.set(t, l = w.map(([a, b, k]) => ({ a: beside(t.p, a), b: beside(t.p, b), k }))); } return l; };
   for (const { t, i } of list) for (const { a, b, k } of linesOf(t)) {
     const [ax, az] = a[i], [bx, bz] = b[i], dx = a[i + 1][0] - ax, dz = a[i + 1][1] - az, ex = b[i + 1][0] - bx, ez = b[i + 1][1] - bz, L = Math.hypot(dx, dz) || 1, n = Math.max(1, Math.ceil(L / LOOK)), Y = [], rank = k === 2 ? RANK - 1 : RANK;
-    let ya, yb; for (let q = 0; q <= n; q++) { const f = q / n; ya = high(ax + f * dx, az + f * dz, dx, dz, ya); yb = high(bx + f * ex, bz + f * ez, dx, dz, yb); if (bare) { const [cx, cz] = t.p[i], [dx1, dz1] = t.p[i + 1]; const c = high(cx + f * (dx1 - cx), cz + f * (dz1 - cz), dx, dz, ya); if (bare) ya = yb = c; } Y.push([ya, yb, e, s0, bare]); ya -= LIFT; yb -= LIFT; }
+    let ya = t.y[i], yb = ya; for (let q = 0; q <= n; q++) { const f = q / n; ya = high(ax + f * dx, az + f * dz, dx, dz, ya); yb = high(bx + f * ex, bz + f * ez, dx, dz, yb); const c = bedAt(t, i, q, n, dx, dz, ya); if (c !== null) ya = yb = c + LIFT; Y.push([ya, yb, e, s0, c !== null]); ya -= LIFT; yb -= LIFT; }
     if (k === 2) { if (!Y.some((y) => y[4])) continue; for (const y of Y) { y[0] -= LIFT; y[1] -= LIFT; } }
     const put = (q) => { const f = q / n, [y, w, edge, s] = Y[q], v = M.vert(ax + f * dx, y * VIEW_EX, az + f * dz, 0, 0, k === 2 ? [0.75, f * L, -1, 0] : [0, f * L, CODE, k], ZERO4, ZERO2, edge, s, undefined, rank); M.vert(bx + f * ex, w * VIEW_EX, bz + f * ez, 0, 0, k === 2 ? [0.75, f * L, -1, 0] : [1, f * L, CODE, k], ZERO4, ZERO2, edge, s, undefined, rank); return v; };
     let from = 0, last = put(0); while (from < n) { // as far as one straight piece goes

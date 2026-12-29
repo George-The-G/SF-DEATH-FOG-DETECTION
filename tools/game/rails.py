@@ -251,7 +251,7 @@ def shown(r, dip, street, dives):
     cut = np.nan_to_num(dip, nan=0) < -0.7
     if dives:
         line = cKDTree(r[:, :2])
-        at = {k: np.array([i for d, i in zip(*line.query(q)) if d < 40], int) for k, q in STATIONS.items()}
+        at = {k: np.array([i for d, i in zip(*line.query(q)) if d < (18 if k == "platform" else 40)], int) for k, q in STATIONS.items()}
         deck = at["platform"]
         if len(deck):
             lo, hi = deck.min(), deck.max()
@@ -259,7 +259,7 @@ def shown(r, dip, street, dives):
             for a, b in runs(np.isnan(dip)):
                 mark[a:b] |= b - a > 1  # no pavement for 16 m: the ramp's walls
             for end, way in ((lo, -1), (hi, 1)):
-                door = [i for i in at["door"] if 0 < (i - end) * way * STEP < 900]
+                door = [i for i in at["door"] if 0 < (i - end) * way * STEP < 1200]
                 if door:  # the tunnel's mouth is at a station's door
                     i = max(door, key=lambda i: (i - end) * way)
                 else:
@@ -314,20 +314,20 @@ def tracks(M):
             if key not in M:
                 continue
             _, r, o, apart, alone, dip, _ = M[key]
-            keep, fine = shown(r, dip, TREE, LINES[line][1]), even(R[key], 2)
+            keep, fine = shown(r, dip, TREE, LINES[line][1]), even(R[key], 1)
             k = np.linspace(0, len(r) - 1, len(fine))
             at = lambda v: np.interp(k, np.arange(len(r)), v)  # noqa: B023, E731
-            p = nd.gaussian_filter1d(fine[:, :2], 1.5, axis=0, mode="nearest")
+            p = nd.gaussian_filter1d(fine[:, :2], 3, axis=0, mode="nearest")
             here, one = keep[k.round().astype(int)], alone[k.round().astype(int)]
             for side in (0, -1, 1):
                 if side and key[1] == "O":
                     continue  # both tracks came with the way in
-                t = beside(p, at(o) + side * at(apart) / 2)
+                t = nd.gaussian_filter1d(beside(p, at(o) + side * at(apart) / 2), 2.5, axis=0, mode="nearest")  # the inner track of a tight bend is round too
                 m = here & (one if side == 0 else ~one)
                 if laid[kind]:
                     near = cKDTree(np.vstack(laid[kind])).query(t)[0] < 2
-                    m &= ~nd.binary_opening(near, iterations=6)  # a track that is there already; a crossing is not one
-                new = [t[max(0, a - 1) : b + 1] for a, b in runs(m) if b - a > 15]
+                    m &= ~nd.binary_opening(near, iterations=12)  # a track that is there already; a crossing is not one
+                new = [t[max(0, a - 1) : b + 1] for a, b in runs(m) if b - a > 30]
                 out += [(kind, fewer(q)) for q in new]
                 laid[kind] += new
     return out

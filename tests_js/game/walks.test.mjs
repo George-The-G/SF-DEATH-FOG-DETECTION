@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
 import { APRON, FLARE, LIP, createWalks, parseDriveways, walkWidth } from '../../site/v3/game/world/walks.js';
+import { createRails } from '../../site/v3/game/world/rails.js';
 import { KERB_M } from '../../site/v3/game/world/roads.js';
 import { parkedOn } from '../../site/v3/game/world/parking.js';
 import { createBody } from '../../site/v3/game/skater/player2.js';
@@ -83,3 +84,12 @@ test('the wall between two roadways stops him on the upper one and on the lower 
     if (!(H.hits > 0 && Math.abs(at.lat) < lat - 0.3)) miss++; // in a hairpin the other end of the same street may be meant
   } assert.ok(miss <= (up + low) * 0.01, `${miss} missed`); assert.ok(up > 60 && low > 60 && free > 1000, `${up} ${low} ${free}`);
 });
+
+test('a sidewalk with a track of Muni on it is level with the street, eases back to its kerb, and only there', () => {
+  const p = []; for (let s = mid - 12; s <= mid + 12; s += 4) { spot(s, hw + 1.5); p.push([P.x, P.z]); } const w = createWorld(data), k = createWalks(w), before = [mid, mid + 15, mid + 40].map((s) => under(s, 1.5, w).lift); createRails(w, [{ kind: 0, p }]);
+  assert.ok(Math.abs(before[0] - KERB_M) < 1e-6); const at = (s) => under(s, 1.5, w), r = at(mid); assert.equal(r.lift, 0); assert.ok(r.paved && !r.onRoad);
+  const rising = [13, 15, 17, 19].map((d) => at(mid + d).lift); for (let i = 1; i < rising.length; i++) assert.ok(rising[i] >= rising[i - 1] && rising[i] - rising[i - 1] < 0.05); assert.ok(rising[1] > 0 && rising[1] < KERB_M, `${rising}`);
+  assert.ok(Math.abs(at(mid + 25).lift - KERB_M) < 1e-6); spot(mid, -hw - 1.5); const other = w.surface(P.x, P.z, P.tx, P.tz, {}).lift; assert.ok(Math.abs(other - plainWalk(mid)) < 1e-6);
+  const b = k.bends(e); assert.ok(b.length >= 4 && b.every((s) => Math.abs(s - mid) < 24), `${b}`); assert.deepEqual(walks.bends(e), []);
+});
+function plainWalk(s) { const w = createWorld(data); createWalks(w); spot(s, -hw - 1.5); return w.surface(P.x, P.z, P.tx, P.tz, {}).lift; }

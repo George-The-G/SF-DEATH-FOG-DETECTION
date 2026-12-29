@@ -40,3 +40,14 @@ test('two rails of a track are a gauge apart', () => {
   const w = createWorld(data), [, , p] = some[0], R = createRails(w, [{ kind: 1, p: p.slice(0, 2) }]), M = builder(); buildTracks(M, R.of(0, g.nEdges), w, 0, g.nEdges, []); const outer = M.A.map((a, i) => [a, i]).filter(([a]) => a[2] === CODE && a[3] === 0 && a[0] === 0 && a[1] === 0).map(([, i]) => i * 3); assert.equal(outer.length, 2);
   const d = Math.hypot(M.pos[outer[0]] - M.pos[outer[1]], M.pos[outer[0] + 2] - M.pos[outer[1] + 2]); assert.ok(Math.abs(d - GAUGE[1] - 0.07) < 1e-3, `${d}`);
 });
+
+test('how far a track is, and nothing beyond what was asked for', () => {
+  const R = createRails(createWorld(data), [{ kind: 0, p: [[100, 100], [160, 100]] }]); assert.ok(Math.abs(R.dist(130, 103, 5) - 3) < 1e-9); assert.ok(Math.abs(R.dist(164, 103, 6) - 5) < 1e-9); assert.equal(R.dist(130, 106, 5), Infinity); assert.equal(R.dist(-5000, 0, 5), Infinity);
+});
+
+test('a track does not climb an edge in the ground, and stays under a bridge', () => {
+  const w = createWorld(data), [, , p] = some[0], a = p[0], b = p[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), far = [a, [a[0] + (b[0] - a[0]) / L * 60, a[1] + (b[1] - a[1]) / L * 60]], along = (x, z) => ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / L;
+  const made = (y) => { const v = { ...w, surface: (x, z, hx, hz, o = {}, hint) => Object.assign(o, { y: y(along(x, z), hint), lift: 0 }) }; return createRails(v, [{ kind: 0, p: far }]).of(0, g.nEdges); }, length = (l) => l.reduce((n, { t, i }) => n + Math.hypot(t.p[i + 1][0] - t.p[i][0], t.p[i + 1][1] - t.p[i][1]), 0);
+  assert.ok(Math.abs(length(made(() => 5)) - 60) < 0.01); const cliff = length(made((s) => (s < 30 ? 5 : 15))); assert.ok(cliff > 40 && cliff < 56, `${cliff}`);
+  const under = made((s, hint) => (s > 25 && s < 35 && !(Math.abs(5 - hint) < 5) ? 15 : 5)); assert.ok(Math.abs(length(under) - 60) < 0.01); assert.ok(under.every(({ t }) => t.y.every((y) => y === 5)));
+});
