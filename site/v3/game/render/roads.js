@@ -171,7 +171,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     const kerbH = rural ? -0.02 : KERB, dropOut = rural ? -0.20 : 0;
     const gndAt = (x, z) => (world.terrain && world.terrain.at ? world.terrain.at(x, z) : NaN), footAt = world.foot || gndAt; // the ground itself; the lowest that is drawn there, near or far
     /// How deep the skirt goes at a place (m). In a level down to the ground, however far that is: in a hairpin the lower road takes the ground away from under the upper one, whose underside would show.
-    let deck = false; const hem = (x, z, y) => { const gap = rural && !deck ? y - footAt(x, z) + 0.4 : 0; return gap > SKIRT ? Math.min(gap, 18) : SKIRT; };
+    let deck = false; const hem = (x, z, y) => { const gap = !deck ? y - footAt(x, z) + 0.4 : 0; return gap > SKIRT ? Math.min(gap, 18) : SKIRT; };
     /// Emit a solid 3D timber guardrail post (4-sided box + top cap) rooted into the shoulder behind the W-beam.
     const emitPost = (x, yBase, z, tx, tz, ox, oz, e, s) => {
       const r = 0.075, low = (footAt(x, z) - ROOT) * VIEW_EX, y0 = low < yBase - 0.42 ? low : yBase - 0.42, y1 = yBase + 0.84;

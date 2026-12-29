@@ -1,5 +1,5 @@
 /* Spike: the laser city with the streets' real widths (curbs.py), as a variant for the playground, from the files in git alone: no laser data needed.
-     DEATHFOG_DATA=<folder with raw/ and grids/> node spikes/pointcloud/widths.mjs <name> [x0,z0,x1,z1] [--smooth]      without a box: the whole city; --smooth: round bends (docs/journal/city/smooth.md)
+     DEATHFOG_DATA=<folder with raw/ and grids/> node spikes/pointcloud/widths.mjs <name> [x0,z0,x1,z1] [--smooth] [--heights <file of street_heights.py>]      without a box: the whole city; --smooth: round bends (docs/journal/city/smooth.md)
    1. saves what the city has today: its street and ground files, the walls beside the streets, and the height of its streets and sidewalks every 2 m
    2. widths.py builds the streets again with the new widths on those heights; outside the box every street stays as it is, to the byte
    3. finds the parts of buildings that stand across a street, says how free the streets are before and after, and writes the variant (variant.mjs)
@@ -18,7 +18,7 @@ import { createWalls, groundWalls } from '../../site/v3/game/world/walls.js';
 import { trimCity } from './trim.mjs';
 import { press } from './variant.mjs';
 
-const args = process.argv.slice(2), smooth = args.includes('--smooth') ? ['--smooth'] : [], [name, box] = args.filter((a) => a !== '--smooth'), dd = process.env.DEATHFOG_DATA, site = new URL('../../site/v3/', import.meta.url), cut = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+const args = process.argv.slice(2), at = args.indexOf('--heights'), more = at < 0 ? [] : args.splice(at, 2), smooth = [...(args.includes('--smooth') ? ['--smooth'] : []), ...more], [name, box] = args.filter((a) => a !== '--smooth'), dd = process.env.DEATHFOG_DATA, site = new URL('../../site/v3/', import.meta.url), cut = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
 if (!name || !dd) { console.error('usage: DEATHFOG_DATA=<folder> node spikes/pointcloud/widths.mjs <name> [x0,z0,x1,z1]'); process.exit(2); }
 const open = (p) => gunzipSync(readFileSync(new URL(p, site))), raw = async (p) => cut(readFileSync(new URL(p, site))), work = join(dd, 'widths', name), was = join(work, 'was'), now = join(work, 'now'); mkdirSync(was, { recursive: true }); mkdirSync(now, { recursive: true });
 const land = await loadLaserGround(raw), names = [...land.keys()], file = open(own.FILE), today = parse(cut(file)), worldOf = async (files, passages, city = today) => { const d = await loadWorld({ base: files === land ? 'was|' : 'now|' /* it keeps the streets of a base */, read: async (u) => { const p = u.split('|')[1]; return files.get(p) || raw(p); } }); d.walls = wallsOf(city.squares); d.graph = Object.assign(Object.create(Object.getPrototypeOf(d.graph)), d.graph, { passages }); return createWorld(d); };

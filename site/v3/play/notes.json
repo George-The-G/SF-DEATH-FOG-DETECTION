@@ -106,6 +106,19 @@
    "decision": "Replaced by the laser city with tapered shapes. Kept in the playground as a comparison.",
    "file": "docs/journal/city/boxes.md"
   },
+  "heights": {
+   "name": "Street heights from closer laser points",
+   "where": "Playground only, one part of the city: Golden Gate Heights, 1.3 by 1.9 km",
+   "date": "2026-12-29",
+   "status": "open",
+   "how": "The city with real street widths, and streets that take their height straight from the laser survey every 1.5 m, eased over 3 m. Before, they took it from a ground grid with one point every 10 m, eased over 9 m. Junctions may tilt as much as they do in reality, up to 18 %. Along the edge of the area it fades into the streets of today.",
+   "good": "Flat turns steep as suddenly as in reality, crests and blocks have their true shape, and two roadways side by side have their true difference in height with a wall between them. 14th Avenue loses a steep stretch that was never there.",
+   "bad": "Only this part of the city so far; the rest needs a pass over the laser survey for every street. The ground beside the streets is still the 10 m grid.",
+   "score": "Streets lie 1 cm off the survey (middle value), 10 cm before; 95 % within 11 cm, 75 cm before. Where flat turns steep, the slope changes by 9.4 points, 5.7 before, 9.7 in reality. No bigger street file.",
+   "looks": "George has not seen it yet.",
+   "decision": "George, 2026-12-29, asked whether closer laser points can bring out San Francisco's sudden changes from flat to steep. Playground first.",
+   "file": "docs/journal/city/heights.md"
+  },
   "laser": {
    "name": "Laser city",
    "where": "On the live site and beta since 2026-12-25, with \"More shapes\" and \"Joined freeways\"",
