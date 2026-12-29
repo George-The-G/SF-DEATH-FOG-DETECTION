@@ -9,9 +9,11 @@ import { madeUp } from '../../../site/v3/clouds/madeup.js';
 import { createSky } from '../../../site/v3/game/render/sky.js';
 import { VIEW_EX } from '../../../site/v3/game/render/scale.js';
 import { portTHREE, likeWebGL } from './pass.js';
+import * as GAME from '../../../site/v3/gpu/three.js';
+import { createGPURenderer } from '../../../site/v3/gpu/renderer.js';
 
 export const SIZE = [550, 1050], VERSION = 2, PICTURES = 8;
-export const WAYS = [['today', 'Today\'s renderer'], ['webgpu', 'WebGPU'], ['quick', 'WebGPU, faster'], ['fallback', 'WebGL fallback of the new renderer']];
+export const WAYS = [['today', 'Today\'s renderer'], ['webgpu', 'WebGPU'], ['quick', 'WebGPU, faster'], ['fallback', 'WebGL fallback of the new renderer'], ['game', 'WebGPU as in the game'], ['gamegl', 'The game\'s fallback']];
 const WHEN = Date.UTC(2026, 11, 28, 23, 0), now = () => performance.now(), nap = (ms) => new Promise((ok) => setTimeout(ok, ms)); // three in the afternoon
 const road = (k) => POSES[k].poses.slice(0, PICTURES);
 /* where the camera is and how high the fog reaches (m above the sea) */
@@ -41,12 +43,13 @@ export const STEPS = ['march', 'blend', 'last'];
 const stepOf = (scene) => { const u = scene.children[0]?.material?.uniforms; return !u ? '' : u.uNewD ? 'blend' : u.uDeckW ? 'march' : u.uScene ? 'last' : ''; };
 
 async function engine(kind, level, shots, { offscreen, passes: all, quick, onMissing }) {
-  const passes = kind === 'quick' ? { ...all, ...quick } : all, old = kind === 'today', gpu = kind === 'webgpu' || kind === 'quick', canvas = document.createElement('canvas'); [canvas.width, canvas.height] = SIZE; canvas.style.cssText = 'height:100%;max-width:100%;display:block;margin:auto'; let R, T, target = null;
+  const passes = kind === 'quick' ? { ...all, ...quick } : all, old = kind === 'today', inGame = kind === 'game' || kind === 'gamegl', gpu = kind === 'webgpu' || kind === 'quick' || kind === 'game', canvas = document.createElement('canvas'); [canvas.width, canvas.height] = SIZE; canvas.style.cssText = 'height:100%;max-width:100%;display:block;margin:auto'; let R, T, target = null;
   if (old) { T = OLD; if (globalThis.__shaders) T = { ...OLD, ShaderMaterial: class extends OLD.ShaderMaterial { constructor(p) { super(p); globalThis.__shaders.push({ fs: p.fragmentShader, defines: p.defines || {} }); } } }; R = new OLD.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'high-performance' }); }
+  else if (inGame) { R = await createGPURenderer(W, { canvas, antialias: false, powerPreference: 'high-performance' }, !gpu); T = GAME; } // the bridge that the game itself uses: it translates the clouds' own text while it runs
   else { if (gpu && !(navigator.gpu && await navigator.gpu.requestAdapter())) throw new Error('this browser has no WebGPU'); R = new W.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: !gpu }); await R.init(); if (gpu !== !!R.backend.isWebGPUBackend) throw new Error(gpu ? 'WebGPU did not start' : 'the fallback did not start'); R.outputColorSpace = W.LinearSRGBColorSpace; likeWebGL(R); T = portTHREE({ gpu, passes, onMissing }); }
   const targets = []; if (globalThis.__targets) { const spy = (C) => class extends C { constructor(...a) { super(...a); targets.push(this); } }; T = { ...T, WebGLRenderTarget: spy(T.WebGLRenderTarget), WebGLMultipleRenderTargets: spy(T.WebGLMultipleRenderTargets) }; } // for checks: every target the clouds make
   let skip = null; { const real = R.render; R.render = (sc, c) => { if (!skip || stepOf(sc) !== skip) real.call(R, sc, c); }; } // one step of the clouds left out, to see what it costs
-  R.setPixelRatio(1); R.setSize(...SIZE, false); if (offscreen && gpu) target = new W.RenderTarget(...SIZE);
+  R.setPixelRatio(1); R.setSize(...SIZE, false); if (offscreen && gpu && !inGame) target = new W.RenderTarget(...SIZE);
   /* the photo as the scene: one triangle that writes color and depth */
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(...eye()), geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); let mat, set; const [w, h] = SIZE;
   if (old) { const u = { c: { value: null }, d: { value: null } }; mat = new OLD.ShaderMaterial({ uniforms: u, vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D c; uniform highp sampler2D d; void main(){ ivec2 p = ivec2(gl_FragCoord.xy); gl_FragColor = texelFetch(c, p, 0); gl_FragDepth = texelFetch(d, p, 0).r; }', depthFunc: OLD.AlwaysDepth }); set = (p) => { u.c.value = p.c; u.d.value = p.d; }; }
@@ -63,7 +66,7 @@ async function engine(kind, level, shots, { offscreen, passes: all, quick, onMis
   function draw(i) { aim(camera, view.poses[i]); set(pics[i]); rt(); clouds.render(WHEN, shots.light, 0); }
   function bare(i) { aim(camera, view.poses[i]); set(pics[i]); rt(); R.render(scene, camera); } // the photo alone, without clouds
   const done = () => (gpu ? R.backend.device.queue.onSubmittedWorkDone() : gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px));
-  async function pixels(i) { draw(i); if (target) { await done(); const raw = new Uint8Array((await R.readRenderTargetPixelsAsync(target, 0, 0, ...SIZE)).buffer), s = raw.length === w * h * 4 ? w * 4 : Math.ceil(w * 4 / 256) * 256, q = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) q.set(raw.subarray(y * s, y * s + w * 4), y * w * 4); return q; } const f = new Uint8Array(w * h * 4), q = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, f); for (let y = 0; y < h; y++) q.set(f.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); return q; } // first row on top
+  async function pixels(i) { draw(i); if (inGame && gpu && globalThis.__screen) return globalThis.__screen(); if (target) { await done(); const raw = new Uint8Array((await R.readRenderTargetPixelsAsync(target, 0, 0, ...SIZE)).buffer), s = raw.length === w * h * 4 ? w * 4 : Math.ceil(w * 4 / 256) * 256, q = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) q.set(raw.subarray(y * s, y * s + w * 4), y * w * 4); return q; } const f = new Uint8Array(w * h * 4), q = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, f); for (let y = 0; y < h; y++) q.set(f.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); return q; } // first row on top
   return { kind, gpu, offscreen: !!target, R, canvas, targets, show, draw, bare, set skip(v) { skip = v; }, done, pixels, get clouds() { return clouds; } };
 }
 

@@ -21,7 +21,7 @@ attribute vec3 color;
 `, FRAG = 'uniform mat4 viewMatrix; uniform vec3 cameraPosition; uniform bool isOrthographic;\n';
 
 export function bridge(W, renderer) {
-  const { TSL, Node } = W, gpu = !!renderer.backend.isWebGPUBackend, blank2 = new W.DataTexture(new Uint8Array(4), 1, 1), blank3 = new W.Data3DTexture(new Uint8Array(4), 1, 1, 1); blank2.needsUpdate = blank3.needsUpdate = true;
+  const { TSL, Node } = W, gpu = !!renderer.backend.isWebGPUBackend, blank2 = new W.DataTexture(new Uint8Array(4), 1, 1), blank3 = new W.Data3DTexture(new Uint8Array(4), 1, 1, 1); for (const t of [blank2, blank3]) { t.minFilter = t.magFilter = W.LinearFilter; t.needsUpdate = true; } // filtered like most: a texture without a filter gets no sampler
   const stats = { shaders: 0, ms: 0, failed: [] }, toScreen = () => renderer.getRenderTarget() === null;
 
   // @sec: the shader as three 0.160 puts it together
@@ -94,14 +94,14 @@ export function bridge(W, renderer) {
       const reach = (n, g) => {
         if (P.has(n)) return P.get(n); const q = inputs.get(n); let r = null;
         if (n === 'gl_Position') r = { type: 'vec4', code: priv('outAt', 'vec4') }; else if (n === 'gl_PointSize') r = { type: 'float', code: priv('outSize', 'float') };
-        else if (n === 'gl_FragColor' || (g && g.kind === 'out')) r = { type: 'vec4', code: priv('outColor', 'vec4') }; else if (n === 'gl_FragDepth' || n === 'gl_FragDepthEXT') { r = { type: 'float', code: priv('outDepth', 'float') }; outs.push([builder.getFragDepth(), 'outDepth']); }
+        else if (g && g.kind === 'out' && g.location === 1) r = { type: 'vec4', code: priv('outColor1', 'vec4') }; else if (n === 'gl_FragColor' || (g && g.kind === 'out')) r = { type: 'vec4', code: priv('outColor', 'vec4') }; else if (n === 'gl_FragDepth' || n === 'gl_FragDepthEXT') { r = { type: 'float', code: priv('outDepth', 'float') }; outs.push([builder.getFragDepth(), 'outDepth']); }
         else if (n === 'gl_PointCoord') { const c = priv('inPoint', 'vec2'), k = inputs.get('#point'); before.push(`${c} = ${k ? k.node.build(builder, 'vec2') : gpu ? 'vec2<f32>(.5)' : 'gl_PointCoord'}`); r = { type: 'vec2', code: c }; }
         else if (n === 'gl_FrontFacing') { const c = priv('inFront', 'bool'); before.push(`${c} = ${builder.getFrontFacing()}`); r = { type: 'bool', code: c }; }
         else if (n === 'gl_VertexID' || n === 'gl_InstanceID') { const c = priv('in' + n.slice(3), 'int'); before.push(`${c} = ${cast('int', n === 'gl_VertexID' ? builder.getVertexIndex() : builder.getInstanceIndex())}`); r = { type: 'int', code: c }; }
         else if (n === 'gl_FragCoord') { const c = priv('inCoord', 'vec4'); if (gpu) { builder.getFragCoord(); before.push(`${c} = vec4<f32>(fragCoord.x, ${inputs.get('#high').node.build(builder, 'float')} - fragCoord.y, fragCoord.zw)`); } else before.push(`${c} = gl_FragCoord`); r = { type: 'vec4', code: c }; }
         else if (q && q.kind === 'varying') { const s = q.node.build(builder, q.type), c = priv('v_' + n, q.type); if (stage === 'vertex') outs.push([s, c]); else before.push(`${c} = ${s}`); r = { type: q.type, code: c }; }
         else if (q && q.kind === 'attribute') { const c = priv('a_' + n, q.type); let s = q.node ? q.node.build(builder, q.real || q.type) : null; if (s && q.real) s = cast(q.type, s); if (!s) s = q.type === 'vec4' ? cast('vec4', '0., 0., 0., 1.') : cast(q.type, '0.'); before.push(`${c} = ${s}`); r = { type: q.type, code: c }; }
-        else if (q && q.kind === 'sampler') { const s = q.node.build(builder, 'property'), tex = q.node.value; r = { type: q.type, code: s, sampler: s + '_sampler', node: q.node, depth: gpu && tex.isDepthTexture, flip: gpu && !!(tex.isRenderTargetTexture || tex.isFramebufferTexture || tex.isDepthTexture), raw: gpu && builder.isUnfilterable(tex) }; }
+        else if (q && q.kind === 'sampler') { const s = q.node.build(builder, 'property'), tex = q.node.value; r = { type: q.type, code: s, sampler: s + '_sampler', node: q.node, depth: gpu && tex.isDepthTexture, flip: gpu && !!(tex.isRenderTargetTexture || tex.isFramebufferTexture || tex.isDepthTexture), raw: gpu && builder.isUnfilterable(tex), many: gpu && many(tex), flat: gpu && !tex.generateMipmaps && !(tex.mipmaps && tex.mipmaps.length) }; }
         else if (q && q.kind === 'uniform') { const arr = /^(\w+)\[/.exec(q.type), s = q.node.build(builder, arr ? 'property' : q.type === 'bool' ? 'int' : q.type), pad = arr ? { float: '.x', int: '.x', vec2: '.xy', vec3: '.xyz' }[arr[1]] || '' : undefined; r = q.type === 'bool' ? { type: 'bool', code: `(${s} != 0)` } : { type: q.type, code: s, pad }; }
         P.set(n, r); return r;
       };
@@ -113,9 +113,13 @@ export function bridge(W, renderer) {
       for (const l of before) builder.addLineFlowCode(l, this); builder.addLineFlowCode(`${made.main}()`, this); if (after) for (const l of after) builder.addLineFlowCode(l, this); if (gpu && stage === 'vertex') builder.addLineFlowCode('outAt.z = (outAt.z + outAt.w) * .5', this); /* WebGPU's depth is 0 to 1 */ for (const [to, c] of outs) builder.addLineFlowCode(`${to} = ${c}`, this); return builder.format(main, 'vec4', output);
     }
   }
+  /// The second picture of a shader that draws two at once (the clouds: color, and how far away). It is there once the stage is written.
+  class Second extends Node { static get type() { return 'GameShaderSecond'; } constructor(first) { super('vec4'); this.first = first; } generateNodeType() { return 'vec4'; } generate(builder, output) { this.first.build(builder, 'vec4'); return builder.format('outColor1', 'vec4', output); } }
+  /// Depth of a target with several samples a pixel: WebGPU does not melt it down, so the first sample is read.
+  const many = (t) => gpu && renderer.backend.utils.getTextureSampleData(t).primarySamples > 1;
   /// Reads a texture that has no sampler (nearest pixel, or numbers the chip cannot smooth): smoothing by hand where the texture asks for it.
   function near(o, heads, builder) {
-    const t = o.node.value, smooth = t.magFilter !== W.NearestFilter, name = 'read_' + o.code.replace(/\W/g, '_'); if (heads.some((h) => h.includes(`fn ${name}(`))) return name; const comp = builder.getComponentTypeFromTexture(t), deep = o.depth, W3 = (w, c, n) => (w === W.RepeatWrapping ? `((${c} % ${n}) + ${n}) % ${n}` : `clamp(${c}, 0, ${n} - 1)`), type = deep ? 'texture_depth_2d' : `texture_2d<${comp.charAt(0)}32>`;
+    const t = o.node.value, smooth = t.magFilter !== W.NearestFilter, name = 'read_' + o.code.replace(/\W/g, '_'); if (heads.some((h) => h.includes(`fn ${name}(`))) return name; const comp = builder.getComponentTypeFromTexture(t), deep = o.depth, W3 = (w, c, n) => (w === W.RepeatWrapping ? `((${c} % ${n}) + ${n}) % ${n}` : `clamp(${c}, 0, ${n} - 1)`), type = deep ? (many(t) ? 'texture_depth_multisampled_2d' : 'texture_depth_2d') : `texture_2d<${comp.charAt(0)}32>`;
     if (o.type !== 'sampler2D') throw new Error('a 3D texture without a sampler'); const load = (x, y) => (deep ? `textureLoad(t, vec2<i32>(${x}, ${y}), 0)` : `vec4<f32>(textureLoad(t, vec2<i32>(${x}, ${y}), 0))`), R = deep ? 'f32' : 'vec4<f32>';
     heads.push(`fn ${name}(t : ${type}, uv : vec2<f32>) -> ${R} { let n = vec2<i32>(textureDimensions(t)); let p = uv * vec2<f32>(n)${smooth ? ' - .5' : ''}; let i = vec2<i32>(floor(p)); let x0 = ${W3(t.wrapS, 'i.x', 'n.x')}; let y0 = ${W3(t.wrapT, 'i.y', 'n.y')}; ${smooth ? `let f = fract(p); let x1 = ${W3(t.wrapS, '(i.x + 1)', 'n.x')}; let y1 = ${W3(t.wrapT, '(i.y + 1)', 'n.y')}; return mix(mix(${load('x0', 'y0')}, ${load('x1', 'y0')}, f.x), mix(${load('x0', 'y1')}, ${load('x1', 'y1')}, f.x), f.y);` : `return ${load('x0', 'y0')};`} }`); return name;
   }
@@ -143,7 +147,7 @@ export function bridge(W, renderer) {
       }
       if (gpu && said.has('gl_FragCoord')) inputs.set('#high', { kind: 'uniform', type: 'float', node: high() });
       if (object.isPointSquares) { if (!vary.has('#point')) vary.set('#point', TSL.varyingProperty('vec2', 'v_pointx')); inputs.set('#point', { kind: 'varying', type: 'vec2', node: vary.get('#point') }); if (stage === 'vertex') { inputs.set('#corner', { kind: 'attribute', type: 'vec2', node: TSL.attribute('gpuCorner', 'vec2') }); inputs.set('#view', { kind: 'uniform', type: 'vec2', node: view() }); } }
-      nodes[stage] = new Stage(T[stage], stage, inputs); nodes[stage].label = m.name || m.type;
+      nodes[stage] = new Stage(T[stage], stage, inputs); nodes[stage].label = m.name || m.type; if (stage === 'fragment' && T.fragment.globals.some((g) => g.kind === 'out' && g.location === 1 && said.has(g.name))) nodes.fragment = TSL.outputStruct(nodes.fragment, new Second(nodes.fragment));
     }
     stats.shaders++; stats.ms += performance.now() - t0; return nodes;
   }
