@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { allRuns, binsOf, brief, pageOf, partOf, slowest, stopsOf } from '../../site/v3/play/bench_ride.js';
 import { createRidePath, RIDE } from '../../site/v3/play/bench_path.js';
-import { DAYS, forecast } from '../../site/v3/play/days.js';
+import { forecast } from '../../site/v3/clouds/madeup.js';
 import { check, gains, fit, price, samplesOf } from '../../tools/play/ride_bench.mjs';
 
 const V3 = new URL('../../site/v3/', import.meta.url), json = (p) => JSON.parse(readFileSync(new URL(p, V3)));
@@ -41,5 +41,5 @@ test('the slowest place names what costs most there; the copied text has every r
   const R = { bench: 1, way: 'quick', made: '2026-12-29T01:00Z', app: null, device: { browser: 'Safari 27', system: 'iOS', gpu: 'Apple GPU', window: [390, 844], pixelRatio: 3, webgpu: 'yes' }, interrupted: 0, lost: [{ name: 'X', why: 'gone' }], runs }, t = brief(R); assert.doesNotMatch(t, /undefined|NaN/); for (const r of runs) assert.ok(t.includes(r.name)); assert.match(t, /not measured: X: gone/);
 });
 test('the made-up weather answers as the service does', async () => {
-  const get = forecast(DAYS.fair, Date.UTC(2026, 9, 1, 22)), many = await (await get('https://a.b/?latitude=1,2')).json(), one = await (await get('https://a.b/?latitude=1')).json(); assert.equal(many.length, 25); assert.equal(one.hourly.time.length, many[0].hourly.time.length); assert.ok(one.hourly.geopotential_height_900hPa.length);
+  const get = forecast('fair', undefined, Date.UTC(2026, 9, 1, 22)), many = await (await get('https://a.b/?latitude=1,2')).json(), one = await (await get('https://a.b/?latitude=1')).json(); assert.equal(many.length, 25); assert.equal(one.hourly.time.length, many[0].hourly.time.length); assert.ok(one.hourly.geopotential_height_900hPa.length);
 });

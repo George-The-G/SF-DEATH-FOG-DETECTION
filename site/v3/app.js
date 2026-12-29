@@ -196,6 +196,7 @@ function cityHost() {
   const tq = (f) => Math.min(f, night.n_frames - 1);
   return {
     morePoses: shipped('poses'), // the skaters' new movement, every key frame (game/render/frames.js) and the lean into turns; ?feat=-poses shows the ones before.
+    spotCards: featOn('spotcards', true), // on beta: a place's card on the map only takes you there or flies the camera there, and the two cars have no pin of their own (city/guide.js); ?feat=-spotcards shows the ones before.
     newSkater: shipped('newskater'), // the skater whose slides and body are worked out by physics and rules (game/skater/) as the player; ?feat=-newskater brings today's back
     sim2: featOn('sim2', true), // on beta: the realistic skater, four wheels and a body with weight (game/skater/player2.js); ?feat=-sim2 brings the live page's back
     parking: BUILT.id !== 'today' && shipped('parking'), // not in the old city, where online play is: the server knows no parked cars. beta: fewer parked cars, unevenly spread and some in driveways; one runs into them, and a bus on the boost goes through them and the traffic (game/world/parking.js); ?feat=-parking shows the ones before.

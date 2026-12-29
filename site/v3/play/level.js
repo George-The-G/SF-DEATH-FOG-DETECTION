@@ -4,13 +4,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { start } from './play.js';
 import { buildPlayUrl } from '../game/tracks/registry.js';
-import { DAYS, madeUp } from './days.js';
+import { DAYS, madeUp } from '../clouds/madeup.js';
 import { mapCamera } from './camera.js';
 import { routeOf } from './road.js';
 import { go } from './go.js';
 
 const HOUR = 3600000, M_S = 1000 / 60000; // M_S: a minute in milliseconds, as milliseconds of the page
-
 /// app: the running game page with a level in it.
 export async function levelGround(app, q, isTouch, name = 'clouds') {
   const { clouds, camera, renderer, world } = app; if (!clouds) throw new Error('this level has no clouds');

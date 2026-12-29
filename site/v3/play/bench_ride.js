@@ -179,7 +179,7 @@ let realDate = Date.now.bind(Date);
 
 /** Before the game of a level is made (game/main.js): the hour stands still, and the forecast is one made up, the same for every place. */
 export async function prepare() {
-  const { DAYS, forecast } = await import('./days.js'), was = window.fetch.bind(window); Date.now = () => HOUR; const get = forecast(DAYS.fair, HOUR); window.fetch = (u, o) => (String(u?.url || u).startsWith('https://api.open-meteo.com/') ? get(String(u?.url || u)) : was(u, o));
+  const { forecast } = await import('../clouds/madeup.js'), was = window.fetch.bind(window); Date.now = () => HOUR; const get = forecast('fair', undefined, HOUR); window.fetch = (u, o) => (String(u?.url || u).startsWith('https://api.open-meteo.com/') ? get(String(u?.url || u)) : was(u, o));
 }
 /** A level's page. app: the game, with a ride begun at the top. */
 export async function level(app, q) {
