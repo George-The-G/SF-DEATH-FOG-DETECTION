@@ -153,7 +153,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
     const gp = thePad(); if (pads) { const i = padRead(gp); if (i) return i; } else { if (state.gamepad(gp)) pause(); if (walks) { const b = pressed(gp?.buttons?.[FEET_PAD]); if (b && !feetPad) step(); feetPad = b; } }
     const i = slides && kind === 'skater' ? pushes(state.read()) : state.read(), g = using(); if (!g) return i;
     const now = win.performance.now(), t = g.read(now); // in a slide, thumb down only stands taller: -32 is short of the braking check
-    if (sim2 && g === thumb && g.active?.()) return { steer: strongest(i.steer, t.steer), thr: strongest(i.thr, t.thr), btn: i.btn | t.btn, intent: g.intent(now, pace) };
+    if (sim2 && g === thumb && (g.active?.() || !(i.steer || i.thr || i.btn))) return { steer: strongest(i.steer, t.steer), thr: strongest(i.thr, t.thr), btn: i.btn | t.btn, intent: g.intent(now, pace) }; // also after the last finger has lifted: input without an intent is a keyboard's, and there letting go ends the slide, so a U would never come round
     if (slides && g === thumb) return { steer: strongest(i.steer, t.steer), thr: strongest(i.thr, t.thr), btn: i.btn | t.btn };
     return { steer: g === flick && Math.abs(i.steer) > 20 ? i.steer : strongest(i.steer, t.steer), thr: g !== drive && t.btn & BTN.SLIDE ? Math.max(-32, strongest(i.thr, t.thr)) : strongest(i.thr, t.thr), btn: i.btn | t.btn };
   };
