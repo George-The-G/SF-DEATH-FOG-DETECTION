@@ -16,6 +16,7 @@ import { makeSession } from '../../site/v3/game/core/session.js';
 import { createCrowd } from '../../site/v3/game/npc/crowd.js';
 import { makeParts } from '../../server/relay/city.mjs';
 import { loadCity } from '../../server/relay/world.mjs';
+import { createBody as createRealBody } from '../../site/v3/game/skater/player2.js';
 import { startRelay } from '../../server/relay/relay.mjs';
 
 const site = new URL('../../site/v3/', import.meta.url), read = async (p) => { const b = readFileSync(new URL(p, site)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
@@ -59,6 +60,12 @@ test('speed humps lift phone and checker alike; the server only names them', () 
   const W = phone.world, q = {}; let up = 0; for (const h of W.humps.list) for (let i = 0; i < 12; i++) { W.road.along(h.e, g.edgeLen[h.e] * rnd(), g.edgeHalfW[h.e] * 2 * (rnd() - 0.5), q); if (i > 3) { q.x = h.x + 4 * (rnd() - 0.5); q.z = h.z + 4 * (rnd() - 0.5); }
     const a = W.surface(q.x, q.z, 0, 0, { bump: 0 }), b = checker.world.surface(q.x, q.z, 0, 0, { bump: 0 }); assert.deepEqual(b, a); if (W.humps.over(q.x, q.z, a.y) > 0.03) up++; }
   assert.ok(W.humps.list.length > 1000 && up > 3000, `${W.humps.list.length} ${up}`); assert.ok(!relay.world.humps);
+});
+
+test('narrow wheels are held in a rail\'s groove alike for phone and checker; the server has no rails', () => {
+  assert.ok(!relay.world.rails); const T = phone.world.rails.tracks; let held = 0; for (let k = 0; k < T.length; k += 5) {
+    const t = T[k], i = Math.floor(t.p.length / 2), [a, b] = [t.p[i - 1], t.p[i]], h = Math.atan2(b[1] - a[1], b[0] - a[0]), o = (t.kind ? 1.067 : 1.435) / 2 + 0.07, two = [phone, checker].map((c) => { const w = createRealBody(c.world, 'skater'); w.s.slick = 1; w.place(a[0] - Math.sin(h) * o, a[1] + Math.cos(h) * o, h, 7); let n = 0; for (let q = 0; q < 200; q++) { w.step({ steer: q > 60 ? 40 : 0, thr: 0, btn: q === 100 ? 1 : 0 }, null); if (w.s.rail > 0) n++; } return [...w.save(), n]; });
+    assert.deepEqual(two[1], two[0]); if (two[0].at(-1)) held++; } assert.ok(held > 5, `${held} of ${T.length}`);
 });
 
 test('the same parked cars for phone and checker, with bus stops kept free', () => {

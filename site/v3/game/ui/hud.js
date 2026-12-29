@@ -67,9 +67,9 @@ export function createHud({ doc = document, root = doc.body, tidy = false } = {}
       set(n.time, left != null ? wholeTime(left) : s.timeMs == null ? '' : doc.body.dataset.dfKind === 'bus' ? wholeTime(s.timeMs - 999) : formatTime(s.timeMs));
       n.time.classList.toggle('low', left != null && left < 10000);
       // one warning line: speed wobble (0..1, the rider falls at 1) matters more than the direction
-      const wobble = s.wobble > 0.4;
+      const wobble = s.wobble > 0.4 || s.rail > 0.1;
       n.wrong.hidden = !wobble && !s.wrongWay;
-      if (!n.wrong.hidden) set(n.wrong, wobble ? 'Wobble! Slow down' : 'Wrong way');
+      if (!n.wrong.hidden) set(n.wrong, s.rail > 0.1 ? 'Caught in the rail! Ollie out' : wobble ? 'Wobble! Slow down' : 'Wrong way');
       set(n.score, s.score == null || (tidy && !Math.round(s.score)) ? '' : Math.round(s.score).toLocaleString('en-US'));
       set(n.combo, s.pot > 0 ? `+${Math.round(s.pot).toLocaleString('en-US')}${s.combo > 1 ? ` × ${+Number(s.combo).toFixed(1)}` : ''}` : '');
       set(n.trick, s.trick || '');
