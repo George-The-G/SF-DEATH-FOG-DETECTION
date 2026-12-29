@@ -74,7 +74,9 @@ def triangle(h00, h10, h01, h11, u, v):
 def level_streets(level: Path, widths: Path | None = None) -> list[dict]:
     """The streets of a level as the game reads them: {pts: x, z, y, bank per point, hw, bridge, tunnel}, and its junctions as {node}.
 
-    widths: the list of its sidewalks (site/v3/game/world/walks.js, .bin or .json). Then each has `walk`, how wide they are left and right of its way, 0 none."""
+    widths: the list of its sidewalks (site/v3/game/world/walks.js, .bin or .json), or else the level's own if it has one (sidewalks.py). Then each has `walk`, how wide they are left and right of its way, 0 none."""
+    if widths is None and (level / "roads.json").exists() and (own := json.loads((level / "roads.json").read_text(encoding="utf-8")).get("sidewalks")):
+        widths = level / own
     js = """import { readFileSync } from 'node:fs'; import { gunzipSync } from 'node:zlib'; import { createRoadSurface, parseRoads } from '%s'; import { parseWidths, sidewalkWidths, widthsOf } from '%s';
 const b = readFileSync(process.argv[1]), g = parseRoads(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), out = [], file = process.argv[2]; let walk = null;
 if (file) { const z = readFileSync(file), u = z[0] === 31 ? gunzipSync(z) : z; walk = sidewalkWidths(g, createRoadSurface(g), file.endsWith('.json') ? widthsOf(JSON.parse(u)) : parseWidths(u.buffer.slice(u.byteOffset, u.byteOffset + u.length))); }

@@ -79,6 +79,10 @@ def _fences(f: Path) -> tuple[str, str]:
     return _and("" if d.get("by_rule", True) else text, _many(own, "gate")), _and(text if d.get("by_rule", True) else "", _many(len(gate) - own, "gate"))
 
 
+def _sidewalks(f: Path) -> tuple[str, str]:
+    return f"{_len(_json(f)['meters']['known'])} of street side with a sidewalk", ""
+
+
 def _surface(f: Path) -> tuple[str, str]:
     m = {k: sum(b - a for q in _json(f)["streets"].values() for a, b, kind in q if kind == k) for k in ("dirt", "bad")}
     return _and(f"{_len(m['dirt'])} of dirt" if m["dirt"] else "", f"{_len(m['bad'])} of bad pavement" if m["bad"] else ""), ""
@@ -117,6 +121,7 @@ class Step:
 
 
 STEPS = (  # in the order they need each other
+    Step("sidewalks", "Sidewalks", "sidewalks:add_sidewalks", "sidewalks", "sidewalks.json", "The open map", "None", _sidewalks, laser=False),  # first: the ground is laid down beside them
     Step("near", "Shape of the ground beside the road", "near:add_near_ground", "near", "terrain_near.bin", LASER, "The coarse ground of the level", lambda f: ("ground measured every meter or so", "")),
     Step("color", "Color of that ground", "near_color:add_near_color", "near_color", "near_color.webp", "The aerial photo (USGS)", "The coarse aerial photo", lambda f: ("colors from the aerial photo", "")),
     Step("barriers", "Low walls and concrete barriers", "barriers:add_barriers", "barriers", "barriers.json", LASER, "None", _barriers),
@@ -127,8 +132,8 @@ STEPS = (  # in the order they need each other
     Step("edge", "Curbs, marker posts and turnouts", "edge:add_edge", "edge", "edge.json", f"{PHOTOS}, {LASER[0].lower()}{LASER[1:]}, the rule for marker posts", "No curbs, but posts and turnouts", _edge, photos=True),
     Step("fences", "Fences and gates", "fences:add_fences", "fences", "fences.json", f"{PHOTOS}, the open map's gates", "Likely ones by rule", _fences, photos=True),
     Step("surface", "Dirt and bad pavement", "surface:add_surface", "surface", "surface.json", "The open map, and people who know the road", "Good pavement all the way", _surface, laser=False),
-    Step("humps", "Speed humps", "road_humps:add_humps", "humps", "humps.json", f"{LASER}, the open map", "Those the open map has, as high as they usually are", _humps),
-    Step("signs", "Stop signs and traffic lights", "road_signs:add_signs", "signs", "signs.json", f"The open map, {PHOTOS[0].lower()}{PHOTOS[1:]}", "None", _signs),
+    Step("humps", "Speed humps", "road_humps:add_humps", "humps", "humps.json", f"{LASER}, the open map", "Those the open map has, as high as they usually are", _humps, laser=False),
+    Step("signs", "Stop signs and traffic lights", "road_signs:add_signs", "signs", "signs.json", f"The open map, {PHOTOS[0].lower()}{PHOTOS[1:]}", "None", _signs, laser=False),
 )
 
 # San Francisco's own files (NAME_BYTES in site/v3/city/): the id of the step that does the same for every other place, or "base:" what the rest of the build does for it,
@@ -148,8 +153,8 @@ CITY = {
     "POLES": "overhead",
     "SIGNS": "signs",
     "HUMPS": "humps",
-    "WALKS": "open: how wide the sidewalks are, from the open map",
-    "DRIVES": "open: sidewalks and driveways on town streets",
+    "WALKS": "sidewalks",
+    "DRIVES": "open: driveways on town streets",
     "STAIRS": "open: public stairways from the open map and the laser survey",
     "RAILS": "open: rails in the street from the open map",
 }
