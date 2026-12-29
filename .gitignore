@@ -26,3 +26,8 @@ pip.*
 /bench/
 
 /edge/beta/.files/
+
+# Rides to watch, made with tools/play/watch.mjs
+/site/v3/play/rides/
+# Playground pages ready to publish, made with tools/play/playground.mjs
+/playground_pages/

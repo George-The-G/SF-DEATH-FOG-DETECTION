@@ -5,6 +5,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { start } from './play.js';
 import { buildPlayUrl } from '../game/tracks/registry.js';
 import { placeSky } from '../clouds/anywhere.js';
+import { mapCamera } from './camera.js';
+import { routeOf } from './road.js';
+import { go } from './go.js';
 
 const HOUR = 3600000, M_S = 1000 / 60000; // M_S: a minute in milliseconds, as milliseconds of the page
 /* cover in % : low over the five columns of the grid from west to east, mid, high, and by pressure level, which sets the base and top; rh: humidity */
@@ -29,8 +32,9 @@ export function madeUp(day, place) {
 /// app: the running game page with a level in it.
 export async function levelGround(app, q, isTouch, name = 'clouds') {
   const { clouds, camera, renderer, world } = app; if (!clouds) throw new Error('this level has no clouds');
-  const eye = new THREE.PerspectiveCamera(60, 1, 1, 200000), controls = new OrbitControls(eye, renderer.domElement); controls.enableDamping = false; controls.zoomToCursor = true;
-  const { px, pz } = app.routes[0], up = (x, z) => world.surface(x, z, 0, 0, {}).y, at = (f) => { const i = Math.round(f * (px.length - 1)); return [px[i], up(px[i], pz[i]), pz[i]]; }, mid = at(.5), top = at(0);
+  const eye = new THREE.PerspectiveCamera(60, 1, 1, 200000), controls = new OrbitControls(eye, renderer.domElement);
+  const run = routeOf(app.routes, q.get('route')), { px, pz } = run, up = (x, z) => world.surface(x, z, 0, 0, {}).y, look = mapCamera({ controls, ground: up, near: 4, polar: 2.4 }), // closer than on the map, down to the road, and one can look up from it
+    at = (f) => { const i = Math.round(f * (px.length - 1)); return [px[i], up(px[i], pz[i]), pz[i]]; }, mid = at(.5), top = at(0);
   const see = (name, id, f, g, lift, look) => { const a = at(f), b = at(g); return { id, name, p: [a[0], a[1] + lift, a[2]], t: [b[0], b[1] + look, b[2]] }; };
   const out = [mid[0] - top[0], mid[2] - top[2]], far = Math.hypot(...out) || 1, away = (d) => [top[0] + out[0] / far * d, top[2] + out[1] / far * d];
   const views = [
@@ -44,8 +48,8 @@ export async function levelGround(app, q, isTouch, name = 'clouds') {
   const host = {
     THREE, scene: app.scene, camera: eye, controls, renderer, EX: 1, isTouch, q, fog: clouds.fog, fogCtx: clouds.ctx, cloud: clouds.id, heightAt: up, views, level: name === 'world' ? q.get('track') : null, start: { A: clouds.id, B: 'column-even' },
     invalidate() {}, setPlaying: (v) => { playing = v; }, setSpeed: (i) => { speed = i; }, get hour() { return (ms - day0) / HOUR; }, set hour(h) { ms = +day0 + h * HOUR; },
-    fly(p, t) { eye.position.set(...p); controls.target.set(...t); controls.update(); },
-    ride(id) { const to = buildPlayUrl({ id }, { routeId: app.routes[0].id, beta: true, from: '' }); if (window.__playq) { try { sessionStorage.setItem('deathfog.play', to.split('?')[1]); } catch (e) { /* storage blocked: it stays here */ } window.__ready = false; /* or play.js keeps the playground for the next start */ location.reload(); } else location.href = to; },
+    fly: look.fly, route: run.id, ground: app.ground,
+    ride(id) { go(buildPlayUrl({ id }, { routeId: run.id, beta: true, from: '' }).split('?')[1]); },
     extra(box) {
       const sheet = app.scene.getObjectByName('haze-band')?.userData.setFlat, lap = app.scene.getObjectByName('terrain-far')?.material.uniforms.uLap, on = lap?.value; // game/render/sky.js, game/render/city.js LAP
       const tick = (text, set) => { const box1 = document.createElement('input'), label = document.createElement('label'); box1.type = 'checkbox'; box1.checked = true; label.style.display = 'block'; box1.onchange = () => { set(box1.checked); host.invalidate(); }; label.append(box1, ` ${text}`); box.append(label); };
@@ -59,7 +63,7 @@ export async function levelGround(app, q, isTouch, name = 'clouds') {
   };
   app.fly((cam) => { // each frame, once the game has placed its own camera
     const now = performance.now(); if (playing) ms += (now - last) * (speed === 0 ? 1 : (speed === 1 ? 1 : 10) / M_S); last = now; clouds.at = ms;
-    controls.update(); eye.position.y = Math.max(eye.position.y, up(eye.position.x, eye.position.z) + 1.5); cam.position.copy(eye.position); cam.quaternion.copy(eye.quaternion); if (cam.fov !== 60) { cam.fov = 60; cam.updateProjectionMatrix(); }
+    look.frame(now); cam.position.copy(eye.position); cam.quaternion.copy(eye.quaternion); if (cam.fov !== 60) { cam.fov = 60; cam.updateProjectionMatrix(); }
   });
   app.hold(); document.getElementById('ui').style.visibility = 'hidden'; window.__liveFull = true;
   await start(name, host); await real.index().catch(() => {}); choose(day); // told again, so that both sides know the place, and after the forecast, which would otherwise arrive on top of a made-up day
