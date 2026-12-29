@@ -402,64 +402,69 @@ node tools/gear-lab/against_live.mjs settings live.json    each of those setting
 
 Neither side is the truth. The live game was compared with one rider's recorded runs as whole rides (speed and sideways g along the road); what its gear settings do is written by rule (`hardware.js`, marked assumed there). The bench is built from parts and compared with no real board. Where they agree, two unlike models agree. Where they differ, a measurement has to say which.
 
-**The three start boards, 2026-12-29.** A lean held at half thumb: the live game's deck lean and radius, and the bench at that same lean.
+**The speed of a held turn.** The gear test rolls a board into its turn at 9, 18 or 31 mph and reads the radius 2 to 3 s later. By then the turn has slowed it to about 7.5, 15.5 and 27 mph. The gear test now saves that speed (`slowSpeedMs` and so on) and everything here is compared at it. The first version of this part used the starting speed, which made the game's sideways g 27 to 47 % too high and the bench's turns up to 48 % wider than the game's; the review of PR 452 found it.
 
-| | mph | deck lean | live game: m, g | bench at that lean: m, g | lean the bench needs for the game's g |
-|---|---|---|---|---|---|
-| race board | 9 | 7.05 | 2.4, 0.67 | no steady turn past 7.0 (0.73 g) | 6.88 |
-| | 18 | 2.10 | 8.5, 0.78 | 9.5, 0.69 | 2.29 |
-| | 31 | 0.69 | 27.6, 0.71 | 37.4, 0.52 | 0.98 |
-| single kick | 9 | 7.05 | 2.7, 0.61 | 2.9, 0.57 | 7.51 |
-| | 18 | 1.80 | 11.0, 0.60 | 13.0, 0.51 | 2.07 |
-| | 31 | 0.58 | 36.3, 0.54 | 51.6, 0.38 | 0.83 |
-| double kick | 9 | 6.72 | 2.7, 0.60 | 3.0, 0.56 | 7.20 |
-| | 18 | 1.69 | 11.2, 0.59 | 13.5, 0.49 | 2.00 |
-| | 31 | 0.55 | 36.3, 0.54 | 53.8, 0.36 | 0.82 |
+**The three start boards, 2026-12-29.** A lean held at half thumb: the live game's deck lean and radius, and the bench at that same lean and speed.
+
+| | begun at, mph | read at, mph | deck lean | live game: m, g | bench: m, g | bench wider by | lean the bench needs for the game's g |
+|---|---|---|---|---|---|---|---|
+| race board | 9 | 7.5 | 7.05 | 2.45, 0.46 | 2.60, 0.44 | 6 % | 7.45 |
+| | 18 | 15.5 | 2.10 | 8.51, 0.57 | 9.44, 0.52 | 11 % | 2.31 |
+| | 31 | 26.7 | 0.69 | 27.6, 0.52 | 34.2, 0.42 | 24 % | 0.86 |
+| single kick | 9 | 7.4 | 7.05 | 2.70, 0.41 | 2.91, 0.38 | 8 % | 7.58 |
+| | 18 | 15.7 | 1.80 | 11.0, 0.46 | 12.6, 0.40 | 15 % | 2.06 |
+| | 31 | 26.8 | 0.58 | 36.3, 0.40 | 48.2, 0.30 | 33 % | 0.76 |
+| double kick | 9 | 7.6 | 6.72 | 2.75, 0.42 | 2.94, 0.40 | 7 % | 7.20 |
+| | 18 | 15.9 | 1.69 | 11.2, 0.46 | 13.0, 0.39 | 17 % | 1.97 |
+| | 31 | 26.9 | 0.55 | 36.3, 0.41 | 50.1, 0.30 | 38 % | 0.75 |
 
 | | hardest turn held, g | a slide slows him, g | a shake grows by itself from |
 |---|---|---|---|
-| race board, live game | 1.02 to 1.07 | 0.43 down a 6 % hill, at 42 degrees | 70 mph |
+| race board, live game | 1.02 to 1.07, for about a second | 0.43 down a 6 % hill, at 42 degrees | 70 mph |
 | race board, bench | 0.78 to 0.81, rear lets go | 0.43 to 0.54 on the flat at 42 degrees, from 10 m/s | 16 mph under a passenger, doubling within a swing from 33 |
 | single kick, live game | 0.80 to 0.92 | 0.33, at 49 degrees | 55 mph |
 | single kick, bench | 0.77 to 0.90, rear lets go | 0.44 to 0.71 | 10 mph, 32 |
 | double kick, live game | 0.79 to 0.90 | 0.38, at 49 degrees | 53 mph |
 | double kick, bench | 0.83 to 0.95, rear lets go | 0.45 to 0.73 | 9 mph, 31 |
 
-- *Turning.* At 9 mph the two agree within 7 % of the lean. The faster it goes, the wider the bench turns for the same lean: 12 to 20 % at 18 mph, 36 to 48 % at 31 mph. In the bench a side force steers the trucks back and the wheels slip; how much of that the game has is the open question, and a board with a lean sensor and GPS would answer it.
-- *Hardest turn.* The kick boards agree (0.8 to 0.9 g). The race board does not: 1.04 g in the game, 0.8 in the bench, where the turn's drag unloads the rear until it lets go (with the rider's weight at road height the bench says 0.94). Recorded runs hold sideways g, so the highest g carved without a slide on a race board decides this one.
-- *Slides.* The race board brakes alike (the game's 0.43 down a hill is about 0.49 from the road; the bench 0.43 to 0.54). The kick boards brake more in the bench. The game's number is a mean over 9 to 19 m/s and the bench's is from 10 m/s, and the bench's slide fades faster with speed (Open, below), so this is not yet like for like.
+- *Turning.* In the slow turn the two agree within 6 to 8 %. The faster it goes, the wider the bench turns for the same lean: 11 to 17 % in the middle one, 24 to 38 % in the fast one. In the bench a side force steers the trucks back and the wheels slip; how much of that the game has is the open question, and a board with a lean sensor and GPS would answer it.
+- *Hardest turn.* The kick boards agree (0.8 to 0.9 g). The race board does not: 1.02 to 1.07 g in the game, 0.8 in the bench, where the turn's drag unloads the rear until it lets go (with the rider's weight at road height the bench says 0.94). The game's number is the highest in 2.5 s of full lean, held for about a second; as the board slows it is 0.81 to 1.00 two to four seconds in (the review's run). The bench's is a steady turn. Recorded runs hold sideways g, so the highest g carved without a slide on a race board decides this one.
+- *Slides.* The race board brakes alike. The game's 0.43 is down a 6 % hill with air drag (about 0.05 g at 14 m/s, the review's number), which the bench does not have, so the road brakes about 0.44 there; the bench says 0.43 to 0.54. The kick boards brake more in the bench. The game's number is a mean over 9 to 19 m/s and the bench's is from 10 m/s, and the bench's slide fades faster with speed (Open, below), so this is not yet like for like.
 - *Wobble* cannot be compared as it stands: the game's rider firms his ankles with speed (`CALM`), the bench's first number is a passenger. With a rider who reacts 0.2 s late and loosely, the bench also holds the race board at every speed tried (Wobble, above). Both have the race board shake latest when nobody holds it. For a late rider the bench says the opposite: the single kick is the one he can still hold when he is 0.4 s late.
 
-**One setting at a time, race board** (`settings`; live game | bench). Turn: sideways g per degree of deck lean at 18 mph. Most: hardest turn held. Slide: what a slide slows him (game) and one wheel's side force over its load in a slide (bench). Limit: one wheel's most side force over its load. Shake: from which speed it grows (game: its own rider; bench: a passenger), and how fast at 15 m/s.
+**One setting at a time, race board** (`settings`; live game | bench). Turn: the radius one degree of deck lean gives, m, in the turn begun at 18 mph (the game's radius times its deck lean, about two degrees, taken as in proportion; the bench at one degree and the game's speed by then). Smaller turns tighter. Most: hardest turn held. Slide: what a slide slows him (game) and one wheel's side force over its load in a slide (bench). Limit: one wheel's most side force over its load. Shake: from which speed it grows (game: its own rider; bench: a passenger), and how fast at 15 m/s.
 
-| | turn | most, g | slide | wheel's limit | shake from, mph | grows, 1/s |
+| | turn, m at one degree | most, g | slide | wheel's limit | shake from, mph | grows, 1/s |
 |---|---|---|---|---|---|---|
-| wheelbase 17 in | 0.416 \| 0.371 | 1.05 \| 0.80 | 0.46 \| 0.54 | 0.96 | 68 \| 14 | 1.88 |
-| wheelbase 26 in | 0.291 \| 0.243 | 1.03 \| 0.82 | 0.45 \| 0.54 | 0.96 | 80 \| 19 | 1.48 |
-| both baseplates 8 degrees flatter | 0.269 \| 0.225 | 0.98 \| 0.80 | 0.45 \| 0.54 | 0.96 | 85 \| 16 | 1.65 |
-| both 8 degrees steeper | 0.461 \| 0.404 | 1.07 \| 0.80 | 0.47 \| 0.54 | 0.96 | 63 \| 16 | 1.79 |
-| hangers 105 mm | 0.370 \| 0.320 | 1.05 \| 0.79 | 0.44 \| 0.54 | 0.96 | 70 \| 16 | 1.72 |
-| hangers 180 mm | 0.371 \| 0.322 | 1.05 \| 0.80 | 0.45 \| 0.54 | 0.96 | 70 \| 16 | 1.78 |
-| bushings 8A softer | 0.367 \| 0.306 | 1.06 \| 0.79 | 0.43 \| 0.54 | 0.96 | 68 \| 16 | 1.75 |
-| bushings 8A harder | 0.371 \| 0.329 | 1.03 \| 0.82 | 0.45 \| 0.54 | 0.96 | 73 \| 15 | 1.69 |
-| rider 140 lb | 0.372 \| 0.330 | 1.03 \| 0.87 | 0.50 \| 0.56 | 0.98 | 90 \| 18 | 1.22 |
-| rider 260 lb | 0.367 \| 0.309 | 1.03 \| 0.82 | 0.41 \| 0.54 | 0.94 | 63 \| 15 | 2.07 |
-| wheels 65 mm | 0.370 \| 0.318 | 1.05 \| 0.79 | 0.44 \| 0.55 | 0.97 | 70 \| 14 | 2.13 |
-| wheels 80 mm | 0.369 \| 0.315 | 1.04 \| 0.80 | 0.44 \| 0.55 | 0.97 | 70 \| 15 | 1.85 |
-| contact patch 36 mm | 0.367 \| 0.315 | 0.99 \| 0.68 | 0.39 \| 0.54 | 0.92 | 70 \| 13 | 2.42 |
-| contact patch 65 mm | 0.370 \| 0.320 | 1.04 \| 0.80 | 0.43 \| 0.54 | 0.96 | 70 \| 16 | 1.72 |
-| wheels 75A | 0.369 \| 0.318 | 1.05 \| 0.89 | 0.45 \| 0.57 | 0.99 | 70 \| 16 | 1.79 |
-| wheels 86A | 0.372 \| 0.324 | 0.89 \| 0.54 | 0.30 \| 0.31 | 0.64 | 68 \| 20 | 0.90 |
-| rebound 55 % | 0.372 \| 0.335 | 1.09 \| 1.12 | 0.49 \| 0.69 | 1.55 | 73 \| 16 | 1.72 |
-| rebound 90 % | 0.370 \| 0.320 | 1.04 \| 0.80 | 0.43 \| 0.54 | 0.96 | 70 \| 16 | 1.72 |
-| square lips | 0.372 \| 0.320 | 1.06 \| 0.80 | 0.43 \| 0.54 | 0.96 | 73 \| 16 | 1.72 |
-| round lips | 0.359 \| 0.320 | 0.92 \| 0.80 | 0.34 \| 0.54 | 0.96 | 70 \| 16 | 1.72 |
-| core set -60, 100 | 0.370, 0.368 \| 0.314, 0.314 | 1.04, 1.03 \| 0.80, 0.79 | 0.43, 0.44 \| 0.55, 0.57 | 0.99, 0.95 | 70, 70 \| 14, 13 | 2.08, 2.35 |
+| as it is | 17.9 \| 20.2 | 1.04 \| 0.80 | 0.43 \| 0.54 | 0.96 | 70 \| 16 | 1.72 |
+| wheelbase 17 in | 15.9 \| 17.4 | 1.05 \| 0.80 | 0.46 \| 0.54 | 0.96 | 68 \| 14 | 1.88 |
+| wheelbase 26 in | 22.7 \| 26.4 | 1.03 \| 0.82 | 0.45 \| 0.54 | 0.96 | 80 \| 19 | 1.48 |
+| both baseplates 8 degrees flatter | 24.6 \| 28.7 | 0.98 \| 0.80 | 0.45 \| 0.54 | 0.96 | 85 \| 16 | 1.65 |
+| both 8 degrees steeper | 14.3 \| 15.8 | 1.07 \| 0.80 | 0.47 \| 0.54 | 0.96 | 63 \| 16 | 1.79 |
+| hangers 105 mm | 17.8 \| 20.2 | 1.05 \| 0.79 | 0.44 \| 0.54 | 0.96 | 70 \| 16 | 1.72 |
+| hangers 180 mm | 17.8 \| 20.2 | 1.05 \| 0.80 | 0.45 \| 0.54 | 0.96 | 70 \| 16 | 1.78 |
+| bushings 8A softer | 18.0 \| 21.0 | 1.06 \| 0.79 | 0.43 \| 0.54 | 0.96 | 68 \| 16 | 1.75 |
+| bushings 8A harder | 17.8 \| 19.6 | 1.03 \| 0.82 | 0.45 \| 0.54 | 0.96 | 73 \| 15 | 1.69 |
+| rider 140 lb | 17.7 \| 19.5 | 1.03 \| 0.87 | 0.50 \| 0.56 | 0.98 | 90 \| 18 | 1.22 |
+| rider 260 lb | 18.0 \| 20.8 | 1.03 \| 0.82 | 0.41 \| 0.54 | 0.94 | 63 \| 15 | 2.07 |
+| wheels 65 mm | 17.8 \| 20.4 | 1.05 \| 0.79 | 0.44 \| 0.55 | 0.97 | 70 \| 14 | 2.13 |
+| wheels 80 mm | 17.9 \| 20.2 | 1.04 \| 0.80 | 0.44 \| 0.55 | 0.97 | 70 \| 15 | 1.85 |
+| contact patch 36 mm | 18.0 \| 20.5 | 0.99 \| 0.68 | 0.39 \| 0.54 | 0.92 | 70 \| 13 | 2.42 |
+| contact patch 50.5 mm | 17.9 \| 20.4 | 1.02 \| 0.80 | 0.42 \| 0.54 | 0.96 | 70 \| 14 | 2.07 |
+| wheels 75A | 17.9 \| 20.2 | 1.05 \| 0.89 | 0.45 \| 0.57 | 0.99 | 70 \| 16 | 1.79 |
+| wheels 86A | 17.7 \| 19.9 | 0.89 \| 0.54 | 0.30 \| 0.31 | 0.64 | 68 \| 20 | 0.90 |
+| rebound 55 % | 17.7 \| 19.5 | 1.09 \| 1.12 | 0.49 \| 0.69 | 1.55 | 73 \| 16 | 1.72 |
+| rebound 72.5 % | 17.8 \| 19.8 | 1.07 \| 0.91 | 0.47 \| 0.61 | 1.23 | 70 \| 16 | 1.72 |
+| square lips | 17.7 \| 20.2 | 1.06 \| 0.80 | 0.43 \| 0.54 | 0.96 | 73 \| 16 | 1.72 |
+| round lips | 18.4 \| 20.0 | 0.92 \| 0.80 | 0.34 \| 0.54 | 0.96 | 70 \| 16 | 1.72 |
+| core set -60, 100 | 17.9, 17.9 \| 20.4, 20.6 | 1.04, 1.03 \| 0.80, 0.79 | 0.43, 0.44 \| 0.55, 0.57 | 0.99, 0.95 | 70, 70 \| 14, 13 | 2.08, 2.35 |
 
-- *Agree in direction and about in size:* wheelbase (26 against 17 in turns 0.70 as much in the game, 0.65 in the bench; plain geometry says 0.65), baseplate angle (8 degrees steeper against 8 flatter: 1.71 against 1.80 times), rider weight, a narrow contact patch gripping less, and that hanger width, wheel size and core set hardly change a turn. Bushings change how far a thumb leans the deck in the game, and the turn per degree of lean hardly in either.
+"As it is" is the race board: 65 mm contact, 90 % rebound, thin square lips.
+
+- *Agree in direction and about in size:* wheelbase (26 in against 17 turns 1.43 times as wide in the game, 1.52 in the bench; plain geometry says 1.53), baseplate angle (8 degrees flatter against 8 steeper: 1.72 against 1.82 times), a narrow contact patch gripping less, and that hanger width, wheel size, core set and rider weight hardly change the turn for a lean. Bushings change how far a thumb leans the deck in the game, and the turn per degree of lean hardly in either.
 - *Same direction, bench far stronger:* wheel hardness (86A against 75A: the game's hardest turn falls 15 %, the bench's 39 %; in a slide 33 against 46 %) and rebound (55 against 90 %: the game's hardest turn rises 5 %, the bench's 40 %, its wheel's limit 61 %). The bench's size for rebound is George's report fed back through one fitted number (`perLoss`), so neither size is measured.
 - *Only the game has it:* lips. Round lips cost 13 % of the hardest turn and 21 % in a slide there; in the bench the lip's radius does nothing (Open, below). Here the game is the one that says what riders say.
-- *Only the bench has it:* at 18 mph the bench turns 10 to 17 % less per degree of lean on every line, and a passenger's shake grows faster with a heavier rider, a shorter wheelbase, narrower or smaller wheels, and softer wheels. (Wheel shapes that were not solved in 3D, here every size, width and set but the usual, read about 0.3 a second higher than the solved one: compare them among themselves.)
+- *Only the bench has it:* one degree of lean turns 9 to 17 % wider in the bench on every line, and a passenger's shake grows faster with a heavier rider, a shorter wheelbase, narrower or smaller wheels, and softer wheels. (Wheel shapes that were not solved in 3D, here every size, width and set but the race board's own, read about 0.3 a second higher than the solved one: compare them among themselves.)
 
 **What this means for tables.** The game's wheel already takes its numbers from one place (`compileWheel`, which accepts a `urethane` block in place of its rules), and `summary.mjs` gives a bench wheel in that form (`lab.mjs live`). So wheels can go first, with the usual wheel scaled to ride as it does today. Truck tables, taken "on bearings" so that no guessed hold reaches the game (review of PR 444), would change little: the geometry already agrees. What would change the ride most is what is least sure: wider turns at speed, the race board's rear letting go at 0.8 g, and rebound's size. Each is a proposal to George before it is built, and each has a measurement that would settle it first.
 
