@@ -76,13 +76,13 @@ function pressSolved(w, st, Fz, Fy, nx) {
 /** Side force at slip angle alpha (rad) and speed V (m/s) under load Fz, on friction table mu (frictionTable). side 1: the outside wheels of a turn, -1 the inside ones.
     T0: temperature of the running surface as it comes round (C). nx: steps along the patch. A negative angle gives the mirror image; no load or no speed gives nothing.
     The outermost urethane cannot change speed at once (this is not the mold release skin, which is `skin` above): moving it against the urethane behind it takes a stress of its speed x sqrt(G rho), the shear wave it sends in ("radiation damping"; Rice's fault has rock on both sides and half of that, a running surface sends its wave into one body) [LIT: J. R. Rice, J. Geophys. Res. 98, 9885 (1993), as used for faults; the factor from the review of PR 372]. So a bit of the surface meets the road at rest and sliding at the full speed, and the road's friction then drags it along, quickly where the road moves slowly across it and never where it moves fast. Without the wave the result depends on the step. That stress lasts only until the wave's echo is back from the core: after that the spring alone is left, so it is made to die out (FADE).
-    Returns { Fy, muY (Fy / Fz), Mz (Nm, the force sits this far behind the axle), slid (share of the patch that slides), hot (C, the hottest the running surface gets on its way through), patch }. */
+    Returns { Fy, muY (Fy / Fz), Mz (Nm, the force sits this far behind the axle), slid (share of the patch that slides), hot (C, the hottest the running surface gets on its way through), work (W, the heat made where urethane slides on road), warm (W, the part of that which goes into the wheel; the road takes the rest), inside (W, the rest of what the side force takes from the ride, Fy V sin(alpha) - work: it leaves the surface as the shear waves of every hold and snap and ends as heat inside the urethane), patch }. */
 export function sideForce(w, st, mu, Fz, alpha, V, side = 1, T0 = mu.road.T, nx = NX) {
-  if (!(Fz > 0) || !(V > 0) || !alpha) return { Fy: 0, muY: 0, Mz: 0, slid: 0, hot: T0, patch: Fz > 0 ? press(w, st, Fz, 0, nx) : null };
+  if (!(Fz > 0) || !(V > 0) || !alpha) return { Fy: 0, muY: 0, Mz: 0, slid: 0, hot: T0, work: 0, warm: 0, inside: 0, patch: Fz > 0 ? press(w, st, Fz, 0, nx) : null };
   if (alpha < 0) { const q = sideForce(w, st, mu, Fz, -alpha, V, -side, T0, nx); return { ...q, Fy: -q.Fy, muY: -q.muY, Mz: -q.Mz }; }
   const sa = sin(alpha), ca = max(cos(alpha), 0.02), Vs = V * sa, bu = sqrt(PI * HEAT.rhoC * HEAT.lambda), br = sqrt(PI * ROAD_HEAT.rhoC * ROAD_HEAT.lambda), wave = sqrt(st.Es * (1 - NU * NU) / (2 * (1 + NU)) * DENSITY); let Fy = 0, out = null;
   for (let round = 0; round < 8; round++) {
-    const c = press(w, st, Fz, side * Fy, nx); let F = 0, Mz = 0, slid = 0, n = 0, hot = 0;
+    const c = press(w, st, Fz, side * Fy, nx); let F = 0, Mz = 0, slid = 0, n = 0, hot = 0, work = 0, warm = 0;
     for (let j = 0; j < st.length; j++) {
       const a = c.a[j]; if (!a) continue; const kt = c.kt[j], gr = st[j].grip, dx = 2 * a / nx, dt = dx / (V * ca), dA = dx * st.dy, tr = min(2 * a / ca, c.wide / max(sa, 1e-3)) / V, tf = FADE * wave / kt; let u = 0, e = 0, was = 0, heat = 0, since = 0, sliding = true, v0 = Vs; // u: how far the outermost urethane is dragged; e: the wave's stress; was: its speed
       for (let i = 0; i < nx; i++) {
@@ -104,8 +104,9 @@ export function sideForce(w, st, mu, Fz, alpha, V, side = 1, T0 = mu.road.T, nx 
         }
         F += J / dt * dA; Mz += J / dt * dA * ((i + 0.5) * dx - a);
       }
+      if (since) { const mine = bu / sqrt(since), roads = br / sqrt(min(tr, since)); work += heat * st.dy * V * ca; warm += heat * st.dy * V * ca * mine / (mine + roads); } // what its sliding turned to heat, and the urethane's share of it
     }
-    out = { Fy: F, muY: F / Fz, Mz, slid: slid / max(1, n), hot, patch: c }; if (abs(F - Fy) < 0.003 * Fz) break; Fy += 0.6 * (F - Fy);
+    out = { Fy: F, muY: F / Fz, Mz, slid: slid / max(1, n), hot, work, warm, inside: max(0, F * Vs - work), patch: c }; if (abs(F - Fy) < 0.003 * Fz) break; Fy += 0.6 * (F - Fy);
   }
   return out;
 }
