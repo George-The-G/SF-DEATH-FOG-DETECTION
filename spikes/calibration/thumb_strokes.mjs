@@ -127,6 +127,8 @@ if (!isMainThread && workerData?.strokes) {
     const say = (name, change, more) => console.log(name.padEnd(20), judge(slides, done, rider, change, more));
     say('as found'); say('0.1 s later', (u) => { u[1] += 0.1; }); say('0.1 s earlier', (u) => { u[1] -= 0.1; });
     say('swipe 10 % shorter', (u) => { u[2] *= 0.9; }); say('swipe 10 % longer', (u) => { u[2] *= 1.1; }); say('swipe 40 ms slower', (u) => { u[3] += 40; });
+    const wide = done.filter((d) => d.u[0] < -0.1), some = (name, change) => console.log(name.padEnd(20), judge(slides, wide, rider, change)); // the strokes that first go out the other way
+    console.log(`${wide.length} strokes with a pre-carve of the thumb:`); some('as found', () => {}); some('without it', (u) => { u[0] = 0; }); some('same swipe length', (u) => { u[2] -= u[0]; u[0] = 0; });
     say('86 kg', () => {}, { mass: 86 }); say('104 kg', () => {}, { mass: 104 }); say('grip 7 % less', () => {}, { grip: 0.93 }); say('grip 7 % more', () => {}, { grip: 1.07 });
   }
 }
