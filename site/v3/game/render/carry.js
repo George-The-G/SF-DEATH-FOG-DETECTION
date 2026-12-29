@@ -57,9 +57,9 @@ export function held(j, heading, side, end, K, B, k = 1, from = null, floor = -1
       const u = k / CATCH, n = Math.sin(Math.PI * u); h = between(from, take, 1 - (1 - u) ** 2, soft(u)); h.at = sum(h.at, F.ahead, 0.14 * K * n, F.out, 0.25 * K * n);
       h.at[1] = Math.max(h.at[1], from.at[1] + lowest(from, B) - lowest(h, B)); // it turns faster than it rises, so its end is kept on the road until it is off it
       const ready = sum(F.shoulder, F.ahead, 0.42 * K, F.out, 0.05 * K, up, -0.28 * K), t = soft((u - 0.38) / 0.62); h.hand = sum(none, ready, 1 - t, holdAt(h, B, side), t); // his hand waits in front of him until the board has come up beside it
-    } else { // round his hand: first the grip turns in to face him, then the board lies down along his side
-      const u = (k - CATCH) / (1 - CATCH), t = soft(u), n = Math.sin(Math.PI * t); h = between(take, tuck, t, soft(u), soft(u / 0.35)); h.at = none;
-      h.at = sum(sum(at, tuck.at, t, at, -t), holdAt({ ...tuck, at: none }, B, side), t, holdAt(h, B, side), -1, F.out, 0.03 * K * n, F.ahead, -0.14 * K * n, up, -0.06 * K * n); }
+    } else { // round his hand: first the grip turns in to face him, then the board lies down along his side. Meanwhile its lower end swings out, clear of the knee that comes forward
+      const u = (k - CATCH) / (1 - CATCH), t = soft(u), n = Math.sin(Math.PI * t); h = between(take, tuck, t, soft(u), soft(u / 0.35)); h.x = unit(sum(h.x, F.out, -0.6 * Math.sin(Math.PI * u))); h.y = unit(sum(h.y, h.x, -dot(h.x, h.y))); h.at = none;
+      h.at = sum(sum(at, tuck.at, t, at, -t), holdAt({ ...tuck, at: none }, B, side), t, holdAt(h, B, side), -1, F.out, 0.12 * K * n, F.ahead, -0.03 * K * n, up, -0.06 * K * n); }
   }
   h.hand ||= holdAt(h, B, side); h.F = F; return h;
 }
