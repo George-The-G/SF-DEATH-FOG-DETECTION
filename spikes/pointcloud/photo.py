@@ -43,6 +43,7 @@ GROUND_PX = 1.0       # and in the finished picture of the ground
 PLANT = 0.12          # vegetation index from which a pixel is a plant
 ERROR_M = 1.0         # a 10 m cell of ground is divided when it is further off than this
 SIDE = 3.0            # m of sidewalk that the game lays beside a street (SIDE in site/v3/game/world/roads.js)
+BESIDE = (SIDE + 0.4, SIDE + 1.2)  # m from the street: the ground may fall, and may rise. It runs straight between points up to 1.8 m apart, so a bank any nearer stood above the sidewalk's back edge
 SEEN_M, EYE_M = 40.0, 3.0  # a bush counts when a camera this high over the middle of a street, this near, sees it
 
 
@@ -207,7 +208,7 @@ _whole = near.beside_roads
 
 
 def _tile(q):
-    near.EDGE_M, near.RISE_M = SIDE + 0.4, SIDE + 0.7
+    near.EDGE_M, near.RISE_M = BESIDE
     return _whole(*q)
 
 
@@ -234,7 +235,7 @@ def beside_roads(X, Z, H, streets):
 
 def cliffs(pts, now, box, tmp, error=ERROR_M):
     """-> (terrain_near.bin before gzip, the 10 m ground file whose corners it moved, its name, numbers)"""
-    near.EDGE_M, near.RISE_M = SIDE + 0.4, SIDE + 0.7  # a city's street has a sidewalk, which has to lie on its ground
+    near.EDGE_M, near.RISE_M = BESIDE  # a city's street has a sidewalk, which has to lie on its ground
     near.ERROR_M = error
     lines = []
     for s in now["streets"]:
