@@ -88,4 +88,12 @@ Replaces: how much a bushing damps at riding rates (the guess `tail`, which rebo
 
 A cone's narrow and wide end, height and hole of each bushing. Inner width, depth and rim width of the cupped washers. Depth and width of the seat in the hanger. No maker prints these.
 
-Most valuable first: 1 (wheel grip), 3 (rebound), 10 (ring-down), 5 (slop), 2 (bushing torque), 8 (deck).
+## 12. Weigh the parts
+
+Replaces: the guessed weight of trucks, wheel cores and grip tape, and says where your board weights sit.
+
+1. On a kitchen scale: the deck with its grip tape, one whole truck without wheels, its hanger alone, one wheel with both bearings in.
+2. Each board weight: what it weighs, how long, wide and thick it is.
+3. Where it sits: from the front truck's closest bolts back to its middle, and from the deck's underside down to its middle.
+
+Most valuable first: 1 (wheel grip), 3 (rebound), 10 (ring-down), 5 (slop), 2 (bushing torque), 8 (deck). Quickest: 12 (a kitchen scale).
