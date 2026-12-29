@@ -19,8 +19,9 @@ node tools/gear-lab/calibrate.mjs                       where the three calibrat
 | File | What it models | From |
 |---|---|---|
 | `urethane.mjs` | Stiffness from durometer, energy lost from rebound, both at any rate of working and temperature. Read its head before using it for bushings: slow damping rests on a guess | Gent's hardness relation, rebound and loss tangent, WLF time and temperature shift |
-| `friction.mjs` | Friction of urethane sliding on a rough road at a pressure, sliding speed and tread temperature. Hysteresis from the road's texture kneading the surface, adhesion where it really touches, and the heat of sliding that takes both away | Persson's rubber friction theory, Grosch's adhesion, heat partition after Blok and Jaeger |
-| `wheel.mjs` | Where the load sits across the tread (lip shape, core size and set, side force leaning on the leading lip), then side force at any slip angle, load and speed: each bit of tread sticks until the road can't hold it and then slides | Hertz contact, the brush model of tire mechanics, radiation damping after Rice (1993) |
+| `friction.mjs` | Friction of urethane sliding on a rough road at a pressure, sliding speed and surface temperature. Hysteresis from the road's texture kneading the surface, adhesion where it really touches, and the heat of sliding that takes both away | Persson's rubber friction theory, Grosch's adhesion, heat partition after Blok and Jaeger |
+| `wheel.mjs` | Where the load sits across the running surface (lip shape, core size and set, side force leaning on the leading lip), then side force at any slip angle, load and speed: each bit of the surface sticks until the road can't hold it and then slides | Hertz contact, the brush model of tire mechanics, radiation damping after Rice (1993) |
+| `wheel3d.mjs`, `wheel3d_store.mjs`, `tables/wheels3d/` | The urethane between core and road as one piece of rubber in 3D: where the load sits across the wheel at any load and side force, lips, overhang and core set included. `wheel.mjs` reads it for every shape that was solved | Finite elements at large deformation with contact and friction (`solid.mjs`, built for the bushings), checked against Hertz's line contact |
 | `summary.mjs` | A wheel's numbers as a rider asks for them, and in the form `compileWheel` in the live game uses | |
 | `reference.mjs` | Wheels George knows, with makers' sizes, and his reports as checks | Makers' pages, George |
 | `table.mjs` | The shared form of every result table, and its reader | |
@@ -44,23 +45,24 @@ Every constant in the code carries one of these.
 - **[GUESS]** our own estimates. The large ones:
   - Rebound of every wheel. No maker prints it. "Very high" is read as 0.88, SSF Pro as 0.84, "lower" as 0.6.
   - The road: texture of asphalt as in tire papers, not a San Francisco street.
-  - Three numbers for how urethane sticks to stone and how hot a touching spot gets (`SHEAR`). `calibrate.mjs` sets them so that the game's usual wheel grips as it does in the live game (limit 1.09 for 1.08, slide 0.53 for 0.53; set again after the corrections of PR 379) and so that one of George's reports holds. Most of the grip, and all of what rebound does to the limit, comes from these.
+  - Three numbers for how urethane sticks to stone and how hot a touching spot gets (`SHEAR`). `calibrate.mjs` sets them so that the game's usual wheel grips as it does in the live game (limit 1.10 for 1.08, slide 0.53 for 0.53, with the wheels solved in 3D; set on the strips' springs after the corrections of PR 379 and left there) and so that one of George's reports holds. Most of the grip, and all of what rebound does to the limit, comes from these.
   - Where hot urethane starts to smear, 80 to 200 C (`SMEAR`).
-  - How long the stress of the tread's shear wave lasts (`FADE`).
-  - How soft a lip with no core under it is (`HANG`), and how much of the tipping moment of the side force the road's pressure carries (`ARM`).
+  - How long the stress of the running surface's shear wave lasts (`FADE`).
+  - For shapes that were not solved in 3D: how soft a lip with no core under it is (`HANG`), and how much of the tipping moment of the side force the road's pressure carries (`ARM`). For solved shapes: core size, straight side walls, a level axle.
+  - How much more the mold release skin holds (`SKIN`, 1.08). That it holds more is George's.
   - How the loss of a urethane splits between a part that is the same at every rate and a part that grows with rate (`tail`). This is the handle for formulas that feel different at equal durometer and rebound.
 
 Nothing has been measured on a real wheel yet. `MEASURE.md` describes what George can measure at home and what each number would replace.
 
 ## Found with the wheel model, 2026-12-29
 
-All at 233 N on a wheel and 10 m/s, on the reference asphalt. "Limit" is the most side force over the load, "slide" the same at 40 to 60 degrees of slide.
+All at 233 N on a wheel and 10 m/s, on the reference asphalt, with the load across the wheel from the 3D solve (below). "Limit" is the most side force over the load, "slide" the same at 40 to 60 degrees of slide.
 
 `lab.mjs check` sorts George's and the maker's reports by how much a pass is worth:
 
 | Kind | Holds | Reports |
 |---|---|---|
-| predicted: comes out of shape, material and heat | 2 of 4 | Holds: 75A Snakes lose least between limit and slide (limit over slide 1.74; 82A Snakes 1.96; 82A of lower rebound 2.61). 82A Snakes are icy (slide 0.40 against 0.58). These two are nearly one statement and depend on the calibrated `spot`. Fails: round lips hold less than square ones. Fails: 82A Snakes hold more at the limit than 75A (model 0.78 against 1.01) |
+| predicted: comes out of shape, material and heat | 2 of 4 | Holds: 75A Snakes lose least between limit and slide (limit over slide 1.74; 82A Snakes 1.94; 82A of lower rebound 2.63). 82A Snakes are icy (slide 0.40 against 0.58). These two are nearly one statement and depend on the calibrated `spot`. Fails: round lips hold less than square ones. Fails: 82A Snakes hold more at the limit than 75A (model 0.77 against 1.00) |
 | fitted | 1 of 1 | An 82A wheel of lower rebound grips more than 75A Snakes |
 | calibrated: follows from the fitted number and guessed rebounds | 2 of 2 | It also grips more than 82A Snakes. SSF Pro grips a little more than SSF |
 | hardness: follows from harder being stiffer | 2 of 2 | 82A passes on more vibration, and holds a line more firmly before the limit |
@@ -69,26 +71,50 @@ So the model has passed two real tests and failed two. It is not yet shown to be
 
 What it says, with that in mind:
 
-- **Rebound** moves the limit, not the slide: 0.55 holds 1.35 and slides at 0.56, 0.9 holds 0.88 and slides at 0.49. A lively wheel therefore loses less when it lets go. How much the limit moves is the calibrated `perLoss` (see `calibrate.mjs`): Persson's hysteresis by itself gives under a tenth of the grip, and with `perLoss` 0 rebound changes nothing at the limit. So this is George's report fed back, not a finding.
-- **Hardness** moves both: 73A holds 1.24 and slides at 0.79, 88A 0.74 and 0.29. Harder lets go at a smaller angle (10 against 25 degrees) and is 1.5 times as stiff near straight.
+- **Rebound** moves the limit, not the slide: 0.55 holds 1.44 and slides at 0.56, 0.9 holds 0.88 and slides at 0.49. A lively wheel therefore loses less when it lets go. How much the limit moves is the calibrated `perLoss` (see `calibrate.mjs`): Persson's hysteresis by itself gives under a tenth of the grip, and with `perLoss` 0 rebound changes nothing at the limit. So this is George's report fed back, not a finding.
+- **Hardness** moves both: 73A holds 1.29 and slides at 0.74, 88A 0.74 and 0.29. Harder lets go at a smaller angle (8 against 21 degrees) and is 1.6 times as stiff near straight.
 - **Core set:** an offset core (1) holds 1.08, centerset 1.12, inset (-1) 1.13. The offset one reaches its limit at a larger angle (25 against 18 to 21 degrees). Both are softer near straight than centerset (7.1 and 7.2 against 8.4 per radian).
-- **Slow slides grab.** Below about 6 m/s a sliding bit of tread does not slide smoothly: the road takes hold of it, drags it along and lets it snap back, several times on its way through the patch. That is why a slide holds 0.93 at 4 m/s and 0.53 at 10 m/s. Riders know slow slides as grabby; nothing was fitted to that, and nothing has measured it.
+- **Slow slides grab.** Below about 6 m/s a sliding bit of the surface does not slide smoothly: the road takes hold of it, drags it along and lets it snap back, several times on its way through the patch. That is why a slide holds 0.93 at 4 m/s and 0.53 at 10 m/s. Riders know slow slides as grabby; nothing was fitted to that, and nothing has measured it.
 - **Contact patch, diameter, core diameter** hardly change grip. Diameter changes rolling resistance.
-- While sliding, the tread runs at 100 to 150 C and the slide is limited by heat. That is why the slide depends on pressure (hardness, patch) and little on rebound.
+- While sliding, the surface runs at 100 to 150 C and the slide is limited by heat. That is why the slide depends on pressure (hardness, patch) and little on rebound.
+
+## The wheel in 3D
+
+`wheel.mjs` by itself cuts the running surface into strips that each stand on springs of their own. A lip then knows nothing of the urethane beside it, so lip shape could not matter. `wheel3d.mjs` solves a slice of the wheel as one body instead: urethane bonded to a rigid core, pressed on a flat road and pushed sideways while the road holds it. From that come tables of where the load sits across the wheel, for any load and side force. The sliding itself stays with `wheel.mjs`, which reads the load from the table where a shape was solved.
+
+    node tools/gear-lab/wheel3d_lab.mjs show usualRound --side 0.8     the load across the wheel, the road pushing with 0.8 of the load
+    node tools/gear-lab/wheel3d_lab.mjs solve '{"patch":0.06,"lip":"square"}'   solve a new shape: about 13 minutes on four cores
+    node tools/gear-lab/wheel3d_lab.mjs hertz                          the check against the textbook
+    node tools/gear-lab/lab.mjs wheel usual --strips                   any wheel command with the old springs, to compare
+
+One table serves every durometer and rebound of a shape, because the solve is in units of the urethane's stiffness. The seven shapes of the reference wheels are solved and stored. A shape that was not solved falls back to the strips' springs, and the commands mark it with `*`.
+
+**Checks.** A plain cylinder on a plane has Hertz's contact length within 4 % and his peak pressure within 4 % (a core 26 mm below makes it a little shorter and harder than on endless rubber). Blocks of 0.5 mm in place of 0.8 mm at the lips move the load across the wheel by under 2 %. Seven layers in place of five make the wheel 3 % softer. Reading between the solved loads and side forces is off by about 1 % against a direct solve. The bushings' results are unchanged by what was added to their solver.
+
+**What it shows**, usual wheel, 233 N:
+
+- Rolling straight, the load sits over the core. A lip that overhangs the core carries little: 4 mm out from the core's edge the surface carries half of what the middle does, 8 mm out a quarter, past 11 mm under a tenth. A core set half way to the board moves the load's middle 4 to 7 mm toward the board.
+- Side force moves the load onto the lip that leads, and the other lip lifts off the road. At 0.8 of the load the leading edge carries the highest pressure of the whole wheel and the last 5 to 8 mm on the other side carry nothing.
+- **Lip radius by itself still does almost nothing.** Square (1.5 mm) and round (9 mm) lips on the same wheel hold 1.10 and 1.10 and slide at 0.52 and 0.53, and at 90 and 500 N they are as close. The strips' springs had said the same; now it is no longer for want of the urethane beside the lip. What the radius changes is how much of the load rides on the lip's rounding: 1, 4 and 0 % for square lips rolling straight, at the limit and sliding, against 5, 9 and 4 % for round ones.
+- That share is what **mold release skin** on the lips can act on (George: skin holds a bit more than broken-in urethane, and a stone ground wheel with skinned round lips slides differently until the lips are broken in). `"skin": "lips"` or `"all"` on a wheel gives the skinned strips `SKIN` (1.08, the size is a guess) times the grip. With under a tenth of the load on the lips that is under 1 % of the wheel's grip; skin all over gives 6 % more at the limit and 8 % more in the slide. So either skin holds much more than a bit, or a real wheel rides its lips more than this one does. See "Open".
+- Against the strips' springs the limit comes at a smaller angle (16 against 21 degrees), the wheel is stiffer near straight (8.6 against 8.0 per radian) and less than half as stiff straight down (535 against 1274 N/mm): the old springs knew the contact, not the urethane behind it.
+
+**Guesses in it.** Side walls are straight from the lip to the core's edge. The core is `wheelOf`'s 40 by 30 mm unless given: how far a lip overhangs it decides more than the lip's radius, and no maker prints it. The axle is rigid and level, so the wheel never tips. The road in the solve holds with a friction of 1.5, and the core is pushed up to 3 to 4.5 mm. That reaches a side force of 1.1 to 1.2 times the load on a lightly pressed wheel, 0.9 at about 400 N on the usual wheel and 0.7 at 800 N. Past that the load stays where it was at the last solved push, so for heavy loads and soft wheels near their limit the lean on the leading lip is cut short. Loads beyond the solved ones (about 160 to 830 N on the usual wheel) are scaled from the nearest.
 
 ## Open
 
-- **Lips.** The edge radius changes nothing at an equal contact patch. George and every rider say lips matter. Missing, most likely: the wheel tipping onto its edge when axle and bushings give, and how a sharp edge meets the road's texture.
+- **Lips.** Solved in 3D, the lip's radius still changes grip by under 1 % at equal width. George and every rider say lips matter, and that round lips can let go unexpectedly. What is left to explain it: (1) the friction model hardly cares how the same load is spread, so no shape can matter much in it; a sharp edge catching the road's texture is not in it. (2) The wheel never tips here; an axle that bends or a crowned road would roll a round lip onto its rounding and stand a square one on its edge. (3) Skin on the lips, which needs the lips to carry more than they do here. (4) Makers pair lip shapes with widths, cores and urethanes, so part of what riders feel is those. A wheel sawn in half, to see the core and the side walls, would settle the largest guess.
+- **The lips scrub.** In the solve an overhanging lip slides outward on the road each time it is pressed, at the full friction of the road. That costs grip and wears the lip, and it is not handed to `wheel.mjs` yet.
 - **82A against 75A Snakes at the limit.** George felt a bit more edge grip on the 82A, and the maker calls the 82A "a totally new SSF formula", "grippier than the 75a SSF". The model gives it less, with the same guessed rebound (0.88) for both. A lower rebound for the 82A would lift its limit but also make it less icy than the 75A. A ball drop on both wheels would settle the rebound.
-- **Fade with speed.** Sliding grip falls from about 0.93 at 4 m/s to 0.42 at 18 m/s, faster than in the live game (`lab.mjs live usual`: half speed 7 against 32 m/s). Recorded runs through `tools/physics-bench` should decide.
-- **Limit angle.** The limit comes at 14 to 25 degrees of slip, the live game has it near 9. Near straight the bench is softer than the live game (8.0 against 10.4 per radian).
-- **Rolling resistance** is 0.7 % for the usual wheel, the live game has 0.25 %.
-- The steps along the patch, usual wheel, 18, 36 and 144 steps: at 10 m/s the limit is 1.09, 1.09, 1.09 and the slide 0.53, 0.53, 0.53; at 4 m/s 1.18, 1.17, 1.16 and 0.95, 0.93, 0.92. Other wheels stay within 4 % between 36 and 288 steps.
+- **Fade with speed.** Sliding grip falls from about 0.93 at 4 m/s to 0.41 at 18 m/s, faster than in the live game (`lab.mjs live usual`: half speed 7 against 32 m/s). Recorded runs through `tools/physics-bench` should decide.
+- **Limit angle.** The limit comes at 8 to 21 degrees of slip, 16 for the usual wheel; the live game has it near 9. Near straight the bench is softer than the live game (8.6 against 10.4 per radian). The 3D solve brought both closer (they were 21 degrees and 8.0).
+- **Rolling resistance** is 0.8 % for the usual wheel, the live game has 0.25 %.
+- The steps along the patch, usual wheel, 18, 36 and 144 steps: at 10 m/s the limit is 1.10, 1.10, 1.09 and the slide at 50 degrees 0.52, 0.52, 0.52; at 4 m/s 1.14, 1.14, 1.13 and 0.94, 0.96, 0.98; at 18 m/s 1.04, 1.03, 1.05 and 0.41, 0.41, 0.41. The 75A Snakes move as little. (On the strips' springs other wheels stayed within 4 % between 36 and 288 steps.)
 - **How long the wave's stress lasts** (`FADE` in wheel.mjs) is a guess: half the time its echo takes to return from the core. With half that the limit falls by about 7 %; the calibration would take that up, the shape of the curve would not.
 
 ## What is not in it yet
 
-- Wear, break-in and the skin of a new wheel. Tread that stays warm from one slide to the next (the table takes a tread temperature, nothing computes it).
+- Wear, break-in and the skin of a new wheel. Running surface that stays warm from one slide to the next (the table takes a surface temperature, nothing computes it).
 - Wet roads.
 - Hook-up after a slide as a process in time. The curves are steady states.
 - The live game reads nothing from here yet.
