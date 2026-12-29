@@ -28,6 +28,7 @@ node tools/gear-lab/calibrate.mjs                       where the three calibrat
 Units are SI inside (m, N, Pa, m/s, C). `y` across a wheel is positive toward the board.
 
 The deck and the feet on it have their own guide, [DECK.md](DECK.md), and their own command, `decklab.mjs`.
+So does the truck: [TRUCK.md](TRUCK.md), `truck_lab.mjs`.
 
 ## Where each input comes from
 
@@ -83,5 +84,5 @@ What it says, with that in mind:
 - Wear, break-in and the skin of a new wheel. Tread that stays warm from one slide to the next (the table takes a tread temperature, nothing computes it).
 - Wet roads.
 - Hook-up after a slide as a process in time. The curves are steady states.
-- Bushings, washers, pivot cup, truck, deck: next, see the plan.
+- Bushings and washers: next, see the plan.
 - The live game reads nothing from here yet.
