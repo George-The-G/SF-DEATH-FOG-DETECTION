@@ -13,7 +13,7 @@ export const ROADS = {
 const SLOPE = 1.3;              // texture finer than where the rms slope reaches this does not count [LIT, Persson's cut-off]
 /* Shearing the touching area off: a part that is always there (`base`, Pa) and a part that grows with what the urethane loses when it is worked at the rate of molecules being dragged over stone, sliding speed over `reach` [LIT: K. A. Grosch, Proc. R. Soc. A 274, 21 (1963): the adhesion peak sits where v / 6 nm meets the loss peak].
    `base` and `perLoss` are the two numbers the whole bench is calibrated with (calibrate.mjs): no measurement of skate urethane on a road gives them. */
-export const SHEAR = { base: 1.03e7, perLoss: 0.98, reach: 6e-9, spot: 523e-6 }; // spot: m, size of a touching spot, which sets how hot it gets while it slides [GUESS, calibrated]
+export const SHEAR = { base: 9.65e6, perLoss: 1.12, reach: 6e-9, spot: 523e-6 }; // spot: m, size of a touching spot, which sets how hot it gets while it slides [GUESS, calibrated]
 /* Hot urethane smears: the film that touches loses its strength between these two temperatures (the "thane" a slide leaves on the road) [GUESS; cast polyurethane is rated to about 80 to 110 C and breaks down near 200]. */
 export const SMEAR = { from: 80, to: 200 };
 export const firm = (T) => Math.min(1, Math.max(0, (SMEAR.to - T) / (SMEAR.to - SMEAR.from)));

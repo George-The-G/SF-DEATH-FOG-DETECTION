@@ -12,6 +12,7 @@ const THIN = 0.5;    // and it is stiffer where the core is near: plus this much
 const SHEAR_TO_SQUEEZE = 2 * (1 - NU) / 3; // sideways against straight down for a contact that is a line across the wheel. Mindlin's 2(1-nu)/(2-nu) is for a round one and twice too stiff here [LIT in form; the factor from a numerical solution in the review of PR 372, within a tenth on 12 to 16 mm of urethane over a core]
 const DENSITY = 1100; // kg/m3, cast polyurethane [LIT]
 const RESTICK = 0.05; // m/s: a sliding bit of tread holds again once it is slower than this [GUESS]
+const FINE = 0.1, SUBS = 400; // while a bit of tread slides, a step moves it by at most this share of the stretch at which it lets go; and the most such steps within one step along the patch
 const HANG = 3;      // how fast urethane with no core under it goes soft with its overhang [GUESS]
 const ARM = 0.5;     // share of the tipping moment of the side force that the road's pressure has to carry; the bond to the core takes the rest [GUESS, by symmetry]
 const NY = 36, NX = 36;
@@ -52,7 +53,7 @@ export function press(w, st, Fz, Fy = 0, nx = NX) {
 
 /** Side force at slip angle alpha (rad) and speed V (m/s) under load Fz, on friction table mu (frictionTable). side 1: the outside wheels of a turn, -1 the inside ones.
     T0: temperature of the tread as it comes round (C). nx: steps along the patch. A negative angle gives the mirror image; no load or no speed gives nothing.
-    When a bit of tread lets go it does not snap back at once: its speed is held by the shear wave it sends into the urethane ("radiation damping", stress = speed x sqrt(G rho); Rice's fault has rock on both sides and half of that, a tread sends its wave into one body) [LIT: J. R. Rice, J. Geophys. Res. 98, 9885 (1993), as used for faults; the factor from the review of PR 372]. Without it the result depends on the step.
+    The tread's skin cannot change speed at once: moving it against the urethane behind it takes a stress of its speed x sqrt(G rho), the shear wave it sends in ("radiation damping"; Rice's fault has rock on both sides and half of that, a tread sends its wave into one body) [LIT: J. R. Rice, J. Geophys. Res. 98, 9885 (1993), as used for faults; the factor from the review of PR 372]. So a bit of tread meets the road at rest and sliding at the full speed, and the road's friction then drags it along, quickly where the road moves slowly across it and never where it moves fast. Without the wave the result depends on the step.
     Returns { Fy, muY (Fy / Fz), Mz (Nm, the force sits this far behind the axle), slid (share of the patch that slides), hot (C, the hottest the tread gets on its way through), patch }. */
 export function sideForce(w, st, mu, Fz, alpha, V, side = 1, T0 = mu.road.T, nx = NX) {
   if (!(Fz > 0) || !(V > 0) || !alpha) return { Fy: 0, muY: 0, Mz: 0, slid: 0, hot: T0, patch: Fz > 0 ? press(w, st, Fz, 0, nx) : null };
@@ -61,18 +62,24 @@ export function sideForce(w, st, mu, Fz, alpha, V, side = 1, T0 = mu.road.T, nx 
   for (let round = 0; round < 8; round++) {
     const c = press(w, st, Fz, side * Fy, nx); let F = 0, Mz = 0, slid = 0, n = 0, hot = 0;
     for (let j = 0; j < st.length; j++) {
-      const a = c.a[j]; if (!a) continue; const kt = c.kt[j], dx = 2 * a / nx, dt = dx / (V * ca), dA = dx * st.dy, tr = min(2 * a / ca, c.wide / max(sa, 1e-3)) / V; let u = 0, heat = 0, since = 0, sliding = false;
+      const a = c.a[j]; if (!a) continue; const kt = c.kt[j], dx = 2 * a / nx, dt = dx / (V * ca), dA = dx * st.dy, tr = min(2 * a / ca, c.wide / max(sa, 1e-3)) / V; let u = 0, heat = 0, since = 0, sliding = true, v0 = Vs;
       for (let i = 0; i < nx; i++) {
         // what its sliding so far has put into this bit of tread: the road under it is always new and takes most of it
-        const T = since ? T0 + 2 * (heat / since) / (bu / sqrt(since) + br / sqrt(min(tr, since))) : T0, p = c.p[j][i], trial = u + Vs * dt; let tau; n++; hot = max(hot, T);
-        if (!sliding && kt * trial <= mu.stick(p, T) * p) { u = trial; tau = kt * u; } // it sticks, and is dragged further
-        else { // it slides at the speed where spring, friction and the shear wave it sends into the wheel balance; of several such speeds the fastest, which is the one it jumps to
-          const g = (v) => kt * (u + (Vs - v) * dt) - wave * v - mu(p, v, T) * p, top = Vs + kt * u / (kt * dt + wave); let lo = 0, hi = 0, last = top;
+        const T = since ? T0 + 2 * (heat / since) / (bu / sqrt(since) + br / sqrt(min(tr, since))) : T0, p = c.p[j][i], hold = mu.stick(p, T) * p, ref = max(hold, wave * Vs) / kt; let rem = dt, J = 0; n++; hot = max(hot, T);
+        for (let sub = 0; rem > 1e-9 * dt && sub < SUBS; sub++) { // within a step it is followed in smaller ones, so that a snap is not stepped over
+          if (!sliding) { // held: the road drags it along until the pull, spring and wave together, is more than the road can hold. That moment is found exactly
+            const t1 = ((hold - wave * Vs) / kt - u) / Vs; if (t1 >= rem) { J += (kt * (u + Vs * rem / 2) + wave * Vs) * rem; u += Vs * rem; break; }
+            if (t1 > 0) { J += (kt * (u + Vs * t1 / 2) + wave * Vs) * t1; u += Vs * t1; rem -= t1; } sliding = true; v0 = Vs + kt * u / wave;
+          }
+          // it slides at the speed where spring, friction and the shear wave balance; of several such speeds the fastest, which is the one it jumps to
+          const h = min(rem, FINE * ref / max(abs(Vs - v0), 1e-9)), g = (v) => kt * (u + (Vs - v) * h) + wave * (Vs - v) - mu(p, v, T) * p, top = Vs + kt * u / (kt * h + wave); let lo = 0, hi = 0, last = top;
           for (let k = 1; k <= 40; k++) { const v = top * (1 - k / 40) ** 2; if (g(v) > 0) { lo = v; hi = last; break; } last = v; }
           for (let k = 0; k < 18 && hi; k++) { const v = (lo + hi) / 2; if (g(v) > 0) lo = v; else hi = v; }
-          sliding = hi > RESTICK; u = max(0, u + (Vs - hi) * dt); tau = hi ? mu(p, hi, T) * p : kt * u; slid++; heat += tau * hi * dt; since += dt;
+          /* sliding slower than the road moves, where friction falls off with speed faster than the wave can make up for, cannot last: any slowing feeds itself and the road takes hold. A large step would hide that, so it is asked outright */
+          const held = kt * u + wave * Vs <= hold, grabs = held && hi > RESTICK && hi < Vs && (mu(p, hi / 1.1, T) - mu(p, hi * 1.1, T)) * p > wave * hi * (1.1 - 1 / 1.1);
+          if ((hi > RESTICK && !grabs) || !held) { const v = max(hi, RESTICK), tau = mu(p, v, T) * p; u = max(0, u + (Vs - v) * h); J += tau * h; heat += tau * v * h; since += h; slid += h / dt; rem -= h; v0 = v; } else sliding = false;
         }
-        F += tau * dA; Mz += tau * dA * ((i + 0.5) * dx - a);
+        F += J / dt * dA; Mz += J / dt * dA * ((i + 0.5) * dx - a);
       }
     }
     out = { Fy: F, muY: F / Fz, Mz, slid: slid / max(1, n), hot, patch: c }; if (abs(F - Fy) < 0.003 * Fz) break; Fy += 0.6 * (F - Fy);
