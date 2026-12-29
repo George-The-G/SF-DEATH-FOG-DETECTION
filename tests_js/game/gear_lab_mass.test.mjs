@@ -1,7 +1,7 @@
 /** The mass part of the gear test bench (tools/gear-lab/mass.mjs): sums against textbook bodies, the deck against the deck model's own count, wheels against makers' scales, and what a weight under the deck must do by plain mechanics. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { partsOf, whole, handling, wheelMass, deckMass, pivotOf, truckPoints, SCALE, GRIP } from '../../tools/gear-lab/mass.mjs';
+import { partsOf, whole, handling, wheelMass, deckMass, pivotOf, truckPoints, roomFor, SCALE, GRIP } from '../../tools/gear-lab/mass.mjs';
 import { deckOf, onTrucks } from '../../tools/gear-lab/deck.mjs';
 import { freshBuild } from '../../site/v3/game/skater/workshop.js';
 import { tabulate, read } from '../../tools/gear-lab/table.mjs';
@@ -40,9 +40,19 @@ test('mass: a weight under the deck does what mechanics says', () => {
   near(a.kg - bare.kg, m, 1e-9, 'kg'); const x = a.parts.at(-1).at, c0 = bare.body.at;
   near(a.body.at[0], (bare.kg * c0[0] + m * x[0]) / a.kg, 1e-9, 'middle'); near(a.spin, bare.spin + a.parts.at(-1).own[2] + (bare.kg * m / a.kg) * (x[0] - c0[0]) ** 2, 1e-9, 'turning, by the parallel axes');
   assert.ok(at({ ...w, below: 60 }).tips < bare.tips && at({ ...w, below: 60 }).weightsOver[0] < 0, 'hung below the line it rights the deck'); assert.ok(at({ ...w, below: 2, thick: 4 }).tips > bare.tips, 'tight under the deck it tips it');
-  assert.ok(at({ ...w, behind: -2 }).ownFront > a.ownFront && at({ ...w, behind: 18 }).ownFront < bare.ownFront, 'it loads the end it sits at'); assert.ok(at({ ...w, behind: -2 }).spin > a.spin, 'further out it is harder to swing');
+  assert.ok(at({ ...w, behind: 3 }).ownFront > a.ownFront && at({ ...w, behind: 16 }).ownFront < bare.ownFront, 'it loads the end it sits at'); assert.ok(at({ ...w, behind: 3 }).spin > a.spin && at({ ...w, behind: 10 }).spin < a.spin, 'further out it is harder to swing');
   near(a.faster, 50 * m / (200 * LB + bare.kg), 1e-9, 'top speed goes with the root of the weight'); assert.ok(a.chatter < bare.chatter && a.frontLight > bare.frontLight && d0.length + 1 === a.parts.length);
   near(at({ kg: 1, x: 100, below: 10 }).parts.at(-1).at[0], 0.1, 1e-12, 'placed in mm'); near(at({ ...w, lb: 0 }).kg, bare.kg, 1e-12, 'no weight, no part');
+});
+
+test('mass: a weight that can\'t sit there is called out, and what hangs on a guess comes with its range', () => {
+  const at = (w) => handling(race, { weights: [{ lb: 3, ...w }] }), [lo, hi] = roomFor(race), why = (w) => at(w).misfits.join();
+  assert.equal(why({ behind: 6, gap: 0 }), ''); assert.match(why({ behind: -2 }), /front baseplate/); assert.match(why({ behind: 19 }), /rear baseplate/); assert.match(why({ behind: -8 }), /past the deck/); assert.match(why({ behind: 6, below: 5 }), /in the wood/); assert.match(why({ behind: 6, below: 90 }), /on the road/);
+  assert.equal(why({ behind: lo + 0.01 }), ''); assert.equal(why({ behind: hi - 0.01 }), ''); assert.notEqual(why({ behind: lo - 0.01 }), ''); assert.notEqual(why({ behind: hi + 0.01 }), '');
+  const a = at({ behind: 4, gap: 10 }), bare = handling(race), LBS = 200 * LB; near(at({ behind: 4, gap: 0 }).parts.at(-1).at[2] - a.parts.at(-1).at[2], 0.01, 1e-12, 'a spacer of 10 mm'); near(a.shake[0], bare.kg / a.kg, 1e-12, 'bare shake'); assert.ok(a.shake[1] > a.shake[0] && a.shake[1] < 1, 'with feet on, the weight counts for less');
+  assert.ok(a.knockRange[0] > a.knock && a.knock > a.knockRange[1] && bare.knockRange[0] > a.knockRange[0] && bare.knockRange[1] > a.knockRange[1], 'more of the rider on the board moves the still point back; the weight moves it back either way');
+  near(a.shift, a.pull / 9.81 / (LBS + a.kg) * 1000, 1e-9, 'shift'); assert.ok(a.pull > 0 && at({ behind: 15 }).pull < 0 && a.shift > 0.5 && a.shift < 4, `pulls its own end ahead, like a shift of ${a.shift} mm`);
+  assert.ok(a.riderTips > 30 * a.tips && a.riderTips < 60, `the rider tips the deck with ${a.riderTips} Nm/rad`);
 });
 
 test('mass: its table reads back', () => {
