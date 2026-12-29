@@ -162,10 +162,10 @@ export function createSim2(course, opts = {}) {
       swingA: r.swingA, swingS: r.swingS - (KNEES.on ? r.hipX * r.end / KNEES.high : 0), // his trunk thrown along the board and across it, or his hips the other way under it
       knees: KNEES.on ? [r.kneeF, r.kneeR] : null, // rad his knees lean off their feet at nose and tail, + right of the nose
       legF0: r.legF0, legF1: r.legF1, // N on his leading and on his trailing leg
-      psiPelvis: r.psiPelvis,
+      psiPelvis: r.psiPelvis, hipsAt: r.hipsAt,
       psiUpper: r.psiUpper,
       arms: ARMS.on ? [r.el0, r.f0, r.b0, r.el1, r.f1, r.b1] : null, // the joints of his arms, the leading one first (arms.js)
-      wUpper: r.wUpper,
+      wUpper: r.wUpper, damp: bio.cfg.damp, skill: bio.cfg.skill, strength: bio.cfg.strength,
       tense: CHEST.on ? [r.tenseLegs, r.tenseWaist, r.tenseArms] : null, pushUp: (r.legForceN + r.gloveLoad) / bio.cfg.mass, pushLat: bs.latA, pushLon: (bs.fxBoard * cos(bs.psi - bs.h) - bs.fyBoard * sin(bs.psi - bs.h)) / bio.cfg.mass, // m/s2, what holds him up and turns and brakes him: up, across his path, along it
       armSpread: r.armSpread,
       gloveLoad: r.gloveLoad,

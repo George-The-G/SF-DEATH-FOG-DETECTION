@@ -41,8 +41,6 @@ export const STYLE = {
   nerve: 0.55, // seconds of steady riding until the hands are most of the way to the back again. A good rider needs less
   glove: [0.24, -0.6, -0.02, 0.56], // where a hand goes on the road, ahead and out over the toes, sliding on the heels and on the toes
   kick: 1, // how much body goes into kicking the board out
-  joined: 0, // 1: his chest is where the simulation has it (CHEST in skater/biomech.js), on trial
-  whole: 0, // 1: hips, back, arms, knees and neck are one jointed body that muscles move (skeleton.js), on trial
   legs: 10, // how soon the knees follow the thumb, 1/s
   quick: 1, // how fast it moves
   air: [64, 82, 0.62], // off the road, on the realistic skater: degrees the front and the back arm are held out to steady him, and how bent (rad)
@@ -327,9 +325,9 @@ export function createPose(style = {}) {
       const a = Math.sin(bio.thetaLat), b = Math.sin(bio.thetaLon), t = lead * zs; want.mid[0] = bio.hCom * (b * c1 + a * s); want.mid[1] = SOLE + bio.hCom * Math.sqrt(Math.max(0.05, 1 - a * a - b * b)); want.mid[2] = bio.hCom * (a * c1 - b * s) * t;
       const y = (x[PY] + x[CY]) / 2, c = Math.cos(y), n = Math.sin(y); want.swing[0] = want.sim * (bio.swingA * c + bio.swingS * t * n); want.swing[1] = want.sim * (bio.swingS * t * c - bio.swingA * n); // his trunk thrown to one side to save his balance
     } else want.swing[0] = want.swing[1] = 0;
-    want.bioPelvis = bio ? S.joined ? clamp((bio.psiPelvis + bio.hipsAt) * zs * lead - CHEST.hips, -1, 1) : clamp(bio.psiPelvis * zs * lead, -0.5, 0.5) : 0;
+    want.bioPelvis = bio ? bio.arms ? clamp((bio.psiPelvis + bio.hipsAt) * zs * lead - CHEST.hips, -1, 1) : clamp(bio.psiPelvis * zs * lead, -0.5, 0.5) : 0;
     const airT = bio ? clamp((bio.armSpread - 0.55) / 0.45, 0, 1) * clamp((bio.hCom - 0.78) / 0.16, 0, 1) * (1 - k) : 0;
-    want.chest = bio && S.joined ? bio.psiUpper * zs * lead : null;
+    want.chest = bio && bio.arms ? bio.psiUpper * zs * lead : null;
     want.level = bio ? k * (1 - ease(0.6, 0.85, deep)) * (1 - want.hand) : 0; want.guess = bio ? S.wound : 1; // the simulation knows how far his shoulders are turned (bioWaist); without it the turn is all there is to go by
     want.bioWaist = bio ? clamp((bio.psiUpper - bio.psiPelvis) * zs * lead - 0.36 * airT, -0.8, 0.8) : 0;
     const bend = Math.abs(want.tilt); if (fresh) tilt0 = want.tilt; want.roll = (p.tilt || 0) * lead * zs;
@@ -412,11 +410,11 @@ export function createPose(style = {}) {
     }
     const still = fresh; if (fresh) { begin(); search(30); x.set(goal); v.fill(0); fresh = false; } else { search(S.tries || 2); if (stuck > 0) stuck--; else if (total(res) > S.lost) { const c = total(res); keep.set(goal); begin(); if (want.level > 0.3) goal[CY] = (goal[PY] = 0.6 + 0.8 * want.bioWaist) + want.bioWaist; search(12); if (total(res) > c * (want.level > 0.3 ? 0.98 : 0.9)) goal.set(keep); stuck = 12; facts.again = (facts.again || 0) + 1; } } // in a corner of its own making: look again, wound up as he should be in a check, else from standing easy
     if (bio) hurry += (HURRY * ease(0, 0.06, late) - hurry) * (still ? 1 : 1 - Math.exp(-dt * 20)); else hurry = 0; // a hand that can't reach yet what it holds on to: his back and hips get there quicker
-    const steps = Math.max(1, Math.ceil(dt * 120)), h = dt / steps, quick = (i) => RATE[i] * S.quick * (i < AF ? 1 + hurry : 1 + 0.8 * want.catch + 0.35 * want.slim * want.flat + 0.5 * want.pole + 1.2 * flight.w), joined = S.whole && want.sim > 0.5; if (joined && !bones) bones = createSkeleton(build, j, neck);
+    const steps = Math.max(1, Math.ceil(dt * 120)), h = dt / steps, quick = (i) => RATE[i] * S.quick * (i < AF ? 1 + hurry : 1 + 0.8 * want.catch + 0.35 * want.slim * want.flat + 0.5 * want.pole + 1.2 * flight.w), joined = bio && bio.arms && want.sim > 0.5; /* the simulation has his joints: hips, back, arms, knees and neck are one body that muscles move (skeleton.js) */ if (joined && !bones) bones = createSkeleton(build, j, neck);
     for (let n = 0; n < steps; n++) for (let i = 0; i < N; i++) { if (joined && bones.q.includes(i)) continue; const w = quick(i); v[i] += ((goal[i] - x[i]) * w * w - 2 * 0.85 * w * v[i]) * h; x[i] += v[i] * h; }
     for (let s = 0; s < 2; s++) { ownArms[s] = want.real * (1 - want.road[s]) * (1 - ease(0, 0.5, want.grab[s])) * (1 - want.flat); for (let n = 0; n < 3; n++) feltArms[s * 3 + n] = want.joint[s][n]; }
     const lean = bio && bio.knees; if (joined && lean) for (let s = 0; s < 2; s++) goal[KF + s] += KNEELEAN * lean[(s === 0) === (lead > 0) ? 0 : 1] * zs; // where the physics has his knees
-    if (joined) { const a = bio.pushLat || 0, b = bio.pushLon || 0; felt[0] = b * c1 + a * s; felt[1] = bio.pushUp || 9.81; felt[2] = (a * c1 - b * s) * lead * zs; bones.step(x, v, goal, quick, dt, { push: felt, arms: feltArms, own: ownArms, skill: p.skill ?? 0.55, strength: p.strength || 1, damp: p.damp || 1, tense: bio.tense || undefined, still }); } else if (bones) bones.forget();
+    if (joined) { const a = bio.pushLat || 0, b = bio.pushLon || 0; felt[0] = b * c1 + a * s; felt[1] = bio.pushUp || 9.81; felt[2] = (a * c1 - b * s) * lead * zs; bones.step(x, v, goal, quick, dt, { push: felt, arms: feltArms, own: ownArms, skill: bio.skill ?? 0.55, strength: bio.strength || 1, damp: bio.damp || 1, tense: bio.tense || undefined, still }); } else if (bones) bones.forget();
     if (joined && lean) for (let s = 0; s < 2; s++) goal[KF + s] -= KNEELEAN * lean[(s === 0) === (lead > 0) ? 0 : 1] * zs;
     // sim2 only: after the springs, lower the hips until the legs reach the feet without over-stretching the knees
     if (want.real) for (let s = 0; s < 2; s++) { const i = s ? AB : AF, w = ownArms[s]; for (let n = 0; n < 3; n++) { const was = x[i + n]; x[i + n] += (want.joint[s][n] - was) * w; if (w > 0.5 && dt > 0) v[i + n] = 0; } } // drawn where they are, not on springs of the drawing

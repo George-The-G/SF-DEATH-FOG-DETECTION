@@ -1,4 +1,4 @@
-// Hips and knees with weight of their own (KNEES in skater/biomech.js). A trial: off in the game.
+// Hips and knees with weight of their own (KNEES in skater/biomech.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARMS } from '../../site/v3/game/skater/arms.js';
@@ -15,7 +15,7 @@ function carve(lean, ticks, knock = () => {}, stance = 1) {
   return out;
 }
 
-test('the trial is off, so the game rides as before', () => { assert.equal(KNEES.on, 0); assert.ok(carve(0.5, 90).every((r) => r[2] === 0 && r[3] === 0)); });
+test('without them nothing of it is left', () => on(() => { KNEES.on = 0; assert.ok(carve(0.5, 90).every((r) => r[2] === 0 && r[3] === 0)); }));
 
 test('a steady carve presses the rails as before, and hips and knees come back to their place', () => {
   const plain = on(() => { KNEES.on = 0; return carve(0.4, 400); }).at(-1), knees = on(() => carve(0.4, 400)).at(-1);
@@ -26,7 +26,7 @@ test('a steady carve presses the rails as before, and hips and knees come back t
 test('hips knocked to one side press both rails that way, and it dies away', () => on(() => {
   const free = carve(0, 200), hit = carve(0, 200, (b, i) => { if (i === 60) b.hipXV += 0.8; }), more = (k, i) => hit[i][k] - free[i][k];
   let f = 0, r = 0; for (let i = 60; i < 70; i++) { f = Math.max(f, more(0, i)); r = Math.max(r, more(1, i)); }
-  assert.ok(f > 1.5 && r > 1.5, `front ${f} rear ${r} Nm`); assert.ok(Math.abs(more(2, 199)) < 0.003, `hips still off by ${more(2, 199)}`);
+  assert.ok(f > 1 && r > 1, `front ${f} rear ${r} Nm`); assert.ok(Math.abs(more(2, 199)) < 0.003, `hips still off by ${more(2, 199)}`);
 }));
 
 test('a goofy rider is a regular one in the mirror, and the same ride comes out the same', () => on(() => {

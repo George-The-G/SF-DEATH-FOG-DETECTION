@@ -56,7 +56,7 @@ const HOLD = { feet: 110, turned: 0.3, spin: 0.15, hand: 2, plant: 3 };
     near to standing on one foot alone he may go. place: he also keeps his balance by moving the board under himself, which is light against him: along it
     whenever it rolls, across it only while the wheels slide or are unweighted, because gripping wheels don't give (rad/s^2 of lean) [ASSUMED]. */
 export const LEGS = { at: 0.26, most: 1800, squat: 0.65, lag: 0.30, edge: 0.92, place: 14 };
-/** On trial, off until George has judged it. Between his middle and the board are hips and two knees with weight of their own, so the rails feel them.
+/** Between his middle and the board are hips and two knees with weight of their own, so the rails feel them.
     What he wants of each rail he gets, as before; what his hips and knees do on the way there comes on top, and dies away while he holds still, so a
     steady carve is what it was. A knee (rad its shin leans off its place over the foot, + right of the nose) weighs shin (kg m^2 about the ankle, with
     half a thigh) and is held by stiff and damp (Nm/rad, Nm/(rad/s) of ankle and leg). The hips
@@ -65,7 +65,7 @@ export const LEGS = { at: 0.26, most: 1800, squat: 0.65, lag: 0.30, edge: 0.92, 
     first: m they go into a turn before the rest of him; knee: Nm on a rail for each m a hip is out over it; half: m from the middle to each hip, so that
     turning them presses one rail in front and the other behind; high: m between the middle of hips and trunk, which tips him the way his hips are
     thrown; feels: share of a pull he has answered after each tick, about 0.08 s; gently: the same for going there first, or his hips snap back when a slide begins and he falls more often [ASSUMED]. */
-export const KNEES = { on: 0, shin: 0.75, stiff: 210, damp: 18, most: 0.4, weight: 0.3, hold: [13, 0.8], out: 0.12, first: 0.02, knee: 300, half: 0.13, high: 0.4, trunk: 0.2, feet: 0.45, feels: 0.2, gently: 0.07 };
+export const KNEES = { on: 1, shin: 0.75, stiff: 210, damp: 18, most: 0.4, weight: 0.3, hold: [13, 0.8], out: 0.12, first: 0.02, knee: 300, half: 0.13, high: 0.4, trunk: 0.2, feet: 0.45, feels: 0.2, gently: 0.07 };
 /** How fast his ankles and hips can go round while he leans over, rad/s, and how hard they hold back beyond that, Nm for each rad/s [ASSUMED]. Of ordinary riding 1 tick in 500 gets there. */
 const JOINTS = { fast: 4, hold: 60 };
 const HIPS = 0.32;       // share of his weight times his height he can balance with from hips and waist, without his feet [ASSUMED]
@@ -168,14 +168,14 @@ export const CONTROL = {
   hand: 0.1,            // rad further he may still lean into the hill when the board goes on past square: with his hand on the road it can
 };
 
-/** One pair of shoulders, on trial (docs/game/SKATING.md): the chest that is drawn is the one that is simulated. on: 0 is beta's body. With it psiUpper is where his chest points,
+/** One pair of shoulders (docs/game/SKATING.md): the chest that is drawn is the one that is simulated. on: 0 is the body before 2026-12-30, for comparing. With it psiUpper is where his chest points,
     from the end that leads, and it turns no further than a waist can on hips that stand over his feet: easily toward his toes' side, hardly past the nose toward his back. Angles in rad, from
     the end that leads, + toward his toes. hips: where his hips point over his feet; turned: how far they may turn from there; tall, low: where his chest points rolling along, standing and in a tuck;
     settle: rad/s his feet and hips come round once he rides with the other end in front [ASSUMED, the angles from STYLE in render/pose.js].
     Head first: he looks down the road, his chest goes after his eyes, his hips after his chest (down: how much of its turn they take), and when that is not enough his hips open over his feet as well (open: rad, the most). firm, calm: how much harder his waist turns his chest that way, Nm a rad, and how much steadier. */
-export const CHEST = { on: 0, hips: 1.1, tall: 0.42, low: 0.1, settle: 3.5, open: 0.6, down: 0.55, firm: 30, calm: 1.5 };
+export const CHEST = { on: 1, hips: 1.1, tall: 0.42, low: 0.1, settle: 3.5, open: 0.6, down: 0.55, firm: 30, calm: 1.5 };
 
-/** How tense he is, on trial with CHEST: his style (cfg.damp) is what he falls back to, and he tenses or loosens his legs, waist and arms around it as he sees fit (slide_sense.js), each from -1, limp, to 1, braced.
+/** How tense he is, with CHEST: his style (cfg.damp) is what he falls back to, and he tenses or loosens his legs, waist and arms around it as he sees fit (slide_sense.js), each from -1, limp, to 1, braced.
     A braced joint answers harder and settles sooner, a loose one gives. quick: how much of a new tension his muscles take up in a tick; hard: how much stiffer fully braced; most: and how much more he then damps; least: what is
     left of both when he is limp; effort: W it costs to brace legs, waist and arms, muscles working against each other. Style only damps: stiffer as well, his hands shook more, not less.
     road: share of a sudden bump or dip that his legs, at his style, hand straight on to the rest of him; braced they hand on all of it and hold the board more exactly, loose they fold and the wheels stay evenly loaded; used: how much of the new push of the road he has got used to in a tick [ASSUMED]. */
@@ -496,7 +496,7 @@ export function createBiomech(opts = {}) {
     const joined = CHEST.on, toes = -(cfg.stance === -1 ? -1 : 1) * fSign, tuck = clamp((RIDER_BODY.hMax - 0.2 - s.hCom) / (RIDER_BODY.hMax - 0.2 - RIDER_BODY.hMin - 0.08), 0, 1), restAt = toes * (CHEST.tall + (CHEST.low - CHEST.tall) * tuck);
     if (joined) {
       if (s.end !== fSign && absSlide > 0.5) { const over = s.hipsAt * toes < 0 ? toes * PI : 0; s.psiUpper += over; s.hipsAt += over; } // counted from the other end now
-      else if (s.end !== fSign || !s.hipsAt) { s.hipsAt = toes * CHEST.hips; s.psiUpper = restAt; s.psiPelvis = 0; }
+      else if (s.end !== fSign || !s.hipsAt) { s.hipsAt = toes * CHEST.hips; s.psiUpper = restAt; s.psiPelvis = (restAt - s.hipsAt) * CHEST.down; }
       const back = clamp(toes * CHEST.hips - drift * clamp(clamp(slide + toes * CHEST.hips, -2.2, 2.2) - toes * 0.35, -CHEST.open, CHEST.open) * (round ? 0 : 1) - s.hipsAt, -CHEST.settle * DT, CHEST.settle * DT) * (absSlide < 1 ? 1 : 0); s.hipsAt += back;
     }
     if (s.end !== fSign) { // the other end leads now: slid round he hasn't moved, but put down riding switch he already stands that way

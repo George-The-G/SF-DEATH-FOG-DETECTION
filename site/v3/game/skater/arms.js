@@ -1,4 +1,4 @@
-/* His two arms as weights on joints (sim2, on trial: ARMS.on). No DOM, deterministic (only + - * / sqrt and core/dmath.js).
+/* His two arms as weights on joints (sim2; ARMS.on 0 takes them away, for comparing). No DOM, deterministic (only + - * / sqrt and core/dmath.js).
    Each arm has a shoulder that lifts (el) and swings forward (f), and an elbow that bends (b); upper arm and forearm each have their weight. Muscles pull a joint toward the
    pose he wants, no harder than they can. Everything else follows: the chest and both arms are solved together, so an arm that is thrown turns the chest the other way, a chest that
    turns leaves the arms behind, a drop floats them up, and swinging both of them holds up a balance that is going. Nothing in here knows a trick or a slide.
@@ -6,7 +6,7 @@
 import { PI, sin, cos, clamp } from '../core/dmath.js';
 
 export const ARMS = {
-  on: 0,
+  on: 1,
   upper: 0.29, fore: 0.28, shoulder: 0.19, // m, as BONE in render/rig.js
   share: [0.027, 0.022], at: [0.5, 0.6],   // of his weight: upper arm, forearm with the hand; where along the bone (body segment tables)
   most: [55, 45, 40],  // Nm a shoulder can lift and swing with and an elbow can bend with, strength 1 [ASSUMED]

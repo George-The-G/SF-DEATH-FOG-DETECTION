@@ -1,4 +1,4 @@
-// His arms with joints of their own (skater/arms.js) and the one pair of shoulders (CHEST in skater/biomech.js, STYLE.joined in render/pose.js). A trial: all of it is off in the game.
+// His arms with joints of their own (skater/arms.js) and the one pair of shoulders (CHEST in skater/biomech.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARMS, KEYS, RATES, freshArms, reachOf, stepArms, swapArms } from '../../site/v3/game/skater/arms.js';
@@ -13,7 +13,7 @@ function momentum(s, w) {
   const q = KEYS.map((k) => s[k]), h = 1e-6, A = at(q), B = at(q.map((x, i) => x + s[RATES[i]] * h)); let L = I * w;
   A.forEach(([x, z, m], i) => { const vx = (B[i][0] - x) / h - w * z, vz = (B[i][1] - z) / h + w * x; L += m * (x * vz - z * vx); }); return L;
 }
-function withTrial(f) { const was = [CHEST.on, ARMS.on]; CHEST.on = ARMS.on = 1; try { return f(); } finally { [CHEST.on, ARMS.on] = was; } }
+function withArms(f) { const was = [CHEST.on, ARMS.on]; CHEST.on = ARMS.on = 1; try { return f(); } finally { [CHEST.on, ARMS.on] = was; } }
 const flat = { minute: 0, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, onRoad: true, edge: 0, s: x, lat: 0, halfW: 500, tx: 1, tz: 0, grade: 0, node: -1, wet: 0 }), collide: (x, z, r, o = {}) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x, z) => ({ x, z, tx: 1, tz: 0, edge: 0, s: x }) };
 /* a standing slide from a swipe; see(body, tick) may knock him */
 function ride(see = () => {}, dir = 1) {
@@ -22,7 +22,7 @@ function ride(see = () => {}, dir = 1) {
   return b;
 }
 
-test('the trial is off, so beta rides as before', () => assert.deepEqual([CHEST.on, ARMS.on], [0, 0]));
+test('he rides with them', () => assert.deepEqual([CHEST.on, ARMS.on], [1, 1]));
 
 test('without muscles, chest and arms together keep their turning', () => {
   const most = ARMS.most; ARMS.most = [0, 0, 0];
@@ -36,7 +36,7 @@ test('an arm thrown one way turns the chest the other way', () => {
 
 test('swapping ends twice changes nothing', () => { const s = freshArms(); s.f0 = 1; s.b1V = 2; s.swingOut = 3; const was = { ...s }; swapArms(s); assert.equal(s.f1, 1); swapArms(s); assert.deepEqual(s, was); });
 
-test('a knock on one arm reaches chest and board, and the same ride repeats exactly', () => withTrial(() => {
+test('a knock on one arm reaches chest and board, and the same ride repeats exactly', () => withArms(() => {
   for (const dir of [1, -1]) {
     const seen = []; const plain = ride((b) => seen.push([b.sim.bio.s.psiUpper, b.s.h]), dir), again = ride(undefined, dir), hit = []; ride((b, k) => { hit.push([b.sim.bio.s.psiUpper, b.s.h]); if (k === 60) b.sim.bio.s.f1V += 14; }, dir);
     assert.deepEqual(plain.save(), again.save()); const far = (i) => Math.max(...hit.map((q, k) => Math.abs(q[i] - seen[k][i]))) * 180 / Math.PI;

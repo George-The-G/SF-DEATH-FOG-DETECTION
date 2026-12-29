@@ -1,4 +1,4 @@
-/* His skeleton as one jointed body (pose.js, on trial: STYLE.whole). pose.js works out the posture he means to have; here his muscles take him there.
+/* His skeleton as one jointed body (pose.js, for a figure whose joints the simulation has). pose.js works out the posture he means to have; here his muscles take him there.
    Hips, waist, back, shoulders, elbows, knees and neck are solved together, each part with its own weight, so whatever moves one of them moves the others.
      expects   he knows what he is about to do himself, and his muscles make up for it beforehand: with nothing unforeseen and strength to spare he goes exactly where he means to
      surprise  what the road does to him beyond that (a kerb, a landing, wheels that let go or bite, a knock on an arm) goes through all of him before he has answered it
