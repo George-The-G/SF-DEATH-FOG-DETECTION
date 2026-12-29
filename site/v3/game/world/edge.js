@@ -3,10 +3,12 @@
 
 import { thin } from './endzone.js';
 import { ROOT } from './build.js';
+import { cos, sin } from '../core/dmath.js';
 
 export const CURB_LAT = 0.05, CURB_W = 0.3; // m: a curb's road side beyond the edge of the asphalt, and its width at the foot
 export const POST_OUT = 0.9, POST_H = 1.1, POST_R = 0.06; // m: a post beyond the edge, its height and half its width
 export const STEP = 3;
+const ROOMY = 1.5; // m round a parked car that stay free of posts and curbs
 const CELL = 16, HOP = 0.15; // m: between the points of a curb, of the lookup grid, and how far off the ground a rider clears a curb
 const WHITE = [0.82, 0.82, 0.78], RED = [0.68, 0.06, 0.02];
 /// A marker post as an object of the build rules (build.js), standing at x, y, z: a flat white paddle with a red reflector. foot: the lowest ground there, which can lie under the shoulder at y.
@@ -18,7 +20,8 @@ export const curbBack = (p, world) => under(p.x - p.tz * p.side * (CURB_W + 0.08
 const EDGE_ID = '-edge1'; // part of the world's id: everyone online must have the same edges
 
 /** Give the world its edges: world.edge = { curbs: [{ x, y, z, tx, tz, side, h }][], posts: [{ x, y, z, tx, tz, side }], turnouts }, and world.meet() that knows them. file: edge.json, or null.
-    Returns what to add to the world's id. Comes after createParking (parking.js), whose meet() it extends. */
+    Returns what to add to the world's id. Comes after world.endZones and createParking (parking.js), whose meet() it extends:
+    beside the parked cars there is no post and no curb, wherever a checkpoint is put. */
 export function createEdge(world, file) {
   world.edge = null; if (!file) return '';
   if (file.v !== 1) throw new Error(`edge.json version ${file.v}`);
@@ -26,13 +29,22 @@ export function createEdge(world, file) {
   const put = (x, z, o) => { const k = key(Math.floor(x / CELL), Math.floor(z / CELL)), l = grid.get(k); if (l) { if (l.at(-1) !== o) l.push(o); } else grid.set(k, [o]); };
   const at = (e, s, side, out) => { world.along(e, s, side * (g.edgeHalfW[e] + out), P); return { x: P.x, y: P.y, z: P.z, tx: P.tx, tz: P.tz, side }; };
 
-  const curbs = file.curbs.map(([e, side, from, to, cm]) => {
+  const cars = (world.endZones || []).flatMap((q) => q.cars).map((c) => ({ ...c, co: cos(c.h), si: sin(c.h) }));
+  const parked = ({ x, z }) => cars.some((c) => { // within ROOMY of a car's outline
+    const dx = x - c.x, dz = z - c.z, u = Math.max(0, Math.abs(dx * c.co + dz * c.si) - c.halfL), v = Math.max(0, Math.abs(dz * c.co - dx * c.si) - c.halfW); return u * u + v * v < ROOMY * ROOMY;
+  });
+
+  const curbs = file.curbs.flatMap(([e, side, from, to, cm]) => {
     const n = Math.max(1, Math.ceil((to - from) / STEP)), line = [];
     for (let i = 0; i <= n; i++) line.push({ ...at(e, from + (to - from) * i / n, side, CURB_LAT), h: cm / 100 });
-    for (let i = 0; i < n; i++) { const a = line[i], b = line[i + 1], o = { a, b, y: (a.y + b.y) / 2 }; put(a.x, a.z, o); put(b.x, b.z, o); }
-    return line;
+    const left = [[line[0]]]; // the stretches between the cars
+    for (let i = 0; i < n; i++) {
+      const a = line[i], b = line[i + 1]; if (parked(a) || parked(b) || parked({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 })) { left.push([b]); continue; }
+      const o = { a, b, y: (a.y + b.y) / 2 }; put(a.x, a.z, o); put(b.x, b.z, o); left.at(-1).push(b);
+    }
+    return left.filter((l) => l.length > 1);
   });
-  const posts = file.posts.map(([e, side, s]) => { const p = at(e, s, side, POST_OUT); p.y = world.surface(p.x, p.z, 0, 0, {}, p.y).y; put(p.x, p.z, p); return p; });
+  const posts = file.posts.flatMap(([e, side, s]) => { const p = at(e, s, side, POST_OUT); if (parked(p)) return []; p.y = world.surface(p.x, p.z, 0, 0, {}, p.y).y; put(p.x, p.z, p); return [p]; });
   world.edge = { curbs, posts, turnouts: file.turnouts };
 
   const before = world.meet || ((x, z, r, out, y) => world.collide(x, z, r, out, y));

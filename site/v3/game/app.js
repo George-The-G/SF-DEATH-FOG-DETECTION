@@ -45,9 +45,11 @@ import { createStreet } from './open/street.js';
 import { spotRoute } from './modes/roam.js';
 import { NIGHT, weatherIdOf, wetOf } from './net/night.js'; // the fog night the streets are wet from: real wetness for both districts
 import { localMinute } from './render/sky.js';
+import { ephemeris } from '../sky.js';
 import { createGateView } from './render/gates.js';
 import { createCrowd, CROWD } from './npc/crowd.js';
 import { createHilltop } from './open/hilltop.js';
+import { createOutlook } from './open/outlook.js';
 import { createCrowdView } from './render/crowd.js';
 import { createLead } from './open/lead.js';
 import { createLeadView } from './render/lead.js';
@@ -80,7 +82,7 @@ const optional = (p) => p.catch((e) => { console.warn('game:', e.message); retur
 ///   sky: { epochMs(), fogAt(x, z) -> 0..1 }: time of the sky and fog from outside. onExit(): "Main menu" leaves the game instead of showing its title
 ///   sharp(ratio): draw this many pixels for one of the page while a video is made, 0 = as usual again; only for a renderer that was passed in
 ///   others(on) -> bool: the page can open again in the city that has online play (true), or in its own (false); for a page whose own city has none (data.solo)
-///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic, poses, clipCam, newSkater, crowds, parking } (what game.html takes from its address). friends: riding with friends, open/crew.js. crowds: see npc/crowd.js. poses: every key frame of the skaters (render/frames.js). fastCam: the follow cam and blur of render/feel.js. clipCam: the Camera button and the views on the clip screen, and your own rides among the clips. classic: the title is the list of modes, for tests
+///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic, poses, clipCam, newSkater, crowds, parking } (what game.html takes from its address). friends: riding with friends, open/crew.js. crowds: see npc/crowd.js. poses: every key frame of the skaters (render/frames.js). fastCam: the follow cam and blur of render/feel.js. outlook: weather and hour of a level can be chosen (open/outlook.js). clipCam: the Camera button and the views on the clip screen, and your own rides among the clips. classic: the title is the list of modes, for tests
 export async function createGameApp(options) {
   const undo = []; // frees everything made here, newest first
   const dispose = () => { while (undo.length) undo.pop()(); };
@@ -165,9 +167,14 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   if (Number.isFinite(trackFog) && fx.setFog) fx.setFog(trackFog);
   const entities = own(F.createEntities({ THREE, scene, groundAt, morePoses: !!setup.poses })), gateView = own(createGateView({ THREE, scene, groundAt })), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt, bendAt: setup.fastCam ? createBend(world) : null });
   await Promise.all([sky, city, roads, fx, entities].map((p) => p.ready));
+  /* the weather and the hour the player chose for a level (open/outlook.js) */
+  const madeUp = trackDir && setup.outlook ? await optional(import('../clouds/madeup.js')) : null;
+  const skyOf = (day, place, ends = routes.map((r) => [groundAt(r.start.x, r.start.z), groundAt(r.end.x, r.end.z)])) => madeUp.madeUp(day, { ...place, sea: madeUp.seaTop(Math.max(...ends.map((q) => q[0])), Math.min(...ends.map((q) => q[1]))) });
+  const outlook = madeUp ? createOutlook({ storage: (() => { try { return win.localStorage; } catch { return null; } })(), go: { get clouds() { return clouds; }, sky: (day) => skyOf(day, clouds.place), sunAt: (ms) => ephemeris(ms, meta && Number.isFinite(meta.lat) ? meta : undefined).sun.alt, rain: (w) => fx.setWeather?.(w), changed: () => game && runFog(roaming() ? nearestRun(game.mode.body.s) : choice.route) } }) : null;
+  const roadFog = () => outlook?.fog ?? trackFog;
   /* a level outside the city has the app's own clouds, made from the forecast for the place, and the time it is there now */
-  const clouds = trackDir && !render && meta && Number.isFinite(meta.lat) ? await optional(import('../clouds/anywhere.js').then((m) => m.createPlaceClouds({ THREE, renderer, scene, camera, EX: VIEW_EX, isTouch, meta }))) : null; if (clouds) own(clouds);
-  const levelTime = () => clouds?.at || Date.now() + (setup.tod === undefined ? 0 : (setup.tod - localMinute(Date.now())) * 60000);
+  const clouds = trackDir && !render && meta && Number.isFinite(meta.lat) ? await optional(import('../clouds/anywhere.js').then((m) => m.createPlaceClouds({ THREE, renderer, scene, camera, EX: VIEW_EX, isTouch, meta, first: outlook?.day ? (place) => skyOf(outlook.day, place) : null }))) : null; if (clouds) own(clouds); outlook?.begun();
+  const levelTime = () => clouds?.at || outlook?.ms || Date.now() + (setup.tod === undefined ? 0 : (setup.tod - localMinute(Date.now())) * 60000);
 
   const newSkater = !!F.createPlayerBody, address = data.solo || (trackDir && !levelOnline) ? null : setup.online ? relayUrl(setup.online, location) : SERVER, server = address && trackDir ? levelUrl(address, setup.track) : address; // a level has sessions of its own, on beta's server only for now; online play: net/switch.js
 
@@ -211,7 +218,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const matchUp = crewUp ? createMatch({ menu, hud, world, routes, title: (id) => F.modes.find((m) => m.meta.id === id)?.meta.name || 'Event', go: { net: () => shared.session?.net || null, names: (id) => shared.session?.net.names.get(id) || 'Your friend', free: () => (phase === 'play' || phase === 'pause') && !(wardrobe && wardrobe.on) && !!shared.session, mode: () => game && game.mode, tick: () => game.tick,
     start: (c) => { practise?.stop(); start({ ...c, street: true }); }, ride: (r) => { if (!roaming() || game.mode.ride) start({ modeId: 'roam', route: spotRoute(r.end.x, r.end.z, 0) }); else if (phase === 'pause') resume(); if (game.mode.board(game.parts.traffic.lines.findIndex((l) => l.id === r.id))) rides.changed(); } } }) : null;
   // @sec: hilltop: how much is going on on a level's road, chosen at its top
-  const hilltop = trackDir ? createHilltop({ storage: store, menu, go: { parts: () => game && game.parts, at: () => game.mode.body.s, hold: () => hold(), resume: () => resume(), changed: () => rides.changed(), shared: () => { const o = shared.session; return o && using === o ? { id: o.session?.seed, alone: !o.net.names.size, cars: (n) => o.cars(n) } : null; } } }) : null;
+  const hilltop = trackDir ? createHilltop({ storage: store, menu, outlook, go: { parts: () => game && game.parts, at: () => game.mode.body.s, hold: () => hold(), resume: () => resume(), changed: () => rides.changed(), shared: () => { const o = shared.session; return o && using === o ? { id: o.session?.seed, alone: !o.net.names.size, cars: (n) => o.cars(n) } : null; } } }) : null;
   const lead = createLead({ world }), leadView = own(createLeadView({ THREE, scene, camera, pixels: () => innerHeight })), leadHud = own(createLeadHud({ doc, root }), 'destroy');
   const roaming = () => !!game && game.modeId === 'roam', goingUp = () => !!game && (choice.modeId === 'drive_up' || choice.modeId === 'ride_along');
   const message = own(createMessage({ doc, root }), 'destroy');
@@ -363,7 +370,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     }
     stand();
     setBoard();
-    hilltop?.apply(route.start);
+    hilltop?.apply(route.start); outlook?.apply();
     if (open || c.street) street.learn(game.parts.traffic);
     if (open && c.activity) { const a = street.find(c.activity); if (a && a.modeId) { start({ modeId: a.modeId, route: c.route || a.route, street: true }); return; } }
     if (open && c.goal !== undefined) street.aim(c.goal);
@@ -381,7 +388,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const againText = (id, route) => 'Again';
   const nearestRun = (q) => routes.reduce((a, r) => { const d = (r.start.x - q.x) ** 2 + (r.start.z - q.z) ** 2; return d < a.d ? { d, r } : a; }, { d: Infinity, r: routes[0] }).r;
   const runFog = (route) => {
-    if (Number.isFinite(trackFog)) { if (fx.setFog) fx.setFog(trackFog); return; }
+    if (Number.isFinite(roadFog())) { if (fx.setFog) fx.setFog(roadFog()); return; }
     if (fx.setRun) fx.setRun({ route, groundAt });
   };
   const onStreet = (s) => { const r = world.nearestRoad(s.x, s.z, 300); if (!r) return { x: s.x, z: s.z, h: s.h }; const { x, z } = r, down = groundAt(x + r.tx * 6, z + r.tz * 6) <= groundAt(x - r.tx * 6, z - r.tz * 6) ? 1 : -1; return { x, z, h: Math.atan2(r.tz * down, r.tx * down) }; };
@@ -432,7 +439,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   function pause() { if (phase !== 'play') return; hold(); pauseMenu(); }
   let update = null; // loads the site's newer version, once there is one
   const newer = (f) => { update = f; if (phase === 'pause' && roaming() && root.querySelector('.df-btn[data-custom="resume"]')?.offsetParent) street.pause(); };
-  function title() { matchUp?.quit(''); if (Number.isFinite(trackFog)) fx.setFog?.(trackFog); else if (fx.setRun) fx.setRun(null); phase = 'title'; input.show(false); hud.show(false); message.hide(); audio.suspend(); street.hide(); city1 = null; end(); cam.setMode(setup.cam || 'chase'); cam.reset(orbit); if (setup.classic || F.stubRoutes) menu.showTitle(); else street.home(); }
+  function title() { matchUp?.quit(''); if (Number.isFinite(roadFog())) fx.setFog?.(roadFog()); else if (fx.setRun) fx.setRun(null); phase = 'title'; input.show(false); hud.show(false); message.hide(); audio.suspend(); street.hide(); city1 = null; end(); cam.setMode(setup.cam || 'chase'); cam.reset(orbit); if (setup.classic || F.stubRoutes) menu.showTitle(); else street.home(); }
   function finish() { if (goingUp()) { toTop(); return; } handIn(); showCredit(); phase = 'finish'; input.show(false); audio.suspend(); menu.showFinish(game.mode.result); }
   /* out of sight and silent until the next start. A running city that was passed in carries on without the player. */
   /* with a crew the player stays connected while they look at the map, to see where everyone is; without one, leaving the street leaves the others */
