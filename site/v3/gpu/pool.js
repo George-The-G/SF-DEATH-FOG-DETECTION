@@ -45,22 +45,27 @@ export function createPools(W, renderer) {
       if (o.morphTexture) return null; const parts = all.filter(([, a]) => a.isInstancedBufferAttribute), shape = all.filter(([, a]) => !a.isInstancedBufferAttribute); if (parts.some(([, a]) => a.meshPerAttribute !== 1)) return null; if (o.isInstancedMesh) { parts.push(['instanceMatrix', o.instanceMatrix]); if (o.instanceColor) parts.push(['instanceColor', o.instanceColor]); } if (!parts.length) return null;
       return { per: true, parts, shape, index: null, corners: g.index, key: 'i' + shape.map(([k, a]) => k + idOf(a)).join() + '|' + (g.index ? idOf(g.index) : 0) };
     }
-    return { per: false, parts: all, shape: [], index: g.index, key: g.index ? 'm' : 'v' };
+    return { per: false, parts: all, shape: [], index: g.index, corners: g.index, key: g.index ? 'm' : 'v' };
   }
-  const SMALL = 200000, versions = (o, g) => { let v = 0; const at = g.attributes; for (const k in at) v += at[k].version; if (o.isInstancedMesh) v += o.instanceMatrix.version + (o.instanceColor ? o.instanceColor.version : 0); if (g.index) v += g.index.version; return v; };
-  const still = (o, g, what) => { const at = g.attributes; for (const [k, a] of what.parts) if ((k === 'instanceMatrix' ? o.instanceMatrix : k === 'instanceColor' ? o.instanceColor : at[k]) !== a) return false; for (const [k, a] of what.shape) if (at[k] !== a) return false; return g.index === (what.per ? what.corners : what.index); };
+  const SMALL = 200000, versions = (L) => { let v = 0; for (const a of L.watch) v += a.version; return v; };
+  /// Whether the thing still has the numbers it was laid out with. Looking every one up by name for every thing in every picture was a tenth of the page's time, so a shape says it itself when one of them is swapped.
+  const still = (o, g, L) => !L.swapped.v && g.index === L.what.corners && (!L.first || (o.instanceMatrix === L.first && o.instanceColor === L.tint)), told = new WeakMap();
+  function swaps(g) {
+    let S = told.get(g); if (S) return S; told.set(g, S = { v: false, seen: new Set() });
+    for (const k of ['setAttribute', 'deleteAttribute']) { const was = g[k]; g[k] = function (...q) { if (k !== 'setAttribute' || this.attributes[q[0]] !== q[1]) { for (const L of S.seen) L.swapped = { v: true }; S.seen.clear(); } return was.apply(this, q); }; } return S;
+  }
   /// Where a thing is laid. One place a list of numbers: two shapes over the same instances share it. An instanced mesh brings its own instances, so it is known by itself: many of them may share one shape (shoes and hands).
   function slotOf(o, g) {
     const who = o.isInstancedMesh ? o : g, first = o.isInstancedMesh ? o.instanceMatrix : null; let L = slots.get(who);
-    if (L?.loose) return null; if (L && L.g === g && L.first === first && still(o, g, L.what)) return L;
+    if (L?.loose) return null; if (L && L.g === g && still(o, g, L)) return L;
     const loose = () => { if (L) release(L); slots.set(who, { loose: true }); return null; };
     const what = sort(o, g); if (!what) return loose(); const lead = what.parts[0][1], n = what.per ? Math.min(...what.parts.map(([, a]) => a.count)) : lead.count; if (!n || n > SMALL) return loose();
     const line = `${what.per ? 'i' : 'm'}${what.index ? 'x' : ''}|${layout(what.parts)}`; let S = stores.get(line); if (!S) stores.set(line, S = createStore(what.parts, what.per, !!what.index));
     if (L) release(L); else who.addEventListener('dispose', () => { const now = slots.get(who); if (now && !now.loose) release(now); slots.delete(who); });
     let s = what.per ? slots.get(lead) : null; if (!s) { s = { n, at: -1, iat: 0, ni: what.index ? what.index.count : 0, store: null, home: S, seen: 0, version: -1, changes: 0, since: frame, parts: what.parts, index: what.index }; if (what.per) slots.set(lead, s); }
-    L = { g, first, s, what, count: g.index ? g.index.count : g.attributes.position.count }; slots.set(who, L); return L;
+    L = { g, first, tint: o.instanceColor || null, swapped: { v: false }, watch: [...what.parts.map(([, a]) => a), ...what.shape.map(([, a]) => a), ...(g.index ? [g.index] : [])], s, what, count: g.index ? g.index.count : g.attributes.position.count }; slots.set(who, L); swaps(g).seen.add(L); return L;
   }
-  const release = (L) => { if (L.s?.store) L.s.store.free(L.s); };
+  const release = (L) => { told.get(L.g)?.seen.delete(L); if (L.s?.store) L.s.store.free(L.s); };
   const same = (a, b) => { for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false; return true; };
   /// The kind a thing belongs to right now.
   function kindOf(o, g, m, L) {
@@ -83,7 +88,7 @@ export function createPools(W, renderer) {
     const rest = [], on = []; frame++;
     for (const item of list) {
       const { object: o, geometry: g, material: m, group } = item; let L = null; if (!group && item.groupOrder === 0 && fit(o, m)) L = slotOf(o, g); if (!L) { rest.push(item); continue; }
-      const s = L.s, v = versions(o, g); if (s.version !== v || !s.store) {
+      const s = L.s, v = versions(L); if (s.version !== v || !s.store) {
         if (s.version >= 0 && s.store && ++s.changes > RESTLESS) { if (frame - s.since < REST) { s.store.free(s); slots.set(o.isInstancedMesh ? o : g, { loose: true }); rest.push(item); continue; } s.changes = 0; s.since = frame; }
         if (!s.store) s.home.put(s, s.parts, s.index); else s.store.lay(s, s.parts, s.index); s.version = v;
       }
