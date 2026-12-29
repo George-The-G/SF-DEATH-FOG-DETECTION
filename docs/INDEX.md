@@ -30,6 +30,7 @@ Last verified: 2026-11-18
 - [`game/ANIMATION_REFERENCE.md`](game/ANIMATION_REFERENCE.md) — Downhill freeride keyframe analysis, annotated reference strips, and MediaPipe 3D pose data.
 - [`journal/animation.md`](journal/animation.md) — Skater animation research journal: full audit, expected-move coverage matrix, empirical findings, and roadmap (`site/v3/animations.html`).
 - [`game/CONTRACTS.md`](game/CONTRACTS.md) — Shared rules for game code: branch, file ownership, determinism, module interfaces.
+- [`game/SPLIT_SCREEN.md`](game/SPLIT_SCREEN.md) — Up to four players on one computer, a controller each: how the page is built, its controls and traps (on trial, beta only).
 - [`game/NETWORK.md`](game/NETWORK.md) — Multiplayer: how devices and the relay stay in one city, messages, what is trusted. Setup: [`server/relay/README.md`](../server/relay/README.md), on Cloudflare [`server/cloud/README.md`](../server/cloud/README.md).
 
 ## Architecture & Pipeline Atlas
