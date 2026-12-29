@@ -1,7 +1,7 @@
 // The one sky: reading its index, finding the frames of a moment, and the way the air has travelled.   node --test tests_js/test_skydeck.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSky, skyBracket, drift, GAMMA } from '../site/v3/skydeck.js';
+import { parseSky, skyBracket, drift, GAMMA, skyShader } from '../site/v3/skydeck.js';
 
 const T0 = Date.parse('2026-08-08T19:00:00Z'), H = 3600e3;
 const fr = (h, wind = [5, 0], o = {}) => ({ t: new Date(T0 + h * H).toISOString(), file: `s_20260808T${String(19 + h).padStart(2, '0')}00_0123abcd.webp`, kind: 'observed', synth: 0, wind, wind_hi: [10, 2], top: 300, base: 80, ...o });
@@ -39,4 +39,11 @@ test('drift is continuous through the frames, also when the wind changes', () =>
 test('full coastal fog is as bright as the satellite sees it', () => {
   const tau = 22, r = GAMMA * tau / (1 + GAMMA * tau);
   assert.ok(r > .55 && r < .7);
+});
+
+test('beta\'s march counts the high cloud in the distance of a pixel wherever it draws it, the first march is as it was', () => {
+  const soft = skyShader('', '', '', '40000.', true), first = skyShader('', '', '', '40000.', false), drawn = (s) => s.split('C += T * aH * LH;').slice(1);
+  assert.equal(drawn(soft).length, 2);
+  for (const rest of drawn(soft)) assert.match(rest, /^ WD \+= uHiDist \* T \* aH \* [^;]+; T \*= 1\. - aH;/); // before T goes down
+  assert.ok(!first.includes('uHiDist'));
 });
