@@ -140,23 +140,33 @@ def find_driveways(curb: np.ndarray, houses: list[np.ndarray], photo: Callable[[
 
 
 def aerial(places: np.ndarray, meta: dict, keep: Path, log: Callable[[str], None], pad: float = HOUSE + 5, who: str = "driveways") -> Callable[[np.ndarray], np.ndarray]:
-    """The photo up to pad meters around these places, in pieces that are kept on disk. -> places -> their colors."""
+    """The photo up to pad meters around these places, in pieces that are kept on disk; black where one can't be had. -> places -> their colors."""
     x0, y0, epsg, n = float(meta["x0"]), float(meta["y0"]), int(str(meta["crs"]).split(":")[-1]), int(PIECE / PIXEL)
     want = sorted({(int(np.floor(x)), int(np.floor(z))) for dx in (-pad, pad) for dz in (-pad, pad) for x, z in (places + (dx, dz)) / PIECE})
     keep.mkdir(parents=True, exist_ok=True)
 
-    def piece(q: tuple[int, int]) -> np.ndarray:
+    def piece(q: tuple[int, int]) -> np.ndarray | None:
         f = keep / f"{x0 + q[0] * PIECE:.0f}_{y0 - q[1] * PIECE:.0f}_{n}.png"
         if not f.exists():
             e, top = x0 + q[0] * PIECE, y0 - q[1] * PIECE
             part = f.with_suffix(".part")
-            _fetch_aerial_tile(e, top - PIECE, e + PIECE, top, epsg, n, n).save(part, format="PNG")
+            try:
+                _fetch_aerial_tile(e, top - PIECE, e + PIECE, top, epsg, n, n).save(part, format="PNG")
+            except (OSError, RuntimeError):
+                return None
             part.replace(f)
         return np.asarray(Image.open(f).convert("RGB"))
 
     log(f"{who}: aerial photo in {len(want)} pieces")
     with cf.ThreadPoolExecutor(3) as pool:  # the server fails when it is asked for much at a time
         have = dict(zip(want, pool.map(piece, want)))
+        for q in [q for q in want if have[q] is None]:  # once more, one by one
+            have[q] = piece(q)
+    have = {q: v for q, v in have.items() if v is not None}
+    if len(have) < 0.9 * len(want):
+        raise RuntimeError(f"the server sent {len(have)} of {len(want)} pieces")
+    if len(have) < len(want):
+        log(f"{who}: {len(want) - len(have)} pieces are missing; what lies there is left out")
 
     def look(p: np.ndarray) -> np.ndarray:
         at = np.floor(p / PIECE).astype(int)
