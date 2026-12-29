@@ -38,6 +38,10 @@ Second run (`ways=cost`, same day, WebGPU, ms in a row): as it is 5.4, half the 
 
 `&ways=corners` times the buildings as they are now against the way before (`&corners=old`), with both renderers, there and back again.
 
+Third run (`ways=corners`, same day, ms in a row / a picture): today 3.72 / 8.13, with the old corners 4.71 / 9.57; WebGPU 3.97 / 9.38, old 4.68 / 9.57. Fewer corners help with both renderers; WebGPU is still no faster than today's.
+
+`&ways=parts` tells the most that skipping unseen building parts could save: the parts are sorted beforehand, so a row leaves some out at no cost. A real way to skip them has to find them in every picture and will save less.
+
 ## Fewer corners for the buildings (`city/laser.js`, both renderers)
 - Every shape shares its corners through an index (`shared`), so each is worked out once and not once a triangle.
 - A box brings two walls and its roof, 12 corners instead of 30. Nobody sees more than two walls of a box, so `TURN` in the vertex shader turns each to the side the camera is on. A new material for these shapes must call `turned()` as `together()` and `turning` do, or half of the walls are missing. Such a wall is marked by `normal.y = -.6`.
