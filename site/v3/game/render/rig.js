@@ -197,7 +197,7 @@ function onFoot(mem, p, dt) {
   if (pace > 0) { const slow = go ? pace : pace * 0.55; blendKeys(walk, w.phase, slow); blendKeys(MOVES[walk.fast], w.phase, slow * w.run); if (w.run > 0) acc[HIP + 1] += 0.06 * w.run * Math.abs(Math.cos(w.phase * 2 * Math.PI)); }
   const g = total || 1; for (let i = 0; i < N; i++) acc[i] /= g; total = 1;
   // the hand with the board, b. Picking it up the body dips and the hand goes to meet it
-  const h = HOLDS[mem.hold].hand, s = HOLDS[mem.hold].swing, c = w.carry, dip = Math.sin(Math.PI * c); for (let i = 0; i < 3; i++) { const swing = i === 2 ? (acc[HT + 2] - 0.04) * s : 0; acc[HT + i] += (h[i] + swing - acc[HT + i]) * c; }
+  const h = HOLDS[mem.hold].hand, s = HOLDS[mem.hold].swing, c = p.bare ? 0 : w.carry, dip = Math.sin(Math.PI * c); for (let i = 0; i < 3; i++) { const swing = i === 2 ? (acc[HT + 2] - 0.04) * s : 0; acc[HT + i] += (h[i] + swing - acc[HT + i]) * c; }
   acc[HIP + 1] -= 0.09 * dip; acc[CHEST] += 0.14 * dip; acc[HT + 1] -= 0.06 * dip; mem.goal.set(acc);
 }
 /* the feet of walk.js, in the frame of the body: [ahead, up, toes, heel lift, turn] */

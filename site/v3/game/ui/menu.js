@@ -2,6 +2,7 @@
 import { GOAL_MODE, goals, earned, recordGoals, nextRank, betterRank } from './goals.js';
 import { FLIPS } from './thumb.js';
 import { MENU_ICONS } from '../../icons.js';
+import { padHelp, padInUse, padsOf, PAD_DRIVING } from './pad.js';
 const DEFAULT_MODES = [{ id: 'run', name: 'Downhill run', blurb: 'Beat the clock to the bottom. Tricks score.' }, { id: 'freeskate', name: 'Free skate', blurb: 'No clock. Learn the hill.' }];
 const DEFAULT_ROUTES = [{ id: 'potrero', name: 'Potrero Hill', blurb: '20th & Kansas to 15th & Rhode Island' }];
 const CONTROLS = [
@@ -31,7 +32,7 @@ const BASICS = [
   ['Push', 'Swipe down at the side of the screen, by the foot'], ['Steer', 'Thumb along the bottom, left and right'], ['Tuck', 'Thumb all the way forward'],
   ['Slide, to slow down', 'Swipe to a side and stay out there. Bring the thumb back to the middle before you lift it'], ['Ollie', 'Throw the thumb up over the line and let go'],
   ['Grab', 'Rest your other thumb on the screen, then slide. Still is Melon, up Nose, down Tail, left Indy, right Stalefish'],
-  ['Walk', 'The Walk button, once you are slow enough'], ['Stuck', 'Pause, then Reset'],
+  ['Walk', 'The Walk button, once you are slow enough'], ['Stuck', 'Tap the message at the top, or Pause, then Reset'],
 ];
 /* the same for whoever is at the wheel: what it is, one thumb, keys, gamepad. bus: only there */
 const DRIVING = [
@@ -114,8 +115,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const open = (name, html, focus) => {
     keepName(); screen = name; el.dataset.screen = name; el.innerHTML = `<div class="df-panel">${html}</div>`; el.hidden = false;
     el.querySelector(focus || '.primary')?.focus({ preventScroll: true });
-    if (!raf && win.requestAnimationFrame) { prev = padMask(); raf = win.requestAnimationFrame(poll); }
+    listen();
   };
+  const listen = () => { if (!raf && win.requestAnimationFrame) { prev = padMask(); raf = win.requestAnimationFrame(poll); } };
   const hide = () => { keepName(); el.hidden = true; screen = ''; if (raf) win.cancelAnimationFrame(raf); raf = 0; };
 
   const title = (focus) => {
@@ -170,14 +172,16 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     const t = Date.now(); el.addEventListener('mousedown', (e) => { if (Date.now() - t < 600 && e.target.dataset?.name === undefined) e.preventDefault(); }, { once: true }); // the tap that led here ends in a mouse press on this screen, which would take the focus, and the keyboard, away again
   };
   /* Hints have a line to themselves */
-  const openSettings = (paused) => openSub('settings', 'settings', `<h2 class="df-head">Settings</h2>${performanceRow()}${cameraRows()}${paused ? `<div class="df-tune">${wheelRow()}</div>` : ''}<div class="df-row">${hintsBtn()}</div>${switches(false, !paused)}${paused && onRideFile ? '<div class="df-row"><button type="button" class="df-btn ghost" data-a="ride-file">Share ride file for a problem report</button></div>' : ''}`); // paused, Online is on the pause screen itself
+  const openSettings = (paused) => openSub('settings', 'settings', `<h2 class="df-head">Settings</h2>${performanceRow()}${cameraRows()}${paused ? `<div class="df-tune">${wheelRow()}</div>` : ''}<div class="df-row">${hintsBtn()}</div>${rumbleBtn()}${switches(false, !paused)}${paused && onRideFile ? '<div class="df-row"><button type="button" class="df-btn ghost" data-a="ride-file">Share ride file for a problem report</button></div>' : ''}`); // paused, Online is on the pause screen itself
   /* one thumb: the basics, and on to Tricks for the rest; any other controls: their table */
   const openHow = () => {
+    if (padInUse(doc)) { openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${kindOf() === 'skater' ? rows(padHelp(stance())) : rows(DRIVING.filter((r) => !r[4] || r[4] === kindOf()).map((r) => [r[0], PAD_DRIVING[r[0]]]))}</table></div>`); return; }
     const short = newSkater && teaches(), tricksToo = short && !!el.querySelector('[data-a="tricks"], [data-custom="tricks"]');
     openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${short ? rows(BASICS) : kindOf() !== 'skater' ? rows(DRIVING.filter((r) => !r[4] || (r[4] === kindOf() && !(input?.schemes?.() && input.scheme() !== 'thumb'))).map((r) => (input?.schemes?.() ? [r[0], input.scheme() === 'thumb' ? r[1] : DRIVING_STICK[r[0]] || r[1]] : [r[0], r[2], r[3]]))) : controlRows()}</table></div>` +
       (short ? '<p class="df-tag">Flips, spins and slides are taught one at a time under Tricks, where you can practise each.</p>' : '') +
       (tricksToo ? '<div class="df-row"><button type="button" class="df-btn" data-a="how-tricks">Tricks</button></div>' : ''));
   };
+  const rumbleBtn = () => (typeof input?.rumble?.() === 'boolean' ? `<div class="df-row"><button type="button" class="df-btn" data-a="rumble" aria-pressed="${input.rumble()}">Controller rumble: ${input.rumble() ? 'on' : 'off'}</button></div>` : '');
   const hintsBtn = () => (lessons ? `<button type="button" class="df-btn" data-a="hints" aria-pressed="${lessons.hints}">Hints: ${lessons.hints ? 'on' : 'off'}</button>` : '');
   /* the lessons, in order. Only where they can be drawn: riding with one thumb */
   const teaches = () => !!lessons && kindOf() === 'skater' && !!input?.schemes?.() && input.scheme() === 'thumb';
@@ -266,12 +270,13 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'online') { online.toggle(); refreshOnline(); return; }
     if (b.dataset.a === 'name') { openName(); return; }
     if (b.dataset.a === 'hints') { lessons.setHints(!lessons.hints); b.textContent = `Hints: ${lessons.hints ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(lessons.hints)); return; }
+    if (b.dataset.a === 'rumble') { input.setRumble(!input.rumble()); b.textContent = `Controller rumble: ${input.rumble() ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(input.rumble())); return; }
     if (b.dataset.a === 'tricks') { tricks(pauseScreen); return; }
     if (b.dataset.a === 'settings') { openSettings(b.dataset.wheels !== undefined); return; }
     if (b.dataset.a === 'how') { openHow(); return; }
     if (b.dataset.a === 'how-tricks') { leaveSub(); el.querySelector('[data-a="tricks"], [data-custom="tricks"]').click(); return; } // as its own button would, so that Back there is the pause screen
     if (b.dataset.a === 'ride-file') { onRideFile().then((said) => { b.textContent = said; }); return; }
-    if (b.dataset.a === 'clips' || b.dataset.a === 'ride') { const again = el.innerHTML, was = screen, back = () => { if (was === 'pause') pauseScreen(); else { screen = was; el.dataset.screen = was; el.innerHTML = again; el.hidden = false; el.querySelector('.primary')?.focus({ preventScroll: true }); } }; if (b.dataset.a === 'clips') clips.show(back); else onSaveRide(back).then((said) => { relabel(b, said); }); return; } // the finish panel is put back as it was: making it again would count the run twice
+    if (b.dataset.a === 'clips' || b.dataset.a === 'ride') { const again = el.innerHTML, was = screen, back = () => { if (was === 'pause') pauseScreen(); else { screen = was; el.dataset.screen = was; el.innerHTML = again; el.hidden = false; el.querySelector('.primary')?.focus({ preventScroll: true }); listen(); } }; if (b.dataset.a === 'clips') clips.show(back); else onSaveRide(back).then((said) => { relabel(b, said); }); return; } // the finish panel is put back as it was: making it again would count the run twice
     if (b.dataset.a === 'mute') { audio.setMuted(!audio.muted()); b.textContent = `Sound: ${audio.muted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.muted())); return; }
     acts[b.dataset.a]?.();
   });
@@ -293,7 +298,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   function padMask() {
     let m = 0;
     try {
-      for (const g of win.navigator.getGamepads?.() || []) {
+      for (const g of padsOf(win, doc)) {
         if (!g) continue;
         const b = (i) => !!g.buttons[i]?.pressed;
         if (b(13) || b(15) || g.axes[1] > 0.6 || g.axes[0] > 0.6) m |= 1;
@@ -312,6 +317,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     const bar = (tidy || doc.activeElement?.dataset.slide) && doc.activeElement?.type === 'range' ? doc.activeElement : null, turn = bar ? (down & 16 ? 1 : down & 32 ? -1 : 0) : 0; // left and right move a slider, up and down leave it
     if (turn) { bar.value = +bar.value + turn * 5; bar.dispatchEvent(new win.Event(bar.dataset.slide || bar.dataset.tune.startsWith('cam-') ? 'input' : 'change', { bubbles: true })); }
     else { if (down & 1) step(1); if (down & 2) step(-1); }
+    if (padInUse(doc)) { let v = 0; for (const g of padsOf(win, doc)) if (g && Math.abs(g.axes[3] || 0) > 0.2) v = g.axes[3]; if (v) el.scrollTop += v * 14; } // the right stick reads on in a long page
     if (down & 4) doc.activeElement?.closest?.('.df-menu') && doc.activeElement.click();
     if (down & 8 && (screen === 'settings' || screen === 'how' || screen === 'name')) acts.back(); else if (down & 8 && (screen === 'pause' || screen === 'result')) acts.resume(); else if (down & 8 && screen === 'panel') custom?.onBack?.();
   }

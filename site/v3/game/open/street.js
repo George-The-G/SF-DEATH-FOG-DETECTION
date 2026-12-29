@@ -10,6 +10,7 @@ import { createPlaceView } from '../render/places.js';
 import { createMe, JACKETS, DECKS, STANCES } from './me.js';
 import { FILM, NOTE } from '../modes/follow.js';
 import { TRICKS } from '../sim/tricks.js';
+import { PADS, padHere, padInUse, padsOf } from '../ui/pad.js';
 import { EV, STATE, KIND } from '../core/const.js';
 
 // what a skater's answer, or the end of filming, sounds like in passing
@@ -24,7 +25,7 @@ const CAR = { film: 0x20242c, bumper: 0xff8a3c, up: MY_CAR }, CREW = [0x39c6ff, 
 export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go }) {
   const win = doc.defaultView; let storage = null; try { storage = win.localStorage; } catch { /* blocked */ }
   const ranked = modes.filter((m) => !m.hidden && m.id !== 'freeskate').map((m) => m.id), blurbs = Object.fromEntries(modes.map((m) => [m.id, m.blurb]));
-  const me = createMe({ storage, levels: routes.map((r) => r.id), modes: ranked, away: !!go.away, real: !!go.real, fast: !!go.fast }), view = createPlaceView({ THREE, scene });
+  const me = createMe({ storage, levels: routes.map((r) => r.id), modes: ranked, away: !!go.away, real: !!go.real, fast: !!go.fast }), view = createPlaceView({ THREE, scene, world });
   const ask = doc.createElement('button'); ask.type = 'button'; ask.className = 'df-ask'; ask.hidden = true; root.appendChild(ask);
   const chip = doc.createElement('div'); chip.className = 'df-way'; chip.hidden = true; chip.innerHTML = '<i>▲</i><span><b></b><small></small></span><button type="button" aria-label="Stop guiding me">×</button>';
   root.appendChild(chip); const [needle, goalName, goalWay] = ['i', 'b', 'small'].map((q) => chip.querySelector(q));
@@ -82,9 +83,9 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
 
   // @sec: the button for what is in reach
   function offer(text, film = false, trip = false, small = '') {
-    ask.classList.toggle('film', film); ask.classList.toggle('trip', trip); if (text + small === shown) return; shown = text + small; ask.hidden = !text; if (!text) return;
+    ask.classList.toggle('film', film); ask.classList.toggle('trip', trip); const pad = padInUse(doc), key = text && `${text}${small}${pad ? ' Y' : ''}`; if (key === shown) return; shown = key; ask.hidden = !text; if (!text) return;
     ask.textContent = ''; const touch = doc.querySelector('.df-touch:not([hidden])');
-    if (!touch) { const k = doc.createElement('kbd'); k.textContent = 'E'; ask.append(k); } ask.append(text); if (small) { const q = doc.createElement('small'); q.textContent = small; ask.append(q); }
+    if (!touch || pad) { const k = doc.createElement('kbd'); k.textContent = pad ? 'Y' : 'E'; ask.append(k); } ask.append(text); if (small) { const q = doc.createElement('small'); q.textContent = small; ask.append(q); }
   }
   /* at a stop on the way to somewhere: the bus that goes there, without asking which */
   const nextBus = () => (goal && way && way.line >= 0 && here.some((a) => a.kind === 'ride') ? busTo(way.line) : null);
@@ -101,7 +102,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   ask.addEventListener('pointerup', (e) => { e.preventDefault(); press(); }); // not 'click': a second finger sends none while the first is on the stick
   ask.addEventListener('touchend', (e) => e.preventDefault());
   function pollPad() {
-    let down = false; try { for (const g of win.navigator.getGamepads?.() || []) if (g?.buttons[11]?.pressed) down = true; } catch { /* no gamepad API */ }
+    let down = false; const key = padHere(doc) ? PADS.Y : 11; for (const g of padsOf(win, doc)) if (g?.buttons[key]?.pressed) down = true;
     if (down && !padDown) press(); padDown = down;
   }
 
@@ -203,8 +204,8 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
       else if (type === EV.ARRIVE && roaming) { me.add({ rides: 1 }); save(); hud.toast(`Top of ${shortName(routes[routes.findIndex((r) => r.id === lines[a].id)]?.name || 'the hill')}`, 'good'); }
     },
     /// Once a frame. s = the player's body in true metres, mode = the roam game or null when something else is being played, live = it is being stepped.
-    frame({ s, mode, live, focus, dt, t }) {
-      view.update(!!mode && mode.ride === 0, focus, t);
+    frame({ s, mode, live, focus, eye, dt, t }) {
+      view.update(!!mode && mode.ride === 0, focus, t, eye);
       if (mode) for (const o of decor) { const p = o.vehicle || o.skater; if ((p.x - s.x) ** 2 + (p.z - s.z) ** 2 < CROWD_SEEN * CROWD_SEEN) { if (o.vehicle) entities.vehicle(p); else entities.skater(p); } }
       if (!live) { offer(''); return; }
       if (!mode || mode.ride === 0) { if (s.kind !== 'bus' && s.kind !== 'car') me.add({ metres: s.speed * dt }); }

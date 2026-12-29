@@ -4,14 +4,15 @@
    Two ways:  quick  stops at places along each run and draws a few pictures as fast as they go, whole and with parts left out. No screen rhythm in it, so it shows how much room there is above 60 as well.
               full   rides one run from top to bottom at the screen's own pace, as a player would see it, and then stops at places too. Shows single slow pictures.
    The page of a run measures it, writes it into the queue (sessionStorage) and opens the page of the next.
-     bench=ride   &stops=<n> places a run   &full=1   &count=1 only count what is drawn, time nothing (tools/play/ride_bench.mjs count)   &runs=a,b which of San Francisco's
+     bench=ride   &stops=<n> places a run   &at=<m>,<m> these places instead, in this order; a place may come twice   &full=1   &count=1 only count what is drawn, time nothing (tools/play/ride_bench.mjs count)   &runs=a,b which of San Francisco's
+     ways=1 the same places by turns with today's renderer, WebGPU and its WebGL fallback (gpu/index.js), whole pictures only and without clouds, which the port does not draw yet; &at= and &runs= or &track= as above
    Change what is drawn here (path, weather, hour, settling) and RIDE_BENCH has to go up: numbers of different RIDE_BENCH cannot be compared. */
 import { el, button, card, style, gpuTimer, browser, copy, r1, spread, sum, settle, sizesOf, STEP } from './bench.js';
 import { createRidePath } from './bench_path.js';
 import { createFileSaver } from '../game/ui/savefile.js';
 
 export const RIDE_BENCH = 2, HOUR = Date.UTC(2026, 9, 1, 22) /* three in the afternoon in California */, SEED = 20261224;
-const EVERY = 300 /* m between two stops */, STOPS = [6, 24], SETTLE = 36, LEAP = 3 /* ticks a picture while settling: things that fade in need seconds */, WARM = 2, TIMED = 4, ROUNDS = 4, AWAKE = [300, 1200, 60] /* ms of steady drawing before a stop is timed: at least, at most, at least before its later rounds */, BIN = 100 /* m */;
+const EVERY = 300 /* m between two stops */, STOPS = [6, 24], SETTLE = 36, LEAP = 3 /* ticks a picture while settling: things that fade in need seconds */, WARM = 2, TIMED = 4, ROUNDS = 4, AWAKE = [300, 1200, 60] /* ms of steady drawing before a stop is timed: at least, at most, at least before its later rounds */, BIN = 100 /* m */, ROW = 24 /* pictures drawn before one wait */;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 // @sec: parts of the picture
@@ -74,17 +75,17 @@ const real = performance.now.bind(performance);
 
 /** The screen's next picture, with the ride going on. The game pauses itself when its page is hidden and waits for the player: here nobody presses Resume. Throws when the person pressed Stop. */
 export async function inPlay(host, opt = {}) { const t = await host.next(); if (opt.stopped?.()) throw new Error('stopped'); if (host.app.phase === 'pause') host.app.resume(); return t; }
-/** host: { app, route, scene, draw(ms) one picture, next() the screen's next one, scale(k) share of the width, fog, name, id, place }; opt: { full, stops, count, say(text) }. -> one entry of `runs` in the file. */
+/** host: { app, route, scene, draw(ms) one picture, next() the screen's next one, scale(k) share of the width, fog, name, id, place }; opt: { full, stops, count, say(text), look(name) } (look: only a picture a stop, for tools/gpu/shots.cjs; look.on(false) while nobody looks). -> one entry of `runs` in the file. */
 export async function measure(host, opt = {}) {
   const { app, renderer, scene, fog } = host, next = () => inPlay(host, opt), gl = renderer.getContext(), info = renderer.info, ride = rideAlong(app, host.route), hide = hider(scene), timer = gpuTimer(gl), px = new Uint8Array(4), size = { x: 0, y: 0, set(x, y) { this.x = x; this.y = y; return this; }, floor() { this.x = Math.floor(this.x); this.y = Math.floor(this.y); return this; }, multiplyScalar(k) { this.x *= k; this.y *= k; return this; } };
-  const wait = () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }, half = Math.SQRT1_2; // reading one pixel back waits for the graphics chip
-  const shot = (row = {}, step = STEP) => { host.clock.now += step; info.reset(); const p0 = fog?.passes || 0, t0 = real(); host.draw(host.clock.now); row.cpu = r1(real() - t0); row.game = r1(ride.took()); row.calls = info.render.calls; row.triangles = info.render.triangles; row.clouds = (fog?.passes || 0) - p0; return row; };
-  const settleAt = async (m) => { const t1 = SETTLE * LEAP / 60; ride.put(Math.max(0, m - ride.path.at(ride.path.time(m)).speed * t1)); for (let i = 0; i < SETTLE; i++) { if (i % 6 === 0) await next(); shot({}, STEP * LEAP); } if (!opt.count) wait(); };
+  const wait = renderer.gpu ? renderer.gpu.done : () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }, half = Math.SQRT1_2; // reading one pixel back waits for the graphics chip
+  const shot = (row = {}, step = STEP) => { host.clock.now += step; info.reset(); const p0 = fog?.passes || 0, t0 = real(); host.draw(host.clock.now); row.cpu = r1(real() - t0); row.game = r1(ride.took()); row.calls = info.render.drawCalls ?? info.render.calls; row.triangles = info.render.triangles; row.clouds = (fog?.passes || 0) - p0; return row; };
+  const settleAt = async (m) => { const t1 = SETTLE * LEAP / 60; ride.put(Math.max(0, m - ride.path.at(ride.path.time(m)).speed * t1)); for (let i = 0; i < SETTLE; i++) { if (i % 6 === 0) await next(); shot({}, STEP * LEAP); } if (!opt.count) await wait(); };
   // A phone's chip runs slowly while little is asked of it, up to three times slower: it is kept drawing until its times stop falling. The scene stands still meanwhile: how long this takes differs, and the traffic must not.
-  const wake = (least) => { const t0 = real(); let last = Infinity; for (;;) { const t = real(); for (let i = 0; i < 6; i++) { shot({}, 0); wait(); } const took = real() - t, all = real() - t0; if (all > AWAKE[1] || (all > least && took > last * .95)) return; last = took; } };
-  const VARIANTS = ['nothing', ...PARTS.map((p) => p[0]), ...(fog ? ['clouds'] : []), 'half the pixels'], choose = (w) => { hide(PARTS.some((p) => p[0] === w) ? w : ''); fog?.setVisible(w !== 'clouds'); host.scale(w === 'half the pixels' ? half : 1); };
+  const wake = async (least) => { const t0 = real(); let last = Infinity; for (;;) { const t = real(); for (let i = 0; i < 6; i++) { shot({}, 0); await wait(); } const took = real() - t, all = real() - t0; if (all > AWAKE[1] || (all > least && took > last * .95)) return; last = took; } };
+  const VARIANTS = opt.bare ? ['nothing'] : ['nothing', ...PARTS.map((p) => p[0]), ...(fog ? ['clouds'] : []), 'half the pixels'], choose = (w) => { hide(PARTS.some((p) => p[0] === w) ? w : ''); fog?.setVisible(w !== 'clouds' && !opt.bare); host.scale(w === 'half the pixels' ? half : 1); };
   info.autoReset = false; const DRAWS = ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']; if (opt.count) for (const k of DRAWS) gl[k] = () => {}; // nothing is painted: only what would be is counted
-  const out = { id: host.id, name: host.name, place: host.place, metres: Math.round(ride.path.length), seconds: Math.round(ride.path.seconds), load: { ...host.load, network: network() }, stops: [] };
+  const out = { id: host.id, name: host.name, place: host.place, ...(opt.bare ? { way: renderer.gpu?.name || 'today' } : {}), metres: Math.round(ride.path.length), seconds: Math.round(ride.path.seconds), load: { ...host.load, network: network() }, stops: [] };
   try {
     if (opt.full) { // the whole run at the screen's own pace
       ride.put(0); for (let i = 0; i < SETTLE; i++) { await next(); shot({}, STEP); }
@@ -97,17 +98,18 @@ export async function measure(host, opt = {}) {
       rows.pop(); out.ride = { all: sum(rows), game: spread(rows.map((r) => r.game)), bins: binsOf(rows), sizes: sizesOf(rows).all, new: { geometries: info.memory.geometries - before.geometries, textures: info.memory.textures - before.textures },
         slowest: rows.filter((r) => r.ms).sort((a, b) => b.ms - a.ms).slice(0, 12).map(({ m, ms, cpu, game, gpu, calls, triangles }) => ({ m: Math.round(m), ms, cpu, game, gpu, calls, triangles })) };
     }
-    const at = stopsOf(ride.path.length, opt.stops);
+    const own = (opt.at || []).filter((m) => m >= 0 && m <= ride.path.length), at = own.length ? own : stopsOf(ride.path.length, opt.stops);
     for (let n = 0; n < at.length; n++) {
-      const m = at[n], seen = host.hidden(); opt.say?.(`${host.name}, stop ${n + 1} of ${at.length}`); await settleAt(m); const got = VARIANTS.map((w) => ({ w, times: [], cpu: [], game: [], row: null }));
+      const m = at[n], seen = host.hidden(); opt.say?.(`${host.name}, stop ${n + 1} of ${at.length}`); opt.look?.on(false); await settleAt(m); if (opt.look) { opt.look.on(true); choose('clouds'); shot({}, 0); await next(); shot({}, 0); await opt.look(`${host.id}-${m}`); continue; } const got = VARIANTS.map((w) => ({ w, times: [], cpu: [], game: [], row: null }));
       for (let k = 0; k < (opt.count ? 1 : ROUNDS); k++) for (const g of k % 2 ? [...got].reverse() : got) { // there and back again, so that a chip that slows down does so for all alike
-        await next(); choose(g.w); ride.put(m, false); if (!opt.count && g === (k % 2 ? got[got.length - 1] : got[0])) { wake(k ? AWAKE[2] : AWAKE[0]); ride.put(m, false); } if (opt.count) { g.row = shot(); continue; }
-        for (let i = 0; i < WARM; i++) { shot(); wait(); } const t0 = real(), rows = []; for (let i = 0; i < TIMED; i++) { rows.push(shot()); wait(); } g.times.push((real() - t0) / TIMED); // all at once: Safari's clock only knows whole ms
+        await next(); choose(g.w); ride.put(m, false); if (!opt.count && g === (k % 2 ? got[got.length - 1] : got[0])) { await wake(k ? AWAKE[2] : AWAKE[0]); ride.put(m, false); } if (opt.count) { g.row = shot(); continue; }
+        for (let i = 0; i < WARM; i++) { shot(); await wait(); } const t0 = real(), rows = []; for (let i = 0; i < TIMED; i++) { rows.push(shot()); await wait(); } g.times.push((real() - t0) / TIMED); // all at once: Safari's clock only knows whole ms
         g.row = rows[TIMED - 1]; g.cpu.push(...rows.map((r) => r.cpu)); g.game.push(...rows.map((r) => r.game));
+        if (opt.bare) { const t1 = real(); for (let i = 0; i < ROW; i++) shot(); await wait(); (g.inRow ||= []).push((real() - t1) / ROW); }
       }
       if (host.hidden() !== seen) { choose('nothing'); n--; continue; } // the page was away: this place once more
       const [whole, ...rest] = got, mean = (l) => (l.length ? r1(l.reduce((s, v) => s + v, 0) / l.length) : null), entry = (g) => ({ ...(opt.count ? { ms: null } : settle(g.times)), calls: g.row.calls, triangles: g.row.triangles });
-      choose('nothing'); renderer.getDrawingBufferSize(size); out.stops.push({ m, ...entry(whole), cpu: mean(whole.cpu), game: mean(whole.game), size: `${size.x}x${size.y}`, without: Object.fromEntries(rest.map((g) => [g.w, entry(g)])) });
+      choose('nothing'); renderer.getDrawingBufferSize(size); out.stops.push({ m, ...entry(whole), cpu: mean(whole.cpu), game: mean(whole.game), size: `${size.x}x${size.y}`, ...(whole.inRow ? { inRow: settle(whole.inRow) } : {}), without: Object.fromEntries(rest.map((g) => [g.w, entry(g)])) });
     }
     out.memory = { ...memoryOf(scene), geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs?.length ?? null, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null };
   } finally { choose('nothing'); if (opt.count) for (const k of DRAWS) delete gl[k]; info.autoReset = true; ride.free(); }
@@ -130,7 +132,7 @@ const go = (u) => { if (window.__openPage) window.__openPage(u); else location.h
 const writeQueue = (q) => { try { store().setItem(KEY, JSON.stringify(q)); return true; } catch { return false; } };
 /** The page that measures one entry of the queue: { track, route } or { city: 'potrero,..' }. */
 export function pageOf(e, full = false) {
-  const p = new URLSearchParams(e.track ? { track: e.track, route: e.route, mode: 'roam', newskater: 1, crowds: 1, poses: 1, tidy: 1, seed: SEED } : { runs: e.city }); p.set('beta', '1'); p.set('bench', 'ride'); p.set('feat', '-outlook'); /* the weather and hour he chose for levels would win over the benchmark's */ if (full) p.set('full', '1'); return `${e.track ? 'game' : 'index'}.html?${p}`;
+  const p = new URLSearchParams(e.track ? { track: e.track, route: e.route, mode: 'roam', newskater: 1, crowds: 1, poses: 1, tidy: 1, seed: SEED } : { runs: e.city }); p.set('beta', '1'); p.set('bench', 'ride'); p.set('feat', '-outlook'); /* the weather and hour he chose for levels would win over the benchmark's */ if (full) p.set('full', '1'); if (e.at) { p.set('at', e.at); p.set('bare', '1'); } if (e.gpu) p.set('gpu', e.gpu); return `${e.track ? 'game' : 'index'}.html?${p}`;
 }
 /** All runs there are: one entry a page. The levels come from their catalogue, so a new one is in without a change here. */
 export async function allRuns(get = (u) => fetch(new URL(u, new URL('../', import.meta.url))).then((r) => r.json())) {
@@ -143,6 +145,13 @@ export function begin(list, { full = false, back = location.href } = {}) {
   const city = list.filter((e) => e.city).map((e) => e.city), pages = [...(city.length ? [{ city: city.join() }] : []), ...list.filter((e) => e.track)];
   if (!writeQueue({ full, back, pages, at: 0, runs: [], lost: [], interrupted: 0, wide: innerWidth > innerHeight })) throw new Error('this browser keeps nothing between pages, as in a private window'); go(pageOf(pages[0], full));
 }
+/** The pages of a comparison: there and back again through the three ways, so that a phone that slows down does so for all alike. */
+export function waysOf(q) {
+  const e = q.get('track') ? { track: q.get('track'), route: q.get('route') } : { city: q.get('runs') || 'ggh-yellow' }, at = q.get('at') || (e.track ? '1950' : '1647'), ways = ['', '1', 'webgl']; return [...ways, ...ways.reverse()].map((gpu) => ({ ...e, at, gpu }));
+}
+const WAYS = { today: 'Today', webgpu: 'WebGPU', webgl: 'WebGPU\'s fallback' }, middle = (l) => { l = l.filter((v) => v != null).sort((a, b) => a - b); return l.length ? r1((l[l.length - 1 >> 1] + l[l.length >> 1]) / 2) : null; };
+/** One line a way: milliseconds of a picture that is waited for, of one in a row of pictures, and of the page's own code. */
+export const compared = (runs) => Object.keys(WAYS).map((way) => ({ way, stops: runs.filter((r) => r.way === way).flatMap((r) => r.stops) })).filter((w) => w.stops.length).map(({ way, stops }) => ({ way, name: WAYS[way], ms: middle(stops.map((s) => s.ms)), inRow: middle(stops.map((s) => s.inRow?.ms)), cpu: middle(stops.map((s) => s.cpu)) }));
 /** What "Skate the runs" in the settings opens. */
 export async function offer() {
   if (document.querySelector('.bench.card')) return; const list = await allRuns(), last = lastRide(), pick = el('select', { ariaLabel: 'Run' }), note = el('p', {}); note.setAttribute('role', 'status'); pick.append(...list.map((e, i) => el('option', { value: i, textContent: e.name.replace(/ \(.*/, '') })));
@@ -161,21 +170,22 @@ async function deviceOf(gl) {
 
 // @sec: a page of the queue
 /* hosts: () -> a list of hosts for measure(), made one after another. Takes the page's clock, measures, writes into the queue and goes on to the next page */
+let dark = false; // the browser would not keep the screen on
 async function page(q, makeHosts, common) {
   const runs = [], lost = []; let hidden = 0, stopped = false, lock = null; style(); const queue = readQueue(), full = q.get('full') === '1', count = q.get('count') === '1', say = el('span', { textContent: 'Getting ready…' }), stop = button('Stop', () => { stopped = true; top.remove(); quit(runs, lost, hidden); });
-  const head = (t) => { say.textContent = queue ? `${queue.at + 1} of ${queue.pages.length}: ${t}` : t; }, top = el('div', { className: 'bench now' }, say, stop); say.setAttribute('role', 'status'); document.body.append(top);
+  const head = (t) => { say.textContent = (queue ? `${queue.at + 1} of ${queue.pages.length}: ${t}` : t) + (dark ? '. The screen may go dark by itself' : ''); }, top = el('div', { className: 'bench now' }, say, stop); say.setAttribute('role', 'status'); document.body.append(top);
   /* a phone that is turned draws another picture: the measuring waits until it is back as it was when the runs began, and does that place again */
   const wide = queue?.wide ?? innerWidth > innerHeight, turned = () => matchMedia('(pointer: coarse)').matches && innerWidth > innerHeight !== wide, next = async () => { let t = await common.next(); if (turned()) { hidden++; head(`Turn the phone ${wide ? 'back on its side' : 'upright again'} to go on`); while (turned() && !stopped) t = await common.next(); } return t; };
-  const awake = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch { /* the screen may go dark here */ } }, away = () => { if (document.hidden) hidden++; else if (!stopped) awake(); }; document.addEventListener('visibilitychange', away); await awake(); // the browser takes the lock back whenever the page is hidden
+  const awake = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch { if (!document.hidden) dark = true; } }, away = () => { if (document.hidden) hidden++; else if (!stopped) awake(); }; document.addEventListener('visibilitychange', away); await awake(); // the browser takes the lock back whenever the page is hidden
   const { renderer, clock } = common; Math.random = seeded(SEED); performance.now = () => clock.now;
   try {
-    for await (const host of makeHosts(head)) { if (stopped) break; try { runs.push(await measure({ ...common, ...host, next, hidden: () => hidden }, { stopped: () => stopped, full, count, stops: +q.get('stops') || 0, say: head })); } catch (e) { console.error(e); lost.push({ name: host.name, why: String(e.message || e) }); } }
+    for await (const host of makeHosts(head)) { if (stopped) break; try { runs.push(await measure({ ...common, ...host, next, hidden: () => hidden }, { stopped: () => stopped, full, count, bare: q.get('bare') === '1', look: window.__look, stops: +q.get('stops') || 0, at: (q.get('at') || '').split(',').filter(Boolean).map(Number), say: head })); } catch (e) { console.error(e); lost.push({ name: host.name, why: String(e.message || e) }); } }
   } catch (e) { console.error(e); lost.push({ name: queue ? queue.pages[queue.at].track || 'San Francisco' : 'this page', why: String(e.message || e) }); }
   delete performance.now; lock?.release().catch(() => {}); document.removeEventListener('visibilitychange', away); top.remove();
   if (!stopped) await onward(runs, lost, hidden, await deviceOf(renderer.getContext()), full);
 }
 /* what a page found goes into the queue, and on to the next page, or to the result */
-function filed(runs, lost, hidden, full) { const Q = readQueue() || { full, back: 'index.html?beta=1', pages: [0], at: 0, runs: [], lost: [], interrupted: 0 }; Q.runs.push(...runs); Q.lost.push(...lost); Q.interrupted += hidden; Q.at++; return Q; }
+function filed(runs, lost, hidden, full) { const Q = readQueue() || { full, back: 'index.html?beta=1', pages: [0], at: 0, runs: [], lost: [], interrupted: 0 }; Q.runs.push(...runs); Q.lost.push(...lost); Q.interrupted += hidden; Q.dark ||= dark; Q.at++; return Q; }
 /** Stop: the runs that are done are shown, the one under way is dropped. With none done, back to where it began. */
 export async function quit(runs, lost, hidden, leave = go) { const Q = filed(runs, lost, hidden); if (Q.runs.length) return finish(Q); store()?.removeItem(KEY); leave(Q.back); }
 async function onward(runs, lost, hidden, device, full = false) {
@@ -187,7 +197,7 @@ async function onward(runs, lost, hidden, device, full = false) {
 export const failed = (e, name) => onward([], [{ name, why: String(e?.message || e) }], 0, null);
 async function finish(Q) {
   store()?.removeItem(KEY); const v = await fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const R = { what: 'Death Fog ride benchmark', bench: RIDE_BENCH, made: new Date(realDate()).toISOString().slice(0, 16) + 'Z', app: v ? { version: v.version, commit: v.commit } : null, way: Q.full ? 'full' : 'quick', device: Q.device || browser(), interrupted: Q.interrupted, lost: Q.lost, back: Q.back,
+  const R = { what: 'Death Fog ride benchmark', bench: RIDE_BENCH, made: new Date(realDate()).toISOString().slice(0, 16) + 'Z', app: v ? { version: v.version, commit: v.commit } : null, way: Q.full ? 'full' : 'quick', device: Q.device || browser(), interrupted: Q.interrupted, screenKeptOn: !Q.dark, lost: Q.lost, back: Q.back,
     read: { stops: 'places along the run (m). ms: one picture drawn as fast as it goes, code and graphics chip one after the other, so 1000 / ms is a careful estimate of the frame rate. without: the same picture with that part left out; the difference is what drawing it costs, if it is more than swing', cpu: 'time in the page\'s own code for a picture, of which game = physics, traffic, crowd', ride: 'the whole run at the screen\'s pace. bins: stretches of 100 m', memory: 'shapes and pictures in the scene; not the browser\'s own and not the cloud buffers' }, runs: Q.runs };
   try { localStorage.setItem(LAST, JSON.stringify(R)); } catch { /* no storage */ } window.__bench = R; show(R);
 }
@@ -206,17 +216,17 @@ export async function level(app, q) {
   await page(q, async function* () { yield { id, place: 'level', name: route.name, route, load: { readyMs: loaded } }; }, { app, clock, next, renderer: app.renderer, scene: app.scene, fog: app.clouds?.fog || null, draw: (t) => app.frame(t), scale(k) { if (k !== k0) { k0 = k; app.renderer.setPixelRatio(base * k); } } });
 }
 /** San Francisco's page. host: the benchmark's host in app.js. */
-export const city = (host) => { guarded(); return down(host).catch((e) => { console.error(e); return failed(e, 'San Francisco'); }); };
+export const city = (host) => { if (host.q.get('ways') === '1') { const pages = waysOf(host.q); if (!writeQueue({ full: false, back: 'index.html?beta=1', pages, at: 0, runs: [], lost: [], interrupted: 0, wide: innerWidth > innerHeight })) return failed(new Error('this browser keeps nothing between pages'), 'The comparison'); return go(pageOf(pages[0])); } guarded(); return down(host).catch((e) => { console.error(e); return failed(e, 'San Francisco'); }); };
 async function down(host) {
-  const clock = { now: 1000 }; let want = null, draw = null; host.drive((ts, d) => { draw = d; const w = want; want = null; if (w) w(ts); else d(clock.now); }); const next = () => new Promise((ok) => { want = ok; });
+  const clock = { now: 1000 }; let want = null, draw = null, quiet = false /* no picture but those that are measured: WebGPU is waited for while the screen goes on */; host.drive((ts, d) => { draw = d; const w = want; want = null; if (w) w(ts); else if (!quiet) d(clock.now); }); const next = () => new Promise((ok) => { want = ok; });
   while (!window.__ready || !window.__liveFull) await new Promise((r) => setTimeout(r, 100));
   const V = await host.view(); if (!V) throw new Error('the city did not load'); await V.laid; const loaded = Math.round(real()); host.hour = .5; clock.now = Math.max(600000, Math.ceil(real() + 1000)); host.setPlaying(false);
   const wanted = (host.q.get('runs') || '').split(',').filter(Boolean), levels = V.levels.map((L) => L.route).filter((r) => !wanted.length || wanted.includes(r.id)); if (!levels.length) throw new Error('no such run'); let app = null;
   const common = { get app() { return app; }, clock, next, renderer: host.renderer, scene: host.scene, fog: host.fog, draw: (t) => { host.invalidate(2); draw(t); }, scale: (k) => { host.scale = k; } };
   await page(host.q, async function* (say) {
-    say('Going down to the street'); const down = V.join({ modeId: 'roam', route: levels[0], at: levels[0].start, cut: true }); let there = false; down.then(() => { there = true; }); while (!there) { await next(); clock.now += STEP; common.draw(clock.now); } if (!V.street) throw new Error('the street did not open');
+    say('Going down to the street'); const down = V.join({ modeId: 'roam', route: levels[0], at: levels[0].start, cut: true }); let there = false; down.then(() => { there = true; }); while (!there) { await next(); clock.now += STEP; common.draw(clock.now); } if (!V.street) throw new Error('the street did not open'); quiet = true;
     for (const route of levels) { app = V.app; document.querySelectorAll('.cl-street').forEach((e) => { e.style.visibility = 'hidden'; }); app.start({ modeId: 'roam', route }); yield { app, id: route.id, place: 'city', name: route.name, route, load: { readyMs: loaded } }; }
-  }, common);
+  }, common); host.drive(() => {}); // the last picture stays, and the device can rest
 }
 
 // @sec: the result
@@ -225,22 +235,23 @@ export const unsteady = (run) => run.stops.filter((s) => s.ms && s.swing > Math.
 const fpsOf = (s) => Math.round(1000 / s.ms), typical = (run) => spread(run.stops.map((s) => s.ms));
 /** The report as text short enough to paste into a chat. */
 export function brief(R) {
-  const d = R.device || {}, k = (v) => `${Math.round(v / 1000)}k`, out = [`Death Fog ride benchmark ${R.bench}, ${R.way}, ${R.made}, version ${R.app ? `${R.app.version} ${R.app.commit}` : '-'}`, `${d.browser}, ${d.system}, ${d.gpu}, screen ${d.window?.join('x')} at ${d.pixelRatio}, WebGPU ${d.webgpu}, interrupted ${R.interrupted}`, 'stops: metres ms, ± half of how far the rounds were apart (without plants/buildings/road/people/ground/clouds/half the pixels) cpu, game | calls, triangles'];
+  const d = R.device || {}, k = (v) => `${Math.round(v / 1000)}k`, out = [`Death Fog ride benchmark ${R.bench}, ${R.way}, ${R.made}, version ${R.app ? `${R.app.version} ${R.app.commit}` : '-'}`, `${d.browser}, ${d.system}, ${d.gpu}, screen ${d.window?.join('x')} at ${d.pixelRatio}, WebGPU ${d.webgpu}, interrupted ${R.interrupted}${R.screenKeptOn === false ? ', screen not kept on' : ''}`, 'stops: metres ms, ± half of how far the rounds were apart (without plants/buildings/road/people/ground/clouds/half the pixels) cpu, game | calls, triangles'];
   for (const run of R.runs) {
-    out.push(`${run.name} [${run.id}], ${run.metres} m, ready ${r1(run.load.readyMs / 1000)} s, ${run.load.network.MB} MB (${run.load.network.fromCache} of ${run.load.network.files} files kept), shapes ${run.memory?.shapesMB} MB, pictures ${run.memory?.picturesMB} MB, ${run.stops[0]?.size}`);
+    out.push(`${run.name} [${run.id}]${run.way ? ` drawn by ${run.way}` : ''}, ${run.metres} m, ready ${r1(run.load.readyMs / 1000)} s, ${run.load.network.MB} MB (${run.load.network.fromCache} of ${run.load.network.files} files kept), shapes ${run.memory?.shapesMB} MB, pictures ${run.memory?.picturesMB} MB, ${run.stops[0]?.size}`);
     if (run.ride) out.push(` ride: ${run.ride.all.fps} fps, ms ${run.ride.all.ms?.median} ${run.ride.all.ms?.p95} ${run.ride.all.ms?.p99} ${run.ride.all.ms?.worst}, over 20 ms ${run.ride.all.over20ms} of ${run.ride.all.pictures}; slowest ${run.ride.slowest.slice(0, 5).map((s) => `${s.ms} at ${s.m} m`).join(', ')}`);
     for (const s of run.stops) out.push(` ${s.m} ${s.ms ?? '-'}${s.swing ? `±${r1(s.swing / 2)}` : ''} (${[...PARTS.map((p) => p[0]), 'clouds', 'half the pixels'].map((w) => s.without[w]?.ms ?? '-').join('/')}) ${s.cpu ?? '-'}, ${s.game ?? '-'} | ${s.calls}, ${k(s.triangles)}`);
   }
+  for (const w of compared(R.runs)) out.push(`${w.name}: ${w.ms} ms a picture, ${w.inRow} in a row, page code ${w.cpu}`);
   for (const l of R.lost || []) out.push(`not measured: ${l.name}: ${l.why}`); return out.join('\n');
 }
 export function show(R, old = false) {
   const shaky = R.runs.reduce((n, run) => n + unsteady(run), 0), places = R.runs.reduce((n, run) => n + run.stops.length, 0);
-  const note = el('p', { textContent: [shaky ? `At ${shaky} of ${places} places the rounds disagreed by more than a quarter, so small differences mean nothing there. A cool phone without low power mode is steadier.` : '', R.interrupted ? (R.way === 'full' ? 'The page was in the background or the phone was turned: the ride has a gap there.' : 'The page was in the background or the phone was turned. The place it was at was measured again.') : ''].filter(Boolean).join(' ') }), say = (t) => { note.textContent = t; }; note.setAttribute('role', 'status');
+  const note = el('p', { textContent: [shaky ? `At ${shaky} of ${places} places the rounds disagreed by more than a quarter, so small differences mean nothing there. A cool phone without low power mode is steadier.` : '', R.interrupted ? (R.way === 'full' ? 'The page was in the background or the phone was turned: the ride has a gap there.' : 'The page was in the background or the phone was turned. The place it was at was measured again.') : '', R.screenKeptOn === false ? 'This browser did not keep the screen on. If it went dark, set the phone\'s auto-lock to never and run it again.' : ''].filter(Boolean).join(' ') }), say = (t) => { note.textContent = t; }; note.setAttribute('role', 'status');
   const cells = (tag, list) => el('tr', {}, ...list.map((t) => el(tag, { textContent: t }))), label = (id) => (id === 'clouds' ? 'clouds' : (PARTS.find((p) => p[0] === id)?.[1] || '').toLowerCase());
-  const table = el('table', {}, cells('th', ['', ...(R.way === 'full' ? ['Frames per second'] : []), 'Room for', 'Slowest place']), ...R.runs.map((run) => { const t = typical(run), s = slowest(run, 1)[0]; return cells('td', [run.name.replace(/ \(.*/, ''), ...(R.way === 'full' ? [run.ride?.all.fps ? String(Math.round(run.ride.all.fps)) : '–'] : []), t ? `${Math.round(1000 / t.median)} fps` : '–', s ? `${s.fps} fps at ${(s.m / 1000).toFixed(1)} km${s.most ? `, mostly ${label(s.most)}` : ''}` : '–']); }));
+  const ways = compared(R.runs), table = ways.length ? el('table', {}, cells('th', ['', 'A picture', 'In a row', 'Page code']), ...ways.map((w) => cells('td', [w.name, ...[w.ms, w.inRow, w.cpu].map((v) => (v == null ? '–' : `${v} ms`))]))) : el('table', {}, cells('th', ['', ...(R.way === 'full' ? ['Frames per second'] : []), 'Room for', 'Slowest place']), ...R.runs.map((run) => { const t = typical(run), s = slowest(run, 1)[0]; return cells('td', [run.name.replace(/ \(.*/, ''), ...(R.way === 'full' ? [run.ride?.all.fps ? String(Math.round(run.ride.all.fps)) : '–'] : []), t ? `${Math.round(1000 / t.median)} fps` : '–', s ? `${s.fps} fps at ${(s.m / 1000).toFixed(1)} km${s.most ? `, mostly ${label(s.most)}` : ''}` : '–']); }));
   const text = JSON.stringify(R), name = `deathfog-rides-${R.made.replace(/[-:Z]/g, '').replace('T', '-')}-${R.way}`; let file = null; try { const f = new File([text], name + '.txt', { type: 'text/plain' }); if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) file = f; } catch { /* no sharing here */ }
   const send = file ? button('Share results', () => navigator.share({ files: [file] }).then(() => say('Results shared'), (e) => { if (e.name !== 'AbortError') say('Sharing did not work here. Use Copy results.'); }), true) : button('Save results', async () => say(await createFileSaver({ what: 'Results' })(name + '.json', text)), true);
   const paste = button('Copy results', async () => { const t = brief(R); if (await copy(t)) return say('Copied. Paste it into the chat.'); say('Copying did not work here. Select this text instead:'); if (!c.querySelector('textarea')) note.after(el('textarea', { value: t, readOnly: true, rows: 6 })); });
-  const c = card(old ? `Ride results, ${new Date(R.made).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'Ride results', el('p', { textContent: '"Room for" is what this device could draw if the screen did not hold it back. Under 60 is where a run can stutter.' }), table, ...(R.lost?.length ? [el('p', { textContent: `Not measured: ${R.lost.map((l) => l.name).join(', ')}` })] : []), note,
+  const c = card(old ? `Ride results, ${new Date(R.made).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'Ride results', el('p', { textContent: ways.length ? 'The same place, drawn three ways without clouds. Less is faster.' : '"Room for" is what this device could draw if the screen did not hold it back. Under 60 is where a run can stutter.' }), table, ...(R.lost?.length ? [el('p', { textContent: `Not measured: ${R.lost.map((l) => l.name).join(', ')}` })] : []), note,
     el('div', { className: 'row' }, send, paste, old ? button('Close', () => c.remove()) : button('Back to the map', () => go(R.back))));
 }

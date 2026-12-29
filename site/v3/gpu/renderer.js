@@ -1,0 +1,28 @@
+/* A WebGPURenderer that the game can use where it uses a WebGLRenderer today: the same colours, the same names. */
+import { bridge } from './bridge.js'; import { fitObjects } from './objects.js'; import { createPools } from './pool.js';
+
+export async function createGPURenderer(W, opt, webgl = false) {
+  const renderer = new W.WebGPURenderer({ canvas: opt.canvas, antialias: opt.antialias !== false, powerPreference: opt.powerPreference, forceWebGL: webgl, alpha: false, trackTimestamp: false }); await renderer.init();
+  Object.defineProperty(renderer.backend, 'coordinateSystem', { get: () => W.WebGLCoordinateSystem }); // depth stays -1 to 1 for the game, in its shaders and its cameras; the bridge halves it at the very end
+  renderer.outputColorSpace = W.LinearSRGBColorSpace; // each material writes sRGB itself when it draws to the screen, as today: three's own way is one more pass over the whole picture, and it blends in other colours
+  const B = bridge(W, renderer), draw = renderer.render.bind(renderer), back = new W.Color(), was = new W.Color(); fitObjects(W, renderer); const pools = renderer.backend.isWebGPUBackend && !/[?&]pool=0(&|$)/.test(location.search) ? createPools(W, renderer) : null;
+  renderer.render = (scene, camera) => {
+    const bg = scene.background, screen = renderer.getRenderTarget() === null; let alpha = 1;
+    if (screen) { if (bg && bg.isColor) scene.background = back.copy(bg).convertLinearToSRGB(); else { renderer.getClearColor(was); alpha = renderer.getClearAlpha(); renderer.setClearColor(back.copy(was).convertLinearToSRGB(), alpha); } }
+    try { draw(scene, camera); } finally { if (screen) { if (bg && bg.isColor) scene.background = bg; else renderer.setClearColor(was, alpha); } }
+  };
+  const copy = renderer.copyFramebufferToTexture.bind(renderer), SCREEN = { renderTarget: null, textures: null, depth: true, stencil: false };
+  /// (where, texture) as it was in 0.160, also after the picture is done.
+  renderer.copyFramebufferToTexture = (at, texture) => { const held = renderer._currentRenderContext; if (!held && renderer.getRenderTarget() === null) renderer._currentRenderContext = SCREEN; try { copy(texture, at); } finally { renderer._currentRenderContext = held; } };
+  old(renderer);
+  /// Resolves when the graphics chip has drawn all it was given, for speed tests.
+  const gl = renderer.backend.gl, px = new Uint8Array(4), done = () => { if (!gl) return renderer.backend.device.queue.onSubmittedWorkDone(); const at = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, at); };
+  renderer.gpu = { ...B, W, done, pools: pools?.stats, name: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl' };
+  return renderer;
+}
+
+/// What the game asks a WebGLRenderer about its machine. Speed tests ask for the graphics card's own clock and get none.
+function old(renderer) {
+  const native = renderer.backend.gl, most = { MAX_SAMPLES: 4, MAX_TEXTURE_SIZE: 8192, MAX_ARRAY_TEXTURE_LAYERS: 256, MAX_3D_TEXTURE_SIZE: 2048 }, gl = native || { ...Object.fromEntries(Object.keys(most).map((k) => [k, k])), getParameter: (k) => most[k] ?? null, getExtension: () => null, isContextLost: () => false, finish() {}, flush() {}, readPixels() {} };
+  if (!native) renderer.getContext = () => gl; const caps = { isWebGL2: true, maxTextureSize: 8192, maxSamples: 4, precision: 'highp', getMaxAnisotropy: () => renderer.getMaxAnisotropy() }; renderer.capabilities = caps; renderer.extensions = { has: () => true, get: () => null };
+}

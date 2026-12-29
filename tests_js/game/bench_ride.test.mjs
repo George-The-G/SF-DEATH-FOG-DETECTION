@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { allRuns, binsOf, brief, guard, inPlay, pageOf, partOf, quit, readQueue, slowest, stopsOf, unsteady } from '../../site/v3/play/bench_ride.js';
+import { allRuns, binsOf, brief, compared, guard, inPlay, pageOf, partOf, quit, readQueue, slowest, stopsOf, unsteady, waysOf } from '../../site/v3/play/bench_ride.js';
 import { createRidePath, RIDE } from '../../site/v3/play/bench_path.js';
 import { forecast } from '../../site/v3/clouds/madeup.js';
 import { check, gains, fit, price, samplesOf, sizesApart, valid } from '../../tools/play/ride_bench.mjs';
@@ -38,7 +38,7 @@ test('the estimate finds the prices a device has, and never a negative one', () 
 });
 test('the slowest place names what costs most there; the copied text has every run', () => {
   const runs = RUNS([2, 6, 1.5, 4, 1]), s = slowest(runs[2], 1)[0]; assert.equal(s.ms, Math.max(...runs[2].stops.map((q) => q.ms))); assert.equal(s.most, 'plants');
-  const R = { bench: 1, way: 'quick', made: '2026-12-29T01:00Z', app: null, device: { browser: 'Safari 27', system: 'iOS', gpu: 'Apple GPU', window: [390, 844], pixelRatio: 3, webgpu: 'yes' }, interrupted: 0, lost: [{ name: 'X', why: 'gone' }], runs }, t = brief(R); assert.doesNotMatch(t, /undefined|NaN/); for (const r of runs) assert.ok(t.includes(r.name)); assert.match(t, /not measured: X: gone/);
+  const R = { bench: 1, way: 'quick', made: '2026-12-29T01:00Z', app: null, device: { browser: 'Safari 27', system: 'iOS', gpu: 'Apple GPU', window: [390, 844], pixelRatio: 3, webgpu: 'yes' }, interrupted: 0, lost: [{ name: 'X', why: 'gone' }], runs }, t = brief(R); assert.doesNotMatch(t, /undefined|NaN/); for (const r of runs) assert.ok(t.includes(r.name)); assert.match(t, /not measured: X: gone/); assert.doesNotMatch(t, /screen not kept on/); assert.match(brief({ ...R, screenKeptOn: false }), /screen not kept on/);
 });
 test('the made-up weather answers as the service does', async () => {
   const get = forecast('fair', undefined, Date.UTC(2026, 9, 1, 22)), many = await (await get('https://a.b/?latitude=1,2')).json(), one = await (await get('https://a.b/?latitude=1')).json(); assert.equal(many.length, 25); assert.equal(one.hourly.time.length, many[0].hourly.time.length); assert.ok(one.hourly.geopotential_height_900hPa.length);
@@ -59,10 +59,18 @@ test('Stop with nothing finished empties the queue and goes back', async (t) => 
   globalThis.sessionStorage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; t.after(() => { delete globalThis.sessionStorage; });
   let to = ''; await quit([], [], 0, (u) => { to = u; }); assert.equal(to, 'there'); assert.equal(readQueue(), null);
 });
+test('down on the street the city hides everything else on the page, but not the benchmark: its bar with Stop, and its results', () => {
+  const rules = readFileSync(new URL('city/city.css', V3), 'utf8').match(/body\.cl-(on-street|going) > :not\([^,{]*/g); assert.equal(rules?.length, 2); for (const r of rules) assert.ok(r.includes(':not(.bench)'), r);
+});
 test('files that cannot be used say why; sizes are held against each other run by run', () => {
   const run = (id, size, ms) => ({ id, name: id, stops: [{ size, ms, swing: 1, without: {} }] }), file = (...runs) => JSON.stringify({ runs });
   for (const [text, why] of [['', /empty/], ['x', /not a results file/], ['{}', /not a file of the ride/], ['{"legs":[],"runs":null}', /flyover/], ['{"runs":[]}', /no measured run/], [file(run('a', '1x1', null)), /holds counts/]]) assert.throws(() => valid(text, 'f', true), why);
   assert.equal(valid(file(run('a', '1x1', null)), 'f').runs.length, 1);
   const A = { runs: [run('city', '344x745', 5), run('level', '487x1055', 5)] }; assert.deepEqual(sizesApart({ runs: [A.runs[1]] }, A), []); assert.deepEqual(sizesApart({ runs: [run('level', '344x745', 5)] }, A).map((d) => d.name), ['level']);
   assert.equal(unsteady({ stops: [{ ms: 8, swing: 3 }, { ms: 8, swing: 1 }, { ms: null, swing: 9 }] }), 1);
+});
+test('today, WebGPU and its fallback take turns, there and back, at one place; the comparison takes the middle of each', () => {
+  const list = waysOf(new URLSearchParams('ways=1')); assert.deepEqual(list.map((e) => e.gpu), ['', '1', 'webgl', 'webgl', '1', '']); const u = list.map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.equal(u[0].get('gpu'), null); assert.equal(u[1].get('gpu'), '1'); for (const q of u) { assert.equal(q.get('bare'), '1'); assert.equal(q.get('at'), '1647'); assert.equal(q.get('runs'), 'ggh-yellow'); assert.equal(q.get('ways'), null); }
+  assert.equal(new URLSearchParams(pageOf({ city: 'a' }).split('?')[1]).get('bare'), null);
+  const run = (way, ms, row) => ({ way, stops: [{ ms, inRow: { ms: row }, cpu: 1 }] }); assert.deepEqual(compared([run('today', 10, 8), run('webgpu', 7, 5), run('webgpu', 8, 6), run('today', 12, 9)]).map((w) => [w.way, w.ms, w.inRow]), [['today', 11, 8.5], ['webgpu', 7.5, 5.5]]); assert.deepEqual(compared([{ stops: [{ ms: 3 }] }]), []);
 });

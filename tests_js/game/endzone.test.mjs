@@ -109,3 +109,16 @@ test('a skater who cannot get back up a real bank is put back on the road, and n
   assert.ok(bank(9, { speed: 8, move: 0.13, far: (t) => 30 + 3 * Math.sin(t) }) < 20, 'going to and fro is not getting nearer'); assert.ok(Math.abs(bank(1.5, { move: 0 }) - STRANDED.secs) < 0.1 && bank(1.5) === null, 'a low bank is no bank');
   assert.ok(Math.abs(bank(9, { speed: 8, move: 0.13 }) - STRANDED.long) < 0.1, 'far below he comes back after a while, riding or not'); assert.equal(bank(9, { input: idle }), null, 'one who looks at the view stays');
 });
+
+test('a tap on a warning at the top puts you back; a swipe, a button, a passenger and the other messages do not', () => {
+  let el, asked = 0, ride = false; const on = {};
+  const make = () => ({ setAttribute() {}, append() {}, remove() {}, getBoundingClientRect: () => ({ bottom: 120 }), textContent: '', hidden: false });
+  const win = { addEventListener(n, f) { on[n] = f; }, removeEventListener(n) { delete on[n]; } };
+  const note = createMessage({ doc: { createElement: (t) => { const e = make(); if (t === 'div') el = e; return e; } }, root: { appendChild() {} }, win, onReset: () => asked++, may: () => !ride });
+  const touch = ({ dx = 0, ms = 100, y = 40, button = false } = {}) => { const e = { pointerId: 1, clientX: 50, clientY: y, timeStamp: 0, target: { closest: () => button || null } }; on.pointerdown(e); on.pointerup({ ...e, clientX: 50 + dx, timeStamp: ms }); };
+  note.frame(OFF, WAIT); assert.match(el.className, /\bwarn\b.*\btap\b/); touch(); assert.equal(asked, 1);
+  touch({ dx: 90 }); touch({ ms: 2000 }); touch({ y: 300 }); touch({ button: true }); assert.equal(asked, 1);
+  ride = true; note.frame(OFF, 0.1); assert.doesNotMatch(el.className, /\btap\b/); touch(); assert.equal(asked, 1);
+  ride = false; note.hide(); note.hint('Hit traffic', 'W to drive'); note.frame(null, 0.1); assert.doesNotMatch(el.className, /\b(tap|warn)\b/); touch(); assert.equal(asked, 1);
+  note.destroy(); assert.deepEqual(Object.keys(on), []);
+});

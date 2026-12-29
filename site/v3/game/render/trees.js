@@ -370,7 +370,7 @@ function material(THREE, name, uniforms, { head, normal, place }, { leaves = fal
 }
 
 // @sec: factory
-export function createTrees({ THREE, parent, world, quality = 'med', woods = null, now = () => performance.now() / 1000 }) {
+export function createTrees({ THREE, parent, world, quality = 'med', woods = null, now = () => performance.now() / 1000, touch = null }) { // touch(material): change how they are drawn, before the first picture (overworld_build.js)
   let Q = QUALITY[quality] || QUALITY.med;
   const group = new THREE.Group(); group.name = 'dress-trees'; group.userData.stats = () => api.stats(); parent.add(group); // the city playground finds it by name (play/pair.js)
   const wild = !!(world && world.biome), ground = wild && world.farGround || null, low0 = (x, z) => (ground ? ground.low(x, z) : 0), { lumps, LOW, PLAIN, FLAT } = look(wild);
@@ -388,7 +388,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
     uRoom: { value: ROOM.map((m, k) => (k === ROOM.length - 1 ? 1e6 : m)) }, uHold: { value: Q.hold * (wild ? OPEN : 1) }, uLumps: { value: Q.lumps }, uPlain: { value: Q.plain }, uUnder: { value: Q.under }, uBorn: { value: 0 }, uWave: { value: 0 }, uWind: { value: new THREE.Vector2() },
     uRing: ground ? ground.ring : { value: new THREE.Vector4(-1e9, -1e9, 1e9, 1e9) },
   };
-  const mats = { fine: material(THREE, 'trees-fine', U, lumps(true), { leaves: true, wild }), lump: material(THREE, 'trees-lumps', U, lumps(false), { leaves: wild, dither: true, wild }), plain: material(THREE, 'trees-plain', U, PLAIN, { wild }), flat: material(THREE, 'trees-flat', U, FLAT, { wild }), low: material(THREE, 'trees-under', U, LOW, { wild }) };
+  const mats = { fine: material(THREE, 'trees-fine', U, lumps(true), { leaves: true, wild }), lump: material(THREE, 'trees-lumps', U, lumps(false), { leaves: wild, dither: true, wild }), plain: material(THREE, 'trees-plain', U, PLAIN, { wild }), flat: material(THREE, 'trees-flat', U, FLAT, { wild }), low: material(THREE, 'trees-under', U, LOW, { wild }) }; if (touch) Object.values(mats).forEach(touch);
   const plain = plainModel(THREE), flat = flatModel(THREE);
   const put = (g, tree, more, tintA, morphA, lowA) => { g.setAttribute('aTree', tree); g.setAttribute('aMore', more); if (wild) { g.setAttribute('aTint', tintA); g.setAttribute('aMorph', morphA); g.setAttribute('aLow', lowA); } return g; };
   /// Room for so many trees: their numbers, and in a level their colours and shapes.
