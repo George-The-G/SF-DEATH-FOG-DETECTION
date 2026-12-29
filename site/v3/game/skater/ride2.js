@@ -30,6 +30,7 @@ export const RIDE = {
   pivot: 34, hinge: 0.29, scrub: 0.4, // on the back wheels, as in slide.js (BOARD)
   late: 12, kick: 0.75, // ticks after a push or a landing in which a swipe that was already there still counts, and how hard at least
   heavy: 0.1, // share of his weight the road pushes back more than that while he lands: until then the wheels hold too well to kick, so he waits
+  drop: 1, // m/s his middle still comes down with: the wheels have touched, but the landing is yet to come
   fade: 0.9,           // what is left each tick of lean and twist when the wheels carry nobody
 };
 /** m/s2 a leg gives him. hard 0..1, v m/s, back: m the foot is behind the middle of the board, mass: kg, strength: 1 as people are, top: m/s at which his leg can go no faster. */
@@ -101,7 +102,7 @@ export function createRide(course, sim, wish) {
     else if (moves?.grab) it = { ...it, push: 0, heightTarget: Math.min(it.heightTarget, RIDE.low), gloveIntent: 0 }; // low enough to reach the board, and a hand that holds it is not on the road
     else if (it.push) it = { ...it, push: 0 };
     if (!busy && s.late > 0) { // both feet are on the board and the board is on the road again: a swipe that still stands counts now
-      const lands = sim.bio.s.unweight < -RIDE.heavy; if (!lands) s.late--; if (wish.side) s.late = 0;
+      const lands = sim.bio.s.unweight < -RIDE.heavy || sim.bio.s.hComV < -RIDE.drop; if (!lands) s.late--; if (wish.side) s.late = 0;
       else if (lands) { if (it.kickUrgency > 0.3) s.kept = ((it.leanTarget || 0) < 0 ? -1 : 1) * Math.max(Math.abs(s.kept), it.kickUrgency); it = { ...it, kickUrgency: 0, twistTarget: 0 }; } // he takes up the landing first, then he kicks
       else if (whole.btn & BTN.SLIDE && Math.abs(it.leanTarget || 0) > 0.3) { const k = Math.max(it.kickUrgency, Math.abs(s.kept), RIDE.kick); it = { ...it, kickUrgency: k, twistTarget: it.leanTarget < 0 ? 0.85 * k : -0.85 * k }; s.late = 0; }
       if (!s.late) s.kept = 0;
@@ -123,7 +124,7 @@ export function createRide(course, sim, wish) {
 
   const n1 = sim.save().length, n2 = KEYS.length, W = Object.keys(wish);
   return {
-    s, opt, place, step, show, loosen, refresh, heels: () => onHeels(s, opt.stance),
+    s, opt, place, step, show, loosen, refresh, /** After the simulation was put somewhere from outside (tools/play/watch.mjs). */ read: give, heels: () => onHeels(s, opt.stance),
     asked, bind(m) { moves = m; },
     shove: (hard, v, back) => legPush(hard, v, back, sim.bio.cfg.mass, clamp(sim.bio.cfg.strength, 0.5, 1.6), opt.top),
     save() { const out = new Float64Array(n1 + n2 + W.length); sim.save(out.subarray(0, n1)); keep.save(out.subarray(n1, n1 + n2)); W.forEach((k, i) => { out[n1 + n2 + i] = wish[k]; }); return out; },

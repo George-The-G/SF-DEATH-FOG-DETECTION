@@ -34,9 +34,10 @@ export async function clipOf(ride, { track, route = '', name }) {
   const F = await wire.loadParts({ sim2: true }), data = await W.loadWorld({ base: V3.href, read, dataDir, buildings: `${dataDir}buildings.bin` }), { world } = readyLevel(F, data), road = data.routes.find((r) => r.id === route) || data.routes[0];
   const alone = { near() {} }, gear = gearOf(null), body = createBody(world, 'skater'), g = { tick: 0, mode: { body, actors: [] }, parts: { world, session: makeSession({ worldId: data.worldId, density: 0 }), traffic: alone, npc: alone, net: { peers() {} } } }, reel = createRideReel({ keep: Infinity });
   const state = new Float64Array(ride.wide); body.sim.load(ride.rows.subarray(0, ride.wide)); const { x, z, h } = body.sim.s; body.place(x, z, h, body.sim.s.speed);
-  for (let k = 0; k < ride.rows.length; k += ride.wide) { state.set(ride.rows.subarray(k, k + ride.wide)); body.sim.load(state); body.load(body.save()); g.tick++; reel.tick(g, true, () => road.name); }
+  for (let k = 0; k < ride.rows.length; k += ride.wide) { state.set(ride.rows.subarray(k, k + ride.wide)); body.sim.load(state); body.rider.slider.read(); body.load(body.save()); g.tick++; reel.tick(g, true, () => road.name); }
   const clip = reel.take({ color: 0xff7a2f, deck: 0xf2c531, outfit: { ...wearOf(gear), style: styleOf(gear) }, world: track, worldName: meta.name || road.name, ground: data.worldId, zero: [meta.x0, meta.y0], page: `game.html?track=${track}&route=${road.id}&beta=1`, physics: physicsId(createBody), name });
-  if (!clip) throw new Error('the ride is too short for a clip'); clip.id = clip.made = Date.now(); return { clip, route: road.id };
+  if (!clip) throw new Error('the ride is too short for a clip');
+  const last = body.sim.s; if (Math.hypot(body.s.x - last.x, body.s.z - last.z) > .1 || Math.hypot(last.x - x, last.z - z) < 1) throw new Error('the drawn skater did not follow the ride: the way a state is put into the body (skater/player2.js, ride2.js) has changed'); clip.id = clip.made = Date.now(); return { clip, route: road.id };
 }
 
 /// Typed arrays as { $a: kind, b: base64 }, as play/ride.js reads them.
@@ -53,7 +54,7 @@ else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).h
   if (!best.arrived && opt('keep') !== 'any') { console.error(`no ride arrived: ${JSON.stringify(rides.map(({ rows: _, wide: __, ...r }) => r))}. Try more --seeds, a stretch (--from, --to), or --keep any`); process.exit(1); }
   const { clip, route: id } = await clipOf(best, { track, route, name }), slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'ride', file = resolve(opt('out', join(RIDES, `${track}-${slug}.json`)));
   mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, pack(clip)); if (dirname(file) === resolve(RIDES)) listRide(RIDES, basename(file), clip);
-  console.log(JSON.stringify({ file, ...how, look: `game.html?track=${track}&route=${id}&beta=1&clipcam=1&density=0&ride=${basename(file)}` }));
+  console.log(JSON.stringify({ file, ...how, look: `game.html?track=${track}&route=${id}&beta=1&clipcam=1&density=0&tod=840&ride=${basename(file)}` }));
 }
 
 /// The list of the rides in a folder (index.json), with this one in it.

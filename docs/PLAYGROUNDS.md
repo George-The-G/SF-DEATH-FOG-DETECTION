@@ -32,7 +32,7 @@ The list itself is [`tools/play/playgrounds.json`](../tools/play/playgrounds.jso
 
     node tools/play/playground.mjs build <id>
 
-It collects the page in `playground_pages/<id>/` and prints which files to publish at the playground's address. Read `playground.json` from the page that is up first (save it to a file) and pass it as `--live <file>`: then only the files that changed are named, and nothing else has to be sent. Publish at the same address each time, so that George's link and what he saved on the page stay. Pages take 256 files at a time.
+It collects the page in `playground_pages/<id>/` and prints which files to publish at the playground's address. Ask the artifact tools for the list of files of the page that is up (`list_files`), save the answer to a file and pass it as `--live <file>`: then only the files that changed are named, and nothing else has to be sent. Publish at the same address each time, so that George's link and what he saved on the page stay. Pages take 256 files at a time.
 
 `roads` and `camera` need to know what to show, after two dashes: `build roads -- montevina-road "On beta now"=<folder of the older build>`. Without another build the page shows the one road.
 
@@ -47,7 +47,7 @@ A feature that only shows on the whole map or on a level belongs in the app's ow
 ## Look at a road, or watch it skated
 
 - The level tool's View button, or `game.html?track=<level id>&route=<road id>&beta=1&play=world`: the camera is free, nobody skates. Tap the height chart to go to a place.
-- `node tools/play/watch.mjs <level id> [--route <road id>] [--from 1200 --to 1600]`: the computer rider skates the road and the ride is saved as a clip, without a browser. A stretch takes seconds, a whole road one or two minutes. It prints the address to watch it at; the road playground lists it as "Watch: ...", and `build roads -- <level id> --ride <file>` puts it on a private page. Use it to show George a road or a new physics instead of asking him to skate it. It keeps what was seen, not the inputs, so a clip stays right when the physics changes; the clip says which physics and which build of the road it was made on. The rider is `spikes/rider/`.
+- `node tools/play/watch.mjs <level id> [--route <road id>] [--from 1200 --to 1600]`: the computer rider skates the road and the ride is saved as a clip, without a browser. A stretch takes seconds, a whole road one or two minutes. It prints the address to watch it at; the road playground lists it as "Watch: ...", and `build roads -- <level id> --ride <file>` puts it on a private page. Use it to show George a road or a new physics instead of asking him to skate it. It keeps what was seen, not the inputs, so a clip stays right when the physics changes; the clip says which physics and which build of the road it was made on. Look at it yourself before George does: slides, corners, and that he gets down the road. The rider is `spikes/rider/`.
 
 ## The camera
 
