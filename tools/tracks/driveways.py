@@ -117,10 +117,10 @@ def find_driveways(curb: np.ndarray, houses: list[np.ndarray], photo: Callable[[
     return sorted(out), looked
 
 
-def aerial(places: np.ndarray, meta: dict, keep: Path, log: Callable[[str], None]) -> Callable[[np.ndarray], np.ndarray]:
-    """The photo around these places, in pieces that are kept on disk. -> places -> their colors."""
+def aerial(places: np.ndarray, meta: dict, keep: Path, log: Callable[[str], None], pad: float = HOUSE + 5, who: str = "driveways") -> Callable[[np.ndarray], np.ndarray]:
+    """The photo up to pad meters around these places, in pieces that are kept on disk. -> places -> their colors."""
     x0, y0, epsg, n = float(meta["x0"]), float(meta["y0"]), int(str(meta["crs"]).split(":")[-1]), int(PIECE / PIXEL)
-    want = sorted({(int(np.floor(x)), int(np.floor(z))) for dx in (-HOUSE - 5, HOUSE + 5) for dz in (-HOUSE - 5, HOUSE + 5) for x, z in (places + (dx, dz)) / PIECE})
+    want = sorted({(int(np.floor(x)), int(np.floor(z))) for dx in (-pad, pad) for dz in (-pad, pad) for x, z in (places + (dx, dz)) / PIECE})
     keep.mkdir(parents=True, exist_ok=True)
 
     def piece(q: tuple[int, int]) -> np.ndarray:
@@ -132,7 +132,7 @@ def aerial(places: np.ndarray, meta: dict, keep: Path, log: Callable[[str], None
             part.replace(f)
         return np.asarray(Image.open(f).convert("RGB"))
 
-    log(f"driveways: aerial photo in {len(want)} pieces")
+    log(f"{who}: aerial photo in {len(want)} pieces")
     with cf.ThreadPoolExecutor(3) as pool:  # the server fails when it is asked for much at a time
         have = dict(zip(want, pool.map(piece, want)))
 
