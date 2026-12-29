@@ -24,7 +24,7 @@ export const DECK = [
 ];
 export const TRUCK = [
   num('angle', 'Baseplate angle', 10, 60, 1, '°', 'More turns more for the same lean. Wedges count too'),
-  num('height', 'Ride height', 30, 85, 0.5, 'mm', 'Of the truck alone, bolts to axle. Higher trucks stand the board up harder in a turn, so it turns less'),
+  num('height', 'Ride height', 30, 85, 0.5, 'mm', 'Of the truck alone, bolts to axle. Higher leans over more easily when you roll slowly. In a fast turn the road pushes a high board upright, so it wants more of your weight'),
   num('rake', 'Rake', -5, 15, 0.1, 'mm', 'How far the axle sits off the pivot line, toward the road. It does not change the turn for a lean, but how hard the board leans in and stands up again'),
   num('hanger', 'Hanger width', 85, 190, 1, 'mm', 'Wide keeps all four wheels down in a hard turn'),
   num('riser', 'Riser', 0, 4, 1, 'eighth', 'A pad between truck and deck. It lifts that end, like a taller truck, and keeps big wheels off the deck'), // eighths of an inch
