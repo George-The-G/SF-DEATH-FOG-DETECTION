@@ -21,7 +21,7 @@ export function parseStairs(buffer) {
 
 /** Give a world its stairways; call it after createWalks(), so that they end on the sidewalk. */
 export function createStairs(world, list) {
-  const under = world.surface, U = {}, H = {}, cells = new Map(), laid = new Map();
+  const houses = world.walks ? world.walks.houses : world.collide, under = world.surface, U = {}, H = {}, cells = new Map(), laid = new Map();
   list.forEach((f, k) => { for (let q = 1; q < f.p.length; q++) { // the squares each piece touches
     const [ax, az] = f.p[q - 1], [bx, bz] = f.p[q], r = f.half + 1; for (let i = Math.floor((Math.min(ax, bx) - r) / CELL); i <= Math.floor((Math.max(ax, bx) + r) / CELL); i++) for (let j = Math.floor((Math.min(az, bz) - r) / CELL); j <= Math.floor((Math.max(az, bz) + r) / CELL); j++) { const c = i * 65536 + j, l = cells.get(c); if (!l) cells.set(c, [k]); else if (l[l.length - 1] !== k) l.push(k); }
   } });
@@ -48,7 +48,7 @@ export function createStairs(world, list) {
   }
   /** One flight: { x, z, tx, tz, y (from the bottom, every d metres), n, d, half, lo, hi, up (height of a step), noses: [[s, y]] }, or null where it does not fit the hill or the houses. */
   function flight(k, half, d, x, z, y) {
-    const n = x.length; let wall = 0; for (let i = 0; i < n; i++) if (world.collide(x[i], z[i], 0.25, H).hits) wall++; if (wall > n * WALLED) return null;
+    const n = x.length; let wall = 0; for (let i = 0; i < n; i++) if (houses(x[i], z[i], 0.25, H).hits) wall++; if (wall > n * WALLED) return null;
     if (y[0] > y[n - 1]) for (const l of [x, z, y]) l.reverse(); const lo = y[0], hi = y[n - 1]; if (!(hi - lo >= LEAST) || (hi - lo) / ((n - 1) * d) > STEEP) return null;
     const hill = y; let top = lo; y = Float64Array.from(y, (v) => (top = Math.min(hi, Math.max(top, v)))); y[n - 1] = hi; if (y.some((v, i) => v - hill[i] > STILTS)) return null;
     const m = Math.max(2, Math.round((hi - lo) / STEP_UP)), up = (hi - lo) / m, noses = []; for (let i = 1; i < n; i++) while (noses.length < m && y[i] > lo + noses.length * up + 1e-9) { const v = lo + noses.length * up, s = (i - 1 + Math.max(0, v - y[i - 1]) / (y[i] - y[i - 1])) * d; noses.push([s, v + up]); }

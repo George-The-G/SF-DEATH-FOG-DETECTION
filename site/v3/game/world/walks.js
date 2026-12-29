@@ -22,6 +22,7 @@ export function parseDriveways(buffer) {
 
 // @sec: width
 /** How high the kerb is on a strip this wide, 0 to 1: a crack between two roadways is paved over, a median has its kerb. */
+export const PARAPET = 0.9, WALL_W = 0.2; // m: how far the wall between two roadways goes on above the upper one, and how thick it is
 export const rise = (w) => Math.min(1, Math.max(0, (w - 0.25) / 0.35));
 
 /** Is no street at a place, at about this height? */
@@ -88,7 +89,18 @@ export function createWalks(world, drives = null) {
   const cutAt = (e, s, side) => { let c = 0; for (const o of cutsOf(e)) if (o.side === side) { const d = Math.abs(s - o.s) - o.half; if (d < FLARE) c = Math.max(c, d <= 0 ? 1 : 1 - d / FLARE); } return c; };
   /** Height above the street, d metres behind the kerb: up = rise(width), cut = cutAt(). */
   const heightAt = (d, up, cut) => { const low = KERB_M * (1 - cut) + LIP * cut; return up * (d >= APRON ? KERB_M : low + (KERB_M - low) * d / APRON); };
+  const fences = new Map(), houses = world.collide, V = {}, near = 0.4;
+  /** The wall between two roadways on different levels, at s: 1 this street is the upper one and the wall stands PARAPET higher than it, -1 it is the lower one, 0 none. Photos show such a wall at Broadway, Geary and 14th Avenue. */
+  function fence(e, s, side) {
+    const key = e * 2 + (side > 0 ? 1 : 0), len = g.edgeLen[e], n = Math.max(1, Math.ceil(len / STEP)); let l = fences.get(key);
+    if (!l) { fences.set(key, l = new Int8Array(n + 1)); if (!(g.edgeFlags[e] & 3)) {
+      for (let i = 0; i <= n; i++) { const w = wide(e, len * i / n, side); if (!(w > 0) || w >= SIDEWALK_M) continue; const hw = g.edgeHalfW[e]; road.along(e, len * i / n, side * (hw + w), V); if (road.at(V.x, V.z, 0, 0, V.y).onRoad) continue; /* another street joins here */ road.along(e, len * i / n, side * hw, V); l[i] = -road.twin(V.x - V.tz * side * (2 * w + near), V.z + V.tx * side * (2 * w + near), V.tx, V.tz, V.y); }
+      for (let i = 0; i <= n;) { let j = i; while (j <= n && l[j] === l[i]) j++; if (l[i] && j - i < 4) l.fill(0, i, j); i = j; } // no stumps
+    } }
+    const f = Math.min(n, Math.max(0, s / len * n)), a = l[Math.floor(f)], b = l[Math.min(n, Math.ceil(f))]; return a === b ? a : 0;
+  }
   const walks = {
+    houses, fence,
     real: !!drives, // are these the city's driveways?
     cutsOf, cutAt, heightAt, wide,
     /** The sidewalk under a point beside a street: what road.at() said of it goes in. out: { on, y, slope } above the street (m), rising away from it. */
@@ -97,6 +109,12 @@ export function createWalks(world, drives = null) {
       const w = side ? wide(e, s, side) : most, up = w > 0 ? rise(w) : 1, cut = side ? cutAt(e, s, side) : 0; // no width: the round corner of a junction, which has its kerb
       if (d > most) { out.y = heightAt(most, up, cut) * (1 - (d - most) / EDGE); return out; } out.on = true; out.y = heightAt(d, up, cut); if (d < APRON) out.slope = up * (KERB_M - LIP) * cut / APRON; return out;
     },
+  };
+  // the wall is solid from both sides
+  world.collide = (x, z, r, out = {}, y = undefined) => {
+    houses(x, z, r, out, y); const o = road.at(out.x, out.z, 0, 0, y); if (!o.found || o.edge < 0) return out;
+    const { edge, s } = o, side = o.lat < 0 ? -1 : 1; if (!fence(edge, s, side)) return out; const over = (side * o.lat - g.edgeHalfW[edge]) - (wide(edge, s, side) - WALL_W - r); if (over <= 0) return out;
+    road.along(edge, s, 0, V); const nx = V.tz * side, nz = -V.tx * side; out.x += nx * over; out.z += nz * over; out.nx += nx; out.nz += nz; out.hits++; const l = Math.sqrt(out.nx * out.nx + out.nz * out.nz) || 1; out.nx /= l; out.nz /= l; return out;
   };
   world.walks = walks; return walks;
 }

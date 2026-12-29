@@ -75,3 +75,11 @@ test('a sidewalk never hangs over the lower roadway of two on a slope, and both 
     road.along(k, s, o * (g.edgeHalfW[k] + w * 0.9), P); assert.ok(w <= 0.13 || !road.twin(P.x, P.z, P.tx, P.tz, P.y), `street ${k} at ${s}: ${w}`);
   } } assert.ok(near > 200, `${near} places`);
 });
+
+test('the wall between two roadways stops him on the upper one and on the lower one, and is nowhere else', () => {
+  let up = 0, low = 0, free = 0, miss = 0; const H = {}, r = 0.35; for (let k = 0; k < g.nEdges; k++) for (const o of [-1, 1]) for (let s = 4; s < g.edgeLen[k]; s += 16) {
+    const f = world.walks.fence(k, s, o); if (!f) { if (free < 2000 && world.walks.wide(k, s, o) > 2.9) { free++; world.road.along(k, s, o * (g.edgeHalfW[k] + 1.5), P); const a = world.walks.houses(P.x, P.z, r, {}), b = world.collide(P.x, P.z, r, {}, P.y); assert.equal(a.hits, b.hits, `${k} ${s}`); } continue; }
+    if (f > 0) up++; else low++; const w = world.walks.wide(k, s, o), lat = g.edgeHalfW[k] + w - 0.05; world.road.along(k, s, o * lat, P); const y = P.y; world.collide(P.x, P.z, r, H, y); const at = world.road.at(H.x, H.z, 0, 0, y);
+    if (!(H.hits > 0 && Math.abs(at.lat) < lat - 0.3)) miss++; // in a hairpin the other end of the same street may be meant
+  } assert.ok(miss <= (up + low) * 0.01, `${miss} missed`); assert.ok(up > 60 && low > 60 && free > 1000, `${up} ${low} ${free}`);
+});

@@ -1,10 +1,10 @@
 /* Streets as drawn: asphalt with lane paint, junctions, crosswalks, kerbs, sidewalks and the skirt down to the ground.
    Built in the browser from the same graph and surface the simulation uses (world/roads.js), so wheels and pavement agree.
    One mesh of asphalt and one of sidewalks per 500 m tile, made as the player gets near. Render only. */
-import { VIEW_EX } from './scale.js';
+import { ENTITY_SCALE, VIEW_EX } from './scale.js';
 import { SIDEWALK_M, KERB_M } from '../world/roads.js';
 import { buildStairs } from './stairs.js';
-import { APRON, FLARE, isFree, rise as riseOf, walkWidth } from '../world/walks.js';
+import { APRON, FLARE, PARAPET, WALL_W, isFree, rise as riseOf, walkWidth } from '../world/walks.js';
 import { createBarriers, nearBarrier } from './barriers.js';
 import { ROOT } from '../world/build.js';
 import { createBrush, makeRoom, readBrush } from './brush.js';
@@ -318,6 +318,12 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         const ws = stations.map((s) => widthAt(e, s, side, full)); // on a straight stretch only the places where the width changes need corners
         stations.forEach((s, i) => { if (i) close(stations[i - 1], ws[i - 1], s, ws[i], 6); if (bend[i] || ws[i - 1] !== ws[i] || ws[i + 1] !== ws[i]) add(s, ws[i]); });
         if (on) cap(last, e, ls);
+        if (walks && !bridge) { // the wall between two roadways goes on above the upper one, so that nobody rolls off
+          let before = null; const n = Math.max(1, Math.ceil(len / 2)), face = (a, b, i) => { const [p, q, r, t] = [a[i], a[i + 1], b[i], b[i + 1]]; if (side < 0) M.idx.push(p, r, q, q, r, t); else M.idx.push(p, q, r, r, q, t); };
+          for (let i = 0; i <= n; i++) { const s = len * i / n; if (walks.fence(e, s, side) !== 1) { before = null; continue; }
+            const w = walks.wide(e, s, side), v = [], top = PARAPET * ENTITY_SCALE; for (const [d, h] of [[w - WALL_W, -0.3], [w - WALL_W, top], [w, top], [w, -0.5]]) { road.along(e, s, side * (hw + d), P); const r = height(P.x, P.z, P.tx, P.tz, P.y); v.push(M.vert(P.x, (r ? r.y : P.y) * VIEW_EX + h, P.z, 0, 0, S, ZERO4, ZERO2, e, s)); }
+            if (before) for (let k = 0; k < 3; k++) face(before, v, k); before = v; }
+        }
         if (wantRails && openSeg.length >= 3) {
           // Whole-edge continuous guardrail planner (arc-length aware since stations are dense on curves!)
           const want = openSeg.map((ok, i) => {
