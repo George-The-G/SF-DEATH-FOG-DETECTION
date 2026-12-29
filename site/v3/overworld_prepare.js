@@ -47,7 +47,7 @@ async function city({ THREE, ex, read }) {
 /** Where a generated road's files lie (game/app.js). Its ground is there already: the map draws the road's own. */
 async function road({ dir, ex, read }) {
   const get = fetcher(read), list = read(`${dir}laser.json`).then(text), of = async (k, as) => { const f = (await list)[k]; return f ? as(await get(dir + f.file, f.bytes)) : null; }; list.catch(() => {});
-  return { streets: async () => streetsOf(await loadStreets({ base: './', dataDir: dir, read }), ex), buildings: () => of('city', (b) => laser.parse(b).squares), trees: () => of('stand', readStand) };
+  return { streets: async () => streetsOf(await loadStreets({ base: './', dataDir: dir, read }), ex), buildings: async () => (await laser.loadHouses(get, await list, dir))?.squares || null, trees: () => of('stand', readStand) };
 }
 export async function createPrepare(o) { setViewEx(o.ex); const P = await (o.sf ? city(o) : road(o)); return { parts: Object.keys(P), ...P }; }
 

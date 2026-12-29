@@ -9,7 +9,7 @@ try:
 except ImportError as e:  # the release check has neither pytest nor the map packages
     raise unittest.SkipTest(f"needs pytest and the map packages: {e}") from e
 
-STEPS = ("sidewalks", "driveways", "near", "color", "barriers", "brush", "power", "overhead", "edge", "paint", "fences", "surface", "humps", "signs")
+STEPS = ("sidewalks", "driveways", "near", "color", "roofs", "barriers", "brush", "power", "overhead", "edge", "paint", "fences", "surface", "humps", "signs")
 
 
 @pytest.fixture
@@ -20,7 +20,7 @@ def level(tmp_path, monkeypatch):
     lv = tmp_path / "road"
     lv.mkdir()
     (lv / "roads.json").write_text(json.dumps({"streets": [], **roadside.FILES}))
-    for f in (*roadside.FILES.values(), roadside.COLOR):
+    for f in (q.file for q in features.STEPS):
         (lv / f).write_bytes(b"old")
 
     def build(style, **kw):

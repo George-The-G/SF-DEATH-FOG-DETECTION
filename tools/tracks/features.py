@@ -87,6 +87,10 @@ def _driveways(f: Path) -> tuple[str, str]:
     return _many(len(_json(f)["cuts"]), "driveway"), ""
 
 
+def _roofs(f: Path) -> tuple[str, str]:
+    return _many(_json(f.parent / "laser.json")["roofs"]["count"], "roof with its own color", "roofs with their own color"), ""
+
+
 def _surface(f: Path) -> tuple[str, str]:
     m = {k: sum(b - a for q in _json(f)["streets"].values() for a, b, kind in q if kind == k) for k in ("dirt", "bad")}
     return _and(f"{_len(m['dirt'])} of dirt" if m["dirt"] else "", f"{_len(m['bad'])} of bad pavement" if m["bad"] else ""), ""
@@ -110,7 +114,7 @@ class Step:
     id: str
     name: str
     run: str  # "module:function" in tools/tracks: function(level, lidar_dir, log=)
-    key: str  # what roads.json (or meta.json) calls its file
+    key: str  # what roads.json (or meta.json, laser.json) calls its file
     file: str
     source: str  # where it comes from
     without: str  # what a place gets that lacks this source
@@ -129,6 +133,7 @@ STEPS = (  # in the order they need each other
     Step("driveways", "Driveways through the sidewalks", "driveways:add_driveways", "driveways", "driveways.json", "The aerial photo (USGS), at houses of the open map", "None", _driveways, laser=False),
     Step("near", "Shape of the ground beside the road", "near:add_near_ground", "near", "terrain_near.bin", LASER, "The coarse ground of the level", lambda f: ("ground measured every meter or so", "")),
     Step("color", "Color of that ground", "near_color:add_near_color", "near_color", "near_color.webp", "The aerial photo (USGS)", "The coarse aerial photo", lambda f: ("colors from the aerial photo", "")),
+    Step("roofs", "Roof colors", "roofs:add_roofs", "roofs", "roofs.bin", "The aerial photo (USGS), on the houses of the laser survey", "Made-up colors", _roofs),
     Step("barriers", "Low walls and concrete barriers", "barriers:add_barriers", "barriers", "barriers.json", LASER, "None", _barriers),
     Step("brush", "Bushes", "brush:add_brush", "brush", "brush.bin", LASER, "None", _brush),
     Step("power", "High-voltage lines", "towers:add_power", "power", "power.json", LASER, "None", _power),
@@ -152,7 +157,7 @@ CITY = {
     "PATCH": "near",
     "NEAR": "near",
     "PHOTO": "color",
-    "ROOFS": "open: color of each roof from the aerial photo",
+    "ROOFS": "roofs",
     "BUSHES": "brush",
     "WIRES": "overhead",
     "POLES": "overhead",
@@ -190,7 +195,7 @@ def write_report(level: Path, lidar_dir: Path, said: dict[str, list[str]] | None
     """Write what the last build gave the level. said: what each step printed. skipped: why the steps that need the laser survey did not run."""
     cache = lidar_dir.parent / f"{_json(level / 'meta.json').get('id', level.name)}_photos.json"
     photos = len(_json(cache)) if cache.exists() else None
-    named = {**_json(level / "meta.json"), **_json(level / "roads.json")}
+    named = {k: v for f in ("laser.json", "meta.json", "roads.json") if (level / f).exists() for k, v in _json(level / f).items()}
     rows = [
         {"id": s.id, "name": s.name, "source": s.source, "real": "", "rule": "", "missing": f"{skipped}. Instead: {s.without}"} if skipped and s.laser else row(s, level, named, photos, (said or {}).get(s.id, []))
         for s in STEPS
