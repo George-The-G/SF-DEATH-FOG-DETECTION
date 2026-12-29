@@ -12,7 +12,7 @@ const bots = (i) => new Promise((ok) => execFile(process.execPath, [fileURLToPat
   try { ok(JSON.parse(out.slice(out.indexOf('{')))); } catch { ok({ failed: (err || (e && e.message) || out).slice(-600) }); }
 }));
 /* a session left over from the test of a publish just before still runs the old code, and is started anew in the middle of this one: wait until it is over, a minute after its last player */
-const session = () => fetch(`${at}/status`).then((r) => r.json()).then((s) => s.tick > 0, () => false); for (let i = 0; i < 20 && await session(); i++) await new Promise((d) => setTimeout(d, 5000));
+const session = () => fetch(cityUrl(`${at}/status`, city)).then((r) => r.json()).then((s) => s.tick > 0, () => false); for (let i = 0; i < 20 && await session(); i++) await new Promise((d) => setTimeout(d, 5000));
 (async () => { while (!over) { await status(); await new Promise((d) => setTimeout(d, 5000)); } })();
 const got = await Promise.all([...Array(parts).keys()].map(bots)); over = true;
 const ticks = seen.filter((s) => !s.error).map((s) => s.tick || 0), full = seen.reduce((a, s) => ((s.players || 0) >= (a.players || 0) ? s : a), {}), bad = [];

@@ -94,8 +94,8 @@ const overlay = $('overlay');
 /* Where the player was and how the last visit ended (city/trail.js). If the page went away during a ride, the cover stays up until they stand on that street again. */
 const TRAIL = createTrail({ page: (import.meta.url.match(/\d{10}-[0-9a-f]{4,}/) || [''])[0] }), GOBACK = !!TRAIL.back && UI2 && !BENCH && QP.get('street') !== '0' && !QP.has('route');
 const BUILT = pickCity(BETA, QP); // how the city is built (city/cities.js: one word there rolls another one out); on beta ?city=<id> picks, ?city=today on both pages
-/* ?feat=owncity on beta: one rides with others in the page's own city. Without it in the old one, as on the normal page, until the server has room for the finer ground (docs/journal/city/whole.md). PLACE: whom one meets in this page's city (cities.js placeOf), null: nobody */
-const OWNCITY = featOn('owncity', false), PLACE = placeOf(BUILT.id, BETA, OWNCITY);
+/* On beta one rides with others in the page's own city; ?feat=-owncity: in the old one, as on the normal page. PLACE: whom one meets in this page's city (cities.js placeOf), null: nobody */
+const OWNCITY = featOn('owncity', true), PLACE = placeOf(BUILT.id, BETA, OWNCITY);
 /* A friend's link (?crew=<code>, game/net/invite.js): straight down to the street, online, where the game takes the player to their friend. If online play is in another city than this page's, the page opens again there first */
 const FRIENDS = shipped('friends'), LINK = FRIENDS && UI2 && !BENCH && QP.get('street') !== '0' ? takeLink(location.search) : null;
 if (LINK) {
