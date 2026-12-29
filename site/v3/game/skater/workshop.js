@@ -6,7 +6,7 @@
    What a truck is measured by carries the names of the Riot Truck Database (https://riot-mfg.com/riot-truck-database/), so that a measured truck can be typed in. Kingpin to pivot is left out: it
    changes the load on the pivot cup, not the ride. The trucks are plain reverse kingpin ones, on one pivot: the turn follows from the lean by tan(steer) = sin(lean) tan(angle), and from nothing else.
    A build made here is an ordinary HardwareSpec to everything else, tools included. */
-import { clamp } from '../core/dmath.js';
+import { clamp, sin, cos, tan, PI } from '../core/dmath.js';
 import { mountBoard, truckSteer, PRESETS, BUSHING_D } from './hardware.js';
 
 const IN = 0.0254, MM = 0.001, LB = 0.45359237;
@@ -92,17 +92,16 @@ export function specOf(b, lb = STOCK_LB) {
 // @sec: what came of it
 /** Radius (m) a mounted board rolls round with its deck leaning by phi (rad): both axles point at one middle. */
 export function turnRadius(hw, phi) {
-  const f = truckSteer(hw.front, phi), r = truckSteer(hw.rear, phi), t = tanOf(f.delta) + tanOf(r.delta); return t > 1e-6 ? hw.wheelbaseAxle / t : Infinity;
+  const f = truckSteer(hw.front, phi), r = truckSteer(hw.rear, phi), t = tan(f.delta) + tan(r.delta); return t > 1e-6 ? hw.wheelbaseAxle / t : Infinity;
 }
-const tanOf = (a) => Math.tan(a); // shown only, never ridden
-const DEG = Math.PI / 180;
+const DEG = PI / 180;
 /** For the page: lengths in inches and mm as riders say them. hold: how many times over the bushings carry you upright with your feet still: under 1 the board flops over to one side. */
 export function facts(b, lb = STOCK_LB) {
   const hw = mountBoard(specOf(b, lb)), N = (lb * LB + hw.mass) * 9.81, share = hw.lr / hw.wheelbaseAxle, tip = N * (share * hw.front.leverArm + (1 - share) * hw.rear.leverArm);
   return { hw, axles: hw.wheelbaseAxle / IN, heights: [hw.front.rideHeight / MM, hw.rear.rideHeight / MM], deck: hw.deck.deckHeight / MM, turn: (deg) => turnRadius(hw, deg * DEG), front: hw.frontSteerShare, hold: (hw.front.bush.k1 + hw.rear.bush.k1) / Math.max(1, tip), most: Math.min(hw.front.bush.maxLeanRad, hw.rear.bush.maxLeanRad) / DEG, weightFront: share };
 }
 /** Ride height of one truck in mm, and the same truck with another one: the pivot in its baseplate moves. */
-export const heightOf = (t) => { const a = t.angle * DEG; return t.riser + t.bpa + t.kpb * Math.cos(a) + t.offset * Math.sin(a) + t.rake * Math.cos(a); };
+export const heightOf = (t) => { const a = t.angle * DEG; return t.riser + t.bpa + t.kpb * cos(a) + t.offset * sin(a) + t.rake * cos(a); };
 export const withHeight = (t, h) => clamp(r2(t.bpa + h - heightOf(t)), 5, 45);
 /** Bushings for a weight: all four harder or softer by the same amount, until they hold this rider as the board one starts from holds 200 lb. */
 export function bushingsFor(b, lb) {
