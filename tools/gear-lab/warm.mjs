@@ -73,6 +73,15 @@ export function ride(built, legs, { air = 20, road = air, dt = 0.002, every = 0.
   row(legs.at(-1), { muY: 0, hot: heat.entering(), warm: 0, work: 0, inside: 0 }, 0); rows.wheel = heat; return rows;
 }
 
+/** The loop of one slide: the slip angle is taken up to `top` degrees in `into` seconds, held for `hold`, and brought back in `out`, with the wheel warming all the while. built: from summary.mjs build().
+    Returns { breaks, slideStart, slideEnd, hooks, rows }: the rows of ride() where the side force is highest on the way in (breaking loose), at both ends of the hold, and highest on the way out (hooking up). A wheel hooks up with less than it took to break it loose, because it comes back warm. */
+export function slideLoop(built, { top = 50, into = 0.3, hold = 1, out = 0.5, V = 10, Fz = 233, step = 0.02, ...opt } = {}) {
+  const legs = [], nIn = Math.round(into / step), nHold = Math.round(hold / step), nOut = Math.round(out / step);
+  for (let i = 1; i <= nIn; i++) legs.push({ secs: step, V, Fz, deg: top * i / nIn }); for (let i = 0; i < nHold; i++) legs.push({ secs: step, V, Fz, deg: top }); for (let i = 1; i <= nOut; i++) legs.push({ secs: step, V, Fz, deg: top * (1 - i / nOut) });
+  const rows = ride(built, legs, { ...opt, every: step }), most = (list) => list.reduce((p, q) => (q.muY > p.muY ? q : p), list[0]);
+  return { breaks: most(rows.slice(0, nIn)), slideStart: rows[nIn], slideEnd: rows[nIn + nHold - 1], hooks: most(rows.slice(nIn + nHold, -1)), rows };
+}
+
 /* The live game's wheel heat, written out again so the two can be set side by side (site/v3/game/skater/board_sim.js; a test keeps these numbers in step with it). A thin skin and a core, in degrees above the air. */
 export const GAME = { SKIN_J: 1240, SKIN_SHARE: 0.20, SKIN_TO_CORE: 0.35, patchLen: 0.022, cool: [0.08, 0.032], core: [0.1, 0.004], soft: 0.16, per: 40, peakPart: 0.45 };
 /** The game's skin temperature through the same legs, given the heat each slide makes. rows: from ride() (their t, V, deg, work and inside are read: the game heats the skin with all of side force times sliding speed). w: the wheel. Returns [{ t, skin, core }] in C. */
