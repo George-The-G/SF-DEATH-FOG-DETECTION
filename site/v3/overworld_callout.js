@@ -7,16 +7,19 @@ const part = (k, a, b) => ease((k - a) / (b - a));
 /** 0 while the road is a speck on the map (on screen `span` px across), 1 once it shows as a road. The map starts to tip into 3D when it is about this big. */
 export const grown = (span) => { const t = clamp((span - 30) / 50, 0, 1); return t * t * (3 - 2 * t); };
 
-/** Where the parts stand. pin: the place; w: of the map; top, bottom: what of its height is free; wide: of the widest line of text; shape: whether there is a road to draw; side: where it stood before.
-    -> { side: 'up' | 'down', cx, half, rule: y of the line, road: the box for its shape or null, text: the box of the lettering, box: of lettering and shape } */
-export function layout({ pin, w, top, bottom, wide, shape = true, side = null }) {
-  const half = Math.min(w / 2 - 8, Math.max(96, wide / 2 + 4)), cx = clamp(pin.x, half + 8, w - half - 8);
+/** Where the parts stand. pin: the place; w: of the map; top, bottom: what of its height is free; wide: of the widest line of text; shape: whether there is a road to draw; side, shift: where it stood before; others: the other places [{ x, y }].
+    The lettering leans to the side of its stem that covers the fewest of the others.
+    -> { side: 'up' | 'down', shift, cx, half, rule: y of the line, road: the box for its shape or null, text: the box of the lettering, box: of lettering and shape } */
+export function layout({ pin, w, top, bottom, wide, shape = true, side = null, shift = 0, others = [] }) {
+  const half = Math.min(w / 2 - 8, Math.max(96, wide / 2 + 4));
   const room = { up: pin.y - STEM - NAME - top - 4, down: bottom - (pin.y + STEM + FIGS) - 4 };
   const fits = (s) => (s === 'up' ? pin.y - STEM - NAME >= top && pin.y - STEM + FIGS <= bottom : pin.y + STEM - NAME >= top && pin.y + STEM + FIGS <= bottom);
   const best = side && fits(side) && (!shape || room[side] >= LEAST) ? side : fits('up') && (room.up >= TALL || room.up >= room.down || !fits('down')) ? 'up' : fits('down') ? 'down' : 'up';
-  const rule = best === 'up' ? pin.y - STEM : pin.y + STEM, high = Math.min(TALL, room[best]);
+  const rule = best === 'up' ? pin.y - STEM : pin.y + STEM, at = (s) => clamp(pin.x + s * (half - 12), half + 8, w - half - 8);
+  const covers = (s) => others.filter((o) => Math.abs(o.x - at(s)) < half + 7 && o.y > rule - NAME - 7 && o.y < rule + FIGS + 7).length;
+  const lean = [shift, 0, -1, 1].reduce((a, b) => (covers(b) < covers(a) ? b : a)), cx = at(lean), high = Math.min(TALL, room[best]);
   const road = shape && high >= LEAST ? { x: cx - Math.min(WIDE, 2 * half) / 2, y: best === 'up' ? rule - NAME - 4 - high : rule + FIGS, w: Math.min(WIDE, 2 * half), h: high } : null;
-  return { side: best, cx, half, rule, road, text: { x0: cx - half, x1: cx + half, y0: rule - NAME, y1: rule + FIGS }, box: { x0: cx - half, x1: cx + half, y0: Math.min(rule - NAME, road?.y ?? Infinity), y1: Math.max(rule + FIGS, road ? road.y + road.h : 0) } };
+  return { side: best, shift: lean, cx, half, rule, road, text: { x0: cx - half, x1: cx + half, y0: rule - NAME, y1: rule + FIGS }, box: { x0: cx - half, x1: cx + half, y0: Math.min(rule - NAME, road?.y ?? Infinity), y1: Math.max(rule + FIGS, road ? road.y + road.h : 0) } };
 }
 /** The road's shape, fitted into its box and then drawn towards where the road really is: m = 0 the small drawing, 1 the road. from: [[x, y], ..] in any even scale, real: the same points on the screen. */
 export function shapeOf(from, box, real, m) {
@@ -61,7 +64,11 @@ export function callout(ctx, { at, pin, name, figs, k, m }) {
   const n = part(k, 0.45, 0.9); // the name comes up out of the line
   if (n > 0) { ctx.save(); ctx.beginPath(); ctx.rect(cx - half - 12, rule - NAME - 8, 2 * half + 24, NAME + 5); ctx.clip(); ctx.globalAlpha = n; text(ctx, name, cx, rule - 9 + 22 * (1 - n), NAME_FONT, '#fff'); ctx.restore(); }
   ctx.globalAlpha = part(k, 0.6, 1);
-  if (figs.length > 1) { text(ctx, figs[0], cx - 9, rule + 20, FIG_FONT, CYAN, 'right'); text(ctx, figs[1], cx + 9, rule + 20, FIG_FONT, 'rgba(255, 255, 255, .84)', 'left'); } else text(ctx, figs[0], cx, rule + 20, FIG_FONT, CYAN);
+  /* the figures part for the stem; where it stands at an end of the line, both stand beside it */
+  const color = [CYAN, 'rgba(255, 255, 255, .84)'], lean = m < 0.5 ? at.shift || 0 : 0, y = rule + 20, x = pin && lean ? clamp(pin.x, cx - half + 6, cx + half - 6) : cx;
+  if (figs.length < 2) text(ctx, figs[0], cx, y, FIG_FONT, CYAN);
+  else if (!lean) { text(ctx, figs[0], x - 9, y, FIG_FONT, color[0], 'right'); text(ctx, figs[1], x + 9, y, FIG_FONT, color[1], 'left'); }
+  else { ctx.font = FIG_FONT; const first = ctx.measureText(figs[0]).width, both = first + 10 + ctx.measureText(figs[1]).width, from = lean < 0 ? x - 9 - both : x + 9; text(ctx, figs[0], from, y, FIG_FONT, color[0], 'left'); text(ctx, figs[1], from + first + 10, y, FIG_FONT, color[1], 'left'); }
   ctx.restore();
 }
 /** The road drawing itself from the top to the bottom. pts: its shape on the screen; k as above; m: how far it has become the road, which the map draws too. */

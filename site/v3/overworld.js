@@ -220,12 +220,12 @@ function drawPin(x, y, color, label, r = 5, showLabel = true, gap = r + 8, { act
 function drawPoint({ x, y, r, color, dim }) { ctx.save(); if (dim) ctx.globalAlpha *= 0.6; dot(ctx, x, y, color, r); ctx.restore(); }
 
 // @sec: the chosen road, in the lettering of overworld_callout.js
-let come = { id: null, at: 0, side: null }, title = null; // come: since when the chosen road has been coming up; title: what drawLabels() has to draw for it in this picture
+let come = { id: null, at: 0, side: null, shift: 0 }, title = null; // come: since when the chosen road has been coming up; title: what drawLabels() has to draw for it in this picture
 const RISE = 650;
 /** The chosen road in this picture: where its lettering stands and how far it has become the road on the map. */
 function chosenNow(w, h) {
   const t = state.tab === 'tracks' && state.tracks.find((q) => q.id === state.selectedId); if (!t) return null;
-  if (come.id !== t.id) come = { id: t.id, at: performance.now(), side: null };
+  if (come.id !== t.id) come = { id: t.id, at: performance.now(), side: null, shift: 0 };
   const k = glides() ? Math.min(1, (performance.now() - come.at) / RISE) : 1; if (k < 1) queueDraw();
   const up = !!stage?.on && !stage.flat, g = !up && trackScreenGeometry(t, w, h), span = !g ? 0 : g.isArea || g.pts.length < 2 ? g.rad * 2 : g.spanPx, m = up || stage?.on ? 1 : grown(span);
   const r = t.id === 'sf' ? null : primaryRoute(t), figs = r ? [`${Math.round((r.drop || 0) * 3.28084).toLocaleString('en-US')} ft down`, `${(r.length / 1609.344).toFixed(1)} miles`] : ['The whole city, live'];
@@ -240,7 +240,7 @@ function chosenNow(w, h) {
   if (m < 1) {
     pin = { x: g.cx, y: g.cy, color: t.id === 'sf' ? '#f2c230' : '#5ef2ff' }; if (pin.x < 0 || pin.x > w || pin.y < top || pin.y > h) return null;
     const credit = $('ow-credit').getBoundingClientRect(), bottom = phone() && credit.height ? credit.top - 2 : h - 20, path = t.id !== 'sf' && t.path_ll?.length > 1 ? t.path_ll : null;
-    const own = standAt({ pin, w, top, bottom, wide, shape: !!path, side: come.side }); come.side = own.side;
+    const own = standAt({ pin, w, top, bottom, wide, shape: !!path, side: come.side, shift: come.shift, others: state.tracks.filter((q) => q !== t).map((q) => { const o = trackScreenGeometry(q, w, h); return { x: o.cx, y: o.cy }; }) }); come.side = own.side; come.shift = own.shift;
     const lerp = (a, b) => a + (b - a) * m; at = { ...own, cx: lerp(own.cx, there.cx), rule: lerp(own.rule, there.rule), half: lerp(own.half, there.half) };
     const boxed = (k) => ({ x0: at.cx - at.half, x1: at.cx + at.half, y0: lerp(own[k].y0, there[k].y0), y1: lerp(own[k].y1, there[k].y1) }); at.box = boxed('box'); at.text = boxed('text');
     if (path && (own.road || m > 0)) pts = shapeOf(path.map(([la, lo]) => [lon2x(lo, 12), lat2y(la, 12)]), own.road || { x: pin.x, y: pin.y, w: 1, h: 1 }, path.map(([la, lo]) => worldToScreen(la, lo, w, h)), m);
