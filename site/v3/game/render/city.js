@@ -465,8 +465,10 @@ const GND_FS = `#include <common>
     #endif
     #ifdef PHOTO
     vec2 pAt = (vW.xz - uPhotoBox.xy) * uPhotoBox.zw, pRim = min(pAt, 1. - pAt) / uPhotoBox.zw; float shot = smoothstep(0., 40., min(pRim.x, pRim.y)), pPx = length(fwidth(vW.xz));
-    vec3 pic = texture2D(uPhoto, clamp(pAt, 0., 1.)).rgb; // a pixel of it is a metre: closer up the ground gets a grain
-    base = mix(base, pic * (1. + (vns(vW.xz * 1.9) - .5) * .5 * (1. - smoothstep(.2, .9, pPx)) + (vns(vW.xz * 7.) - .5) * .4 * (1. - smoothstep(.06, .3, pPx))), shot);
+    float steep = smoothstep(.12, .45, 1. - n.y); vec3 pic = texture2D(uPhoto, clamp(pAt, 0., 1.), 5. * steep).rgb * 1.2; // on a steep bank a pixel would be a long stripe: there only the color of the surroundings
+    vec2 flat_ = vW.xz, side_ = vec2(vW.x + vW.z, vW.y * 1.6); // a pixel of it is a metre: closer up the ground gets a grain, a bank its layers
+    float g1 = mix(vns(flat_ * 1.9), vns(side_ * .8), steep) - .5, g2 = mix(vns(flat_ * 7.), vns(side_ * 3.1), steep) - .5;
+    base = mix(base, pic * (1. + g1 * (.5 + .5 * steep) * (1. - smoothstep(.2, .9, pPx)) + g2 * .4 * (1. - smoothstep(.06, .3, pPx))), shot);
     #endif
     #ifdef LEVEL
     float seaMask = 0., seaSpec = 0.;
@@ -508,7 +510,7 @@ const GND_FS = `#include <common>
     vec2 rim = min(vW.xz - uLandBox.xy, uLandBox.xy + 1. / uLandBox.zw - vW.xz); // on the map the green ends before the city's data does: the land beyond has none (macro.js)
     vec3 onMap = mix(mapGround(h), park, green * smoothstep(0., 1600., min(rim.x, rim.y)));
     #ifdef PHOTO
-    onMap = mix(onMap, pic * .8, .85 * shot);
+    onMap = mix(onMap, pic, .85 * shot);
     #endif
     if (uMap > 0.) col = mix(col, onMap * mapLit(n), uMap);
     #else

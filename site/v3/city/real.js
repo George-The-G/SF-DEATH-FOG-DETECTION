@@ -21,8 +21,8 @@ export function putRoofs(squares, buffer) {
 }
 
 /// ground: with the true cliffs; before: as the trees of the file stand on it.
-export async function loadReal({ F, get, read }) {
-  const [files, patch, near, bushes, picture] = await Promise.all([get(F.GROUND, F.GROUND_BYTES).then(parseGround), get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES), get(F.BUSHES, F.BUSHES_BYTES).then(readBrush), read(F.PHOTO)]);
+export async function loadReal({ F, get, read, ground: had = null }) { // had: the files of the ground, if they are loaded already
+  const [files, patch, near, bushes, picture] = await Promise.all([had || get(F.GROUND, F.GROUND_BYTES).then(parseGround), get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES), get(F.BUSHES, F.BUSHES_BYTES).then(readBrush), read(F.PHOTO)]);
   const [x, z, w, d] = F.photoBox, from = (m) => (p) => (m.has(p) ? Promise.resolve(m.get(p)) : read(p)); bushes.covers = (a, b) => a >= x && a < x + w && b >= z && b < z + d;
   const before = (await loadGround(from(files))).terrain, ground = (await loadGround(from(new Map([...files, [F.patch, patch]])), near)).terrain;
   return { box: F.photoBox, bushes, ground, before, photo: await createImageBitmap(new Blob([picture], { type: 'image/webp' }), { colorSpaceConversion: 'none' }) };

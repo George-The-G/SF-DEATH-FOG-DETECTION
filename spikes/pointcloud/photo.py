@@ -6,7 +6,7 @@ The steps are those of the generated roads (tools/tracks: near, near_color, brus
 1. The public laser survey and the aerial photo of the box (USGS, public domain; its near infrared tells plants from cars and fences).
 2. Roofs: the sunlit color of every building's own roof. Three bytes a building.
 3. Ground: the photo without houses, streets, trees and shadows, whose places are filled in from round them, at 1 m a pixel.
-4. Cliffs: the ground within 30 m of a street, divided only where the city's 10 m ground is more than ERROR_M off, so ordinary blocks stay as they are.
+4. Cliffs: the ground within 30 m of a street, divided only where the city's 10 m ground is more than ERROR_M (1 m) off, so ordinary blocks stay as they are.
 5. Bushes: the survey's low plants, only those somebody can see from a street over the houses.
 Writes site/v3/lasercity/try/<variant>.json (photo.mjs names and packs the files); what did not change is shared with the city it is laid over.
 """
@@ -37,9 +37,11 @@ X0, Y0, EPSG = 540100, 4171500, 32610
 SURVEY = "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/CA_SanFrancisco_1_B23"
 PHOTO = "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage"
 PX = 0.5              # m a pixel while working
+SPECK_M2 = 25.0
+SHADE = 0.045           # linear; a darker roof lies in the shade of trees or of a hill and keeps its made-up color
 GROUND_PX = 1.0       # and in the finished picture of the ground
 PLANT = 0.12          # vegetation index from which a pixel is a plant
-ERROR_M = 0.6         # a 10 m cell of ground is divided when it is further off than this
+ERROR_M = 1.0         # a 10 m cell of ground is divided when it is further off than this
 SIDE = 3.0            # m of sidewalk that the game lays beside a street (SIDE in site/v3/game/world/roads.js)
 SEEN_M, EYE_M = 40.0, 3.0  # a bush counts when a camera this high over the middle of a street, this near, sees it
 
@@ -179,14 +181,22 @@ def roof_colors(col, part, parts, crown):
     out = {}
     for a, b in zip(first, np.r_[first[1:], len(key)]):
         if b - a >= 12:
-            out[int(key[a])] = np.median(c[a + (b - a) // 2:max(a + 1, b - (b - a) // 20)], axis=0)
+            v = np.median(c[a + (b - a) // 2:max(a + 1, b - (b - a) // 20)], axis=0)
+            if v.mean() > SHADE:
+                out[int(key[a])] = v
     return out
 
 
 def ground_color(col, seen):
     """The ground's own colors, linear, at GROUND_PX; what is hidden is filled in from round it."""
     light = col.mean(-1)
-    seen = seen & (light > 0.45 * wide(np.where(seen, light, 0), 20) / np.maximum(wide(seen.astype("f4"), 20), 1e-3))  # not in a shadow
+    usual = float(np.median(light[seen]))
+    here = wide(np.where(seen, light, 0), 20) / np.maximum(wide(seen.astype("f4"), 20), 1e-3)
+    seen = seen & (light > 0.55 * np.maximum(here, 0.8 * usual))  # not in a shadow, also where a whole yard lies in one
+    no, _ = nd.label(nd.binary_opening(seen, iterations=1))
+    size = np.bincount(no.ravel())
+    size[0] = 0
+    seen = size[no] * PX * PX > SPECK_M2  # a lone speck is a car or a wall and would color all that is filled in round it
     out = fill(col, seen)
     k = int(GROUND_PX / PX)
     return out.reshape(out.shape[0] // k, k, out.shape[1] // k, k, 3).mean((1, 3)), seen.mean()
@@ -384,6 +394,7 @@ def main():
     (out / "roofs").write_bytes(struct.pack("<4sI", b"DRF1", len(rows)) + b"".join(rows))
     (out / "near").write_bytes(blob)
     (out / "patch").write_bytes(moved)
+    brush.SQUARE_M = 120.0  # a level is one road, a city has bushes all round: larger squares, fewer drawing steps
     (out / "bushes").write_bytes(brush.pack(b))
     Image.fromarray(to_srgb(sheet)).save(out / "photo.webp", quality=84, method=6)
     (out / "about.json").write_text(json.dumps({"patch": f"game/data/{patch}", "photoBox": [box[0], box[1], box[2] - box[0], box[3] - box[1]], "squares": [len(now["squares"]), 528]}))

@@ -95,10 +95,11 @@ const OWN = { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_
 export async function filesOf(read, name = '') {
   if (!name) return OWN; if (Object.hasOwn(SETS, name)) return SETS[name]; if (!/^[a-z0-9-]{1,40}$/.test(name)) throw new Error('laser city: no such variant');
   const s = JSON.parse(new TextDecoder().decode(await read(`lasercity/try/${name}.json`))), out = {}; for (const k of Object.keys(OWN)) { if (typeof s[k] !== typeof OWN[k] || (typeof s[k] === 'string' && !/^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]))) throw new Error(`laser city: broken variant ${name}`); out[k] = s[k]; }
-  for (const k of ['STAND', 'POLES']) if (typeof s[k] === 'string' && /^lasercity\/try\/[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]) && s[k + '_BYTES'] > 0) { out[k] = s[k]; out[k + '_BYTES'] = s[k + '_BYTES']; } Object.assign(out, realFiles(s)); return out; // on other streets trees and poles stand elsewhere
+  for (const k of ['STAND', 'POLES']) if (typeof s[k] === 'string' && /^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]) && s[k + '_BYTES'] > 0) { out[k] = s[k]; out[k + '_BYTES'] = s[k + '_BYTES']; } Object.assign(out, realFiles(s)); return out; // on other streets trees and poles stand elsewhere
 }
+let kept = null; // the ground of a city with cliffs, as it was without them: the trees stand on it (real.js)
 /** The measured ground, all of its files or an error. read(path) -> ArrayBuffer */
-export const loadLaserGround = async (read, name = '') => { const F = await filesOf(read, name), get = fetcher(read), files = parseGround(await get(F.GROUND, F.GROUND_BYTES)); if (F.NEAR) { const [patch, near] = await Promise.all([get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES)]); files.set(F.patch, patch).set('near', near); } return files; }; // near: cliffs (real.js), laid over it in app.js
+export const loadLaserGround = async (read, name = '') => { const F = await filesOf(read, name), get = fetcher(read), files = parseGround(await get(F.GROUND, F.GROUND_BYTES)); if (F.NEAR) { const [patch, near] = await Promise.all([get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES)]); kept = new Map(files); files.set(F.patch, patch).set('near', near); } return files; }; // near: cliffs (real.js), laid over it in app.js
 
 /** Load optional Laser City layers (city.bin LCT1, trees.bin LTR1) for a generalized track manifest (laser.json). */
 export async function loadTrackLaser(read, manifest, prefix = '') {
@@ -123,7 +124,7 @@ export async function loadTrackLaser(read, manifest, prefix = '') {
 export async function loadLaser(read, name = '') {
   const get = fetcher(read), F = await filesOf(read, name);
   const city = parse(await get(F.FILE, F.BYTES)); let walls = null; if (F.ROOFS) putRoofs(city.squares, await get(F.ROOFS, F.ROOFS_BYTES));
-  let own = null; const real = F.ROOFS ? () => own || (own = loadReal({ F, get, read })) : null; // the ground's color, cliffs and bushes
+  let own = null; const real = F.ROOFS ? () => own || (own = loadReal({ F, get, read, ground: kept })) : null; // the ground's color, cliffs and bushes
   return { ...city, real, name, poles: F.POLES && [F.POLES, F.POLES_BYTES], walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
     const stand = F.STAND ? [F.STAND, F.STAND_BYTES] : STAND_FOR.join() === [F.FILE, F.GROUND, F.TREES].join() && [STAND, STAND_BYTES];
     if (world.greens && stand) try { const S = readStand(await get(...stand).catch(() => get(...stand))); return { stand: real ? seatTrees(S, await real()) : S }; // tried twice: working it out here takes long
