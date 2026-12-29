@@ -106,6 +106,19 @@
    "decision": "Replaced by the laser city with tapered shapes. Kept in the playground as a comparison.",
    "file": "docs/journal/city/boxes.md"
   },
+  "ground": {
+   "name": "Finer ground beside the streets",
+   "where": "Playground only, one part of the city: Golden Gate Heights, 1.3 by 1.9 km",
+   "date": "2026-12-29",
+   "status": "open",
+   "how": "The street heights from closer laser points, the roof and ground colors, and ground beside the streets that follows the laser survey as well. Before, it was a grid with one point every 10 m. Now every square that is more than half a meter off is divided, down to 1.25 m where needed, by the same step as on our mountain roads.",
+   "good": "Banks, terraces and the wall between the two roadways of 15th Avenue stand where they really are, right behind the sidewalk. Sidewalks no longer end over a hole. Trees on a sidewalk stay on it.",
+   "bad": "More triangles. Only this part of the city so far. Where a house stands on a terrace, the ground is hidden behind the house's front.",
+   "score": "4 to 10 m from a street the ground is 8 cm off the survey (middle value), 44 cm before; over 1 m off in 2 % of places, 20 % before. At three places 1 to 6 % more triangles in a picture than with the colors alone and the same number of drawing steps, give or take 1 %. 0.13 MB more to load. Not timed on a phone.",
+   "looks": "George has not seen it yet.",
+   "decision": "Part of George's request of 2026-12-29 for a more realistic San Francisco. Playground first.",
+   "file": "docs/journal/city/ground.md"
+  },
   "heights": {
    "name": "Street heights from closer laser points",
    "where": "Playground only, one part of the city: Golden Gate Heights, 1.3 by 1.9 km",
