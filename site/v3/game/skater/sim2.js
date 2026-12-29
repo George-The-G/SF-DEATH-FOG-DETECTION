@@ -11,7 +11,7 @@ import { BTN, STATE } from '../core/const.js';
 import { HASH0, hashNum } from '../core/hash.js';
 import { PRESETS, applySliders } from './hardware.js';
 import { createBoardSim } from './board_sim.js';
-import { createBiomech, RIDER_BODY, ZERO_INTENT } from './biomech.js';
+import { createBiomech, RIDER_BODY, ZERO_INTENT, CHEST } from './biomech.js';
 
 const RAD_TO_DEG = 180 / PI;
 
@@ -137,7 +137,7 @@ export function createSim2(course, opts = {}) {
     // How near a carve is to letting go, 0..1: the thumb's dot trembles with it, the wheels chirp, and he gets ready.
     out.near = sliding ? 0 : clamp((Math.max(bs.uFL + bs.uFR, bs.uRL + bs.uRR) / 2 - 0.65) / 0.3, 0, 1) * clamp((bs.speed - 4) / 3, 0, 1);
     out.push = bs.latA / 9.81;
-    out.turn = r.psiUpper / RIDER_BODY.maxWaistYaw; // + to the right of the board, as skater/slide.js has it
+    out.turn = (CHEST.on ? r.chestSeen : r.psiUpper) / RIDER_BODY.maxWaistYaw; // + to the right of the board, as skater/slide.js has it
     out.hand = r.gloveLoad > 5 ? r.gloveSide * clamp(r.gloveLoad / (bio.cfg.mass * 9.81 * 0.22), 0.1, 1) : 0;
     out.risk = r.risk;
     out.astray = r.balanceErr;

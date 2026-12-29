@@ -149,6 +149,12 @@ export const CONTROL = {
   hand: 0.1,            // rad further he may still lean into the hill when the board goes on past square: with his hand on the road it can
 };
 
+/** One pair of shoulders, on trial (docs/game/SKATING.md): the chest that is drawn is the one that is simulated. on: 0 is beta's body. With it psiUpper is where his chest points,
+    from the end that leads, and it turns no further than a waist can on hips that stand over his feet: easily toward his toes' side, hardly past the nose toward his back. Angles in rad, from
+    the end that leads, + toward his toes. hips: where his hips point over his feet; turned: how far they may turn from there; tall, low: where his chest points rolling along, standing and in a tuck;
+    settle: rad/s his feet and hips come round once he rides with the other end in front [ASSUMED, the angles from STYLE in render/pose.js]. */
+export const CHEST = { on: 0, hips: 1.1, tall: 0.84, low: 0.14, settle: 2 };
+
 /** Default continuous Pose Intent (from phone thumb.intent(), keyboard/gamepad, or calibration spline). */
 export const ZERO_INTENT = Object.freeze({
   leanTarget: 0,       // -1..+1 lateral lean / rail weight shift (+ right of travel)
@@ -190,6 +196,7 @@ const fresh = () => ({
   // Pelvis & upper-torso yaw relative to the board, and their own yaw rates against the ground (+ clockwise / right)
   psiPelvis: 0, wPelvis: 0,
   psiUpper: 0, wUpper: 0,
+  hipsAt: 0, chestSeen: 0, // CHEST: where his hips point, and how far his chest is wound up against the slide, as the trained controller learned to see it
   // Arm spread (0 tucked behind back, 1 wide balance pole / T-pose airbrake)
   armSpread: 0.22, armSpreadV: 0,
   // Middle of both arms' weight to one side of him (m, + right), and the balance point as he feels it (rad)
@@ -387,7 +394,7 @@ export function createBiomech(opts = {}) {
     s.gloveLoad += clamp(gloveTargetN - s.gloveLoad, -1800 * DT, 1200 * DT);
     s.gloveLoad = Math.max(0, s.gloveLoad);
     s.gloveSide = s.gloveLoad > 5 ? gloveSide : 0;
-    const chestOff0 = intent.led && intent.round ? -intent.round * CONTROL.palm : clamp(slide + s.psiUpper - s.lead, -1, 1); // going on round, the hand helps his shoulders round instead of holding them back
+    const chestOff0 = intent.led && intent.round ? -intent.round * CONTROL.palm : clamp(slide + (CHEST.on ? s.chestSeen : s.psiUpper) - s.lead, -1, 1); // going on round, the hand helps his shoulders round instead of holding them back
     const handDes = 0.06 + 0.12 * clamp(absSlide, 0, 0.9) + clamp(-chestOff0 * (bs.gloveFy > 0 || !bs.gloveFy && tipSide < 0 ? 1 : -1) * HOLD.hand, -0.75, 0.40);
     s.gloveX += clamp(handDes - s.gloveX, -2.5 * DT, 2.5 * DT);
     s.gloveY = s.gloveSide * (0.50 + 0.16 * clamp(leanMag, 0, 0.95));
@@ -444,12 +451,22 @@ export function createBiomech(opts = {}) {
     // His middle is not always above the middle of the pressure under his feet. Pressing harder on one foot turns him at once,
     // because the road then pushes sideways ahead of or behind him, and it also starts to tip him over the other end, so he
     // can only do it in short shoves. That is what stops or starts the turning of a slide.
+    const joined = CHEST.on, toes = -(cfg.stance === -1 ? -1 : 1) * fSign, tuck = clamp((RIDER_BODY.hMax - 0.2 - s.hCom) / (RIDER_BODY.hMax - 0.2 - RIDER_BODY.hMin - 0.08), 0, 1), restAt = toes * (CHEST.tall + (CHEST.low - CHEST.tall) * tuck);
+    if (joined) {
+      if (s.end !== fSign && absSlide > 0.5) { const over = s.hipsAt * toes < 0 ? toes * PI : 0; s.psiUpper += over; s.hipsAt += over; } // counted from the other end now
+      else if (s.end !== fSign || !s.hipsAt) { s.hipsAt = toes * CHEST.hips; s.psiUpper = restAt; s.psiPelvis = 0; }
+      const back = clamp(toes * CHEST.hips - s.hipsAt, -CHEST.settle * DT, CHEST.settle * DT) * (absSlide < 1 ? 1 : 0); s.hipsAt += back;
+    }
     if (s.end !== fSign) { // the other end leads now: slid round he hasn't moved, but put down riding switch he already stands that way
       s.end = fSign;
       if (absSlide > 0.5) { s.xCop = -s.xCop; s.share = 1 - s.share; const f = s.legF0; s.legF0 = s.legF1; s.legF1 = f; }
     }
     const tyreFy = fSign * ((bs.fyBoard || 0) - (bs.gloveFy || 0));
-    const chestOff = clamp(slide + s.psiUpper - s.lead, -1, 1), chestSpin = s.wUpper - (bs.latA || 0) / Math.max(3, sp);
+    const roadAt = -clamp(slide, -RIDER_BODY.maxWaistYaw - RIDER_BODY.maxPelvisYaw, RIDER_BODY.maxWaistYaw + RIDER_BODY.maxPelvisYaw);
+    // Where he means his chest to point, left alone: down the road as far as his hips and waist let it, and rolling along as he stands.
+    const chestTo = joined ? s.hipsAt + clamp((1 - drift) * restAt + drift * roadAt - s.hipsAt, -1.4, 1.4) : 0;
+    if (joined) s.chestSeen = s.psiUpper - chestTo + drift * roadAt;
+    const chestOff = clamp(joined ? s.psiUpper - chestTo - s.lead : slide + s.psiUpper - s.lead, -1, 1), chestSpin = s.wUpper - (bs.latA || 0) / Math.max(3, sp);
     const shove = round ? round * ROUND.shove * clamp(intent.led ? (clamp((intent.turn || 0) * round, turned > PI / 2 ? C.past : C.over, C.fast[0] + (C.fast[1] - C.fast[0]) * clamp((s.hCom - 0.5) / 0.3, 0, 1)) * clamp((PI - turned - C.stop[0]) / C.stop[1], C.stop[2], 1) - slideRate * round) / C.even : ((intent.turnTo - slide) * round - (ROUND.brake[intent.more ? 1 : 0] + (intent.more ? 0 : ROUND.fast * clamp((sp - 8) / 8, 0, 1))) * slideRate * round) / 0.6, -1, 1) * clamp(1 - (s.thetaLat * round - ROUND.wait - (intent.led ? C.hand * clamp((0.62 - s.hCom) / 0.12, 0, 1) : 0)) * clamp((turned - 1) * 2, 0, 1) / 0.2, -1, 1) * clamp(tyreFy / 200, -1, 1) : clamp(-Math.max(drift, kickIn) * (1 - Math.abs(twistIn)) * (1 + (CHECK.turn - 1) * check) * (chestOff * HOLD.turned + chestSpin * HOLD.spin) * clamp(tyreFy / 200, -1, 1) + 0.3 * clamp(intent.press ?? 0, -1, 1), -0.3 - CHECK.shove * check, 0.3 + CHECK.shove * check);
     // 3b. Where he balances, across his path and along it: the lean at which the push of the road goes through his middle.
     const hEff = Math.max(0.42, s.hCom), weightT = m * gEff * hEff;
@@ -657,7 +674,7 @@ export function createBiomech(opts = {}) {
     // (B) Upper-body & pelvis yaw angular momentum conservation (explicit twistTarget for 180/360 + natural downhill chest facing!)
     // Notice: when twistIn === 0 during a check/Coleman, shoulders stay calm facing downhill (-slide * 0.55) instead of forced spinning!
     const facing = -clamp(slide, -RIDER_BODY.maxWaistYaw - RIDER_BODY.maxPelvisYaw, RIDER_BODY.maxWaistYaw + RIDER_BODY.maxPelvisYaw);
-    const psiUpperDes = clamp(twistIn * RIDER_BODY.maxWaistYaw + (round ? 0 : 1) * drift * facing + s.lead, -1.4, 1.4);
+    const psiUpperDes = joined ? clamp(twistIn * RIDER_BODY.maxWaistYaw + (round ? restAt : chestTo) - s.hipsAt + s.lead, -1.4, 1.4) : clamp(twistIn * RIDER_BODY.maxWaistYaw + (round ? 0 : 1) * drift * facing + s.lead, -1.4, 1.4); // joined: from his hips
     const psiPelvisDes = clamp(psiUpperDes * 0.38, -RIDER_BODY.maxPelvisYaw, RIDER_BODY.maxPelvisYaw);
 
     // Arm spread: tight behind back in tuck, wide balance pole in slides/kicks, full T-pose upright airbrake!
@@ -683,7 +700,7 @@ export function createBiomech(opts = {}) {
     const YAW_SUB = 4, dtYaw = DT / YAW_SUB;
     let tauWaist = 0, footYawT = 0;
     for (let i = 0; i < YAW_SUB; i++) {
-      const wRel = s.wUpper - s.wPelvis, turn = s.psiUpper - s.psiPelvis;
+      const wRel = s.wUpper - s.wPelvis, turn = s.psiUpper - s.hipsAt - s.psiPelvis; // hipsAt is 0 without CHEST
       const pCapT = Math.abs(wRel) > 0.1 ? pWaistMax / Math.abs(wRel) : tauWaistMax;
       const cap = Math.min(tauWaistMax, pCapT);
       const waist = clamp((40 + 42 * Math.abs(twistIn) + C.waist * clamp(Math.abs(s.lead) / 0.2, 0, 1)) * (psiUpperDes - psiPelvisDes - turn) - (8.5 + 2.5 * kickIn) * wRel, -cap, cap)
@@ -703,7 +720,7 @@ export function createBiomech(opts = {}) {
     s.footYawTorque = footYawT;
 
     // 8. Two-Stage Pose Aerodynamic Drag & Metabolic Energy Accounting
-    s.cda = computeCdA(s.hCom, s.armSpread, slide, s.psiUpper, cfg.tuckCdA, cfg.standCdA);
+    s.cda = computeCdA(s.hCom, s.armSpread, slide, joined ? s.chestSeen : s.psiUpper, cfg.tuckCdA, cfg.standCdA);
     const legWorkW = Math.abs(fLeg * s.hComV) + Math.abs(m * yOutAcc * 0.2 * s.yOutV);
     const squatHoldW = Math.max(0, 0.72 - s.hCom) * fLeg * 0.32;
     const waistWorkW = Math.abs(tauWaist * wRel);

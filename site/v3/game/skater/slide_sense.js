@@ -3,6 +3,7 @@
    intent: lean, weight, twist, height and a shove on one foot. The body's limits stay in biomech.js. It works mirrored for the
    other side. Deterministic: only + - * / and comparisons. */
 import { clamp, PI } from '../core/dmath.js';
+import { CHEST } from './biomech.js';
 import { WEIGHTS } from './slide_weights.js';
 
 export const IN = 28, HID = 16, OUT = 8, SIZE = (IN + 1) * HID + (HID + 1) * OUT;
@@ -89,7 +90,7 @@ export function sense(intent, w, r, b, p = WEIGHTS) {
   const first = w.side && w.left === KICK && w.side * b.slide < -BACK, d = first ? -w.side : w.last;
   if (first) lean = 0;
   x[0] = 2 * w.kick * w.left / KICK; x[1] = d * b.slide; x[2] = d * rate * 0.4; x[3] = b.speed / 12 - 1; x[4] = d * lean; x[5] = intent.heightTarget * 2 - 1;
-  x[6] = r.hCom * 3 - 2; x[7] = d * r.thetaLat * 1.5; x[8] = d * r.thetaLatV * 0.5; x[9] = d * r.psiUpper; x[10] = d * r.wUpper * 0.3; x[11] = d * r.psiPelvis * 2;
+  x[6] = r.hCom * 3 - 2; x[7] = d * r.thetaLat * 1.5; x[8] = d * r.thetaLatV * 0.5; x[9] = d * (CHEST.on ? r.chestSeen : r.psiUpper); x[10] = d * r.wUpper * 0.3; x[11] = d * r.psiPelvis * 2;
   x[12] = r.xCom * 5; x[13] = r.xComV * 2; x[14] = r.xCop * 4; x[15] = r.gloveLoad / 150; x[16] = (b.uFL + b.uFR + b.uRL + b.uRR) / 4 - 1;
   x[17] = d * b.latA * 0.12; x[18] = b.lonA * 0.15; x[19] = w.side && !first ? 1 : 0; x[20] = 1 / (1 + w.since / 12); x[21] = b.fakie ? -1 : 1;
   x[22] = d * r.balanceErr * 2; x[23] = d * r.latDes * 0.1;

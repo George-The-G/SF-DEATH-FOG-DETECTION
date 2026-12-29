@@ -11,6 +11,7 @@ import { DT, BTN } from '../core/const.js';
 import { persistence } from '../sim/body.js';
 import { onHeels } from '../sim/tricks.js';
 import { inputToIntent, isSlide } from './sim2.js';
+import { CHEST } from './biomech.js';
 import { readWish, endWish, sense } from './slide_sense.js';
 
 const G = 9.81;
@@ -116,7 +117,7 @@ export function createRide(course, sim, wish) {
 
   /** The wheels carry nobody: his lean and twist go, and so does what the wheels remember. */
   function loosen() {
-    const b = sim.bio.s, f = RIDE.fade; for (const k of ['thetaLat', 'thetaLatV', 'thetaLon', 'thetaLonV', 'lonErr', 'tipLon', 'tipLat', 'yOut', 'yOutV', 'psiPelvis', 'wPelvis', 'psiUpper', 'wUpper', 'armSide', 'armSideV', 'balFelt', 'balanceErr', 'risk', 'leanFilt', 'kickPulse', 'unweight', 'latDes', 'xComV', 'footRollTorque', 'footRollTorqueF', 'footRollTorqueR', 'footYawTorque', 'swingA', 'swingAV', 'swingS', 'swingSV', 'xCom']) b[k] *= f; b.share += (0.5 - b.share) * (1 - f);
+    const b = sim.bio.s, f = RIDE.fade; for (const k of ['thetaLat', 'thetaLatV', 'thetaLon', 'thetaLonV', 'lonErr', 'tipLon', 'tipLat', 'yOut', 'yOutV', 'psiPelvis', 'wPelvis', ...(CHEST.on ? [] : ['psiUpper']), 'wUpper', 'armSide', 'armSideV', 'balFelt', 'balanceErr', 'risk', 'leanFilt', 'kickPulse', 'unweight', 'latDes', 'xComV', 'footRollTorque', 'footRollTorqueF', 'footRollTorqueR', 'footYawTorque', 'swingA', 'swingAV', 'swingS', 'swingSV', 'xCom']) b[k] *= f; b.share += (0.5 - b.share) * (1 - f);
     b.gloveLoad = 0; for (const k of ['phiF', 'phiFV', 'phiR', 'phiRV', 'tilt', 'deltaF', 'deltaR', 'latA', 'lonA', 'eFL', 'eFR', 'eRL', 'eRR', 'mFL', 'mFR', 'mRL', 'mRR', 'fxBoard', 'fyBoard', 'tauYaw', 'uFL', 'uFR', 'uRL', 'uRR']) bs[k] *= f; endWish(wish); wish.far = wish.angle = bs.round = 0; s.steer0 *= f; s.lift = 0;
   }
 
