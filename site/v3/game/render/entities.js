@@ -22,7 +22,8 @@ import { hoodOf } from './lens.js';
 import { tameLimbs } from './human.js';
 import { J, JOINTS, BONE, TILT_LIFT, createRig, stepRig, stanceOf } from './rig.js';
 import { createWalk, stepWalk, resetWalk } from './walk.js';
-import { createOnFoot, onFootFree } from './onfoot.js';
+import { createOnFoot, onFootFree, footDown } from './onfoot.js';
+import { sizeOf, pressed, rolled, aside, onEnd, held, holdAt, reach, CATCH } from './carry.js';
 import { HOLDS, MOVES } from './moves.js';
 import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
 import { STATE } from '../core/const.js';
@@ -299,7 +300,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const asked = p.move === 'wait' && ACTS[p.act] ? ACTS[p.act] : p.move; let act = asked; const show = playing.get(id); if (show && asked) { act = show.name; if ((show.t += dt) > MOVES[show.name].time) playing.delete(id); }
     if (asked || (rig.walk && rig.walk.active)) {
       const w = rig.walk || (rig.walk = createWalk()), b = mem.grown, n0 = typeof p.id === 'number' ? p.id : 0; for (const f in onFoot) onFoot[f] = undefined; Object.assign(onFoot, p); onFoot.move = act; const own = !!p.body, lead1 = own && p.fakie ? -1 : 1; if (own && w.lead && w.lead !== lead1) { w.foot.reverse(); w.phase = (w.phase + 0.5) % 1; } w.lead = lead1; /* one object for all, so nothing of the skater before may stay in it */ q.setFromEuler(e.set(0, -(p.yaw ?? p.h), 0));
-      stepWalk(w, onFoot, dt, { road: footing(p), scale: K, stance: stanceOf(p) * lead1, fresh: jumped, quick: own ? 3.5 : 1, stride: 0.95 + 0.1 * ((n0 * 7) % 10) / 9, start: (i0) => { const i = lead1 < 0 ? 1 - i0 : i0, a0 = (i ? J.ANKT : J.ANKN) * 3, t0 = (i ? J.TOET : J.TOEN) * 3; byBoard[0] = b[a0] / size; byBoard[1] = b[a0 + 2] / size; byBoard[2] = Math.max(0, (b[a0 + 1] - 0.075) / size); byBoard[3] = Math.atan2(b[t0 + 2] - b[a0 + 2], b[t0] - b[a0]); return byBoard; } });
+      if (own && !w.active) { w.end = lead1; popped = footDown(p) ? 2 : 1; } else popped = 0; if (own) stepAside(w, p);
+      stepWalk(w, onFoot, dt, { pop: popped, road: footing(p), scale: K, stance: stanceOf(p) * lead1, fresh: jumped, quick: own ? 3.5 : 1, stride: 0.95 + 0.1 * ((n0 * 7) % 10) / 9, start: (i0) => { if (i0 && w.pop) return endUnder(w, mem, p, size, lead1); const i = lead1 < 0 ? 1 - i0 : i0, a0 = (i ? J.ANKT : J.ANKN) * 3, t0 = (i ? J.TOET : J.TOEN) * 3; byBoard[0] = b[a0] / size; byBoard[1] = b[a0 + 2] / size; byBoard[2] = Math.max(0, (b[a0 + 1] - 0.075) / size); byBoard[3] = Math.atan2(b[t0 + 2] - b[a0 + 2], b[t0] - b[a0]); return byBoard; } });
       if (own) { rig.hold = 'arm'; onFoot.free = onFootFree(mem.foot || (mem.foot = createOnFoot()), p, w, K, HOLDS.arm, dt); }
       stepRig(rig, onFoot, name, dt, drawn);
     } else stepRig(rig, p, name, dt, drawn);
@@ -311,7 +313,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     let facing = (p.yaw ?? p.h) + drawnExtra; if (wk) { const to = wk.h + (p.body && p.fakie ? Math.PI : 0) - facing; facing += Math.atan2(Math.sin(to), Math.cos(to)) * ow; }
     const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
     q.setFromEuler(e.set((p.bank || 0) * (1 - ow), -p.h, drawnPitch(p.pitch || 0) * (1 - ow), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
-    root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(SKATER_SCALE));
+    root.compose(pos.set(p.x + (wk ? wk.sx : 0), yy, p.z + (wk ? wk.sz : 0)), q, scl.setScalar(SKATER_SCALE));
     // the wheels stay on the road and only the trucks give; the rider leans from the feet up, a little after the board (mem.rig.lean is a spring; without morePoses it first tips the other way for a moment), about the direction of travel
     const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.36 - 0.16 * sl, lean = bailing ? 0 : (1 - ow) * most * Math.tanh((mem.rig.lean + (mem.rig.rich ? 0 : (mem.rig.lean - (p.lean || 0)) * 0.5)) / most);
     dir.set(Math.cos(turnedBy), 0, -Math.sin(turnedBy));
@@ -330,7 +332,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       a.set(j[i * 3], j[i * 3 + 1], j[i * 3 + 2]); b.copy(a).applyMatrix4(body); a.lerp(b, Math.min(1, Math.max(0, (a.y - 0.2) / 0.3)));
       a.y = Math.max(a.y, 0.03 - Math.max(0, p.air || 0)); a.applyMatrix4(root); world[i * 3] = a.x; world[i * 3 + 1] = a.y; world[i * 3 + 2] = a.z;
     }
-    if (wk && !p.bare) { carry(wk, world, p.body ? wk.h : facing, HOLDS[p.body ? 'arm' : rig.hold], K, stanceOf(p)); drawBoard(mem, p, plain); }
+    if (wk && !p.bare) { carry(wk, p, mem, world, p.body ? wk.h : facing, p.body ? 'arm' : rig.hold, K); drawBoard(mem, p, plain); }
     if (bailing && !mem.fall && !jumped) {
       const vx = p.vx ?? Math.cos(p.h) * p.speed, vz = p.vz ?? Math.sin(p.h) * p.speed; simV.x = vx; simV.z = vz; simV.y = p.air > 0.05 ? (p.vAir || 0) : (roadAt(p)(p.x + vx * 0.05, p.z + vz * 0.05) - roadAt(p)(p.x, p.z)) / 0.05;
       mem.fall = startFall(mem.joints, simV, K, n, stanceOf(p));
@@ -391,13 +393,39 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   }
   /* bring the board from the road (where `board` already has it) to where its rider holds it, by w.carry. Leaves it in `board` */
   const from = v(), to = v(), fromQ = new THREE.Quaternion(), toQ = new THREE.Quaternion();
-  function carry(w, joints, facing, hold, K, stance) {
+  function carry(w, p, mem, joints, facing, name, K) {
+    const stance = stanceOf(p), hold = HOLDS[name]; if (name === 'arm') { underArm(w, p, mem, joints, facing, K, -stance * w.end); return; }
     if (w.carry <= 0) return; const c0 = Math.cos(facing), n0 = Math.sin(facing), side = -stance, k = ease01(w.carry); // the hand that carries is the one that is at the back of the board
     const put = (o, d) => o.set(c0 * d[0] - n0 * d[2] * side, d[1], n0 * d[0] + c0 * d[2] * side);
     put(X, hold.nose).normalize(); put(Y, hold.grip); Y.addScaledVector(X, -X.dot(Y)).normalize(); Z.crossVectors(X, Y); toQ.setFromRotationMatrix(basis.makeBasis(X, Y, Z));
     if (hold.body) { put(to, hold.body).multiplyScalar(K); to.x += (w.foot[0].x + w.foot[1].x) / 2; to.z += (w.foot[0].z + w.foot[1].z) / 2; to.y += w.y; } else { put(to, hold.at).multiplyScalar(SKATER_SCALE); a.set(joints[J.HANDT * 3], joints[J.HANDT * 3 + 1], joints[J.HANDT * 3 + 2]); to.add(a); to.y = Math.max(to.y, w.y + 0.47 * SKATER_SCALE * Math.abs(X.y)); }
     board.decompose(from, fromQ, scl); from.lerp(to, k); from.y += Math.sin(Math.PI * k) * 0.06 * SKATER_SCALE; board.compose(from, fromQ.slerp(toQ, k), scl.setScalar(SKATER_SCALE));
   }
+  /* under his arm, and on the way there: carry.js */
+  let popped = 0; const rolledTo = [0, 0, 0];
+  const setBoard = (h, end) => { X.set(...h.x).multiplyScalar(end); Y.set(...h.y); Z.crossVectors(X, Y); board.makeBasis(X, Y, Z).scale(scl.setScalar(SKATER_SCALE)).setPosition(h.at[0], h.at[1], h.at[2]); };
+  /** While he presses the board up he stands beside it, away from the hand that takes it. */
+  function stepAside(w, p) { const m1 = w.active && w.pop ? aside(w) * SKATER_SCALE * stanceOf(p) * w.end : 0; w.sx = -Math.sin(w.h) * m1; w.sz = Math.cos(w.h) * m1; }
+  /** The end of the board under the foot that presses it, as walk.js asks for it: from where that foot was when he began. */
+  function endUnder(w, mem, p, size, lead) {
+    const b = mem.grown; if (!w.s0) { const i = lead < 0 ? 0 : 1, a0 = (J.ANKN + i) * 3, t0 = (J.TOEN + i) * 3; w.s0 = [b[a0] / size, b[a0 + 2] / size, (b[a0 + 1] - 0.075) / size, Math.atan2(b[t0 + 2] - b[a0 + 2], b[t0] - b[a0])]; }
+    const s0 = w.s0, k = w.pop > 1 ? ease01(1 - w.wait / 0.2) : ease01(w.q / 0.6), e1 = onEnd(sizeOf(mem.kit, w.end), w.q), side = -stanceOf(p) * w.end, turn = (lead < 0 ? Math.PI : 0) + side * 0.7 - s0[3];
+    byBoard[0] = s0[0] + ((e1[0] + rolled(w)) * lead / size - s0[0]) * k; byBoard[1] = s0[1] * (1 - k); byBoard[2] = s0[2] + (e1[1] / size - s0[2]) * k + 0.05 * Math.sin(Math.PI * k); byBoard[3] = s0[3] + Math.atan2(Math.sin(turn), Math.cos(turn)) * k; return byBoard;
+  }
+  function underArm(w, p, mem, joints, heading, K, side) {
+    const B = sizeOf(mem.kit, w.end), S = SKATER_SCALE; let from = null, e0 = board.elements; const g0 = { at: [e0[12], e0[13], e0[14]], x: [e0[0], e0[1], e0[2]].map((v) => (v / S) * w.end), y: [e0[4] / S, e0[5] / S, e0[6] / S] };
+    if (w.pop && w.k0 <= 1 && (w.q > 0 || w.carry > 0)) { // still on the road, rolling on beside him, on whatever slope it is
+      const road = footing(p), c = Math.cos(w.h), n = Math.sin(w.h), m1 = rolled(w) * S, x = p.x + c * m1, z = p.z + n * m1, r = B.axle * S, hi = road(x + c * r, z + n * r), lo = road(x - c * r, z - n * r), l = Math.hypot(2 * r, hi - lo); rolledTo[0] = x; rolledTo[1] = (hi + lo) / 2; rolledTo[2] = z;
+      from = pressed(B, w.q, [(c * 2 * r) / l, (hi - lo) / l, (n * 2 * r) / l], rolledTo); const k = ease01(w.q / 0.4); for (let i = 0; i < 3; i++) { from.at[i] = g0.at[i] + (from.at[i] - g0.at[i]) * k; }
+    }
+    if (w.carry <= 0) { if (from) setBoard(from, w.end); return; }
+    const lifts = !w.pop || !from, down = !popping(w), h = held(joints, heading, side, w.end, K, B, down ? w.k0 : w.carry, lifts ? null : from, w.y); let k = 1, off = 0, hand = lifts ? ease01((w.carry - 0.4) / 0.5) : ease01(w.carry / CATCH / 0.55);
+    if (lifts || down) { k = ease01(w.carry / (down ? w.k0 : 1)); off = ease01((0.93 - k) / 0.39); hand = Math.min(hand, 1 - off); } // off: his hand lets go, and away from the board, not through it
+    setBoard(h, w.end);
+    if (k < 1) { toQ.setFromRotationMatrix(basis.extractRotation(board)); fromQ.setFromRotationMatrix(basis.makeBasis(X.set(...g0.x).multiplyScalar(w.end).normalize(), Y.set(...g0.y).normalize(), Z.crossVectors(X, Y))); to.set(...h.at); from1.set(...g0.at).lerp(to, k); const b1 = Math.sin(Math.PI * k) * 0.16 * K; from1.x += h.F.out[0] * b1; from1.y += 0.04 * b1; from1.z += h.F.out[2] * b1; board.compose(from1, fromQ.slerp(toQ, k), scl.setScalar(S)); e0 = board.elements; const on = { at: [e0[12], e0[13], e0[14]], x: [e0[0], e0[1], e0[2]].map((q) => (q / S) * w.end), y: [e0[4] / S, e0[5] / S, e0[6] / S], g: h.g, over: h.over }; const was = holdAt(h, B, side); h.hand = holdAt(on, B, side).map((q, i) => q + h.hand[i] - was[i] + h.F.out[i] * 0.86 * K * off * (lifts ? 1 : w.k0)); h.y = on.y; }
+    reach(joints, h.F, h.hand, K, hand, h.y.map((q) => -q));
+  }
+  const from1 = v(), popping = (w) => w.was > 0;
   /* a distant skater: eleven boxes from the same joints */
   function simple(w, mem, p, name) {
     for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);

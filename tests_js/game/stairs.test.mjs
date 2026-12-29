@@ -52,6 +52,11 @@ test('rolling down stairs rattles him to a steady speed, up them he stops, and n
   }
 });
 
+test('his knees feel a stairway\'s slope, not its single steps', () => {
+  const f = good[0], h = Math.atan2(f.tz[f.n >> 1], f.tx[f.n >> 1]), l = []; for (let i = 8; i < f.n - 8; i++) { const u = { bump: 0 }, v = { bump: 0 }; world.surface(f.x[i], f.z[i], Math.cos(h), Math.sin(h), u, f.y[i] + 0.3); world.surface(f.x[i], f.z[i], -Math.cos(h), -Math.sin(h), v, f.y[i] + 0.3); if (!u.steps) continue; assert.ok(u.bump >= 0 && Math.abs(u.bump + v.bump) < 1e-9); l.push(u.bump); }
+  assert.ok(l.length > 5 && Math.max(...l) < 0.3 && Math.max(...l) > 0.05, `${Math.max(...l)}`); for (let i = 1; i < l.length; i++) assert.ok(Math.abs(l[i] - l[i - 1]) < 0.1, `${l[i - 1]} ${l[i]}`);
+});
+
 test('an ollie over steps costs nothing: in the air the stairs do not brake', () => {
   const f = good[0], roll = ride(f, -1, 5, 40), hop = ride(f, -1, 5, 40, (t) => (t < 6 ? BTN.JUMP : 0)); assert.ok(hop.steps < roll.steps && hop.b.s.speed > 4.9, `${hop.b.s.speed} ${roll.b.s.speed}`);
 });
