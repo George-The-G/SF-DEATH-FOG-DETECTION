@@ -18,7 +18,7 @@ jobs:
     environment: cloudflare         # holds the token, and lets only v3-dev and the side branch have it
     concurrency:
       group: beta
-      cancel-in-progress: true      # a newer merge holds this one's work too
+      cancel-in-progress: false     # a run that has begun finishes, or many merges in a row would keep beta's page old beside a new server. Of those that wait, GitHub keeps only the newest, which holds the others' work too
     steps:
       - uses: actions/checkout@v4
         with:
