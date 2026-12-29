@@ -1,7 +1,7 @@
 {
  "id": "cowtown-024520",
  "name": "Cowtown",
- "online": false,
+ "online": true,
  "crs": "EPSG:32610",
  "x0": 578040.0,
  "y0": 4247280.0,

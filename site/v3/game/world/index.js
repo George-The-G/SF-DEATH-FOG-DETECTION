@@ -25,7 +25,7 @@ export async function loadWorld({ base = './', dataDir = 'game/data/', buildings
   const patches = fine.map(parseTerrain), ground = patches.length > 1 ? patchwork(cityT, patches) : patches.length ? makeTerrain(patches[0], cityT.at) : cityT;
   const terrain = near ? await withNear(ground, near) : ground;
   terrain.city = cityT;
-  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, barriers, brush, overhead, edge, power, paint, fences, worldId: meta.worldId, routes, districts: meta.districts, stats: meta.stats };
+  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, barriers, brush, overhead, edge, power, paint, fences, worldId: meta.worldId, closed: !!meta.closed, routes, districts: meta.districts, stats: meta.stats };
 }
 
 /// Build the world queries. wet is null or { data: Uint8Array [frame][column], frames, cols, stepMin } (day0.u8 layout, 255 = no data).

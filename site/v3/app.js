@@ -333,7 +333,7 @@ async function loadMeshes() {
   } catch (e) { console.warn(e); toast('Terrain failed to load'); }
   try {
     let file = await bld, laser = await LASER;
-    if (laser) try { buildingsMesh = laser.build({ THREE, far: PERFON, farTint: FAR_TINT, block: BETA && QP.has('farblock') ? Math.max(0, +QP.get('farblock') || 0) : undefined }); } catch (e) { console.warn('laser city left out:', e); laser = null; file = await withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); }
+    if (laser) try { buildingsMesh = laser.build({ THREE, far: PERFON, farTint: FAR_TINT }); } catch (e) { console.warn('laser city left out:', e); laser = null; file = await withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); }
     drawn(laser); if (!laser) buildingsMesh = buildBuildings(file, GROUND && footings(GROUND));
     buildingsMesh.scale.y = EX; scene.add(buildingsMesh);
     const bt = $('bldtoggle'); if (bt) buildingsMesh.visible = bt.checked;
@@ -1106,7 +1106,7 @@ function aaRender() {
   const gl = renderer.getContext(), sz = renderer.getDrawingBufferSize(_aaSz);
   if (!aaRT || aaRT.width !== sz.x || aaRT.height !== sz.y) {
     if (aaRT) aaRT.dispose();
-    aaRT = new THREE.WebGLRenderTarget(sz.x, sz.y, { samples: Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0), type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
+    aaRT = new THREE.WebGLRenderTarget(sz.x, sz.y, { samples: Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0), type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true }); aaRT.once = true; // one picture goes in at once, and nobody reads its depth (gpu/renderer.js)
     if (!aaScene) {
       aaCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); aaScene = new THREE.Scene();
       const m = new THREE.ShaderMaterial({ uniforms: { tex: { value: null } }, depthTest: false, depthWrite: false,
@@ -1538,7 +1538,7 @@ const PLAYP = BETA && QP.get('play') ? import('./play/play.js').then((m) => m.st
 if (BENCH) import(BETA && QP.get('bench') === 'ride' ? './play/bench_ride.js' : './play/bench.js').then((m) => (m.city || m.start)({ // ?bench=ride: down the runs with a skater
   scene, renderer, fog, EX, isTouch, q: QP, beta: BETA, clouds: CLOUD.id, city: BUILT.id, invalidate, setPlaying, heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), vec2: () => new THREE.Vector2(), view: () => cityView().then(() => CL),
   route: (id) => { const R = ROUTES.find((x) => x.def.id === id), c = new THREE.Vector3(); return { len: R.len, at: (m, o) => { R.curve.getPointAt(clamp(m / R.len, 0, 1), c); o.x = c.x; o.z = c.z; } }; },
-  drive: (fn) => { drive = fn; }, set aim(v) { aim = v; }, set scale(v) { pixels = v; }, get buildings() { return buildingsMesh; }, set hour(h) { tNow = h; applyTime(true); },
+  drive: (fn) => { drive = fn; }, set aim(v) { aim = v; }, set scale(v) { pixels = v; }, set edges(on) { PERF.aa = on; }, get buildings() { return buildingsMesh; }, set hour(h) { tNow = h; applyTime(true); },
   settings: () => ({ farBuildingsSimplified: PERF.lod, lowerResolutionWhileMoving: PERF.dynres, smoothEdges: PERF.aa, clouds: fog.params ? { quality: fog.params.quality, resolution: fog.params.res, steps: fog.params.steps } : null, cut: Number.isFinite(LODS.cut) ? LODS.cut : null }),
 })).catch((e) => { console.error(e); setStatus('The benchmark did not load: ' + e.message, true); });
 

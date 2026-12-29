@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2026-12-29T09:05:34Z",
+ "generated_iso": "2026-12-29T09:37:27Z",
  "tracks": [
   {
    "id": "cowtown-024520",
@@ -169,7 +169,7 @@
      -122.06155
     ]
    ],
-   "online": false,
+   "online": true,
    "min_elev_m": 111.0,
    "max_elev_m": 859.1,
    "has_ocean": false,
@@ -179,7 +179,7 @@
    "tier": "lidar-hd",
    "trees_count": 20536,
    "buildings_count": 1,
-   "total_kb": 1609.4,
+   "total_kb": 1609.2,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -370,7 +370,7 @@
    "tier": "lidar-hd",
    "trees_count": 38892,
    "buildings_count": 9,
-   "total_kb": 1204.9,
+   "total_kb": 1795.8,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -561,7 +561,7 @@
    "tier": "lidar-hd",
    "trees_count": 62328,
    "buildings_count": 37,
-   "total_kb": 1627.5,
+   "total_kb": 2140.5,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -752,7 +752,7 @@
    "tier": "lidar-hd",
    "trees_count": 81491,
    "buildings_count": 55,
-   "total_kb": 1937.7,
+   "total_kb": 2791.1,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1077,7 +1077,7 @@
    "tier": "lidar-hd",
    "trees_count": 67312,
    "buildings_count": 57,
-   "total_kb": 2988.3,
+   "total_kb": 3000.6,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1268,7 +1268,7 @@
    "tier": "lidar-hd",
    "trees_count": 106627,
    "buildings_count": 1303,
-   "total_kb": 3430.9,
+   "total_kb": 3582.0,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1459,7 +1459,7 @@
    "tier": "lidar-hd",
    "trees_count": 3755,
    "buildings_count": 10,
-   "total_kb": 855.8,
+   "total_kb": 1113.3,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1650,7 +1650,7 @@
    "tier": "lidar-hd",
    "trees_count": 76894,
    "buildings_count": 638,
-   "total_kb": 3626.2,
+   "total_kb": 3706.2,
    "preview": "preview.jpg",
    "routes": [
     {
