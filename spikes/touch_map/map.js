@@ -11,7 +11,7 @@ const DEMOS = [
   ['Glove down', 'Thumb a little up, then swipe out. The hand goes to the road and the angle stays where you stop.', go(690, [710, 95], [2300, 95], [2500, 0])],
   ['Trim', 'Small moves out and back change the angle a little at a time.', go(745, [700, 85], [1100, 85], [1400, 115], [1800, 115], [2200, 62], [2700, 62], [2900, 0])],
   ['Follow through', 'The thumb keeps going outward: his shoulders go with it and the board comes all the way round.', go(790, [700, 90], [1150, 90], [1600, 170], [2700, 170])],
-  ['Catch it', 'Out toward a 180, then a little back before the board is square. He holds it as a check.', go(790, [700, 90], [1150, 90], [1550, 160], [1760, 115], [2500, 115], [2700, 0])],
+  ['Catch it', 'Out toward a 180, then a little back before the board is square. He holds it as a check.', go(790, [700, 90], [1150, 90], [1500, 135], [1760, 112], [2500, 112], [2700, 0])],
   ['Fine tuning', 'Out and back in small moves with the hand on the road: the drift angle, and with it his line.', go(680, [710, 105], [1100, 105], [1500, 52], [1900, 108], [2300, 52], [2700, 108], [2900, 0])],
   ['Pendulum, glove down', 'On past sideways to about 130 degrees, still sliding, then home: he swings back to regular on the same hand.', go(670, [710, 90], [1100, 90], [1400, 152], [2000, 152], [2400, 50], [2700, 0], [3300, 0])],
   ['Pendulum, standing', 'The same standing up.', go(790, [710, 90], [1100, 90], [1400, 152], [2000, 152], [2400, 50], [2700, 0], [3300, 0])],
