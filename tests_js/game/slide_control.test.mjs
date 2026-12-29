@@ -13,7 +13,7 @@ function slide(turn, { board = 'ryan_zm1', v = 13, up = 0, dir = 1, stance = 1, 
   b.setPreset(board); b.s.skill = skill; b.s.stance = th.stance = stance; b.place(0, 0, 0, v); th.size(390, 844, 590, 1); th.down(1, 195, 700, 0);
   for (let k = 1; k * 1000 / 60 < 500 + ms; k++) {
     const t = k * 1000 / 60; th.move(1, 195 + dir * 100 * Math.min(1, Math.max(0, (t - 500) / 60)), 700 - up * Math.min(1, t / 300), t);
-    th.feel(false, b.s.on); const i = th.read(t), intent = { ...th.intent(t, b.s.speed), turn: t > 500 ? dir * turn(t - 500) : 0 };
+    th.feel(false, b.s.on); const i = th.read(t), intent = { ...th.intent(t, b.s.speed), turn: t > 500 ? (turn(t - 500) === undefined ? undefined : dir * turn(t - 500)) : 0 };
     if (mid && k === mid) { const a = b.save(); b.step({ intent }, {}); b.load(a); }
     b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent }, {}); const s = b.sim.s, r = b.sim.bio.s;
     run = b.s.speed > 3 && Math.max(Math.abs(r.tipLat), Math.abs(r.tipLon)) > 1 ? run + 1 : 0; out.lost = Math.max(out.lost, run);
@@ -52,4 +52,11 @@ test('a pendulum: past square, turned back, and he slides again the way he came'
 test('a ride saved in the middle goes on exactly the same', () => {
   const turn = (t) => (t < 400 ? 0 : t < 1000 ? 5 : -4), a = slide(turn, { up: 110 });
   for (const mid of [60, 72, 90, 100]) assert.deepEqual(slide(turn, { up: 110, mid }).ang, a.ang);
+});
+
+test('lifting the thumb in the middle of a 180 leaves him whole', () => {
+  for (const up of [30, 110]) for (let end = 500; end < 1500; end += 50) {
+    const r = slide((t) => (t < 300 ? 0 : t < end ? 5 : undefined), { up, dir: 1 });
+    assert.ok(r.ang.every(Number.isFinite), `lifted after ${end} ms`);
+  }
 });
