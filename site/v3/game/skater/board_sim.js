@@ -54,6 +54,7 @@ const fresh = () => ({
   fxBoard: 0, fyBoard: 0, tauYaw: 0,    // net road+glove forces in board frame (N, Nm)
   fyFront: 0, fyRear: 0,                // per-truck lateral tire forces from last substep (N)
   gloveFx: 0, gloveFy: 0,               // glove puck drag force in board frame (N)
+  round: 0,                             // rad, how far round a slide in his hands is, set by ride2.js from slide_sense.js
   turned: 0,                            // cumulative signed half-turns since last straight tracking
   cFL: 0, cFR: 0, cRL: 0, cRR: 0,       // urethane under each wheel's skin, rise above ambient (deg C)
 });

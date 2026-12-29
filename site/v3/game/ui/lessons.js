@@ -1,6 +1,6 @@
 /* Teaches the one-thumb controls without words: a path is drawn where the thumb should go, and a ball runs along it as fast as the thumb should.
    The lessons come in order, but any one can be picked under Pause, Tricks. Doing the trick counts whenever it happens, shown or not.
-   LESSONS, pathOf() and createProgress() have no DOM and are tested by tests_js/game/lessons.test.mjs, which rides every path as drawn. */
+   LESSONS, pathOf() and createProgress() have no DOM and are tested by tests_js/game/lessons.test.mjs (lessons_real.test.mjs for the realistic skater), which rides every path as drawn. */
 import { T } from '../sim/tricks.js';
 
 const SIDE = 46; // px from the side of the screen to a push, as in thumb_ui.js
@@ -49,6 +49,14 @@ NEW_LESSONS.splice(NEW_LESSONS.findIndex((q) => q.id === 'stand') + 1, 0, { id: 
 const GRAB = NEW_LESSONS.find((q) => q.id === 'grab'), grabs = (id, name, grab, say, move, toes = false) => ({ ...GRAB, id, name, grab, extra: true, say: `Other thumb down, then forward and a quick swipe ${toes ? 'to his toes' : 'to his heels'}. ${say}`, path: toes ? GRAB.path.map(([x, ...r]) => [-x, ...r]) : GRAB.path, side: toes ? -1 : 1, other: { ...GRAB.other, move } });
 NEW_LESSONS.push(grabs('melon', 'Melon', T.MELON, 'Keep the other thumb still'), grabs('tail', 'Tail grab', T.TAIL, 'Then slide the other thumb down', [0, -60]), grabs('stale', 'Stalefish', T.STALE, 'Then slide the other thumb right', [50, 0]), grabs('nose', 'Nose grab', T.NOSE, 'Then slide the other thumb up', [0, 60], true), grabs('indy', 'Indy', T.INDY, 'Then slide the other thumb left', [-50, 0], true));
 NEW_LESSONS.push({ ...NEW_LESSONS[0], id: 'mongo', name: 'Mongo push', say: 'Swipe down on the other side: the front foot pushes', foot: -1 });
+/* the realistic skater (skater/player2.js). His hand goes to the road as the thumb goes into the upper half, so a squat is asked for level. A full circle wants a wider swirl and more speed.
+   Stopping short of the circle and staying is not a move he has: it takes him all the way round, so there is no 270 check to teach him. */
+const REAL = {
+  squat: { path: [[0, 0], [0, 0.1, 300], [1.2, 0.1, 110], [1.2, 0.1, 520], [0, 0, 250]], say: 'A quick swipe to a side, stay, then back' },
+  slide360: { path: swirl(330, { x: 1.3, cx: 0.2 }), min: 11 },
+};
+export const REAL_LESSONS = NEW_LESSONS.filter((q) => q.id !== 'check270').map((q) => ({ ...q, ...REAL[q.id] }));
+const CHECK_TICKS = 24, HAND_TICKS = 12, WIDE = 0.6; // of his slides: the shortest that counts, how long the hand has to be on the road to count as down, and how far across the board has to go (rad)
 const TIMES = 3;
 
 /** Where the thumb goes on this screen: { pts: [[x, y, t ms], ...], end } in px and ms from the start. deck = place() of thumb_ui.js. */
@@ -74,7 +82,7 @@ export function createProgress(storage = null, list = LESSONS) {
   const save = () => { try { storage?.setItem(KEY, JSON.stringify(d)); } catch { /* blocked */ } };
   const leans = list === LESSONS ? 0.45 : 0.18; // how far over counts as a carve
   const need = (q) => q.times || TIMES, count = (q) => Math.min(need(q), d.n[q.id] | 0), done = (q) => count(q) >= need(q);
-  let side = 0, mongo = false, low = 0, deep = 0, slid = [0, 0, 0], again = 0, hands = 0, held = 0; // again: times a picked one that was learned long ago has been done since
+  let side = 0, seen = null, mongo = false, low = 0, deep = 0, slid = [0, 0, 0], again = 0, hands = 0, held = 0; // again: times a picked one that was learned long ago has been done since
   const api = {
     need, count, done, list, byId,
     get hints() { return !d.off; }, setHints(v) { d.off = !v; save(); },
@@ -96,7 +104,9 @@ export function createProgress(storage = null, list = LESSONS) {
       if (lean && lean !== side) { if (side) id = 'steer'; side = lean; }
       deep = roll && s.tuck > 0.6 ? deep + 1 : 0; if (deep === 25) id = 'tuck';
       low = roll && s.low < -0.85 ? low + 1 : 0; if (low === 9) id = 'brake';
-      if (s.state === 2 && !s.edging) { if (!s.turned) slid[s.style | 0]++; } else if (slid[0] + slid[1] + slid[2]) { const k = slid.indexOf(Math.max(...slid)); if (s.state === 0 && slid[k] >= 24 && !s.turned) id = list.find((q) => q.slide === k).id; slid = [0, 0, 0]; }
+      if (s.check) { // the realistic skater says what his slide was: every one of them has `edging` set, and no `style`
+        if (s.state === 2) seen = s.check; else if (seen) { const c = seen; seen = null; if (s.state === 0 && c.n >= CHECK_TICKS && c.wide >= WIDE && !c.round) { const k = c.hand >= HAND_TICKS ? 2 : c.up > c.n / 2 ? 0 : 1; id = list.find((q) => q.slide === k).id; } }
+      } else if (s.state === 2 && !s.edging) { if (!s.turned) slid[s.style | 0]++; } else if (slid[0] + slid[1] + slid[2]) { const k = slid.indexOf(Math.max(...slid)); if (s.state === 0 && slid[k] >= 24 && !s.turned) id = list.find((q) => q.slide === k).id; slid = [0, 0, 0]; }
       if (s.state !== 2 || s.grab !== held) hands = 0; held = s.state === 2 ? s.grab || 0 : 0; if (held) hands++; if (hands === 20) id = d.pick && byId(d.pick).grab === held ? d.pick : done(byId('grab') || {}) ? list.find((q) => q.grab === held)?.id : 'grab';
       if (!!s.mongo !== mongo && (mongo = !mongo)) id = 'mongo';
       return byId(id);

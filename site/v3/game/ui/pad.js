@@ -18,7 +18,7 @@ export const PADS = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 
 /** In a car or bus: button to bit. The triggers are gas and brake (input.js). RS is the hidden hop: never name it on screen. */
 export const DRIVE_BUTTONS = { [PADS.A]: B.SLIDE, [PADS.RB]: B.SLIDE, [PADS.LB]: B.KICK, [PADS.X]: B.GRAB, [PADS.VIEW]: B.RESPAWN, [PADS.LS]: B.HORN, [PADS.RS]: B.JUMP };
 export const PAD = {
-  led: false,                  // true once the body follows `turn` past square by itself (CONTROL in skater/biomech.js); until then the stick asks for a 180 with the thumb's U
+  led: true,                  // the body follows `turn` past square by itself (CONTROL in skater/biomech.js); false: the stick asks for a 180 with the thumb's U
   dead: 0.12, full: 0.95,      // share of a stick's way that does nothing, and from where on it is all the way
   curve: 1.5,                  // finer near the middle
   out: 0.7, flat: 0.75,        // how far out a flick is, and how much up or down it may have for each bit to the side
