@@ -1,0 +1,40 @@
+// Streets are joined without bare ground: between twin roadways, round junctions and where a street gets wider (game/render/roads.js), in the city and on the levels alike.
+// Looks at the drawn meshes from above. Needs three (THREE_PATH), as road_shape.test.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
+import { loadLaserGround } from '../../site/v3/city/laser.js';
+import { DEFAULT } from '../../site/v3/city/cities.js';
+import { createRoads } from '../../site/v3/game/render/roads.js';
+
+const site = new URL('../../site/v3/', import.meta.url), CELL = 0.25;
+const read = async (u) => { const b = readFileSync(new URL(u, site)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+let THREE = null; for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) { try { THREE = await import(p); break; } catch { /* not installed */ } }
+const skip = !THREE && 'three is not installed (set THREE_PATH)', none = { at: () => [0, 0, 0], atNode: () => [0, 0, 0], uniforms: {}, setFrame() {}, setFile() {} };
+
+/// Square metres that count as street, or lie less than 3 m wide between two streets, with no mesh over them. spots: [x, z, size].
+function bare(world, graph, far, dressing, spots) {
+  const roads = createRoads({ THREE, scene: new THREE.Scene(), graph, world, quality: 'low', far, map: far && { uniforms: { uMap: { value: 0 } } }, dressing });
+  const out = spots.map(([cx, cz, size]) => {
+    roads.update({ x: cx, z: cz }); const N = Math.round(size / CELL), on = new Uint8Array(N * N), ux = (v) => (v - cx + size / 2) / CELL, uz = (v) => (v - cz + size / 2) / CELL;
+    for (const m of roads.group.children) { const P = m.geometry.attributes.position.array, I = m.geometry.index.array;
+      for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], ax = ux(P[a]), az = uz(P[a + 2]), bx = ux(P[b]), bz = uz(P[b + 2]), qx = ux(P[c]), qz = uz(P[c + 2]), D = (bx - ax) * (qz - az) - (bz - az) * (qx - ax);
+        const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, qx) - 0.5)), x1 = Math.min(N - 1, Math.floor(Math.max(ax, bx, qx) - 0.5)), z0 = Math.max(0, Math.ceil(Math.min(az, bz, qz) - 0.5)), z1 = Math.min(N - 1, Math.floor(Math.max(az, bz, qz) - 0.5)); if (D > -1e-9 || x0 > x1 || z0 > z1) continue; // seen from above only
+        for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) { const px = i + 0.5, pz = j + 0.5, u = ((px - ax) * (qz - az) - (pz - az) * (qx - ax)) / D, v = ((bx - ax) * (pz - az) - (bz - az) * (px - ax)) / D; if (u > -1e-6 && v > -1e-6 && u + v < 1 + 1e-6) on[j * N + i] = 1; } } }
+    let n = 0; const hit = (i, j, dx, dz) => { for (let r = 0.25; r <= 1.5; r += 0.25) { const a = Math.floor(i + 0.5 + dx * r / CELL), b = Math.floor(j + 0.5 + dz * r / CELL); if (a < 0 || b < 0 || a >= N || b >= N) return false; if (on[b * N + a]) return true; } return false; };
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { if (on[j * N + i]) continue; if (world.road.at(cx - size / 2 + (i + 0.5) * CELL, cz - size / 2 + (j + 0.5) * CELL, 0, 0).onRoad) { n++; continue; } for (let k = 0; k < 8; k++) { const dx = Math.cos(k * Math.PI / 8), dz = Math.sin(k * Math.PI / 8); if (hit(i, j, dx, dz) && hit(i, j, -dx, -dz)) { n++; break; } } }
+    return Math.round(n * CELL * CELL);
+  }); roads.dispose(); return out;
+}
+
+test('the city has no strips of ground between and beside its streets', { skip }, async () => {
+  const land = await loadLaserGround(read, DEFAULT.live), d = await loadWorld({ base: 'seams|', read: async (u) => { const p = u.split('|')[1]; return land.get(p) || read(p); } });
+  const m = bare(createWorld(d), d.graph, { weather: none, setTile() {}, mode: 0 }, {}, [[6960, -6560, 90], [6640, -7220, 90], [6715, -7160, 70], [7284, -6922, 60], [6200, -7600, 60]]); // a median, a median that gets narrow, two forks, a wider street, five arms
+  assert.ok(m.every((v) => v <= 20), `bare m2: ${m}`); // 67, 81, 53, 12, 10 before; what is left are the sharp outer corners of sidewalks
+});
+
+test('nor has the two-lane-and-two-lane part of HWY 35', { skip }, async () => {
+  const d = await loadWorld({ base: site.href, dataDir: 'game/tracks/hwy35-skyline-r4w/', buildings: null, read }), m = bare(createWorld(d), d.graph, null, { sidewalks: false, guardrails: true }, [[1396, -3414, 60], [1375, -2986, 60]]);
+  assert.ok(m.every((v) => v <= 3), `bare m2: ${m}`);
+});

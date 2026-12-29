@@ -24,7 +24,7 @@ import { cityHash } from '../../site/v3/game/net/sync.js';
 import { seatOf } from '../../site/v3/game/modes/together.js';
 import { rng } from '../../site/v3/game/core/rng.js';
 import { createMe } from '../../site/v3/game/open/me.js';
-import { cleanLook, wornOf, FRESH } from '../../site/v3/game/open/gear.js';
+import { cleanLook, wornOf, FRESH, TOGETHER } from '../../site/v3/game/open/gear.js';
 import { blend, dress } from '../../site/v3/game/skater/player.js';
 import { createPath, createRider, onNewSkater } from '../../tools/game/playtest/bots.mjs';
 import { NET, STATE, TICK_HZ, EV } from '../../site/v3/game/core/const.js';
@@ -302,6 +302,12 @@ test('a run on the new skater is replayed with him and confirmed, in either stan
     a.results.length = 0; a.begin(run); a.game.mode.body.s.stance = stance; a.drive = newRider(); for (let i = 0; i < 300 && !a.results.length; i++) await L.run(1); assert.equal(a.results.length, 1, 'he gets down');
     assert.equal(a.results[0].checked, true, a.results[0].why); const j = checker.jobs.at(-1); assert.equal(j.skater, 1); assert.equal(j.stance, stance); assert.equal(checkRun(town, { ...j, skater: 0 }).ok, false); assert.equal(checkRun(town, { ...j, stance: -stance }).ok, false);
   }
+});
+
+test('a run with more inputs than can be handed in says that it is too long, not that the connection had a gap', async () => {
+  const L = lab({ checker }), a = await L.join('Ann', { newSkater: true, sim2: true }); await L.run(3); const go = newRider(), r = rng(5, 1, 0), n0 = checker.jobs.length; a.begin(run); let n = 0; Object.assign(a.game.mode.body.s, TOGETHER, { kit: null }); a.game.mode.body.setPreset(null); // as app.js does online
+  a.drive = (g) => (n++ < 32000 ? { steer: 0, thr: 0, btn: 0, intent: { heightTarget: r.int(100) / 100, foreAftTarget: r.int(100) / 100, twistTarget: r.int(100) / 100, gloveIntent: r.int(100) / 100, grabIntent: 0, footBrake: r.int(100) / 100, kickUrgency: r.int(100) / 100, leanTarget: 0, push: r.int(2) / 100, turn: r.int(5) } } : go(g));
+  for (let i = 0; i < 900 && !a.results.length; i++) await L.run(1); assert.equal(a.results.length, 1, 'he gets down'); assert.equal(a.results[0].checked, null); assert.equal(a.results[0].why, 'too long to check'); assert.equal(checker.jobs.length, n0); assert.equal(a.online.net.up, true);
 });
 
 // @sec: friends

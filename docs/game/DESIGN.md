@@ -295,7 +295,7 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 **(G)** 30 to 60 players in one open city. The server was planned for a Raspberry Pi 5. That Pi runs George's Home Assistant, so the server runs on Cloudflare's free plan instead. It takes up to 20 players at once for now, and we estimate about 50 player-hours a day when people ride together. Every device works out the same traffic, skaters and fog from one shared seed, so only players' own moves are sent. Finished runs are checked by replaying them.
 
-**The old city, for now.** The server only knows the city from before the laser points, so the Online button reopens the page there, on the same street **(us)**.
+**One rides with others in the city one sees.** On beta on 29 December 2026, then switched off again until the server has room for the finer ground. Until then, and on the normal page until the next release switches it, the Online button reopens the page in the old city, on the same street (`owncity` in `site/v3/app.js`) **(us)**.
 
 **The "Online" switch** under Pause moves you into the shared city on the spot and back again. It is off until you turn it on, then remembered. It waits while you are in a run or on a bus. A page older than the server says so and you ride on alone **(us)**.
 

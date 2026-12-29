@@ -9,7 +9,7 @@ import { createPair } from './pair.js';
 
 const RAD = Math.PI / 180, PLACES = [ // name, scene x and z, distance, from which side (degrees from south, counted to the east), how steep
   ['Downtown', 12726, -11596, 1300, 200, .42], ['Alamo Square', 9859, -9636, 260, 250, .42], ['City Hall', 11037, -9987, 420, 60, .42], ['Coit Tower', 12209, -12558, 260, 160, .42],
-  ['Pacific Heights', 9645, -11443, 520, 200, .42], ['Palace of Fine Arts', 8459, -12590, 330, 110, .42], ['Twin Peaks', 8791, -7055, 1100, 45, .42], ['Sunset', 4827, -7033, 520, 300, .42], ['Bernal', 11443, -5518, 520, 20, .42], ['Potrero Hill', 12640, -7900, 520, 200, .7], ['Potrero, a crossing', 12700, -7830, 170, 200, .75], ['Freeway interchange', 12196, -4913, 620, 200, .42], ['Whole city', 8600, -7600, 11000, 0, .85],
+  ['Pacific Heights', 9645, -11443, 520, 200, .42], ['Palace of Fine Arts', 8459, -12590, 330, 110, .42], ['Twin Peaks', 8791, -7055, 1100, 45, .42], ['Sunset', 4827, -7033, 520, 300, .42], ['Bernal', 11443, -5518, 520, 20, .42], ['Potrero Hill', 12640, -7900, 520, 200, .7], ['Potrero, a crossing', 12700, -7830, 170, 200, .75], ['Freeway interchange', 12196, -4913, 620, 200, .42], ['Golden Gate Heights', 6700, -7250, 620, 200, .5], ['Grandview Park', 6440, -7520, 330, 160, .42], ['Laguna Honda bank', 7180, -7050, 300, 60, .42], ['Whole city', 8600, -7600, 11000, 0, .85],
 ];
 const pct = (v) => (v > 0 ? `${(v * 100).toFixed(1)}%` : '–'), num = (v) => Math.round(v).toLocaleString('en-US');
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -27,7 +27,7 @@ export default async function world(host, C = createPair(host)) {
   const first = about.has(C.id) && C.id !== 'today' ? C.id : 'laser', start = { A: first, B: (first === 'laser' ? list[1] : list.find((c) => c.id !== first && ground(c.id) === ground(first)) || list[0]).id };
   const want = { A: known('a') || start.A, B: known('b') || start.B }; // what the panel is going to ask for
   /// A city on other ground than the app started with: only a new start shows it.
-  const restarts = (id) => { if (id === C.id) return false; if (id === C.asked) throw new Error('this city did not load'); return id === 'today' || C.id === 'today' || ground(id) !== ground(C.id); };
+  const restarts = (id) => { if (id === C.id) return false; if (id === C.asked) throw new Error('this city did not load'); return id === 'today' || C.id === 'today' || ground(id) !== ground(C.id) || !!(about.get(C.id) || {}).NEAR; }; // a city with cliffs of its own (city/real.js) can stand beside the plain one, not under it
   const seen = () => (mode === 'both' ? ['A', 'B'] : [mode]);
   function tidy() { for (const [id, c] of made) if (id !== sides.A && id !== sides.B) { made.delete(id); c.then(C.drop, () => {}); } } // two cities at most, beside the one of the start
   function load(id) { if (id === C.id) return C.own; if (!made.has(id)) { const c = C.make(id === 'laser' ? '' : id); made.set(id, c); c.catch(() => made.delete(id)); } return made.get(id); }
@@ -60,7 +60,7 @@ export default async function world(host, C = createPair(host)) {
   const api = {
     title: 'City playground', param: 'city', list, start,
     /// Two cities at once: on a computer, and only on the same ground.
-    get both() { const g = ground(C.id); return !host.isTouch && !!g && ground(want.A) === g && ground(want.B) === g; },
+    get both() { const g = ground(C.id); return !host.isTouch && !!g && !(about.get(C.id) || {}).NEAR && ground(want.A) === g && ground(want.B) === g; },
     intro: 'The real app with its city built in different ways. Pick one for each side, choose a place, and drag the line or flip between them.',
     views: PLACES.map(([name, x, z, r, a, e]) => ({ id: name, name, get p() { return look(x, z, r, a, e).p; }, get t() { return look(x, z, r, a, e).t; } })),
     id: (side) => sides[side], values: () => ({}), set() {}, show,

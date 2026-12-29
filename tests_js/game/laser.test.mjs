@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { landmarkParts } from '../../site/v3/city/landmarks.js';
 import { COLS, filesOf, loadLaser, loadLaserGround, parseGround, parse, parseTrees, parseWires, plantTrees, hangWires, simple, solidOf, together, unpack, wallsOf, build } from '../../site/v3/city/laser.js';
@@ -148,6 +149,13 @@ test('only beta loads it, and the wall shader still has the places it changes', 
   const vs = text('game/render/city.js'); for (const s of ['vRoofAt = p.xz * sc.xz; vSize = sc.xzy;', 'instanceMatrix[3].xz', 'if (p.y < .5) p.y =']) assert.ok(vs.includes(s), s);
   const mat = { isShaderMaterial: true, vertexShader: 'void main(){ hs(instanceMatrix[3].xz); vRoofAt = p.xz * sc.xz; vSize = sc.xzy; }', uniforms: {}, clone() { return { ...this }; } }, m = together(mat, true);
   assert.equal(m.uniforms, mat.uniforms); assert.match(m.vertexShader, /attribute vec2 aHome[\s\S]*hs\(aHome\)[\s\S]*vTop = 1000\.;\s*\}$/);
+});
+
+const T3 = process.env.THREE_PATH;
+test('squares with roof colors of their own keep them far off, the others look as before', { skip: T3 && existsSync(T3) ? false : 'needs THREE_PATH' }, async () => {
+  const THREE = await import(pathToFileURL(T3).href), { build } = await import('../../site/v3/city/laser.js'), box = (id, x) => [x, 20, 0, 10, 10, 8, 0, 0, id], square = (x0, roof) => ({ x0, y0: 0, parts: [...box(0, x0 + 20), ...box(1, x0 + 60)], home: new Float32Array([x0 + 20, 0, x0 + 60, 0]), foot: new Float32Array(2), roof });
+  const g = build([square(0, new Uint8Array([200, 40, 40, 0, 0, 0])), square(500, null)], { THREE }), [red, plain] = g.userData.lod, own = red.near.filter((o) => o.geometry.attributes.aRoof); assert.ok(own.length); assert.ok(plain.near.every((o) => !o.geometry.attributes.aRoof)); assert.equal(own[0].count, 2); assert.deepEqual([...own[0].geometry.attributes.aRoof.array.slice(0, 6)], [200, 40, 40, 0, 0, 0]);
+  for (const t of g.userData.lod) { for (const m of t.near) m.visible = false; for (const m of t.far) m.visible = true; } const far = g.userData.lod[0].far; assert.equal(far.reduce((n, o) => n + o.count, 0), 2); const c = far[0].instanceColor.array; assert.ok(c[0] > 2 * c[1], 'red'); assert.ok(Math.abs(c[4] - c[3]) < 0.3, 'as before');
 });
 
 let THREE = null; for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) try { THREE = await import(p); break; } catch { /* not installed */ }

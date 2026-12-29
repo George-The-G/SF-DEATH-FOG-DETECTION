@@ -104,7 +104,7 @@ export function createBody(world, kind = 'skater') {
     r.opt.top = clamp(s.pushTop || LEG.top, 3, 15);
     sim.bio.cfg.skill = clamp(s.skill, 0, 1);
     sim.bio.cfg.arms = clamp(s.arms, 0, 1);
-    if (s.kit) {
+    if (s.kit !== undefined) { // null: nobody's clothes count
       const aero = aeroForOutfit(s.kit);
       sim.bio.cfg.tuckCdA = aero.tuckCdA;
       sim.bio.cfg.standCdA = aero.standCdA;

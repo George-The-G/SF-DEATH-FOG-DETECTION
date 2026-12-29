@@ -10,7 +10,7 @@ import { performance } from 'node:perf_hooks';
 import { WebSocketServer } from 'ws';
 import { createRoom } from './room.mjs';
 import { createChecker } from './validate.mjs';
-import { loadCity, levels, SITE } from './world.mjs';
+import { loadCity, levels, cityIds, SITE } from './world.mjs';
 import { LEVEL_ROOM } from './city.mjs';
 import { MAX_MESSAGE } from '../../site/v3/game/net/protocol.js';
 
@@ -43,8 +43,8 @@ async function file(req, res, status) {
 export async function startRelay({ port = 8787, host = '127.0.0.1', density = 1, players = 60, tod = 1290, check = true, town = false, limit = {}, seed, allLevels = false, maxMemory = 0, log = console.log, quit = () => process.exit(1) } = {}) {
   const city = await loadCity({ town }), checker = check ? createChecker({ town }) : null, now = () => performance.now();
   const room = createRoom({ city, now, density, todStartMin: tod, checker, seed, limit: { players, ...limit }, log }), known = town ? [] : await levels(allLevels);
-  /* a session for each level somebody is on (/relay?level=<id>), made when the first one asks for it */
-  const others = new Map(), roomOf = (id) => { if (!id) return room; if (!known.includes(id)) return null; let r = others.get(id); if (!r) others.set(id, r = loadCity({ level: id, walls: false }).then((c) => createRoom({ city: c, now, density, checker: checker && { get waiting() { return checker.waiting; }, check: (job) => checker.check({ ...job, level: id }) }, seed, ...LEVEL_ROOM, limit: { players, ...LEVEL_ROOM.limit, ...limit }, log })).then((o) => (r.room = o))); return r; };
+  /* a session for each level somebody is on (/relay?level=<id>) and for the measured city (/relay?city=<id>), made when the first one asks for it */
+  const others = new Map(), roomOf = (q) => { const level = q.get('level') || '', city = level ? '' : q.get('city') || '', id = level ? `level:${level}` : `city:${city}`; if (!level && !city) return room; if (level ? !known.includes(level) : town || !cityIds().includes(city)) return null; const how = level ? LEVEL_ROOM : { todStartMin: tod }; let r = others.get(id); if (!r) others.set(id, r = loadCity({ level, city, walls: false }).then((c) => createRoom({ city: c, now, density, checker: checker && { get waiting() { return checker.waiting; }, check: (job) => checker.check({ ...job, level, city }) }, seed, ...how, limit: { players, ...how.limit, ...limit }, log })).then((o) => (r.room = o))); return r; };
   const http = createServer((q, s) => { file(q, s, () => ({ ...room.status(), memoryMB: Math.round(process.memoryUsage().rss / 1e6), upHours: +(process.uptime() / 3600).toFixed(2) })).catch(() => { s.destroy(); }); });
   const wss = new WebSocketServer({ server: http, path: '/relay', maxPayload: MAX_MESSAGE, perMessageDeflate: false }); let pending = 0;
   wss.on('connection', async (ws, req) => {
@@ -52,7 +52,7 @@ export async function startRelay({ port = 8787, host = '127.0.0.1', density = 1,
     let me = null, waiting = true, room = null; const settle = () => { if (waiting) { waiting = false; pending--; clearTimeout(timer); } }, timer = setTimeout(() => ws.terminate(), HELLO_MS);
     ws.on('error', () => ws.terminate()); ws.on('close', () => { settle(); if (room) room.drop(me); });
     const early = [], keep = (m, b) => { if (early.push([m, b]) > 9) ws.terminate(); }; ws.on('message', keep); // a level somebody asks for first takes a moment to load
-    const r = await Promise.resolve(roomOf(new URL(req.url, 'http://x').searchParams.get('level'))).catch(() => null); if (!r || ws.readyState !== ws.OPEN) { ws.terminate(); return; } room = r;
+    const r = await Promise.resolve(roomOf(new URL(req.url, 'http://x').searchParams)).catch((e) => { log(`not opened: ${e.message}`); return null; }); if (!r || ws.readyState !== ws.OPEN) { ws.terminate(); return; } room = r;
     const conn = { send(m) { if (ws.readyState === ws.OPEN) ws.send(m); }, waiting: () => ws.bufferedAmount, close() { ws.close(); setTimeout(() => ws.terminate(), 1000).unref(); } };
     const hear = (m, binary) => {
       try { me = room.message(conn, me, binary ? new Uint8Array(m) : m.toString()); if (me) settle(); } catch (e) { log(`dropped a connection: ${e.message}`); ws.terminate(); }

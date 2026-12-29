@@ -1,12 +1,14 @@
-/* Fills the published server with scripted players and says if it held: node load.mjs [--at https://deathfog-relay.<account>.workers.dev] [--n 20] [--sec 240] [--skater new].
+/* Fills the published server with scripted players and says if it held: node load.mjs [--at https://deathfog-relay.<account>.workers.dev] [--n 20] [--sec 240] [--skater new|real] [--city <name>|beta].
    An object that runs out of memory is started anew. That shows as a session that begins again, lost connections, or "the checker stopped". */
 import { execFile } from 'node:child_process';
 import { appendFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT } from '../../site/v3/city/cities.js';
+import { cityUrl } from '../../site/v3/game/net/server.js';
 
-const opt = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; }, at = opt('at'), n = +opt('n', 20), sec = +opt('sec', 240), parts = 2;
-const seen = []; let over = false; const status = () => fetch(`${at}/status`).then((r) => r.json()).then((s) => seen.push(s), (e) => seen.push({ error: `${Math.round(performance.now() / 1000)} s: ${e.message} ${e.cause?.message ?? ''}` }));
-const bots = (i) => new Promise((ok) => execFile(process.execPath, [fileURLToPath(new URL('../relay/bots.mjs', import.meta.url)), '--url', at.replace(/^http/, 'ws') + '/relay', '--n', n / parts, '--from', i * n / parts, '--sec', sec, ...(opt('skater') ? ['--skater', opt('skater')] : [])], { timeout: (sec + 120) * 1000 }, (e, out, err) => {
+const opt = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; }, at = opt('at'), n = +opt('n', 20), sec = +opt('sec', 240), parts = 2, city = opt('city', '') === 'beta' ? DEFAULT.beta.replace('today', '') : opt('city', '');
+const seen = []; let over = false; const status = () => fetch(cityUrl(`${at}/status`, city)).then((r) => r.json()).then((s) => seen.push(s), (e) => seen.push({ error: `${Math.round(performance.now() / 1000)} s: ${e.message} ${e.cause?.message ?? ''}` }));
+const bots = (i) => new Promise((ok) => execFile(process.execPath, [fileURLToPath(new URL('../relay/bots.mjs', import.meta.url)), '--url', at.replace(/^http/, 'ws') + '/relay', '--n', n / parts, '--from', i * n / parts, '--sec', sec, ...(city ? ['--city', city] : []), ...(opt('skater') ? ['--skater', opt('skater')] : [])], { timeout: (sec + 120) * 1000 }, (e, out, err) => {
   try { ok(JSON.parse(out.slice(out.indexOf('{')))); } catch { ok({ failed: (err || (e && e.message) || out).slice(-600) }); }
 }));
 /* a session left over from the test of a publish just before still runs the old code, and is started anew in the middle of this one: wait until it is over, a minute after its last player */
