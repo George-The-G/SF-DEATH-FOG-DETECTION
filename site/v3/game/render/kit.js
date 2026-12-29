@@ -25,9 +25,12 @@ function deckOf(THREE, along, gap = 0) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
 }
 
+/** The same deck, longer or shorter in the middle only: nose and tail keep their shape. */
+const stretched = (along, long) => { const d = (long - along[along.length - 1][0] + along[0][0]) / 2, E = 0.3; return along.map(([x, ...r]) => [Math.abs(x) >= E ? x + Math.sign(x) * d : (x * (E + d)) / E, ...r]); };
+
 export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, local }) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), s = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), flat = new THREE.Quaternion();
-  let M = null; const make = () => {
+  let M = null, mine = ''; const make = () => {
     const T = THREE, tri = (g) => own(g); M = {
       wheel: inst(tri(new T.CylinderGeometry(0.5, 0.5, 1, 20).rotateX(Math.PI / 2))), ball: inst(tri(new T.SphereGeometry(0.5, 16, 12))), box: inst(tri(new T.BoxGeometry(1, 1, 1))),
       shell: inst(tri(new T.SphereGeometry(0.5, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.6))), band: inst(tri(new T.CylinderGeometry(0.5, 0.5, 1, 20))),
@@ -66,12 +69,18 @@ export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, loc
       if (kit.pads === null) return; c.copy(hip).add(ank).multiplyScalar(-0.5).add(knee); const l = c.length(); if (l < 0.01 * K) return; c.multiplyScalar(1 / l); // the way the knee points
       a.copy(knee).addScaledVector(c, 0.055 * K); b.copy(a); a.addScaledVector(s.subVectors(hip, knee).normalize(), 0.07 * K); b.addScaledVector(s.subVectors(ank, knee).normalize(), 0.1 * K); bone(M.shoes, a, b, 0.14 * K, 0.09 * K, kit.pads, c, 0);
     },
+    /* the deck from his own workshop: cut anew when its length or shape changed */
+    cut(k, long) {
+      if (!M.deck.own) { M.deck.own = inst(own(new THREE.BufferGeometry())); M.grip.own = inst(own(new THREE.BufferGeometry())); } const key = `${k} ${long}`; if (key === mine) return; mine = key;
+      const l = stretched(SHAPES[k].along, long); for (const [m, gap] of [[M.deck.own, 0], [M.grip.own, 0.05]]) { m.geometry.dispose(); m.geometry.copy(deckOf(THREE, l, gap)); }
+    },
     /** board: the deck. under: the same, level: what the wheels hang from. turned: how far the axles steer. */
     board(kit, board, under, turned, deck) {
       if (!M) make(); const k = SHAPES[kit.board] ? kit.board : 'plain', B = SHAPES[k], W = kit.built, [size, wide] = W ? W.wheel : B.wheel, L = B.along;
       /* one from the workshop is as long and wide as he made it, though never so short that his hands miss it in a grab */
-      const lx = W ? Math.min(1.07, Math.max(0.86, W.long)) / (L[L.length - 1][0] - L[0][0]) : 1, wz = W ? W.wide / 2 / Math.max(...L.map((q) => q[1])) : 1;
-      push(M.deck[k], board, local.compose(a.set(0, 0, 0), flat, s.set(lx, 1, wz)), deck); local.compose(a.set(0, 0.006, 0), flat, s.set(0.985 * lx, 1, 0.94 * wz)); push(M.grip[k], board, local, GRIP);
+      const d = W ? 'own' : k, wz = W ? W.wide / 2 / Math.max(...L.map((q) => q[1])) : 1;
+      if (W) this.cut(k, Math.min(1.07, Math.max(0.86, W.long)));
+      push(M.deck[d], board, local.compose(a.set(0, 0, 0), flat, s.set(1, 1, wz)), deck); local.compose(a.set(0, 0.006, 0), flat, s.set(0.985, 1, 0.94 * wz)); push(M.grip[d], board, local, GRIP);
       for (const sx of [-1, 1]) {
         const T = W && (sx > 0 ? W.front : W.rear), x = sx * (T ? T.x : B.axle), out = T ? T.half : B.wheel[2], turns = T ? turned * T.steer : turned, yaw = -sx * turns, sn = Math.sin(turns) * sx;
         box(M.box, board, x, -0.02, 0, 0.1, 0.014, 0.06, kit.trucks); box(M.box, under, x - 0.012 * sx, -0.036, 0, 0.045, 0.03, 0.04, kit.trucks); box(M.box, under, x, -0.052, 0, 0.03, 0.026, out * 2 - wide, kit.trucks, 0, yaw);

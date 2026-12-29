@@ -2,7 +2,8 @@
      bench = createBench({ garage, redraw }); bench.html() for the tab, bench.foot() for the page's foot (null: its own); bench.click(button), bench.input(field, done) from the page, true when it was theirs
    redraw(focus) draws the tab again. While a slider moves nothing is drawn again but what depends on it (fresh), so the handle stays under the finger.
    The picture of it is the board itself, in 3D (studio.js): bench.at says what to show there, bench.tap() is a tap on it. CSS: .df-bench in ui/game.css. */
-import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, LIGHTEST, NAME_MAX, facts, heightOf, withHeight, bushingsFor, fit, cleanBuild } from '../skater/workshop.js';
+import { effectOf } from './effects.js';
+import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, LIGHTEST, NAME_MAX, facts, setDeck, heightOf, withHeight, bushingsFor, fit, cleanBuild } from '../skater/workshop.js';
 
 const RISER = TRUCK.find((f) => f.key === 'riser'); // sits between deck and truck, so it is set with the deck
 const PARTS = [['deck', 'Deck'], ['trucks', 'Trucks'], ['bushings', 'Bushings'], ['wheels', 'Wheels']], END = { front: 'Front', rear: 'Back' }, SIDE = { bs: ['Boardside bushing', 'Next to the deck'], rs: ['Roadside bushing', 'Under the nut'] };
@@ -15,6 +16,7 @@ export function said(f, v) {
   if (f.unit === 'turn') return v ? `${Math.floor(v / 8) || ''}${PART8[v % 8]} turn${v > 8 ? 's' : ''}` : 'Finger tight'; if (f.unit === 'hole') return ['Inner', 'Second', 'Third', 'Outer'][v];
   return `${n1(v, 3)}${f.unit === 'in' || f.unit === 'mm' ? ` ${f.unit}` : f.unit}`;
 }
+const tell = (what, does) => (what ? `<p>${what}</p>` : '') + (does ? `<p class="does">${does}</p>` : '');
 const firm = (h) => (h < 1 ? 'Too soft' : h < 1.6 ? 'Very loose' : h < 2.2 ? 'Loose' : h < 4.5 ? 'Medium' : h < 7 ? 'Tight' : 'Very tight');
 const metres = (r) => (r > 99 ? 'straight on' : `${r.toFixed(r < 10 ? 2 : 1)} m`);
 /** One line about a board. */
@@ -22,17 +24,19 @@ export const about = (b) => `${facts(b).axles.toFixed(1)} in · ${n1(b.front.ang
 
 /** away(): is he online, where boards of one's own stay at home? */
 export function createBench({ garage, redraw, away = () => false }) {
-  let view = 'boards', part = 'trucks', end = 'front', lean = 10, open = false, doubt = '', root = null, held = null; // view: 'boards' | 'new' | 'bench'. held: the setting that was touched last, { key, path }, for the picture. doubt: what a second tap confirms
+  let view = 'boards', part = 'trucks', end = 'front', lean = 10, open = false, doubt = '', root = null, held = null, rest = null; // rest: for the length of the deck (setDeck). view: 'boards' | 'new' | 'bench'. held: the setting that was touched last, { key, path }, for the picture. doubt: what a second tap confirms
   const B = () => garage.bench.build;
 
   // @sec: rows
   const LEAN = { key: 'lean', name: 'Lean', min: 2, max: 20, step: 1, unit: '°', say: 'Lean it over and watch the circle it rolls round' }, LB = { key: 'lb', name: 'Your weight', min: LIGHTEST, max: Infinity, step: 5, unit: ' lb' };
   const holder = (path) => path.split('.').filter(Boolean).reduce((o, k) => o[k], B());
   const get = (path, key) => (key === 'lean' ? lean : key === 'lb' ? garage.lb : key === 'height' ? heightOf(holder(path)) : holder(path)[key]);
+  /* what it is, and what it was measured to do */
+  const told = (path, f) => { const [e, side] = path.split('.'), of = path === '' ? 'deck' : path === 'wheels' ? path : side ? 'bushing' : TRUCK.some((q) => q.key === f.key) ? 'truck' : MEASURES.some((q) => q.key === f.key) ? 'measure' : 'stack', does = f === LEAN || f === LB ? '' : effectOf(...(side ? [`bushing.${f.key}.${side}`] : []), `${of}.${f.key}`); return tell(f.say, f.quiet ? '' : does); };
   const id = (path, f) => `data-b="${f.key}" data-at="${path}"`;
   const value = (path, f) => { const v = get(path, f.key); if (f === LEAN && leans() < v) return `${leans()}°, the bushings stop it there`; return said(f, f.key === 'height' ? Math.round(v * 10) / 10 : v); };
-  const range = (path, f, live = '') => `<div class="df-ward-row range"><h3>${f.name}<output data-out="${path}|${f.key}">${value(path, f)}</output></h3><div class="df-bench-set"><button type="button" ${id(path, f)} data-by="-1" aria-label="${f.name}, less">−</button><input type="range" ${id(path, f)} min="${f.min}" max="${f.max}" step="${f.step}" value="${get(path, f.key)}" aria-label="${f.name}" aria-valuetext="${value(path, f)}"><button type="button" ${id(path, f)} data-by="1" aria-label="${f.name}, more">+</button></div>${f.say ? `<p>${f.say}</p>` : ''}${live}</div>`;
-  const pick = (path, f) => `<div class="df-ward-row pick"><h3>${f.name}</h3><div class="df-ward-picks" role="group" aria-label="${f.name}">${f.list.map(([v, name]) => `<button type="button" ${id(path, f)} data-v="${v}" aria-pressed="${get(path, f.key) === v}">${name}</button>`).join('')}</div>${f.say ? `<p>${f.say}</p>` : ''}</div>`;
+  const range = (path, f) => `<div class="df-ward-row range"><h3>${f.name}<output data-out="${path}|${f.key}">${value(path, f)}</output></h3><div class="df-bench-set"><button type="button" ${id(path, f)} data-by="-1" aria-label="${f.name}, less">−</button><input type="range" ${id(path, f)} min="${f.min}" max="${f.max}" step="${f.step}" value="${get(path, f.key)}" aria-label="${f.name}" aria-valuetext="${value(path, f)}"><button type="button" ${id(path, f)} data-by="1" aria-label="${f.name}, more">+</button></div>${told(path, f)}</div>`;
+  const pick = (path, f) => `<div class="df-ward-row pick"><h3>${f.name}</h3><div class="df-ward-picks" role="group" aria-label="${f.name}">${f.list.map(([v, name]) => `<button type="button" ${id(path, f)} data-v="${v}" aria-pressed="${get(path, f.key) === v}">${name}</button>`).join('')}</div>${told(path, f)}</div>`;
   const rows = (path, list) => list.map((f) => (f.list ? pick(path, f) : range(path, f))).join('');
   const act = (name, words, more = '') => `<button type="button" class="df-btn" data-do="${name}"${more}>${words}</button>`;
   const ends = () => `<div class="df-ward-picks" role="group" aria-label="Which truck">${Object.entries(END).map(([e, name]) => `<button type="button" data-do="end" data-v="${e}" aria-pressed="${end === e}">${name}</button>`).join('')}<button type="button" class="quiet" data-do="same">Same at the ${end === 'front' ? 'back' : 'front'}</button></div>`;
@@ -64,23 +68,23 @@ export function createBench({ garage, redraw, away = () => false }) {
   function set(path, key, v) {
     if (key === 'lean') { lean = v; return; } if (key === 'lb') { garage.setWeight(v); return; }
     const b = cleanBuild(B()), o = path.split('.').filter(Boolean).reduce((q, k) => q[k], b), f = field(path, key), to = fit(f, v, get(path, key));
-    if (key === 'height') o.bpa = withHeight(o, to); else o[key] = typeof to === 'number' ? Math.round(to * 100) / 100 : to; garage.put(b);
+    if (key === 'height') o.bpa = withHeight(o, to); else if (path === '') { if (key === 'length') rest ??= b.length - b.wb; else rest = null; setDeck(b, key, typeof to === 'number' ? Math.round(to * 1000) / 1000 : to, rest ?? undefined); } else o[key] = typeof to === 'number' ? Math.round(to * 100) / 100 : to; garage.put(b);
   }
 
   // @sec: views
   /* typed, with no upper end: a slider would have to name a heaviest */
-  const weight = () => `<div class="df-ward-row"><h3>${LB.name}</h3><div class="df-bench-set lb"><button type="button" ${id('', LB)} data-by="-1" aria-label="Your weight, less">−</button><label><input type="text" inputmode="numeric" ${id('', LB)} value="${garage.lb}" maxlength="4" autocomplete="off" enterkeyhint="done" aria-label="Your weight in pounds"><span>lb</span></label><button type="button" ${id('', LB)} data-by="1" aria-label="Your weight, more">+</button></div></div>`;
+  const weight = () => `<div class="df-ward-row"><h3>${LB.name}</h3><div class="df-bench-set lb"><button type="button" ${id('', LB)} data-by="-1" aria-label="Your weight, less">−</button><label><input type="text" inputmode="numeric" ${id('', LB)} value="${garage.lb}" maxlength="4" autocomplete="off" enterkeyhint="done" aria-label="Your weight in pounds"><span>lb</span></label><button type="button" ${id('', LB)} data-by="1" aria-label="Your weight, more">+</button></div>${tell(away() ? 'Online everybody weighs the same, so yours counts when you are on your own again' : 'With your gear on. Your bushings carry it', effectOf('weight'))}</div>`;
   const card = (name, line, on, id1, more) => `<div class="df-bench-card${on ? ' on' : ''}"><button type="button" data-do="ride" data-v="${id1}" aria-pressed="${on}"><strong>${esc(name)}</strong><small>${line}</small></button>${more}</div>`;
   const boards = () => {
     const q = garage.bench, loose = q && garage.dirty ? card(q.build.name || 'New board', `${about(q.build)} · Not saved`, garage.on === 'bench', 'bench', '<button type="button" data-do="bench">Tune</button>') : '';
-    return `<div class="df-bench"><div class="df-ward-row"><h3>Your boards</h3>${away() ? AWAY : ''}${loose}${garage.boards.filter((b) => !(loose && q.of === b.id && garage.on === 'bench')).map((b) => card(b.name, about(b), garage.on === b.id, b.id, `<button type="button" data-do="tune" data-v="${b.id}" aria-label="Tune ${esc(b.name)}">${doubt === `tune${b.id}` ? 'Drop the unsaved one?' : 'Tune'}</button>`)).join('')}${act('new', 'New board', garage.full ? ' disabled' : '')}${garage.full ? '<p>No room for more. Delete one first.</p>' : garage.boards.length || loose ? '' : '<p>Build your own from the deck up: trucks, bushings, wheels.</p>'}</div>${weight()}</div>`;
+    return `<div class="df-bench"><div class="df-ward-row"><h3>Your boards</h3>${away() ? AWAY : ''}${loose}${garage.boards.filter((b) => !(loose && q.of === b.id && garage.on === 'bench')).map((b) => card(b.name, about(b), garage.on === b.id, b.id, `<button type="button" data-do="tune" data-v="${b.id}" aria-label="Tune ${esc(b.name)}">${doubt === `tune${b.id}` ? 'Drop the unsaved one?' : 'Tune'}</button>`)).join('')}${act('new', 'New board', garage.full ? ' disabled' : '')}${garage.full ? '<p>No room for more. Delete one first.</p>' : garage.boards.length || loose ? '' : '<p>Build your own from the deck up: trucks, bushings, wheels.</p>'}</div></div>`;
   };
-  const AWAY = '<p>Online everybody rides the same board, so yours and your weight stay at home until you are on your own again.</p>';
+  const AWAY = '<p>Online everybody rides the same board, so yours stay at home until you are on your own again.</p>';
   const start = () => `<div class="df-bench"><div class="df-ward-row"><h3>Pick a shape</h3>${garage.dirty ? '<p>This takes the place of the board you have not saved.</p>' : ''}<div class="df-bench-shapes">${SHAPES.map(([v, name, say]) => `<button type="button" data-do="shape" data-v="${v}"><strong>${name}</strong><small>${say}</small></button>`).join('')}</div></div></div>`;
   function bench() {
-    const q = garage.bench, b = q.build, about1 = { deck: () => rows('', DECK) + ['front', 'rear'].map((e) => range(e, { ...RISER, name: `${END[e]} riser`, say: e === 'rear' ? RISER.say : '' })).join(''), wheels: () => rows('wheels', WHEELS),
+    const q = garage.bench, b = q.build, about1 = { deck: () => rows('', DECK) + ['front', 'rear'].map((e) => range(e, { ...RISER, name: `${END[e]} riser`, quiet: e === 'rear', say: e === 'front' ? RISER.say : '' })).join(''), wheels: () => rows('wheels', WHEELS),
       trucks: () => `${ends()}${rows(end, TRUCK.filter((f) => f !== RISER))}${range('', LEAN)}<details${open ? ' open' : ''}><summary>All measurements</summary><p>Named as in the Riot Truck Database, so you can type in a truck that was measured. They add up to the ride height.</p>${rows(end, MEASURES)}</details>`,
-      bushings: () => `${weight()}${act('fit', 'Set bushings for my weight')}${ends()}${rows(end, STACK)}${Object.entries(SIDE).map(([s, [name, where]]) => `<h4>${name}<small>${where}</small></h4>${rows(`${end}.${s}`, BUSHING)}`).join('')}` };
+      bushings: () => `${act('fit', `Set bushings for ${garage.lb} lb`)}<div class="df-ward-row"><p>Your weight is on the Skater tab</p></div>${ends()}${rows(end, STACK)}${Object.entries(SIDE).map(([s, [name, where]]) => `<h4>${name}<small>${where}</small></h4>${rows(`${end}.${s}`, BUSHING)}`).join('')}` };
     return `<div class="df-bench on"><div class="df-bench-top"><div data-sums>${sums()}</div><div class="df-bench-parts" role="group" aria-label="Part">${PARTS.map(([p, name]) => `<button type="button" data-do="part" data-v="${p}" aria-pressed="${part === p}">${name}</button>`).join('')}</div></div><div data-notes>${warned()}</div>${about1[part]()}`
       + `<h4>This board</h4><label class="df-nick"><span>Name</span><input type="text" data-b="name" maxlength="${NAME_MAX}" value="${esc(b.name)}" autocomplete="off" spellcheck="false" enterkeyhint="done"></label><div class="df-bench-acts">${act('undo', 'Undo changes')}${q.of ? act('copy', 'Save as new', garage.full ? ' disabled' : '') : ''}${act('delete', doubt === 'delete' ? 'Tap again to delete' : q.of ? 'Delete' : 'Throw away')}</div></div>`;
   }
@@ -105,14 +109,16 @@ export function createBench({ garage, redraw, away = () => false }) {
       if (w.shape) DO.shape(w.shape); else if (view === 'bench') { held = null; part = w.part; if (w.end) end = w.end; } else if (view === 'boards' && garage.riding) { if (garage.on === 'bench') DO.bench(); else if (DO.tune(garage.on) === true) { redraw('[data-do="tune"]', ''); return; } part = w.part; if (w.end) end = w.end; } else return;
       doubt = ''; redraw(view === 'bench' ? `[data-do="part"][data-v="${part}"]` : '', 'part');
     },
+    /// The row with his weight, for the Skater tab.
+    weight,
     /// Has it been drawn into this element? Then it can keep it fresh.
     into(el) { root = el; },
     html() { if (view === 'bench' && !garage.bench) view = 'boards'; return view === 'bench' ? bench() : view === 'new' ? start() : boards(); },
     foot: () => (view === 'boards' ? null : `${act('boards', 'Your boards')}${view === 'bench' ? `<button type="button" class="df-btn primary" data-do="save"${garage.dirty ? '' : ' disabled'}>Save board</button>` : ''}`),
     /// Back to the list, when the page or the tab is left. What is on the bench stays there.
-    home() { held = null; if (view !== 'boards') DO.boards(); doubt = ''; },
+    home() { held = rest = null; if (view !== 'boards') DO.boards(); doubt = ''; },
     click(b) {
-      const d = b.dataset; if (d.do) { held = null; if (DO[d.do](d.v) !== true) doubt = ''; redraw(`[data-do="${d.do}"]${d.v ? `[data-v="${d.v}"]` : ''}`, ['part', 'end'].includes(d.do) ? 'part' : ['same', 'fit', 'undo', 'delete', 'ride'].includes(d.do) || doubt ? '' : 'top'); return true; }
+      const d = b.dataset; if (d.do) { held = rest = null; if (DO[d.do](d.v) !== true) doubt = ''; redraw(`[data-do="${d.do}"]${d.v ? `[data-v="${d.v}"]` : ''}`, ['part', 'end'].includes(d.do) ? 'part' : ['same', 'fit', 'undo', 'delete', 'ride'].includes(d.do) || doubt ? '' : 'top'); return true; }
       if (!d.b) return false; touch(b); const f = field(d.at, d.b);
       if (d.v !== undefined) { set(d.at, d.b, d.v); redraw(`[data-b="${d.b}"][data-at="${d.at}"][data-v="${d.v}"]`); return true; }
       const v = get(d.at, d.b) + d.by * f.step; set(d.at, d.b, Math.min(f.max, Math.max(f.min, Math.round(v / f.step) * f.step))); if (garage.bench) fresh(); else redraw(`[data-b="${d.b}"][data-by="${d.by}"]`); return true;
