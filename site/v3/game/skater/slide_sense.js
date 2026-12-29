@@ -47,9 +47,9 @@ export function readWish(w, intent, speed) {
 }
 /** He is to straighten out. */
 export function endWish(w) { if (w.side) { w.side = 0; w.since = 0; w.kick = 0; w.left = 0; w.round = w.more = 0; } }
-/** Out of a slide he is to bring the board the rest of the way round: a slide into switch, or back out of it. */
+/** Out of a slide he is to bring the board the rest of the way round: a slide into switch, or back out of it; `whole` asks for a full circle in one word, whatever his shoulders then do. */
 export function goRound(w, side, slide, fakie, whole = false) {
-  if (w.round === side) { if (whole && !w.more) w.more = 1; } else if (!w.round && (w.side === side || slide * side > ROUND.from)) { w.side = w.round = w.last = side; w.since = 0; w.end = fakie ? 1 : -1; w.more = whole ? 1 : 0; }
+  if (w.round === side) { if (whole && !w.more) { w.more = 1; w.led = 0; } } else if (!w.round && (w.side === side || slide * side > ROUND.from)) { w.side = w.round = w.last = side; w.since = 0; w.end = fakie ? 1 : -1; w.more = whole ? 1 : 0; }
 }
 
 const x = new Float64Array(IN), h = new Float64Array(HID), y = new Float64Array(OUT + 3); // scratch, filled anew on every call
