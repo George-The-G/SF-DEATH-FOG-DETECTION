@@ -35,6 +35,7 @@
       <button type="button" class="ow-pill" data-layer="aerial">Satellite</button>
       <button type="button" class="ow-pill" data-layer="topo">Topo</button>
     </div>
+    <button type="button" class="ow-pill" id="ow-glide" aria-pressed="false" title="Your device asks for no animations. The map can glide from place to place all the same." hidden>Glide</button>
   </header>
 
   <aside id="ow-panel" aria-label="World locations and road builder">
@@ -47,11 +48,9 @@
       <div id="ow-list" class="ow-list"></div>
     </section>
 
+    <section id="pane-level" class="ow-pane" hidden></section>
+
     <section id="pane-drop" class="ow-pane" hidden>
-      <div class="ow-edit-head" id="drop-edit-banner" hidden>
-        <span>Editing <b id="drop-edit-label"></b></span>
-        <button type="button" class="ow-btn ghost" id="btn-cancel-edit">New road</button>
-      </div>
       <p class="ow-intro" id="drop-intro">Tap the map to place <b>Start (top)</b> and <b>Finish (bottom)</b>, or drag either pin to fine-tune the road.</p>
       <div class="ow-presets" id="drop-presets">
         <span class="ow-k">Jump to:</span>
@@ -73,7 +72,6 @@
         <div class="ow-pin-actions">
           <button type="button" class="ow-btn ghost" id="btn-swap" disabled>Swap</button>
           <button type="button" class="ow-btn ghost" id="btn-clear">Clear pins</button>
-          <button type="button" class="ow-btn danger" id="btn-delete" hidden>Delete</button>
         </div>
       </div>
 
@@ -88,7 +86,6 @@
         <div class="ow-build-actions">
           <button type="button" class="ow-btn primary" id="btn-batch" hidden>Add to batch</button>
           <button type="button" class="ow-btn" id="btn-generate">Generate &amp; Skate</button>
-          <button type="button" class="ow-btn" id="btn-save-name" hidden>Save Name</button>
           <button type="button" class="ow-btn ghost" id="btn-dl-toml">.toml</button>
         </div>
         <div id="drop-status" class="ow-status" hidden></div>

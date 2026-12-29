@@ -4,6 +4,7 @@
      world.endZones = endZones(world, routes)        // app.js, before createParking(world, routes, parkedAt(world.endZones))
      offRoad(world, x, z, y) -> metres past the road and its curb, 0 on them. */
 import { atan2, cos, sin } from '../core/dmath.js';
+import { TICK_HZ } from '../core/const.js';
 import { makeRoute } from '../core/routes.js';
 import { SIDEWALK_M } from './roads.js';
 import { HALF_L, HALF_W, SHAPES } from './parking.js';
@@ -30,12 +31,12 @@ function carAt(world, route, s, side, k, easy) {
   return { edge: c.edge, x, y: (f + b) / 2, z, h, fy: (f - b) / 3.4, ry: (r - l) / 1.6, shape, paint: PAINT[k % PAINT.length], halfL, halfW, s };
 }
 
-/** The end zone of one run: { route, x, y, z, h, s, side, cars, mine }. cars as in world/parking.js, plus s, how far down the run; mine: the index of the one you get into, which stands at x, y, z. null only where a road has no shoulder at all. */
+/** The end zone of one run: { route, x, y, z, h, s, back, side, cars, mine }. cars as in world/parking.js, plus s, how far down the run; back: s from the finish, the same for every run that ends there; mine: the index of the one you get into, which stands at x, y, z. null only where a road has no shoulder at all. */
 export function endZone(world, route) {
   const L = route.length, rowAt = (s, side, n, easy) => { const cars = []; for (let k = 0; k < n; k++) { const c = carAt(world, route, s - (n - 1 - k) * GAP, side, k, easy); if (!c) return null; cars.push(c); } return cars; };
   for (const [reach, easy, least] of [[NEAR, false, CARS - 1], [FAR, false, CARS - 1], [FAR, false, FEWEST], [FAR, true, FEWEST], [FAR, true, 1]]) {
     for (let n = CARS; n >= least; n--) for (let s = L - LAST; s - (n - 1) * GAP > Math.max(L * 0.5, L - reach); s -= STEP) for (const side of [-1, 1]) { // the left side first: those cars point up the road already
-      const cars = rowAt(s, side, n, easy); if (!cars) continue; const mine = n >> 1, q = cars[mine]; return { route: route.id, x: q.x, y: q.y, z: q.z, h: q.h, s: q.s, side, cars, mine };
+      const cars = rowAt(s, side, n, easy); if (!cars) continue; const mine = n >> 1, q = cars[mine]; return { route: route.id, x: q.x, y: q.y, z: q.z, h: q.h, s: q.s, back: L - q.s, side, cars, mine };
     }
   }
   return null;
@@ -62,12 +63,28 @@ export function offRoad(world, x, z, y) {
 }
 offRoad.at = {};
 
+/** Seconds a skater who tries to go on may stand still beside a level's road before he is put back, metres that still count as standing, and seconds after which it is said (ui/message.js SAVED). */
+export const STRANDED = { secs: 3, room: 2, say: 1.5 };
+/** Once a tick: true when he has stood off the road that long. k: his own { x, z, t, tried }. may(): may he be put back here, asked only when he is off the asphalt. The strip beside it counts as off: that is where a bank stops him. Somebody who asks for nothing has stopped to look, and stays.
+    The answer goes into the input as an ordinary press of Reset, so that a replay and the online server see the same ride. */
+export function stranded(k, s, input, may) {
+  const moved = (s.x - k.x) * (s.x - k.x) + (s.z - k.z) * (s.z - k.z) > STRANDED.room * STRANDED.room;
+  if (moved || s.onRoad || s.afoot || !may()) { k.x = s.x; k.z = s.z; k.t = 0; k.tried = false; return false; }
+  k.t++; if (Math.abs(input.thr) > 40 || Math.abs(input.steer) > 40 || input.btn) k.tried = true;
+  if (!k.tried || k.t < STRANDED.secs * TICK_HZ) return false;
+  k.t = 0; k.tried = false; return true;
+}
+
 /** A level's standing trees (render/trees.js readStand) without those in the way of a parked car: a trunk within `room` metres of one, or a crown that hangs lower than LOW and would reach into it. High branches may arch over. The same object where there are none. */
 export function clearTrees(S, zones, room = 1.2) {
   const cars = zones.flatMap((q) => q.cars); if (!S || !cars.length) return S;
   const inCar = (x, z, by) => cars.some((c) => { const dx = x - c.x, dz = z - c.z, co = cos(c.h), si = sin(c.h); return Math.abs(dx * co + dz * si) < c.halfL + by && Math.abs(dz * co - dx * si) < c.halfW + by; });
   const roomOf = (i) => (S.foot && S.foot[i] / 255 * S.h[i] < LOW ? Math.max(room, S.r[i] * CROWN) : room); // foot: the share of its height at which the crown starts
-  const keep = []; for (let i = 0; i < S.n; i++) if (!inCar(S.x[i], S.z[i], roomOf(i))) keep.push(i); if (keep.length === S.n) return S;
+  return thin(S, (i) => !inCar(S.x[i], S.z[i], roomOf(i)));
+}
+/// The trees that stay: those for which stays(i) is true.
+export function thin(S, stays) {
+  const keep = []; for (let i = 0; i < S.n; i++) if (stays(i)) keep.push(i); if (keep.length === S.n) return S;
   const out = { n: keep.length }; for (const k in S) { if (k === 'n') continue; const w = k === 'rgb' ? 3 : 1, a = out[k] = new S[k].constructor(keep.length * w); keep.forEach((i, j) => { for (let c = 0; c < w; c++) a[j * w + c] = S[k][i * w + c]; }); }
   return out;
 }

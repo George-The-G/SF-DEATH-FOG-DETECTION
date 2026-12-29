@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2026-12-28T18:50:34Z",
+ "generated_iso": "2026-12-28T23:46:49Z",
  "tracks": [
   {
    "id": "hwy35-skyline-r4w",
@@ -169,11 +169,6 @@
      -122.36801
     ]
    ],
-   "waypoints": [
-    "37.477405,-122.358852",
-    "37.494408,-122.367975"
-   ],
-   "editable": false,
    "online": false,
    "min_elev_m": 60.3,
    "max_elev_m": 548.2,
@@ -184,7 +179,7 @@
    "tier": "lidar-hd",
    "trees_count": 38892,
    "buildings_count": 9,
-   "total_kb": 1203.6,
+   "total_kb": 1203.5,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -365,11 +360,6 @@
      -122.16359
     ]
    ],
-   "waypoints": [
-    "37.14245,-122.18651",
-    "37.14902,-122.16369"
-   ],
-   "editable": false,
    "online": true,
    "min_elev_m": 193.8,
    "max_elev_m": 807.4,
@@ -380,7 +370,7 @@
    "tier": "lidar-hd",
    "trees_count": 62328,
    "buildings_count": 37,
-   "total_kb": 1627.6,
+   "total_kb": 1627.5,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -397,197 +387,251 @@
   {
    "id": "montevina-road",
    "name": "Montevina Road",
-   "lat": 37.20495,
-   "lon": -122.00923,
+   "lat": 37.20575,
+   "lon": -122.00885,
    "start_ll": [
-    37.20817,
-    -122.0156
+    37.21353,
+    -122.02384
    ],
    "end_ll": [
-    37.2031,
-    -122.00285
+    37.19797,
+    -121.99386
    ],
    "path_ll": [
     [
-     37.20817,
-     -122.0156
+     37.21353,
+     -122.02384
     ],
     [
-     37.20824,
-     -122.01491
+     37.21276,
+     -122.02089
     ],
     [
-     37.20759,
-     -122.01419
+     37.21159,
+     -122.01835
     ],
     [
-     37.20676,
-     -122.01421
+     37.21034,
+     -122.01494
     ],
     [
-     37.20579,
-     -122.01367
+     37.209,
+     -122.01469
     ],
     [
-     37.20472,
-     -122.0137
+     37.20822,
+     -122.01579
     ],
     [
-     37.2038,
-     -122.0138
+     37.20826,
+     -122.01542
+    ],
+    [
+     37.20719,
+     -122.01415
+    ],
+    [
+     37.20528,
+     -122.01356
     ],
     [
      37.20375,
      -122.01367
     ],
     [
-     37.20427,
-     -122.01343
+     37.20495,
+     -122.01306
     ],
     [
-     37.20493,
-     -122.01312
+     37.20403,
+     -122.0111
     ],
     [
-     37.20474,
-     -122.0124
+     37.2028,
+     -122.00999
     ],
     [
-     37.20422,
-     -122.01151
+     37.20179,
+     -122.00928
     ],
     [
-     37.20382,
-     -122.01105
+     37.20278,
+     -122.00866
     ],
     [
-     37.20308,
-     -122.01067
+     37.20199,
+     -122.00745
     ],
     [
-     37.20272,
-     -122.0099
+     37.2017,
+     -122.00666
     ],
     [
-     37.20191,
-     -122.00962
+     37.20078,
+     -122.0061
     ],
     [
-     37.2018,
-     -122.00926
+     37.20041,
+     -122.00617
     ],
     [
-     37.20237,
-     -122.00893
+     37.20046,
+     -122.00539
     ],
     [
-     37.20277,
-     -122.00868
+     37.20053,
+     -122.00402
     ],
     [
-     37.20259,
-     -122.00809
+     37.20118,
+     -122.00275
     ],
     [
-     37.2021,
-     -122.00756
+     37.2017,
+     -122.00215
     ],
     [
-     37.20191,
-     -122.00697
+     37.20333,
+     -122.00296
     ],
     [
-     37.20188,
-     -122.00659
+     37.20266,
+     -122.00245
     ],
     [
-     37.20144,
-     -122.00685
+     37.20211,
+     -122.00107
     ],
     [
-     37.20089,
-     -122.00648
+     37.20165,
+     -121.99928
+    ],
+    [
+     37.20094,
+     -121.99984
+    ],
+    [
+     37.20098,
+     -121.99964
+    ],
+    [
+     37.20077,
+     -121.99851
+    ],
+    [
+     37.20158,
+     -121.99826
+    ],
+    [
+     37.20119,
+     -121.99749
+    ],
+    [
+     37.2009,
+     -121.99631
     ],
     [
      37.20083,
-     -122.00591
+     -121.99581
     ],
     [
-     37.20078,
-     -122.0058
+     37.20062,
+     -121.99716
     ],
     [
-     37.20039,
-     -122.00618
+     37.19993,
+     -121.99635
     ],
     [
-     37.20025,
-     -122.00607
+     37.19841,
+     -121.99559
     ],
     [
-     37.20044,
-     -122.00547
-    ],
-    [
-     37.20078,
-     -122.00453
-    ],
-    [
-     37.20061,
-     -122.00417
-    ],
-    [
-     37.2005,
-     -122.00358
-    ],
-    [
-     37.20086,
-     -122.00301
-    ],
-    [
-     37.20152,
-     -122.0026
-    ],
-    [
-     37.20155,
-     -122.00223
-    ],
-    [
-     37.2019,
-     -122.00226
-    ],
-    [
-     37.2031,
-     -122.00285
+     37.19797,
+     -121.99386
     ]
    ],
-   "waypoints": [
-    "37.20810,-122.01560",
-    "37.20180,-122.00930",
-    "37.20310,-122.00285"
-   ],
-   "editable": false,
    "online": false,
-   "min_elev_m": 113.0,
-   "max_elev_m": 790.4,
+   "min_elev_m": 100.9,
+   "max_elev_m": 790.7,
    "has_ocean": false,
    "has_buildings": true,
    "view_ex": 1.0,
    "dominant_biome": "redwood",
    "tier": "lidar-hd",
-   "trees_count": 58119,
-   "buildings_count": 21,
-   "total_kb": 1424.1,
+   "trees_count": 81491,
+   "buildings_count": 55,
+   "total_kb": 1937.1,
    "preview": "preview.jpg",
    "routes": [
     {
-     "id": "montevina-road-run",
+     "id": "montevina-road-road2",
      "name": "Montevina Road",
      "color": "#5ef2ff",
-     "length": 2535.4,
-     "drop": 220.2,
+     "length": 5577.5,
+     "drop": 511.7,
      "climb_m": 0.0,
      "pushed_m": 0.0
+    },
+    {
+     "id": "montevina-road-top-first-bottom",
+     "name": "Montevina Road: Dirt road to Lower Montevina",
+     "color": "#5ef2ff",
+     "length": 3765.7,
+     "drop": 351.9,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "montevina-road-road2",
+     "from": {
+      "id": "top",
+      "name": "Dirt road"
+     },
+     "to": {
+      "id": "first-bottom",
+      "name": "Lower Montevina"
+     },
+     "a": 0.0,
+     "b": 3765.7
+    },
+    {
+     "id": "montevina-road-first-top-bottom",
+     "name": "Montevina Road: Upper Montevina to El Corto",
+     "color": "#5ef2ff",
+     "length": 4352.2,
+     "drop": 380.2,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "montevina-road-road2",
+     "from": {
+      "id": "first-top",
+      "name": "Upper Montevina"
+     },
+     "to": {
+      "id": "bottom",
+      "name": "El Corto"
+     },
+     "a": 1225.3,
+     "b": 5577.5
+    },
+    {
+     "id": "montevina-road-run",
+     "name": "Montevina Road: Upper Montevina to Lower Montevina",
+     "color": "#5ef2ff",
+     "length": 2540.3,
+     "drop": 220.5,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "montevina-road-road2",
+     "from": {
+      "id": "first-top",
+      "name": "Upper Montevina"
+     },
+     "to": {
+      "id": "first-bottom",
+      "name": "Lower Montevina"
+     },
+     "a": 1225.3,
+     "b": 3765.7
     }
    ]
   },
@@ -758,11 +802,6 @@
      -121.66913
     ]
    ],
-   "waypoints": [
-    "37.34183,-121.64171",
-    "37.32344,-121.66910"
-   ],
-   "editable": false,
    "online": true,
    "min_elev_m": 482.6,
    "max_elev_m": 1330.1,
@@ -773,7 +812,7 @@
    "tier": "lidar-hd",
    "trees_count": 67312,
    "buildings_count": 57,
-   "total_kb": 1873.0,
+   "total_kb": 2987.3,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -954,11 +993,6 @@
      -119.7973
     ]
    ],
-   "waypoints": [
-    "34.49125,-119.79538",
-    "34.44220,-119.79730"
-   ],
-   "editable": false,
    "online": true,
    "min_elev_m": 6.4,
    "max_elev_m": 919.0,
@@ -969,7 +1003,7 @@
    "tier": "lidar-hd",
    "trees_count": 106627,
    "buildings_count": 1303,
-   "total_kb": 2394.5,
+   "total_kb": 3425.7,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1150,11 +1184,6 @@
      -121.74665
     ]
    ],
-   "waypoints": [
-    "37.235247,-121.737162",
-    "37.231302,-121.746642"
-   ],
-   "editable": false,
    "online": false,
    "min_elev_m": 64.5,
    "max_elev_m": 438.4,
@@ -1165,7 +1194,7 @@
    "tier": "lidar-hd",
    "trees_count": 3755,
    "buildings_count": 10,
-   "total_kb": 853.7,
+   "total_kb": 853.5,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1346,11 +1375,6 @@
      -118.58944
     ]
    ],
-   "waypoints": [
-    "34.06060,-118.61032",
-    "34.03950,-118.58940"
-   ],
-   "editable": false,
    "online": true,
    "min_elev_m": -0.3,
    "max_elev_m": 748.5,
@@ -1361,7 +1385,7 @@
    "tier": "lidar-hd",
    "trees_count": 76894,
    "buildings_count": 638,
-   "total_kb": 2087.7,
+   "total_kb": 3614.6,
    "preview": "preview.jpg",
    "routes": [
     {

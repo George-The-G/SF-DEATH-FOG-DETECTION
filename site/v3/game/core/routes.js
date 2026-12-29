@@ -29,6 +29,6 @@ export function makeRoute(def) {
     out.d = Math.sqrt(best); return out;
   }
   const a = at(0);
-  return { id: def.id, name: def.name, zone: def.zone, color: def.color, length: s, drop: def.drop_m || 0, px, pz, ps, at, project,
+  return { id: def.id, name: def.name, zone: def.zone, color: def.color, ...(def.of ? { of: def.of, from: def.from, to: def.to, a: def.a, b: def.b } : null), length: s, drop: def.drop_m || 0, px, pz, ps, at, project,
     start: { x: px[0], z: pz[0], h: atan2(a.tz, a.tx) }, end: { x: px[n - 1], z: pz[n - 1] } };
 }

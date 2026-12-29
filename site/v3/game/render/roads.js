@@ -3,6 +3,8 @@
    One mesh of asphalt and one of sidewalks per 500 m tile, made as the player gets near. Render only. */
 import { VIEW_EX } from './scale.js';
 import { SIDEWALK_M } from '../world/roads.js';
+import { createBarriers, nearBarrier } from './barriers.js';
+import { createBrush, readBrush } from './brush.js';
 import { createStreetWeather, weatherGLSL } from './streetweather.js';
 
 const QUALITY = { low: { road: 1100, walk: 350, step: 9 }, med: { road: 2200, walk: 700, step: 6 }, high: { road: 3500, walk: 1100, step: 5 } };
@@ -18,7 +20,7 @@ const FS_HEAD = `
   float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + vec2(1., 1.)), f.x), f.y); }
   float band(float x, float a, float b, float w){ return smoothstep(a - w, a + w, x) * (1. - smoothstep(b - w, b + w, x)); }`;
-/* vA = lat, s, half width, length; vB = lanes A to B, lanes B to A, class, arm codes (A + 4 * B); vPad = pad radius at each end */
+/* vA = lat, s, half width, length; vB = lanes A to B, lanes B to A, class + 4 * center line (0 as its class has, 1 none, 2 dashed, 3 double) + 16 * edge lines (0 as always, 1 none, 2 painted), arm codes (A + 4 * B); vPad = pad radius at each end */
 const FS_PAINT = `
   float px = max(fwidth(vW.x), fwidth(vW.z)), g1 = 1. - smoothstep(.05, .12, px), g2 = 1. - smoothstep(.25, .7, px), g3 = 1. - smoothstep(.12, .35, px); // detail smaller than a pixel would sparkle: it fades to its mean, and is not worked out
   float grain = (g1 > 0. ? mix(.5, vn(vW.xz * 6.), g1) : .5) * .5 + (g2 > 0. ? mix(.5, vn(vW.xz * 1.1), g2) : .5) * .5, patchy = vn(vW.xz * .13);
@@ -26,15 +28,18 @@ const FS_PAINT = `
   float lat = vA.x, s = vA.y, hw = vA.z, len = vA.w, dA = s - vPad.x, dB = len - vPad.y - s, d = min(dA, dB);
   float wx = max(fwidth(lat), .012), wy = max(fwidth(s), .012);
   if (hw > 0. && d > 0. && uPaint > 0.) {
-    float F = floor(vB.x + .5), B = floor(vB.y + .5), cls = floor(vB.z + .5), code = floor(vB.w + .5), cA = mod(code, 4.), cB = floor(code / 4.);
+    float F = floor(vB.x + .5), B = floor(vB.y + .5), mark = floor(vB.z + .5), cls = mod(mark, 4.), mid = mod(floor(mark / 4.), 4.), rims = floor(mark / 16.), code = floor(vB.w + .5), cA = mod(code, 4.), cB = floor(code / 4.);
     float LW = min(3.3, 2. * hw / (F + B)), c = (B - F) * LW * .5, white = 0., yellow = 0., run = step(10., len - vPad.x - vPad.y);
     float ctl = dA < dB ? cA : cB, past = step(5.2, d) * run;
-    if (B > 0. && cls > .5) yellow = max(band(lat - c, -.20, -.08, wx), band(lat - c, .08, .20, wx)) * past;
+    if (B > 0. && (mid > 2.5 || (mid < .5 && cls > .5))) yellow = max(band(lat - c, -.20, -.08, wx), band(lat - c, .08, .20, wx)) * past;
+    else if (B > 0. && mid > 1.5) yellow = band(lat - c, -.06, .06, wx) * mix(.25, band(mod(s, 12.), 0., 3., wy), 1. - smoothstep(1.5, 4., wy)) * past; // passing allowed
     float k = floor((lat - c) / LW + .5), e = lat - c - k * LW;
     float inner = step(.5, abs(k)) * step(k, F - .5) * step(-B + .5, k);
     white = inner * band(e, -.06, .06, wx) * mix(.25, band(mod(s, 12.), 0., 3., wy), 1. - smoothstep(1.5, 4., wy)) * past;
     if (cls < .5 && hw > 4.6) white = max(white, .35 * band(abs(lat), hw - 2.25, hw - 2.15, wx) * past);          // parking edge
-    if (uRural > .5 && hw > 2.2) white = max(white, .85 * band(abs(lat), hw - .26, hw - .12, wx) * past);          // mountain road fog lines
+    if (uRural > .5 && hw > 2.2 && (rims < .5 || rims > 1.5)) {                                                      // mountain road fog lines; on a one-way road the left one is yellow
+      float rim = .85 * band(abs(lat), hw - .26, hw - .12, wx) * past; if (B < .5 && lat < 0.) yellow = max(yellow, rim); else white = max(white, rim);
+    }
     float side = dA < dB ? (c - lat) : (lat - c), comes = dA < dB ? step(.5, B) : step(.5, F);                       // lanes that arrive at this end
     if (B < .5) side = 1.;
     if (ctl > .5 && uRural < .5) white = max(white, run * comes * smoothstep(0., .1, side) * band(d, 4.1, 4.5, wy) * step(abs(lat), hw - .3));
@@ -117,6 +122,8 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     let x0 = tx * 500, x1 = x0 + 500, z0 = tz * 500, z1 = z0 + 500; for (let p = g.polyOff[first]; p < g.polyOff[first + count]; p++) { x0 = Math.min(x0, g.px[p]); x1 = Math.max(x1, g.px[p]); z0 = Math.min(z0, g.pz[p]); z1 = Math.max(z1, g.pz[p]); }
     T.x = (x0 + x1) / 2; T.z = (z0 + z1) / 2; T.w = (x1 - x0) / 2; T.d = (z1 - z0) / 2;
   });
+  const walls = world.barriers && world.barriers.length ? createBarriers({ THREE, list: world.barriers, at: world.terrain && world.terrain.at }) : null, walled = walls ? nearBarrier(world.barriers) : null; if (walls) group.add(walls.mesh);
+  let brush = null, bushes = null, gone = false; if (world.brush) readBrush(world.brush).then((data) => { if (gone) return; bushes = data; });
   const armCode = (n, e) => { for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) if (g.nodeEdge[k] === e) return g.nodeArm[k]; return 0; };
 
   const away = (T, x, z) => Math.hypot(Math.max(0, Math.abs(x - T.x) - T.w), Math.max(0, Math.abs(z - T.z) - T.d)); // m from a place to a tile
@@ -128,15 +135,18 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     const M = builder(weather.at);
     for (let e = T.first; e < T.first + T.count; e++) {
       const p0 = g.polyOff[e], p1 = g.polyOff[e + 1], hw = g.edgeHalfW[e], a = g.edgeA[e], b = g.edgeB[e], len = g.edgeLen[e];
-      const B = [g.edgeLanesF[e], g.edgeLanesB[e], g.edgeClass[e], armCode(a, e) + 4 * armCode(b, e)], R = [g.nodeR[a], g.nodeR[b]]; let prev = -1;
+      const B = [g.edgeLanesF[e], g.edgeLanesB[e], g.edgeClass[e], armCode(a, e) + 4 * armCode(b, e)], R = [g.nodeR[a], g.nodeR[b]]; let prev = -1, last = 0;
+      const lines = world.paint && world.paint[e], marks = (s) => { if (!lines) return 0; let l = lines[0]; for (const m of lines) if (m[0] <= s) l = m; return 4 * (l[2] + 1) + 16 * (l[3] + 1); }; // what the laser saw painted here (tools/tracks/paint.py)
+      last = marks(0);
       for (let p = p0; p < p1; p++) {
-        const q = Math.min(p, p1 - 2), L = g.ps[q + 1] - g.ps[q] || 1, tx = (g.px[q + 1] - g.px[q]) / L, tz = (g.pz[q + 1] - g.pz[q]) / L; let first = -1;
+        const q = Math.min(p, p1 - 2), L = g.ps[q + 1] - g.ps[q] || 1, tx = (g.px[q + 1] - g.px[q]) / L, tz = (g.pz[q + 1] - g.pz[q]) / L; const mark = marks((g.ps[Math.min(p + 1, p1 - 1)] + g.ps[p]) / 2), row = (m) => { let first = -1; const C = [B[0], B[1], B[2] + m, B[3]];
         for (const lat of [-hw, 0, hw]) {
           const x = g.px[p] + lat * road.mx[p], z = g.pz[p] + lat * road.mz[p], y = g.py[p] + lat * g.pbank[p], r = height(x, z, tx, tz, y);
-          const v = M.vert(x, (r ? r.y : y) * VIEW_EX, z, r ? r.gx : 0, r ? r.gz : 0, [lat, g.ps[p], hw, len], B, R, e, g.ps[p]); if (first < 0) first = v;
-        }
+          const v = M.vert(x, (r ? r.y : y) * VIEW_EX, z, r ? r.gx : 0, r ? r.gz : 0, [lat, g.ps[p], hw, len], C, R, e, g.ps[p]); if (first < 0) first = v;
+        } return first; };
+        const first = row(last);
         if (prev >= 0) for (const k of [0, 1]) M.idx.push(prev + k, prev + k + 1, first + k, prev + k + 1, first + k + 1, first + k);
-        prev = first;
+        prev = mark === last ? first : row(last = mark); // where the paint changes, the next stretch has corners of its own
       }
     }
     for (const n of T.nodes) {
@@ -149,9 +159,11 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   }
 
   function buildWalk(T) {
-    const M = builder(weather.at), A = [0, 0, -1, 0], S = [0, 0, -2, 0], RAIL = [0, 0, -3, 0], POST = [0, 0, -4, 0], W = rural ? 1.85 : SIDEWALK_M;
+    const M = builder(weather.at), A = [0, 0, -1, 0], S = [0, 0, -2, 0], RAIL = [0, 0, -3, 0], POST = [0, 0, -4, 0], W = rural ? Math.min(1.85, road.side) : SIDEWALK_M; // no wider than the ground beside it leaves free
     const kerbH = rural ? -0.02 : KERB, dropOut = rural ? -0.20 : 0;
     const gndAt = (x, z) => (world.terrain && world.terrain.at ? world.terrain.at(x, z) : NaN);
+    /// How deep the skirt goes at a place (m). In a level down to the ground, however far that is: in a hairpin the lower road takes the ground away from under the upper one, whose underside would show.
+    let deck = false; const hem = (x, z, y) => { const gap = rural && !deck ? y - gndAt(x, z) + 0.4 : 0; return gap > SKIRT ? Math.min(gap, 18) : SKIRT; };
     /// Emit a solid 3D timber guardrail post (4-sided box + top cap) rooted into the shoulder behind the W-beam.
     const emitPost = (x, yBase, z, tx, tz, ox, oz, e, s) => {
       const r = 0.075, y0 = yBase - 0.42, y1 = yBase + 0.84;
@@ -234,14 +246,14 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         const up = kerbH * VIEW_EX, yi = c[2] * VIEW_EX, yo = (c[5] + dropOut) * VIEW_EX;
         A[1] = s; A[0] = 0; v.push(M.vert(c[0], yi - 0.05, c[1], 0, 0, A, ZERO4, ZERO2, e, s), M.vert(c[0], yi + up, c[1], 0, 0, A, ZERO4, ZERO2, e, s));
         A[0] = W; v.push(M.vert(c[3], yo + up, c[4], 0, 0, A, ZERO4, ZERO2, e, s));
-        v.push(M.vert(c[3], yo + up, c[4], 0, 0, S, ZERO4, ZERO2, e, s), M.vert(c[3], yo - SKIRT * VIEW_EX, c[4], 0, 0, S, ZERO4, ZERO2, e, s));
+        v.push(M.vert(c[3], yo + up, c[4], 0, 0, S, ZERO4, ZERO2, e, s), M.vert(c[3], yo - hem(c[3], c[4], c[5]) * VIEW_EX, c[4], 0, 0, S, ZERO4, ZERO2, e, s));
       }
       for (const [i, j] of [[0, 1], [1, 2], [3, 4]]) if (!flipSide) M.idx.push(v[i], v[j], v[i + 5], v[i + 5], v[j], v[j + 5]); else M.idx.push(v[i], v[i + 5], v[j], v[j], v[i + 5], v[j + 5]);
     };
     /// Close the open end of a sidewalk.
     const cap = (c, e, s) => {
       const up = kerbH * VIEW_EX, yi = c[2] * VIEW_EX, yo = (c[5] + dropOut) * VIEW_EX, q = (x, y, z) => M.vert(x, y, z, 0, 0, S, ZERO4, ZERO2, e, s);
-      const a = q(c[0], yi - SKIRT * VIEW_EX, c[1]), b = q(c[0], yi + up, c[1]), d = q(c[3], yo + up, c[4]), f = q(c[3], yo - SKIRT * VIEW_EX, c[4]); M.idx.push(a, b, d, a, d, f);
+      const a = q(c[0], yi - hem(c[0], c[1], c[2]) * VIEW_EX, c[1]), b = q(c[0], yi + up, c[1]), d = q(c[3], yo + up, c[4]), f = q(c[3], yo - hem(c[3], c[4], c[5]) * VIEW_EX, c[4]); M.idx.push(a, b, d, a, d, f);
     };
     const free = (x, z, y) => { const r = road.at(x, z, 0, 0, y); return !(r.onRoad && Math.abs(r.y - y) < 1.6); };
     /// Where a sidewalk is squeezed out between two streets, run it down to a point along its own kerb instead of ending in a block. dir: +1 ahead along the edge, -1 back.
@@ -255,14 +267,14 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         const top = [v(A, 0, c[0], yi + up, c[1], s), v(A, W, c[3], yo + up, c[4], s), v(A, 0, x, y, z, st)];
         const kerb = [v(A, 0, c[0], yi - 0.05, c[1], s), v(A, 0, c[0], yi + up, c[1], s), v(A, 0, x, y, z, st)];
         S[0] = 0; S[1] = 0; const q = (x, y, z) => M.vert(x, y, z, 0, 0, S, ZERO4, ZERO2, e, s);
-        const a = q(c[3], yo + up, c[4]), b = q(c[3], yo - SKIRT * VIEW_EX, c[4]), d = q(x, y, z), f = q(x, y - SKIRT * VIEW_EX, z);
+        const a = q(c[3], yo + up, c[4]), b = q(c[3], yo - hem(c[3], c[4], c[5]) * VIEW_EX, c[4]), d = q(x, y, z), f = q(x, y - hem(x, z, P.y) * VIEW_EX, z);
         M.idx.push(...top, ...kerb, a, b, d, d, b, f); return;
       }
       cap(c, e, s);
     };
     for (let e = T.first; e < T.first + T.count; e++) {
       const hw = g.edgeHalfW[e], len = g.edgeLen[e], bridge = g.edgeFlags[e] & 1, p0 = g.polyOff[e], p1 = g.polyOff[e + 1];
-      if (g.edgeFlags[e] & 2) continue;
+      if (g.edgeFlags[e] & 2) continue; deck = !!bridge;
       // Follow the road spline's own dense curve vertices (subdividing long straights > Q.step) so shoulders & guardrails match curves seamlessly
       const stations = [0];
       if (!rural) { const n = Math.max(1, Math.ceil(len / Q.step)); for (let i = 1; i <= n; i++) stations.push(len * i / n); } // the city's sidewalks: even steps
@@ -295,6 +307,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
           const want = openSeg.map((ok, i) => {
             if (!ok) return false;
             const c0 = secs[i], c1 = secs[i + 1], mx = (c0[0] + c1[0]) * 0.5, mz = (c0[1] + c1[1]) * 0.5, my = (c0[2] + c1[2]) * 0.5;
+            if (walled && walled(mx, mz)) return openSeg[i] = false; // a real wall or barrier stands here
             const dx = (c0[3] + c1[3]) * 0.5 - mx, dz = (c0[4] + c1[4]) * 0.5 - mz;
             const gy1 = gndAt(mx + dx * 2.2, mz + dz * 2.2), gy2 = gndAt(mx + dx * 3.8, mz + dz * 3.8);
             return (Number.isFinite(gy1) && gy1 < my - 1.35) || (Number.isFinite(gy2) && gy2 < my - 2.6);
@@ -339,7 +352,8 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   /// patient: never build more than one piece in a call, however far the focus has jumped.
   function update(focus, minute = world.minute || 0, patient = false) {
     if (patient) started = true; else if (Math.abs(focus.x - lastAt.x) + Math.abs(focus.z - lastAt.z) > 250) started = false; // first view, or a jump to another place: build it all at once
-    lastAt.x = focus.x; lastAt.z = focus.z;
+    lastAt.x = focus.x; lastAt.z = focus.z; 
+    if (bushes) { brush = createBrush({ THREE, data: bushes, ground: world.farGround, quality }); group.add(brush.group); bushes = null; } if (brush) brush.update(focus.eye || focus); // made here, once the ground is there (city.js)
     if (!far && world.wet) { const w = world.wet; if (file !== w) { file = w; weather.setFile(0, w.data, w.frames, w.cols); } weather.setFrame(minute / w.stepMin); } // else the map moves the clock
     let budget = started ? 1 : 1e9;
     const near = tiles.map((T) => [away(T, focus.x, focus.z), T]).sort((a, b) => a[0] - b[0]);
@@ -362,6 +376,6 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     setVisible(v) { if (group.visible === v) return; group.visible = v; if (far && !v) for (const T of tiles) far.setTile(T.i, false); },
     setQuality(q) { Q = QUALITY[q] || Q; uniforms.uPaint.value = 1; for (const T of tiles) drop(T, 'walk'); started = false; },
     stats() { let draws = 0, tris = 0; for (const T of tiles) for (const m of [T.road, T.walk]) if (m && m.visible) { draws++; tris += m.geometry.index.count / 3; } return { draws, tris }; },
-    dispose() { for (const T of tiles) { if (far) far.setTile(T.i, false); drop(T, 'road'); drop(T, 'walk'); } scene.remove(group); mat.dispose(); if (!far) weather.dispose(); },
+    dispose() { for (const T of tiles) { if (far) far.setTile(T.i, false); drop(T, 'road'); drop(T, 'walk'); } gone = true; if (walls) walls.dispose(); if (brush) brush.dispose(); scene.remove(group); mat.dispose(); if (!far) weather.dispose(); },
   };
 }

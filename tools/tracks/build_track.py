@@ -1,7 +1,7 @@
 """Generalized SF-quality track builder: turn any road coordinates (TOML spec or CLI waypoints) into a playable Death Fog level.
 
 Usage:
-    python tools/tracks/build_track.py tracks/mt-hamilton.toml [--view-ex 1.0] [--out DIR]
+    python tools/tracks/build_track.py site/v3/game/tracks/mt-hamilton/source/level.toml [--view-ex 1.0] [--out DIR]
     python tools/tracks/build_track.py --id my-hill --name "My Hill" --waypoints 37.3414,-121.6429 37.3679,-121.8256
 """
 from __future__ import annotations
@@ -13,7 +13,6 @@ import json
 import math
 import sys
 import time
-import tomllib
 from collections import defaultdict
 from pathlib import Path
 
@@ -30,14 +29,13 @@ from microclimate.paths import data_dir  # noqa: E402
 from build_roads import home_bases, junction_control, pack, press_terrain, ribbon_samples, write_terrain  # noqa: E402
 from dem import MultiTileDEM, ensure_dem_tiles, sample_vista_grid, utm_epsg  # noqa: E402
 from pavement import road_points, survey_roads  # noqa: E402
-from osm import extract_osm_buildings, fetch_track_osm, pack_scene_buildings  # noqa: E402
+from levels import all_runs, read_spec, route_diagnostics, write_runs  # noqa: E402
+from osm import dirt_tails, extract_osm_buildings, fetch_track_osm, pack_scene_buildings  # noqa: E402
 from roadgraph import build_topology, chain, incident, length  # noqa: E402
 from roadshape import arc_len, at_arc, fit_widths, part_levels, shape_roads  # noqa: E402
 
 # @sec: defaults & config parsing
-# What every level gets. A level's .toml says which road it is and where, nothing else (PLACE_KEYS); tests/test_tracks_pipeline.py checks that.
-PLACE_KEYS = {"track": {"id", "name", "online", "has_ocean"}, "route": {"id", "name", "color", "start_label", "end_label", "waypoints"}}
-
+# What every level gets. A level's level.toml says which road it is and where, nothing else (KEYS in levels.py); tests/test_tracks_pipeline.py checks that.
 DEFAULT_TRACK = {
     "corridor_m": 1600.0,
     "road_corridor_m": 450.0,
@@ -87,21 +85,16 @@ def parse_latlon(text: str) -> tuple[float, float]:
 
 def load_track_spec(path: Path) -> dict:
     """Load a track .toml file: the place it names, with the settings every level gets."""
-    raw = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-    own = [k for k in raw if k not in PLACE_KEYS] + [f"{s}.{k}" for s, ok in PLACE_KEYS.items() for d in (raw.get(s, {}) if s == "route" else [raw.get(s, {})]) for k in d if k not in ok]
-    if own:
-        raise ValueError(f"{path}: a level has no settings of its own ({', '.join(own)}). What a level looks like is set for all of them, in tools/tracks/build_track.py")
+    raw = read_spec(path)
     trk = {**DEFAULT_TRACK, **raw.get("track", {})}
-    shp = {**DEFAULT_SHAPING, **raw.get("shaping", {})}
-    drs = {**DEFAULT_DRESSING, **raw.get("dressing", {})}
     routes = raw.get("route", [])
     if not trk.get("id"):
-        trk["id"] = Path(path).stem
+        raise ValueError(f"{path}: [track] needs an id")
     if not trk.get("name"):
         trk["name"] = trk["id"]
     if not routes:
         raise ValueError(f"{path}: at least one [[route]] is required")
-    return {"track": trk, "shaping": shp, "dressing": drs, "routes": routes}
+    return {"track": trk, "shaping": dict(DEFAULT_SHAPING), "dressing": dict(DEFAULT_DRESSING), "routes": routes, **{k: raw.get(k, []) for k in ("start", "end", "run")}}
 
 
 # @sec: projection, bbox & route solving
@@ -372,50 +365,7 @@ def prune_to_corridor(edges: list[dict], route_edge_sets: list[set[int]], corrid
     return [e for e in kept if e["a"] in seen_nodes and e["b"] in seen_nodes]
 
 
-# @sec: gravity diagnostics & fine terrain tiling
-def route_diagnostics(poly: list[list[float]]) -> dict:
-    """Measure gravity-first metrics (same physics formula as tests_js/game/levels.test.mjs): length, drop, climb, pushed_m."""
-    G_ACC = 9.81
-    ROLL = 0.06
-    DRAG_TUCK = 0.0018
-    PUSH_V = 4.0
-    TOP_V = 25.0
-    v2 = PUSH_V * PUSH_V
-    pushed_m = 0.0
-    total_len = 0.0
-    climb_m = 0.0
-    max_grade = 0.0
-    ys = [p[1] for p in poly]
-    for i in range(1, len(poly)):
-        x0, y0, z0 = poly[i - 1]
-        x1, y1, z1 = poly[i]
-        L = math.hypot(x1 - x0, z1 - z0)
-        if L < 1e-6:
-            continue
-        total_len += L
-        dy = y1 - y0
-        if dy > 0:
-            climb_m += dy
-        if L >= 0.5:
-            max_grade = max(max_grade, abs(dy) / L)
-        n = max(1, math.ceil(L))
-        d = L / n
-        for _ in range(n):
-            v2 = min(TOP_V * TOP_V, v2 - 2.0 * (G_ACC * (dy / n) + (ROLL + DRAG_TUCK * v2) * d))
-            if v2 <= 0.0:
-                v2 = 0.0
-                pushed_m += d
-    return {
-        "length_m": round(total_len, 1),
-        "start_m": round(ys[0], 1),
-        "end_m": round(ys[-1], 1),
-        "drop_m": round(ys[0] - ys[-1], 1),
-        "climb_m": round(climb_m, 1),
-        "max_grade": round(max_grade, 3),
-        "pushed_m": round(pushed_m, 1),
-    }
-
-
+# @sec: fine terrain tiling
 def plan_fine_patches(
     route_polys: list[np.ndarray],
     x_min: float,
@@ -513,9 +463,15 @@ def build_track(
         z_m = dem_obj.sample_utm(ux, uy)
         return inside & (z_m > 0.5)
 
+    ends = [parse_latlon(r["waypoints"][k]) for r in spec["routes"] for k in (0, -1)]
+    tails, roads_osm = dirt_tails(osm_data, ends), osm_cache
+    if tails:
+        roads_osm = out / "roads_osm.tmp"
+        roads_osm.write_text(json.dumps({"elements": [*osm_data["elements"], *tails]}), encoding="utf-8")
+        log(f"[{tid}] a run meets a dirt road: {len(tails)} go on beyond it")
     hw_set = set(trk["osm_highways"])
     edges, pos, sig_xy, st1 = build_topology(
-        osm_cache,
+        roads_osm,
         land_mask,
         log=log,
         x0=x0,
@@ -526,6 +482,8 @@ def build_track(
         keep_bay_islands=False,
         keep_points=frame["wp_scene"],
     )
+    if tails:
+        roads_osm.unlink()
     if not edges:
         raise RuntimeError(f"[{tid}] No drivable OSM roads found in bbox {frame['bbox']}")
 
@@ -660,7 +618,16 @@ def build_track(
             f"[{tid}] route {r['id']}: {diag['length_m']:.0f}m, drop {diag['drop_m']:.1f}m, "
             f"climb {diag['climb_m']:.1f}m, max_grade {diag['max_grade']*100:.1f}%, pushed {diag['pushed_m']:.0f}m"
         )
-    (out / "routes.json").write_text(json.dumps({"routes": out_routes}, separators=(",", ":")), encoding="utf-8")
+    doc = {"routes": out_routes}
+
+    def to_scene(la: float, lo: float) -> tuple[float, float]:
+        ux, uy = tr.transform(lo, la)
+        return float(ux - x0), float(-(uy - y0))
+    runs, without = all_runs(spec, out_routes, to_scene)
+    write_runs(doc, runs)
+    for line in [f"run {r['name']}: {r['length']:.0f}m, drop {r['drop']:.0f}m" for r in runs] + [f"no run {w}" for w in without]:
+        log(f"[{tid}] {line}")
+    (out / "routes.json").write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8")
 
     # 10. Press outer terrain & fine 10m corridor patches, write DFT2 (or DFT1 if within +-300m)
     for n, dn in nodes.items():
@@ -776,7 +743,7 @@ def build_track(
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for building a track from a TOML spec or direct road coordinates."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("spec", nargs="?", type=Path, help="Path to track TOML spec (e.g. tracks/mt-hamilton.toml)")
+    ap.add_argument("spec", nargs="?", type=Path, help="Path to track TOML spec (e.g. site/v3/game/tracks/mt-hamilton/source/level.toml)")
     ap.add_argument("--id", dest="track_id", help="Track slug when building directly from --waypoints")
     ap.add_argument("--name", help="Display name for the track")
     ap.add_argument("--waypoints", nargs="+", help="Ordered 'lat,lon' road coordinates (start [via...] end)")

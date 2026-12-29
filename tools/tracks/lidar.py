@@ -5,10 +5,10 @@ from free public USGS 3DEP EPT point clouds (`s3://usgs-lidar-public/`) for any 
 
 Two-phase CLI (sandbox-friendly):
   1. Fetch corridor EPT tiles once to `data/raw/tracks/<id>_lidar/`:
-       python tools/tracks/lidar.py tracks/mt-hamilton.toml --fetch-only
+       python tools/tracks/lidar.py site/v3/game/tracks/mt-hamilton/source/level.toml --fetch-only
   2. Compress cached tiles offline into `site/v3/game/tracks/<id>/{trees.bin,city.bin,laser.json}`
      plus `data/raw/tracks/<id>_lidar/ground.npz` (consumed automatically by `build_track.py`):
-       python tools/tracks/lidar.py tracks/mt-hamilton.toml
+       python tools/tracks/lidar.py site/v3/game/tracks/mt-hamilton/source/level.toml
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ from tools.tracks.osm import extract_osm_buildings  # noqa: E402
 from tools.tracks.shapes import snap  # noqa: E402
 
 CATALOG_URL = "https://raw.githubusercontent.com/hobuinc/usgs-lidar/master/boundaries/resources.geojson"
-UA = {"User-Agent": "deathfog-lidar-track/0.1 (github.com/George-The-G/SF-DEATH-FOG-DETECTION)"}
+UA = {"User-Agent": "generic-ept-client/1.0"}
 SQ = 500  # m: square size matching site/v3/city/laser.js (500 m squares)
 CELL = 0.5  # m: raster resolution for corridor tree/building fitting
 WOODS_SPACING = 2.4  # m: distance between the points kept for woods and terrain; around buildings half of it
@@ -862,7 +862,7 @@ def compress_track_lidar(
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for fetching and compressing USGS 3DEP LiDAR for a track."""
     ap = argparse.ArgumentParser(description="Fetch and compress USGS 3DEP EPT LiDAR into SF-style Laser City track layers.")
-    ap.add_argument("spec", help="Path to track .toml spec (e.g. tracks/mt-hamilton.toml)")
+    ap.add_argument("spec", help="Path to track .toml spec (site/v3/game/tracks/<id>/source/level.toml)")
     ap.add_argument("--out", type=Path, default=None, help="Track directory (default: site/v3/game/tracks/<id>)")
     ap.add_argument("--osm", type=Path, default=None, help="Cached OSM JSON path (default: data/raw/tracks/<id>_osm.json)")
     ap.add_argument("--ept-url", default=None, help="Override public USGS EPT base URL")
