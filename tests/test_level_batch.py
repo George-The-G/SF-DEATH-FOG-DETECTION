@@ -38,11 +38,14 @@ class Rules(unittest.TestCase):
         self.assertEqual(batch.reason("KeyError: 'x'\n"), "KeyError: 'x'")
         self.assertTrue(batch.reason(""))
 
-    def test_online_is_written_once_and_taken_away(self):
+    def test_online_is_written_once(self):
         text = '# a\n[track]\nid = "x"\n\n[[route]]\nid = "r"\n'
         on = batch.spec_online(batch.spec_online(text, True), True)
         self.assertIs(tomllib.loads(on)["track"]["online"], True)
-        self.assertEqual(batch.spec_online(on, False), text)
+        off = batch.spec_online(on, False)
+        self.assertIs(tomllib.loads(off)["track"]["online"], False)
+        self.assertEqual(off.count("online"), 1)
+        self.assertEqual(levels.spec_text(tomllib.loads(off)).count("online = false"), 1, "and kept when the level is saved")
 
     def test_online_of_a_level(self):
         with tempfile.TemporaryDirectory() as t:
