@@ -1,4 +1,4 @@
-/* Fills the published server with scripted players and says if it held: node load.mjs [--at https://deathfog-relay.<account>.workers.dev] [--n 20] [--sec 240] [--skater new] [--city <name>|beta].
+/* Fills the published server with scripted players and says if it held: node load.mjs [--at https://deathfog-relay.<account>.workers.dev] [--n 20] [--sec 240] [--skater new|real] [--city <name>|beta].
    An object that runs out of memory is started anew. That shows as a session that begins again, lost connections, or "the checker stopped". */
 import { execFile } from 'node:child_process';
 import { appendFile } from 'node:fs/promises';
