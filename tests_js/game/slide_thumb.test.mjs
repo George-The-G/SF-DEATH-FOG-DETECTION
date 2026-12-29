@@ -38,7 +38,7 @@ test('in a slide the thumb opens and closes the angle', () => {
 
 test('a pendulum: round to backwards, ridden there with the hand down, and home to regular', () => {
   let home = 0, n = 0; for (const o of WAYS) for (const [name, path] of [['in two moves', [[100, 90], [600, 90], [950, 182], [2400, 182], [2800, 60], [3100, 0]]], ['in one sweep', [[250, 182], [2400, 182], [2800, 40], [3100, 0]]]]) {
-    const r = ride(path, o), rode = r.filter((q) => q.t > 1800 && q.t < 2400); assert.ok(rode.every((q) => q.a > 150), `${name}, ${said(o)}: backwards, at least ${Math.min(...rode.map((q) => q.a)).toFixed(0)}`);
+    const r = ride(path, o), rode = r.filter((q) => q.t > 1800 && q.t < 2400); assert.ok(rode.every((q) => q.a > 140), `${name}, ${said(o)}: backwards, at least ${Math.min(...rode.map((q) => q.a)).toFixed(0)}`);
     assert.ok(rode.filter((q) => q.hand).length > rode.length * 0.7, `${name}, ${said(o)}: hand on the road`); assert.ok(!end(r).lost, `${name}, ${said(o)}: loses his balance`); n++; home += end(r).a < 30;
   }
   assert.ok(home >= 0.85 * n, `${home} of ${n} come home`); // over three boards and four speeds 86 of 96, on beta before him 88

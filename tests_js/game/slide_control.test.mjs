@@ -55,10 +55,10 @@ test('a pendulum: past square he stops where his shoulders stop, slides on there
 
 test('glove down he rides on backwards in the turn with his hand on the road, and shoulders turned back break the board loose again', () => {
   let n = 0, back = 0; for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const dir of [1, -1]) for (const stance of [1, -1]) {
-    const pose = createPose(), mem = { j: new Float32Array(51) }; let down = 0, ticks = 0, bend = 0, drawn = 0; const p = slide((t) => (t < 400 ? 0 : t < 1600 ? 5 : t < 2100 ? 0 : -5), { board, up: 110, v: 16, dir, stance, ms: 3900, see: (b, t) => { pose(mem, b.s, 1 / 60, b.s.slide); if (t > 1500 && t < 2100) { ticks++; drawn += Math.min(mem.j[J.HANDN * 3 + 1], mem.j[J.HANDT * 3 + 1]) < 0.12; down += b.sim.bio.s.gloveLoad > 5; bend += b.sim.s.latA * dir; } } });
-    n++; if (p.at(3800) < 45) back++; assert.ok(drawn > 0.7 * ticks, `${board}, to ${dir}: his hand is drawn on the road for ${drawn} of ${ticks} ticks`); assert.ok(p.at(1900) > 125 && down > 0.7 * ticks && bend / ticks < -2, `${board}, to ${dir}: at ${p.at(1900).toFixed(0)} degrees, hand down ${down} of ${ticks} ticks, ${(bend / ticks).toFixed(1)} m/s2 the other way`);
+    const pose = createPose(), mem = { j: new Float32Array(51) }; let down = 0, ticks = 0, bend = 0, drawn = 0; const p = slide((t) => (t < 400 ? 0 : t < 1600 ? 5 : t < 2100 ? 0 : -5), { board, up: 110, v: 16, dir, stance, ms: 4200, see: (b, t) => { pose(mem, b.s, 1 / 60, b.s.slide); if (t > 1500 && t < 2100) { ticks++; drawn += Math.min(mem.j[J.HANDN * 3 + 1], mem.j[J.HANDT * 3 + 1]) < 0.12; down += b.sim.bio.s.gloveLoad > 5; bend += b.sim.s.latA * dir; } } });
+    n++; if (p.at(4100) < 45) back++; assert.ok(drawn > 0.7 * ticks, `${board}, to ${dir}: his hand is drawn on the road for ${drawn} of ${ticks} ticks`); assert.ok(p.at(1900) > 125 && down > 0.7 * ticks && bend / ticks < -2, `${board}, to ${dir}: at ${p.at(1900).toFixed(0)} degrees, hand down ${down} of ${ticks} ticks, ${(bend / ticks).toFixed(1)} m/s2 the other way`);
   }
-  assert.ok(back >= 0.8 * n, `${back} of ${n} come back to regular`);
+  assert.ok(back >= 0.9 * n, `${back} of ${n} come back to regular`);
 });
 
 test('a ride saved in the middle goes on exactly the same', () => {

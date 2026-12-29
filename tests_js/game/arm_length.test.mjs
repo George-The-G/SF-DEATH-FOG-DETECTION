@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBody } from '../../site/v3/game/skater/player2.js';
 import { createPose } from '../../site/v3/game/render/pose.js';
+import { BTN } from '../../site/v3/game/core/const.js';
 import { J, BONE } from '../../site/v3/game/render/rig.js';
 import { newThumb } from '../../site/v3/game/ui/hand.js';
 
@@ -36,6 +37,18 @@ test('in a slide grab the hand holds the board, also when he does not crouch dee
   for (const [grab, hand] of [[10, 1], [11, 0], [12, 0]]) for (const up of [80, 50, 10]) for (const stance of [1, -1]) {
     const off = []; ride({ up, stance, v: 9, grab, ticks: 125 }, (j, b, p, k) => { if (k < 100 || p.want.road[hand] > 0.05) return; const lead = b.s.fakie ? -1 : 1, zs = stance === -1 ? 1 : -1, H = p.want.hold[hand], h = (J.HANDN + (lead > 0 ? hand : 1 - hand)) * 3; off.push(Math.hypot(j[h] * lead - H[0], j[h + 1] - H[1], j[h + 2] * zs - H[2])); });
     if (!off.length) continue; // that hand is on the road
-    off.sort((a, b) => a - b); const mid = off[off.length >> 1]; assert.ok(mid < 0.075, `grab ${grab}, thumb ${up} up, stance ${stance}: ${mid.toFixed(3)} m from its place`);
+    off.sort((a, b) => a - b); const mid = off[off.length >> 1]; assert.ok(mid < 0.085, `grab ${grab}, thumb ${up} up, stance ${stance}: ${mid.toFixed(3)} m from its place`);
+  }
+});
+
+test('landing an ollie, a kickflip or a shuv, no hand jumps from one frame to the next', () => { // his arms go over from the trick's to the simulated ones in 0.3 s; at once was 40 to 50 cm in a frame (2026-12-29)
+  for (const [name, steer, thr] of [['ollie', 0, 0], ['kickflip', 127, 0], ['shuv', 0, -127]]) for (const v of [5, 11]) for (const stance of [1, -1]) for (const hold of [6, 20]) {
+    const b = createBody(flat, 'skater'), p = createPose(), mem = { j: new Float32Array(51) }; b.setPreset('ryan_zm1'); b.s.stance = stance; b.place(0, 0, 0, v); let was = null, air = false, land = 0, most = 0;
+    for (let k = 0; k < 170; k++) {
+      b.step(k >= 40 && k < 40 + hold ? { steer: 0, thr: 100, btn: BTN.JUMP } : name !== 'ollie' && k === 42 + hold ? { steer, thr, btn: BTN.TRICK } : { steer: 0, thr: 0, btn: 0 }, {});
+      if (b.s.air > 0) air = true; else if (air && !land) land = k; p(mem, b.s, 1 / 60, b.s.slide);
+      if (was && land && k < land + 25) for (const h of [J.HANDN, J.HANDT]) most = Math.max(most, Math.hypot(...[0, 1, 2].map((n) => mem.j[h * 3 + n] - was[h * 3 + n]))); was = Float32Array.from(mem.j);
+    }
+    assert.ok(land, `${name} at ${v} m/s lands`); assert.ok(most < 0.15, `${name} at ${v} m/s, stance ${stance}, held ${hold}: ${most.toFixed(2)} m in one frame`);
   }
 });

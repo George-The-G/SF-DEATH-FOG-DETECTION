@@ -174,8 +174,9 @@ export const CONTROL = {
     settle: rad/s his feet and hips come round once he rides with the other end in front [ASSUMED, the angles from STYLE in render/pose.js].
     Head first: he looks down the road, his chest goes after his eyes, his hips after his chest (down: how much of its turn they take), and when that is not enough his hips open over his feet as well (open: rad, the most). firm: how much harder his waist turns his chest that way
     in a slide or a kick, Nm a rad; not rolling along, or quick carves from side to side slip. calm: how much steadier, rolling and sliding; kick: the same while he kicks with the wheels still gripping, or short flicks don't slide.
+    hips, tall: turned further to his toes (1.1, 0.42) a 180 needs a longer push to one side than to the other, and short flicks slide less often.
     roll: the share his hips take rolling along, where down is for slides. heels: how far round to the road his chest comes on the heel side, of what it could: all the way, he comes home from riding backwards less often. */
-export const CHEST = { on: 1, hips: 1.1, tall: 0.42, low: 0.1, settle: 3.5, open: 1, down: 0.45, firm: 30, calm: [3.5, 2], kick: 0.8, roll: 0.2, heels: 0.8 };
+export const CHEST = { on: 1, hips: 0.75, tall: 0.3, low: 0.1, settle: 3.5, open: 1, down: 0.45, firm: 30, calm: [3.5, 2], kick: 0.8, roll: 0.2, heels: 0.9 };
 
 /** How tense he is, with CHEST: his style (cfg.damp) is what he falls back to, and he tenses or loosens his legs, waist and arms around it as he sees fit (slide_sense.js), each from -1, limp, to 1, braced.
     A braced joint answers harder and settles sooner, a loose one gives. quick: how much of a new tension his muscles take up in a tick; hard: how much stiffer fully braced; most: and how much more he then damps; least: what is
@@ -743,7 +744,8 @@ export function createBiomech(opts = {}) {
     // (B) Upper-body & pelvis yaw angular momentum conservation (explicit twistTarget for 180/360 + natural downhill chest facing!)
     // Notice: when twistIn === 0 during a check/Coleman, shoulders stay calm facing downhill (-slide * 0.55) instead of forced spinning!
     const facing = -clamp(slide, -RIDER_BODY.maxWaistYaw - RIDER_BODY.maxPelvisYaw, RIDER_BODY.maxWaistYaw + RIDER_BODY.maxPelvisYaw);
-    const psiUpperDes = joined ? clamp(twistIn * RIDER_BODY.maxWaistYaw + (round ? restAt : chestTo) - s.hipsAt + s.lead, -1.4, 1.4) : clamp(twistIn * RIDER_BODY.maxWaistYaw + (round ? 0 : 1) * drift * facing + s.lead, -1.4, 1.4); // joined: from his hips
+    // Going round: his chest straight over his hips while the thumb leads the board, or it swings on past backwards and he can't come home; for a full spin straight along the board, or it comes round to one side only.
+    const psiUpperDes = joined ? clamp(twistIn * RIDER_BODY.maxWaistYaw + (round ? (intent.led ? s.hipsAt : 0) : chestTo) - s.hipsAt + s.lead, -1.4, 1.4) : clamp(twistIn * RIDER_BODY.maxWaistYaw + (round ? 0 : 1) * drift * facing + s.lead, -1.4, 1.4); // joined: from his hips
     // goes: while his shoulders turn the board back, or near square, hips and waist go with where the shoulders mean to be, not with where they are, or he has no swing left to come home from riding backwards
     const goes = drift * Math.max(clamp(3 * Math.abs(s.lead), 0, 1) * (s.lead * slide < 0 ? 1 : clamp((absSlide - 1) * 4, 0, 1)), clamp((absSlide - 1.35) * 5, 0, 1)); const psiPelvisDes = clamp(joined ? (s.psiUpper - s.hipsAt) * (CHEST.roll + (CHEST.down - CHEST.roll) * drift) * (1 - goes) + goes * psiUpperDes * 0.38 : psiUpperDes * 0.38, -RIDER_BODY.maxPelvisYaw, RIDER_BODY.maxPelvisYaw);
 

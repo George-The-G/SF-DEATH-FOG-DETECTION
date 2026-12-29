@@ -35,8 +35,11 @@ test('low on the right trigger the slide goes on to his hand, and the left one s
   assert.ok(at[80].hand > 5); assert.ok(at[165].hand < 5 && at[165].h > at[80].h + 0.3);
 });
 test('kept pushed on into the slide the board comes round: a 180, and longer a 360', () => {
-  for (const v of [8, 12, 16]) { const { at } = ride((k) => ({ rx: during(k, 20, 46) ? 1 : 0 }), { v }); assert.ok(at[130].fakie, `half round at ${v} m/s`); }
-  const { at } = ride((k) => ({ rx: during(k, 20, 100) ? 1 : 0 }), { v: 15 }); assert.ok(at.some((q) => q.fakie) && !at[200].fakie);
+  for (const v of [8, 12, 16]) for (const d of [1, -1]) { // the same push to both sides, on his toes and on his heels
+    const { at } = ride((k) => ({ rx: during(k, 20, 46) ? d : 0 }), { v }); assert.ok(at[130].fakie, `half round at ${v} m/s to ${d}`);
+    assert.ok(!ride((k) => ({ rx: during(k, 20, 18) ? d : 0 }), { v }).at[130].fakie, `0.3 s is a slide, not a half turn, at ${v} m/s to ${d}`);
+  }
+  for (const v of [9, 12, 15]) for (const d of [1, -1]) { const { at } = ride((k) => ({ rx: during(k, 20, 100) ? d : 0 }), { v }); assert.ok(at.some((q) => q.fakie) && !at[250].fakie, `all the way round at ${v} m/s to ${d}`); }
 });
 test('pushed the other way, and at rest, it does not', () => { for (const way of [0, -0.8]) { const { at } = ride((k) => ({ rx: flick(k) + (during(k, 60, 50) ? way : 0), lx: during(k, 18, 110) ? 1 : 0 })); assert.ok(at.every((q) => !q.fakie || q.speed < 2)); } });
 test('flicked from one slide into the next, his hand down, the board swings over', () => { // he held on to the old angle, because `turn` was at zero

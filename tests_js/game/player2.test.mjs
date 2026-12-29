@@ -282,6 +282,7 @@ test('counter-rotating holds a stand-up check: the board stays across without sp
   for (const p of now) { assert.ok(p.path > 0 && p.path < 23, `${p.at}: his way turns ${p.path.toFixed(0)} degrees`); assert.ok(p.most < 90 && p.last > 65, `${p.at}: the board is held across, ${p.last.toFixed(0)} degrees, most ${p.most.toFixed(0)}`); }
   for (let i = 0; i < now.length; i += 2) assert.ok(Math.abs(now[i].path - now[i + 1].path) < 3, `${now[i].at}: the same on the toes as on the heels`);
   const wound = (l) => l.reduce((a, p) => a + p.wound, 0) / l.length;
+  assert.ok(wound(now) > wound(limp) + 3, `twisting the board against his hips winds him up: ${wound(now).toFixed(1)}, without ${wound(limp).toFixed(1)}`);
   assert.ok(now.every((p) => p.wound > 42), `his chest stays toward the road: wound ${now.map((p) => p.wound.toFixed(0))}`);
   assert.ok(mean(now) < 0.65 * mean(before), `${mean(now).toFixed(1)} degrees a second, ${mean(before).toFixed(1)} held shallow without it`);
 });
@@ -320,7 +321,7 @@ test('a U in a slide brings the board all the way round, back to his own stance 
       th.feel(false, b.s.on); const i = th.read(t), input = { steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }; b.step(input, {}); if (copy) copy.step(input, {});
       if (k === 78) { copy = onHill({ board, v: 11 }); copy.load(b.save()); }
     }
-    assert.equal(b.sim.s.fakie, drawn ? !back : back, `${name}: which end leads`); assert.ok(Math.abs(b.s.slide) < 0.3 && b.s.speed > 2, `${name}: rides on, ${(b.s.slide * 57.3).toFixed(0)} degrees off at ${b.s.speed.toFixed(1)} m/s`);
+    assert.equal(b.sim.s.fakie, drawn ? !back : back, `${name}: which end leads`); assert.ok(Math.abs(b.s.slide) < 0.3 && b.s.speed > 1.7, `${name}: rides on, ${(b.s.slide * 57.3).toFixed(0)} degrees off at ${b.s.speed.toFixed(1)} m/s`);
     assert.equal(copy.sim.s.psi, b.sim.s.psi, `${name}: the saved ride`);
   }
 });

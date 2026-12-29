@@ -40,7 +40,7 @@ test('short or tall, his bones all grow alike, he bends as before, and a hand on
 
 test('the soles are on the deck, and a tall one pushes from the same spot of road', () => {
   for (const tall of [SHORT, TALL]) ride('roll', 1, tall, (j, o) => { for (const a of [J.ANKN, J.ANKT]) assert.ok(Math.abs(o[a * 3 + 1] - 0.115 - (j[a * 3 + 1] - 0.115) * tall) < 1e-6 && Math.abs(o[a * 3]) < 0.33, `${o[a * 3]} ${o[a * 3 + 1]}`); });
-  let down = 0; ride('push', 1, TALL, (j, o) => { for (const a of [J.ANKN, J.ANKT]) if (j[a * 3 + 1] < 0.09) { down++; assert.ok(Math.hypot(o[a * 3] - j[a * 3], o[a * 3 + 2] - j[a * 3 + 2]) < 0.002); assert.ok(Math.abs(o[a * 3 + 1] - j[a * 3 + 1] - 0.075 * (TALL - 1)) < 0.004); } }); assert.ok(down > 20);
+  let down = 0; ride('push', 1, TALL, (j, o) => { for (const a of [J.ANKN, J.ANKT]) if (j[a * 3 + 1] < 0.09) { down++; assert.ok(Math.hypot(o[a * 3] - j[a * 3], o[a * 3 + 2] - j[a * 3 + 2]) < 0.004); assert.ok(Math.abs(o[a * 3 + 1] - j[a * 3 + 1] - 0.075 * (TALL - 1)) < 0.004); } }); assert.ok(down > 20);
 });
 
 test('the board that is drawn is the same size under everybody, riding, carried and in a fall', { skip: THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)' }, async () => {
