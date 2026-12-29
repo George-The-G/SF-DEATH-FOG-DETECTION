@@ -8,7 +8,7 @@ const CELL = 128, FIND = 20, BACK = 4.3, SIDE = 0.5;    // m: squares of the lis
 const WAY = [[0, -1], [1, 0], [0, 1], [-1, 0]];                   // the way of travel in (x, z): north, east, south, west
 const POLE = [0.23, 0.25, 0.24], HEAD = [0.035, 0.035, 0.03];
 export const STOP = { post: 0.09, low: 2.1, half: 0.45 };         // thickness of the post, height of the plate's lower edge, half the plate across
-const OVER = 1.2, ARM = 14, SHARE = 1.2, SAME = 3, CORNER = 2.5;                 // m: the shortest and longest arm, how near a pole of the wires takes over from a post, two sightings of one light, posts that are one
+const OVER = 1.2, ARM = 14, SHARE = 1.2, SAME = 3, CORNER = 2.5, APART = 1.5;                 // m: the shortest and longest arm, how near a pole of the wires takes over from a post, two sightings of one light, posts that are one, a stop sign beside a light
 export const LIGHT = { post: 0.18, high: 3.9, arm: 5.8, head: [0.46, 1.26], lamp: 0.33, walk: 0.44, walkAt: 2.5 };
 
 // @sec: shapes
@@ -27,11 +27,11 @@ export function stopFace() {
 export function signObject(o) {
   const at = [o.x, o.y, o.z], up = (h) => [o.x, o.y + h, o.z], foot = [o.x, o.foot, o.z];
   if (o.kind === 'stop') { const top = STOP.low + 2 * STOP.half; return { parts: [{ a: foot, b: up(top - 0.1), w: STOP.post, c: POLE, there: o.pole }, { a: up(STOP.low + 0.05), b: up(top), w: 0.03, c: POLE }], holds: { face: up(STOP.low + STOP.half) }, feet: [foot] }; }
-  const [hw, hh] = LIGHT.head, hang = o.lights.some((l) => l.over), drive = o.lights.some((l) => !l.walk && !l.over), tall = hang ? LIGHT.arm + 0.35 : drive ? LIGHT.high : LIGHT.walkAt + LIGHT.walk + 0.1;
+  const [hw, hh] = LIGHT.head, hang = o.lights.some((l) => l.over), drive = o.lights.some((l) => !l.walk && !l.over), arm = hang ? Math.max(-1, ...o.lights.map((l) => (l.over && Number.isFinite(l.over[2]) ? l.over[2] - o.y : l.over ? 0 : -1))) + LIGHT.arm : 0 /* over the highest street under its lights */, tall = hang ? arm + 0.35 : drive ? LIGHT.high : LIGHT.walkAt + LIGHT.walk + 0.1;
   const parts = [{ a: foot, b: up(tall), w: LIGHT.post, c: POLE, there: o.pole }], heads = [], holds = {};
   o.lights.forEach((l, i) => {
-    const w = l.walk ? LIGHT.walk : hw, h = l.walk ? LIGHT.walk : hh, p = l.over ? { x: l.over[0], y: o.y + LIGHT.arm - 0.55 - h / 2, z: l.over[1] } : { x: o.x - l.tx * (LIGHT.post + w) / 2, y: o.y + (l.walk ? LIGHT.walkAt : LIGHT.high - h), z: o.z - l.tz * (LIGHT.post + w) / 2 };
-    if (l.over) parts.push({ a: up(LIGHT.arm), b: [p.x, o.y + LIGHT.arm, p.z], w: 0.11, c: POLE }, { a: [p.x, p.y + h, p.z], b: [p.x, o.y + LIGHT.arm, p.z], w: 0.05, c: POLE });
+    const w = l.walk ? LIGHT.walk : hw, h = l.walk ? LIGHT.walk : hh, p = l.over ? { x: l.over[0], y: o.y + arm - 0.55 - h / 2, z: l.over[1] } : { x: o.x - l.tx * (LIGHT.post + w) / 2, y: o.y + (l.walk ? LIGHT.walkAt : LIGHT.high - h), z: o.z - l.tz * (LIGHT.post + w) / 2 };
+    if (l.over) parts.push({ a: up(arm), b: [p.x, o.y + arm, p.z], w: 0.11, c: POLE }, { a: [p.x, p.y + h, p.z], b: [p.x, o.y + arm, p.z], w: 0.05, c: POLE });
     parts.push({ a: [p.x, p.y, p.z], b: [p.x, p.y + h, p.z], w, c: HEAD, turn: l }); holds[`head${i}`] = [p.x, p.y + h / 2, p.z]; heads.push({ ...p, w, h, l });
   });
   return { parts, holds, feet: [foot], heads };
@@ -82,9 +82,9 @@ export function createSigns(world, data) {
     let best = null, D = SHARE * SHARE; for (const p of world.overhead ? world.overhead.near(x, z, SHARE + 0.1).poles : []) { const d = (p[0] - x) * (p[0] - x) + (p[2] - z) * (p[2] - z); if (d < D) { D = d; best = p; } } return best;
   }
   /** Stand one post: the first clear place of those offered, as { x, y, z, foot }. */
-  function stand(tries) {
+  function stand(tries, others = []) {
     for (let [x, z] of tries) if (clear(x, z)) {
-      const pole = shared(x, z); if (pole) [x, , z] = pole;
+      const pole = shared(x, z); if (pole) [x, , z] = pole; if (others.some((q) => hypot(q.x - x, q.z - z) < APART)) continue;
       world.surface(x, z, 0, 0, sf); const y = sf.y + (sf.kerb || 0), low = world.foot ? world.foot(x, z) : y;
       return { x, z, y, pole: !!pole, foot: Math.min(y, Number.isFinite(low) ? low : y) - ROOT };
     }
@@ -94,7 +94,7 @@ export function createSigns(world, data) {
   function stopAt(a) {
     const tries = [], right = a.atB ? 1 : -1;
     for (const extra of [0, 0.8, 1.6, -0.8, 2.6, 3.8, -1.6, 5, 6.5, -2.6, 8, 10]) { const s = Math.min(a.len, Math.max(0, g.nodeR[a.n] + BACK + extra)); for (const out of [SIDE, SIDE + 0.9, SIDE + 1.9]) { road.along(a.e, a.atB ? a.len - s : s, right * (a.hw + out), P); tries.push([P.x, P.z]); } }
-    const p = stand(tries); if (p) { stats.stops++; return { kind: 'stop', ...p, tx: a.tx, tz: a.tz, rx: -a.tz, rz: a.tx }; } return null;
+    const p = stand(tries, lightPosts(g.nodeGroup[a.n])); if (p) { stats.stops++; return { kind: 'stop', ...p, tx: a.tx, tz: a.tz, rx: -a.tz, rz: a.tx }; } return null;
   }
   /** Where the drivers of arm a look for a light: across the junction, on their right. all: the arms of the whole junction. */
   function farRight(a, all) {
@@ -104,7 +104,14 @@ export function createSigns(world, data) {
     for (const u of [0.8, 1.8, 0, 2.8, 4, -1, 5.5, 7, -2]) for (const v of [SIDE + 0.1, SIDE + 1, SIDE + 2.2, SIDE + 3.2]) tries.push([nx + a.tx * (far + u) + rx * (a.hw + v), nz + a.tz * (far + u) + rz * (a.hw + v)]);
     return tries;
   }
+  /** May an arm reach from a post to a light over the street? Not through a house, and there has to be street under the light, at the height of the post. */
+  function reaches(x, z, u, v) {
+    world.surface(x, z, 0, 0, sf); const y = sf.y, L = hypot(u - x, v - z); world.surface(u, v, 0, 0, sf, y); if (!sf.onRoad || Math.abs(sf.y - y) > 2.5) return false;
+    for (let d = 0.5; world.collide && d < L + 0.5; d += 0.5) { const k = Math.min(1, d / L); if (world.collide(x + (u - x) * k, z + (v - z) * k, 0.3, hit, y).hits) return false; }
+    return true;
+  }
   const onRoad = (x, z) => { world.surface(x, z, 0, 0, sf); return sf.onRoad; };
+  const under = (o, h) => { world.surface(h.x, h.z, 0, 0, sf, o.y); return sf.y; };
   const RING = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]];
   /** The posts of a whole junction. What photos show decides where the lights are, and which hang on an arm over the road: those photos show high up; a way in that no photo shows a light for gets one where the rule expects it. */
   function lightsOf(grp, walkers) {
@@ -113,7 +120,7 @@ export function createSigns(world, data) {
     /// One post for what hangs within CORNER of each other.
     const post = (tries, spare = false) => {
       const [x, z] = tries[0]; let best = null, D = CORNER * CORNER; for (const p of posts) { const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z); if (d < D) { D = d; best = p; } } if (best || spare) return best;
-      const p = stand(tries); if (!p) return null; for (const q of posts) if ((p.x - q.x) * (p.x - q.x) + (p.z - q.z) * (p.z - q.z) < 1) return q;
+      const p = stand(tries); if (!p) return null; for (const q of posts) if ((p.x - q.x) * (p.x - q.x) + (p.z - q.z) * (p.z - q.z) < CORNER * CORNER) return q;
       const o = { kind: 'light', ...p, lights: [] }; posts.push(o); stats.posts++; return o;
     };
     const add = (o, l) => { if (!o || o.lights.some((q) => !q.walk === !l.walk && !q.over === !l.over && q.tx * l.tx + q.tz * l.tz > 0.7)) return false; o.lights.push(l); return true; };
@@ -131,21 +138,24 @@ export function createSigns(world, data) {
       if (h.high && !onRoad(h.x, h.z)) for (let d = 0.5; d <= 6; d += 0.5) if (onRoad(h.x + a.tz * d, h.z - a.tx * d)) { h.x += a.tz * (d + 1.5); h.z -= a.tx * (d + 1.5); break; } // seen a little beside where it is: over the road, to the left of its post
       const up = h.high && onRoad(h.x, h.z), mine = kept.filter((q) => q.a === a && !q.walk); if (mine.length >= 4 || (up && mine.filter((q) => q.up).length >= 2)) continue;
       if (!up) { const o = post(round(h.x, h.z)); if (add(o, lamp(a))) { kept.push(h); stats.lights++; } continue; }
-      let foot = null, D = ARM; for (const along of [0, 2, -2, 4, -4]) if (!foot) for (const dir of [1, -1]) for (let d = OVER; d < D; d += 0.5) { const x = h.x - a.tz * d * dir + a.tx * along, z = h.z + a.tx * d * dir + a.tz * along; if (!clear(x, z)) continue; foot = [x, z]; D = d - 3; break; } // from the nearer side, rather from the drivers' right
-      const o = foot && post([foot]); if (add(o, { ...lamp(a), over: [h.x, h.z] })) { h.up = true; kept.push(h); stats.lights++; stats.arms++; }
+      let foot = null, D = ARM; for (const along of [0, 2, -2, 4, -4]) if (!foot) for (const dir of [1, -1]) for (let d = OVER; d < D; d += 0.5) { const x = h.x - a.tz * d * dir + a.tx * along, z = h.z + a.tx * d * dir + a.tz * along; if (!clear(x, z) || !reaches(x, z, h.x, h.z)) continue; foot = [x, z]; D = d - 3; break; } // from the nearer side, rather from the drivers' right
+      const o = foot && post([foot]); if (o && reaches(o.x, o.z, h.x, h.z) && add(o, { ...lamp(a), over: [h.x, h.z, under(o, h)] })) { h.up = true; kept.push(h); stats.lights++; stats.arms++; }
     }
     for (const a of all) if (!kept.some((q) => q.a === a && !q.walk)) { const o = post(farRight(a, all)); if (add(o, lamp(a))) { stats.lights++; stats.guessed++; } }
     for (const h of kept) if (h.walk) { const { a } = h, k = a.tx * h.tx + a.tz * h.tz < 0 ? -1 : 1, l = { ...lamp(a, a.tx * k, a.tz * k), walk: true }; if (add(post(round(h.x, h.z)), l)) stats.walks++; }
     return posts.filter((o) => o.lights.length);
   }
+  /** The posts of a junction with signals, worked out once; none if it has no signals. */
+  const lightPosts = (grp) => { let l = lights.get(grp); if (!l) lights.set(grp, l = signals.has(grp) ? lightsOf(grp, signals.get(grp)) : []); return l; };
   const armCode = (n, e) => { for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) if (g.nodeEdge[k] === e) return g.nodeArm[k]; return 0; };
-  const lit = new Set(), signed = new Set();
+  const lit = new Set(), signed = new Set(), lights = new Map(), signals = new Map();
+  for (const [x, z, walk] of data.signals) { const n = junction(x / 10, z / 10); if (n >= 0 && !signals.has(g.nodeGroup[n])) signals.set(g.nodeGroup[n], walk); }
   function cell(k) {
     let l = done.get(k); if (l) return l; done.set(k, l = []);
     for (const r of cells.get(k) || []) {
       const n = junction(r.x, r.z); if (n < 0) { stats.noJunction++; continue; }
       if (r.way < 0) { // a signal, once for the junction
-        const grp = g.nodeGroup[n]; if (lit.has(grp)) continue; lit.add(grp); l.push(...lightsOf(grp, r.walk));
+        const grp = g.nodeGroup[n]; if (lit.has(grp)) continue; lit.add(grp); l.push(...lightPosts(grp));
         continue;
       }
       const [wx, wz] = WAY[r.way], want = theirs[r.name]; let best = null, score = -Infinity;
@@ -162,7 +172,7 @@ export function createSigns(world, data) {
   world.signs = {
     stats,
     /** Forget where they stand: the poles of the wires have come (city/join.js), or changed. */
-    again() { done.clear(); lit.clear(); signed.clear(); for (const k of Object.keys(stats)) stats[k] = 0; },
+    again() { done.clear(); lit.clear(); signed.clear(); lights.clear(); for (const k of Object.keys(stats)) stats[k] = 0; },
     /** Every post within reach of a place. */
     near(x, z, reach) { const out = [], r2 = reach * reach; for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++) for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++) for (const o of cell(i * 65536 + j)) if ((o.x - x) * (o.x - x) + (o.z - z) * (o.z - z) < r2) out.push(o); return out; },
     /** 0 green, 1 yellow, 2 red for a street into a node, or -1: set by whoever runs the traffic (city/join.js). */

@@ -5,8 +5,8 @@ where: Playground only, the whole city
 date: 2026-12-29
 status: open
 how: Stop signs stand where the city's list has them. Traffic lights stand where street photos show them, on a post or on an arm over the street, with the lights for walkers; one set of rules builds them all. A lamp shows what the game's cars obey at that junction. Only for the eye, nothing collides.
-good: You see a junction coming on a hill, with the lights it really has. 9,833 stop signs at their real corners; 5,624 lights for drivers, 637 of them on arms, and 2,773 for walkers on 6,922 posts. Three drawing steps.
-bad: 1,748 lights (3 in 10) stand by rule, because no photo shows one for that way in. Some arms are wrong: of 12 picked at random, photos confirm 6 and contradict 3. 1,171 places had no free spot. Where the game's traffic has no lights the lamps flash. He rolls through the posts.
+good: You see a junction coming on a hill, with the lights it really has. 9,833 stop signs at their real corners; 5,611 lights for drivers, 636 of them on arms, and 2,764 for walkers on 6,694 posts. Three drawing steps.
+bad: 1,746 lights (3 in 10) stand by rule, because no photo shows one for that way in. Some arms are wrong: of 12 picked at random, photos confirm 6 and contradict 3. 1,172 places had no free spot. Where the game's traffic has no lights the lamps flash. He rolls through the posts.
 score: Placement, build-rule and determinism tests pass. No post stands on a street or off the ground. Not timed on a phone.
 looks: George on the first version, 2026-12-29: "That looks about right." He then asked for the real kinds of lights. He has not seen those yet.
 decision: George, 2026-12-29: yes to stop signs and traffic lights; generate the lights from a record of their places and kinds.
@@ -22,7 +22,7 @@ decision: George, 2026-12-29: yes to stop signs and traffic lights; generate the
 **Rules** (`game/world/signs.js`; nothing is kept by street number):
 1. A record finds the nearest junction within 20 m, a sign the way in that fits its direction of travel and street name.
 2. A stop sign stands at the stop line, beside the curb on the driver's right.
-3. A light seen low stands on a post there. One seen high over the street hangs on an arm from the nearer side, rather from the drivers' right. Lights within 2.5 m of each other share a post.
+3. A light seen low stands on a post there. One seen high over the street hangs on an arm from the nearer side, rather from the drivers' right. No arm goes through a house, and it hangs at its height above the highest street under its lights. Lights within 2.5 m of each other share a post; a stop sign keeps 1.5 m from it.
 4. A way in that no photo shows a light for gets one across the junction on the driver's right.
 5. No post on a street, in a house, on stairs or in a driveway or curb ramp; it moves along, and is left out if there is no free spot.
 6. Where a pole of the wires stands within 1.2 m, the sign or light hangs on that pole.

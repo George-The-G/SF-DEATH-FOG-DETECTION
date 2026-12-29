@@ -45,7 +45,7 @@ test('a light that photos show stands where they show it; one high over the stre
   // both seen by those who travel north, so they face south (180); the third is for walkers
   const w = crossing(), posts = createSigns(w, list({ heads: [[80, -90, 180, 0, 50], [20, -90, 180, 2, 40], [-80, -80, 180, 1, 30]] })).near(0, 0, 60), north = drivers(posts).filter(({ l }) => l.tz < -0.9);
   assert.equal(north.length, 2); const low = north.find(({ l }) => !l.over), high = north.find(({ l }) => l.over);
-  assert.ok(Math.hypot(low.o.x - 8, low.o.z + 9) < 0.1); assert.deepEqual(high.l.over, [2, -9]); assert.ok(high.o.x >= 6, 'the arm reaches from the drivers\' right');
+  assert.ok(Math.hypot(low.o.x - 8, low.o.z + 9) < 0.1); assert.deepEqual(high.l.over, [2, -9, 5]); assert.ok(high.o.x >= 6, 'the arm reaches from the drivers\' right');
   assert.equal(w.signs.stats.guessed, 3); assert.equal(posts.flatMap((o) => o.lights).filter((l) => l.walk).length, 1);
   for (const o of posts) assert.deepEqual(faults(signObject(o), () => 5.1), []);
 });
@@ -53,4 +53,12 @@ test('a sign hangs on a pole of the wires that stands there, once the poles have
   const w = crossing(), s = createSigns(w, list({ stops: [[0, 0, 0, 0]], signals: [] })), [before] = s.near(0, 0, 60); assert.ok(!before.pole);
   w.overhead = { near: () => ({ poles: [[before.x + 0.8, 4, before.z, 15, 0, 0, []]] }) }; s.again(); const [o] = s.near(0, 0, 60);
   assert.ok(o.pole && Math.abs(o.x - before.x - 0.8) < 1e-9); assert.ok(signObject(o).parts[0].there);
+});
+test('no arm through a house or too low over a higher street, no two posts on one spot', () => {
+  const high = [[20, -90, 180, 2, 40]], w = crossing(); w.collide = (x, z) => ({ hits: x > 5 && z < -6 || x < -5 && z < -6 ? 1 : 0 });
+  assert.equal(drivers(createSigns(w, list({ heads: high })).near(0, 0, 60)).filter(({ l }) => l.over).length, 0, 'houses on both corners');
+  const up = crossing(), flat = up.surface; up.surface = (x, z, a, b, o) => Object.assign(flat(x, z, a, b, o), { y: Math.abs(x) < 6 ? 6 : 5 }); const { o } = drivers(createSigns(up, list({ heads: high })).near(0, 0, 60)).find(({ l }) => l.over);
+  assert.ok(signObject(o).heads.find((h) => h.l.over).y - 6 > 3.9, 'measured from the street under it');
+  const posts = createSigns(crossing(), list({ stops: [[0, 0, 0, 0]], heads: [[80, 123, 180, 0, 50], [80, -90, 180, 0, 40], [99, -100, 270, 0, 30]] })).near(0, 0, 60);
+  for (const p of posts) for (const q of posts) if (p !== q) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) >= (p.kind === q.kind ? 2.5 : 1.5));
 });
