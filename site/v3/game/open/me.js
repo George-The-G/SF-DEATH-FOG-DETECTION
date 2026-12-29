@@ -2,7 +2,8 @@
    Bests and goals stay where ui/menu.js and ui/goals.js keep them; stars are counted from those, so earlier runs count too.
    No DOM. Storage may be missing, blocked or damaged; then you simply start fresh. */
 import { earned } from '../ui/goals.js';
-import { JACKETS, DECKS, gearOf, allowed, wearOf, rideOf, styleOf, lookOf, setupOf, DRAWN, BOARDS } from './gear.js';
+import { DRAWN_AS, builtOf, JACKETS, DECKS, gearOf, allowed, wearOf, rideOf, styleOf, lookOf, setupOf, DRAWN, BOARDS } from './gear.js';
+import { createGarage } from './garage.js';
 import { FEEL, FEEL_KEYS, feelOf, LIKED } from '../render/feel.js';
 export { JACKETS, DECKS };
 
@@ -28,8 +29,10 @@ export function createMe({ storage = null, levels = [], modes = [], away = false
   const o = read(KEY) || {}, at = o.at && [o.at.x, o.at.z, o.at.h].every(Number.isFinite) ? { x: o.at.x, z: o.at.z, h: o.at.h } : null;
   const viewOf = (v, or = {}) => Object.fromEntries(VIEW_KEYS.map((k) => [k, Math.min(1, Math.max(-1, num(v?.[k], or[k] || 0)))])), moved = VIEW_KEYS.some((k) => num(o.view?.[k])), start = fast || o.fastView ? viewOf(o.fastView || (moved ? o.view : LIKED), LIKED) : undefined; // who had set the camera before keeps it
   const me = { v: 1, feel: feelOf(o.feel), view: viewOf(o.view), fastView: start, look: { jacket: known(JACKETS, o.look?.jacket), deck: known(DECKS, o.look?.deck), stance: known(STANCES, o.look?.stance), wheels: Math.min(1, count(o.look?.wheels ?? WHEELS)) }, board: { steer: Math.min(STEER[1], Math.max(STEER[0], num(o.board?.steer, BOARD.steer))) }, gear: gearOf(o.gear), metres: count(o.metres), drifts: count(o.drifts), bestCombo: count(o.bestCombo), rides: count(o.rides), finished: count(o.finished), at };
-  const seen = () => (real && DRAWN[me.gear.setup] ? { ...me.gear, board: DRAWN[me.gear.setup] } : me.gear);
+  const seen = () => (real && garage.riding ? { ...me.gear, board: DRAWN_AS[garage.riding.shape] } : real && DRAWN[me.gear.setup] ? { ...me.gear, board: DRAWN[me.gear.setup] } : me.gear);
+  const garage = createGarage(o.garage, () => { wears = null; api.save(); }); me.garage = garage.data;
   let wears = null, moves = null; // worked out when first asked for, and again after a change: the drawing asks every frame
+  const dressed = () => { const w = wearOf(seen()); if (real && garage.riding) w.kit.built = builtOf(garage.riding, garage.lb); return w; }; // built: his own board, drawn as he measured it
   const api = {
     get data() { return me; },
     /// True the first time somebody plays on this device.
@@ -68,19 +71,21 @@ export function createMe({ storage = null, levels = [], modes = [], away = false
     /// Set it. False when it still needs stars.
     choose(key, v) {
       if (key === 'stance') api.setStance(v); else if (key === 'wheels') api.setWheels(v); else if (key === 'jacket' || key === 'deck') return api.wear(key, v);
-      else if (key in me.gear) { me.gear[key] = allowed(key, v); if (key === 'board') me.gear.trucks = BOARDS.find((b) => b[0] === me.gear.board)[2]; wears = moves = null; api.save(); }
+      else if (key in me.gear) { if (key === 'setup') garage.leave(); me.gear[key] = allowed(key, v); if (key === 'board') me.gear.trucks = BOARDS.find((b) => b[0] === me.gear.board)[2]; wears = moves = null; api.save(); }
       return true;
     },
     /// Everything the drawing of this skater needs, put on p: colours and kit.
-    dressUp(p) { p.color = api.color; p.deck = api.deck; return Object.assign(p, wears ||= wearOf(seen())); },
+    dressUp(p) { p.color = api.color; p.deck = api.deck; return Object.assign(p, wears ||= dressed()); },
     /// The same, to be kept with a clip.
-    get outfit() { return { ...(wears ||= wearOf(seen())), style: api.style }; },
+    get outfit() { return { ...(wears ||= dressed()), style: api.style }; },
     /// How they look, for the others online (lookOf in gear.js).
     get look() { return lookOf({ ...seen(), ...me.look }); },
     /// How they move, for createPose. The same object until something changes.
     get style() { return moves ||= styleOf(me.gear); },
-    /// The realistic skater's board, { preset }.
-    get setup() { return setupOf(me.gear); },
+    /// The boards he built (garage.js).
+    garage,
+    /// The realistic skater's board, { preset, own }: own { build, lb } is the one he built and what he weighs, null for a ready-made one under its own rider.
+    get setup() { return { ...setupOf(me.gear), own: garage.own }; },
     /// What the ride has to know, as fields of body.s.
     get ride() { return { stance: api.stance, slick: me.look.wheels, ...rideOf(me.gear) }; },
   };
