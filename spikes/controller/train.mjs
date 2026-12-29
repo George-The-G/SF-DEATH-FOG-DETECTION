@@ -14,9 +14,10 @@ import { availableParallelism } from 'node:os';
 
 const SIZE = process.env.TENSE === '0' ? BASE : ALL; // TENSE=0: he can't tense or loosen himself, for comparing
 const noise = (seed) => { const r = rng(seed), n = new Float64Array(SIZE); for (let i = 0; i < SIZE; i++) n[i] = Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(2 * Math.PI * r()); return n; };
+const BOLD = 3, step = (i) => (i < BASE ? 1 : BOLD); // his tension matters less than where he puts his weight, so he tries bigger changes of it
 if (!isMainThread) {
   parentPort.on('message', ({ p, sigma, seeds, slides, bal, mix }) => {
-    const out = seeds.map((sd) => { const e = noise(sd), f = [1, -1].map((g) => { const w = p.map((x, i) => x + g * sigma * e[i]); let c = 0; for (const q of slides) c += ride(practiceSlide(q, mix), w, null, { bal }).cost; return c / slides.length; }); return [sd, f[0], f[1]]; });
+    const out = seeds.map((sd) => { const e = noise(sd), f = [1, -1].map((g) => { const w = p.map((x, i) => x + g * sigma * step(i) * e[i]); let c = 0; for (const q of slides) c += ride(practiceSlide(q, mix), w, null, { bal }).cost; return c / slides.length; }); return [sd, f[0], f[1]]; });
     parentPort.postMessage(out);
   });
 } else {
@@ -38,7 +39,7 @@ if (!isMainThread) {
     const all = res.flatMap(([, a, b]) => [a, b]).sort((a, b) => a - b), rank = (c) => all.indexOf(c) / (all.length - 1) - 0.5, grad = new Float64Array(SIZE);
     for (const [sd, a, b] of res) { const e = noise(sd), k = rank(a) - rank(b); for (let i = 0; i < SIZE; i++) grad[i] += k * e[i]; }
     const lr = 0.03 * (1 - 0.7 * g / ROUNDS);
-    for (let i = 0; i < SIZE; i++) { const gr = grad[i] / PAIRS / SIGMA * 0.1 + 0.0005 * p[i]; m[i] = 0.9 * m[i] + 0.1 * gr; v[i] = 0.99 * v[i] + 0.01 * gr * gr; p[i] -= lr * (m[i] / (1 - 0.9 ** g)) / (Math.sqrt(v[i] / (1 - 0.99 ** g)) + 1e-8); }
+    for (let i = 0; i < SIZE; i++) { const gr = grad[i] / PAIRS / SIGMA * 0.1 + 0.0005 * p[i]; m[i] = 0.9 * m[i] + 0.1 * gr; v[i] = 0.99 * v[i] + 0.01 * gr * gr; p[i] -= lr * step(i) * (m[i] / (1 - 0.9 ** g)) / (Math.sqrt(v[i] / (1 - 0.99 ** g)) + 1e-8); }
     if (g % 40 === 0) console.log(g, ((Date.now() - t0) / 1000).toFixed(0) + 's', 'balance weight', bal.toFixed(1), 'mean cost', (all.reduce((a, b) => a + b, 0) / all.length).toFixed(3));
   }
   if (g < ROUNDS) { writeFileSync(HALF, JSON.stringify({ what, g, p: [...p], m: [...m], v: [...v] })); console.log('stopped at round', g); process.exit(0); }

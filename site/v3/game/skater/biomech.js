@@ -159,12 +159,12 @@ export const CHEST = { on: 0, hips: 1.1, tall: 0.42, low: 0.1, settle: 3.5, open
 
 /** How tense he is, on trial with CHEST: his style (cfg.damp) is what he falls back to, and he tenses or loosens his legs, waist and arms around it as he sees fit (slide_sense.js), each from -1, limp, to 1, braced.
     A braced joint answers harder and settles sooner, a loose one gives. quick: how much of a new tension his muscles take up in a tick; hard: how much stiffer fully braced; most: and how much more he then damps; least: what is
-    left of both when he is limp; effort: W it costs to brace legs, waist and arms, muscles working against each other; crisp: from this style on he doesn't only settle, he is stiffer too, or he would be slow instead of locked in.
+    left of both when he is limp; effort: W it costs to brace legs, waist and arms, muscles working against each other. Style only damps: stiffer as well, his hands shook more, not less.
     road: share of a sudden bump or dip that his legs, at his style, hand straight on to the rest of him; braced they hand on all of it and hold the board more exactly, loose they fold and the wheels stay evenly loaded; used: how much of the new push of the road he has got used to in a tick [ASSUMED]. */
-export const TENSE = { quick: 0.18, hard: 0.9, most: 1.2, least: 0.45, effort: [140, 70, 50], crisp: 1.4, road: 0.55, used: 0.06 };
+export const TENSE = { quick: 0.18, hard: 0.9, most: 1.2, least: 0.45, effort: [140, 70, 50], road: 0.55, used: 0.06 };
 const feel = [1, 1], braced = (t, more) => 1 + t * (t > 0 ? more : 1 - TENSE.least);
 /** How hard joints hold (o[0]) and how they settle (o[1]) at this style and tension. */
-export function braceAt(o, damp, t) { o[0] = (1 + Math.max(0, damp - TENSE.crisp)) * braced(t, TENSE.hard); o[1] = damp * braced(t, TENSE.most); return o; }
+export function braceAt(o, damp, t) { o[0] = braced(t, TENSE.hard); o[1] = damp * braced(t, TENSE.most); return o; }
 
 /** Default continuous Pose Intent (from phone thumb.intent(), keyboard/gamepad, or calibration spline). */
 export const ZERO_INTENT = Object.freeze({

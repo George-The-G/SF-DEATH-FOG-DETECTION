@@ -19,9 +19,9 @@ const riders = (await Promise.all([load('now'), load('new')])).map((m) => {
   const room = m.R.makeRoom(THREE), ents = m.E.createEntities({ THREE, scene: room.scene, groundAt: () => 0, maxSkaters: 2, maxFar: 1, maxVehicles: 1, morePoses: true });
   return { ...m, room, ents, cam: new THREE.PerspectiveCamera(30, 1, 0.1, 60), body: null, th: null, pose: {}, facing: 0, say: $(m.d === 'now' ? 'sa' : 'sb') };
 });
-let damp = 1, show = 'Glove down', T = 0, owed = 0, rate = 1, still = false, yaw = 0.55, up = 0.2, hand = null, knock = 0, wait = 0; const env = { tick: 0, wetMinute: 0, cars: null };
+let damp = 1, show = 'Glove down', T = 0, owed = 0, rate = 1, still = false, yaw = 0.55, up = 0.2, hand = null, knock = 0, wait = 0, bad = false; const env = { tick: 0, wetMinute: 0, cars: null };
 function fresh() {
-  T = 0; wait = 0; for (const r of riders) { r.body = r.P.createBody(world(), 'skater'); r.body.setPreset?.('ryan_zm1'); r.body.s.stance = 1; r.body.s.skill = 0.7; if (r.d === 'new') r.body.s.damp = damp; r.body.place(0, 0, 0, SHOW[show]?.v || 12); r.th = r.H.newThumb(); r.th.size(W, H, 590, 1); r.th.stance = 1; r.pose = {}; r.down = false; r.facing = 0; r.ents.clear(); }
+  T = 0; wait = 0; for (const r of riders) { r.body = r.P.createBody(world(), 'skater'); r.body.setPreset?.('ryan_zm1'); r.body.s.stance = 1; r.body.s.skill = 0.7; if (r.d === 'new') r.body.s.damp = damp; r.body.place(0, 0, 0, SHOW[show]?.v || 12); r.th = r.H.newThumb(); r.th.size(W, H, 590, 1); r.th.stance = 1; r.pose = {}; r.down = false; r.at = 0; r.facing = 0; r.ents.clear(); }
 }
 function tick() {
   T += DT * 1000; env.tick++; const ex = SHOW[show]; let at = null;
@@ -32,6 +32,7 @@ function tick() {
     r.th.feel(s.air > 0, s.on); const i = r.th.read(T), v = ex?.v || 12; if (!s.on && s.speed > 0.3) { const k = 1 + Math.max(-0.01, Math.min(0.03, (v - s.speed) * 0.02)); s.vx *= k; s.vz *= k; } // no hill here: between slides something keeps him going
     if (knock === 1 && r.d === 'new') r.body.sim.bio.s.f1V += 14; // somebody hits his back arm forward
     r.body.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: r.th.intent(T, s.speed) }, env);
+    if (bad) { const at = r.at = (r.at || 0) + s.speed * DT, k = at % 38; r.body.sim.s.bears *= Math.max(0.1, 1 + 0.35 * (0.6 * Math.sin(3 * at) + 0.6 * Math.sin(1.3 * at + 2) + (k < 0.6 ? 2 : k < 1.4 ? -1.2 : 0))); } // the same bumps and cracks he practises on (shaken in spikes/controller/practice.mjs)
     if (s.speed < 1 && !s.on) wait++;
   }
   if (knock) knock = 0; if (wait > 120) fresh();
@@ -61,10 +62,11 @@ const mark = () => { for (const [n, b] of picks) b.setAttribute('aria-pressed', 
 for (const n of Object.keys(SHOW)) picks.push([n, button(n, () => { show = n; mark(); fresh(); })]);
 $('damp').oninput = (e) => { damp = +e.target.value; $('dampsay').textContent = (1.05 * damp).toFixed(2); for (const r of riders) if (r.d === 'new' && r.body) r.body.s.damp = damp; };
 const slow = button('Slow motion', () => { rate = rate === 1 ? 0.25 : 1; slow.setAttribute('aria-pressed', String(rate < 1)); }); slow.setAttribute('aria-pressed', 'false');
+const road = button('Bad road', () => { bad = !bad; road.setAttribute('aria-pressed', String(bad)); fresh(); }); road.setAttribute('aria-pressed', 'false');
 button('Knock his back arm', () => { knock = 1; knocked = 1; }, 'knock');
 const pt = (e) => { const q = pad.getBoundingClientRect(), k = Math.min(1, q.height / 230); return [(e.clientX - q.left - hand0[0]) / k, -(e.clientY - q.top - hand0[1]) / k]; }; let hand0 = [0, 0];
 pad.addEventListener('pointerdown', (e) => { const q = pad.getBoundingClientRect(); pad.setPointerCapture(e.pointerId); hand0 = [e.clientX - q.left, e.clientY - q.top]; if (show) { show = ''; mark(); fresh(); } hand = [0, 0]; });
 pad.addEventListener('pointermove', (e) => { if (hand) hand = pt(e); }); for (const n of ['pointerup', 'pointercancel']) pad.addEventListener(n, () => { hand = null; });
 let turn = null; renderer.domElement.addEventListener('pointerdown', (e) => { turn = [e.clientX, e.clientY]; renderer.domElement.setPointerCapture(e.pointerId); }); renderer.domElement.addEventListener('pointermove', (e) => { if (!turn) return; yaw += (e.clientX - turn[0]) * 0.008; up = Math.max(0.03, Math.min(1.3, up + (e.clientY - turn[1]) * 0.006)); turn = [e.clientX, e.clientY]; }); for (const n of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(n, () => { turn = null; });
-window.__page = { riders, hold(v) { still = v; }, go(n, ms) { show = n; mark(); fresh(); still = true; while (T < ms) { tick(); riders.forEach((r, i) => draw(r, i, DT)); } }, look(y, u) { yaw = y; up = u; }, knock() { knock = knocked = 1; } };
+window.__page = { riders, hold(v) { still = v; }, go(n, ms) { show = n; mark(); fresh(); still = true; while (T < ms) { tick(); riders.forEach((r, i) => draw(r, i, DT)); } }, look(y, u) { yaw = y; up = u; }, knock() { knock = knocked = 1; }, bad(v) { bad = v; } };
 mark(); fresh(); requestAnimationFrame(frame);
