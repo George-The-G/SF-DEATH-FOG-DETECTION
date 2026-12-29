@@ -15,6 +15,8 @@ function kicked(shape, L, flat, x) { if (shape === 'none' || (shape === 'single'
 
 /** How far the wood lies below its place at the trucks (mm, negative), x along the deck: the micro drop's step, and rocker, which hangs between the trucks. inner: the closest bolts. */
 const step = (x) => Math.min(1, Math.max(0, x)), sag = (b, inner, x) => { const a = Math.abs(x), t = step((inner - STEP - a) / 10 + 0.5); return -b.micro * t * t * (3 - 2 * t) - (a < inner - 12 ? b.rocker * Math.cos((Math.PI * a) / (2 * (inner - 12))) ** 2 : 0); };
+/** How far out the core sits in its wheel, from the middle (mm). It stays at the end of the hanger, so an inset wheel reaches in over that. */
+const setOf = (w) => { const wide = Math.max(w.width, w.patch); return (-w.core / 100) * Math.max(0, (wide - Math.min(w.coreW, wide - 2)) / 2 - 1); };
 /** How high the wood stands across the deck, over its middle: v from -1 to 1. */
 const across = { radial: (v) => v * v, tub: (v) => Math.max(0, (Math.abs(v) - 0.45) / 0.55) ** 1.6, w: (v) => Math.max(0, (Math.abs(v) - 0.4) / 0.6) ** 1.6 + 0.3 * Math.exp(-((v / 0.16) ** 2)) - 0.3 };
 /* a sole, seen from above, toes to +y; mm */
@@ -59,7 +61,7 @@ export function createBoard(THREE) {
       const t = b[e], pad = t.riser * EIGHTH, m = hw[e], dir = e === 'front' ? 1 : -1, x0 = dir * bolt(e), a = (t.angle * Math.PI) / 180, s = Math.sin(a), k = Math.cos(a), P = (x, y, z = 0) => [x0 + dir * x, b.flush - 5.5 - y, z], tall = Math.max(t.bs.high, t.rs.high);
       const hub = [t.kpo + t.kpb * s, pad + t.bpa + t.kpb * k], along = (n) => P(hub[0] + n * s, hub[1] + n * k), kp = [dir * s, -k, 0], axle = [m.dxAxle * 1000, m.rideHeight * 1000], cup = [hub[0] - t.piv * k, hub[1] + t.piv * s], inward = (n) => P(cup[0] - n * k, cup[1] + n * s);
       ends[e] = dir * 1000 * (e === 'front' ? hw.lf : hw.lr) * MM;
-      geo[e] = { P, hub, along, kp, axle, cup, a, s, k, pad, t, tall, dir, x0, zc: (m.trackWidth * 1000) / 2, R: b.wheels.dia / 2 };
+      geo[e] = { P, hub, along, kp, axle, cup, a, s, k, pad, t, tall, dir, x0, zc: (m.trackWidth * 1000) / 2 - Math.max(0, setOf(b.wheels)), R: b.wheels.dia / 2 };
       // what is screwed to the deck: riser, plate, the seat of the kingpin, the cup of the pivot
       tag = { part: 'deck', end: e }; if (pad > 0) block(group, ...P(27, pad / 2), 82, pad, 56, dark); tag = { part: 'trucks', end: e }; block(group, ...P(27, pad + 3), 80, 6, 54, metal);
       const seat = -(t.gap / 2 + t.bs.high + 3), C = t.cupDia / 2, rubber1 = (duro, soft, hard1) => new T.Color().setHSL(0.13 - 0.13 * Math.min(1, Math.max(0, (duro - soft) / (hard1 - soft))), 0.85, 0.5).getHex(); rod(group, P(t.kpo - 0.2 * t.kpb * s, pad + 4), along(seat), 17, 15, metal);
@@ -79,7 +81,7 @@ export function createBoard(THREE) {
       trucks.push({ turn, axis: new T.Vector3(dir * k, s, 0), cos: k * dir });
       const A = P(...axle), half = t.hanger / 2, ring = t.gap / 2; turned(inner, [[6, -ring], [14.6, -ring], [14.6, -ring - t.seatDepth], [16.2, -ring - t.seatDepth], [17, 0], [16.2, ring + t.seatDepth], [14.6, ring + t.seatDepth], [14.6, ring], [6, ring]], mid, kp, metal); rod(inner, inward(t.cupDepth - 1), mid, Math.max(3, C - 4), 9, metal);
       for (const z of [-1, 1]) { rod(inner, [A[0], A[1], 0], [A[0], A[1], z * half], 10.5, 8, metal); rod(inner, mid, [A[0], A[1], z * half * 0.5], 10, 7, metal); rod(inner, P(...cup), [A[0], A[1], z * half * 0.3], 7, 7, metal); }
-      const w = b.wheels, R = w.dia / 2, lip = Math.max(0.6, Math.min(w.lipR, R * 0.3)), wide = Math.max(w.width, w.patch), side1 = Math.max(0.5, (wide - w.patch) / 2), zc = (m.trackWidth * 1000) / 2, core = Math.min(w.coreDia / 2, R - 8), coreW = Math.min(w.coreW, wide - 2), set1 = (-w.core / 100) * Math.max(0, (wide - coreW) / 2 - 1), end = zc + set1 + coreW / 2; rod(inner, [A[0], A[1], -end - 5], [A[0], A[1], end + 5], 4, 4, steel);
+      const w = b.wheels, R = w.dia / 2, lip = Math.max(0.6, Math.min(w.lipR, R * 0.3)), wide = Math.max(w.width, w.patch), side1 = Math.max(0.5, (wide - w.patch) / 2), zc = geo[e].zc, core = Math.min(w.coreDia / 2, R - 8), coreW = Math.min(w.coreW, wide - 2), set1 = setOf(w), end = zc + set1 + coreW / 2; rod(inner, [A[0], A[1], -end - 5], [A[0], A[1], end + 5], 4, 4, steel);
       tag = { part: 'wheels', end: e }; for (const z of [-1, 1]) {
         const see = (m, part = '') => { const c = kept(`${e}${z} ${m.uuid}`, () => m.clone()); (veil[`${e}${z}${part}`] ||= []).push(c); return c; };
         const o = [A[0], A[1], z * zc], h = wide / 2, flat1 = h - side1, hubs = z * set1, bar = [[core, -h + 5], [R * 0.72, -h + 1], [R - lip, -h], [R - lip * 0.3, -h + side1 * 0.4], [R, -flat1], [R, flat1], [R - lip * 0.3, h - side1 * 0.4], [R - lip, h], [R * 0.72, h - 1], [core, h - 5]];
@@ -122,8 +124,9 @@ export function createBoard(THREE) {
       case 'cupDuro': return { lines: [], at: P(...cup) };
       case 'hanger': return one(P(axle[0], axle[1] + 16, -t.hanger / 2), P(axle[0], axle[1] + 16, t.hanger / 2));
       case 'wheel': return one(P(axle[0], axle[1] - R, zc + b.wheels.patch / 2 + 6), P(axle[0], axle[1] + R, zc + b.wheels.patch / 2 + 6));
-      case 'wheelW': case 'lipR': case 'lip': return one(P(axle[0], axle[1] + R + 4, zc - wide / 2), P(axle[0], axle[1] + R + 4, zc + wide / 2));
-      case 'core': case 'coreW': { const cw = Math.min(w.coreW, wide - 2), m = zc + (-w.core / 100) * Math.max(0, (wide - cw) / 2 - 1), q = (z) => P(axle[0], axle[1] - Math.min(w.coreDia / 2, R - 8) - 3, z); return { ...one(q(m - cw / 2), q(m + cw / 2)), dashes: [[P(axle[0], axle[1] - R - 3, zc - wide / 2), P(axle[0], axle[1] - R - 3, zc + wide / 2)]] }; }
+      case 'lipR': case 'lip': return one(P(axle[0], axle[1] + R + 4, zc + wide / 2 - Math.max(1, w.lipR)), P(axle[0], axle[1] + R + 4, zc + wide / 2)); // the edge alone
+      case 'wheelW': return one(P(axle[0], axle[1] + R + 4, zc - wide / 2), P(axle[0], axle[1] + R + 4, zc + wide / 2));
+      case 'core': case 'coreW': { const cw = Math.min(w.coreW, wide - 2), m = zc + setOf(w), q = (z) => P(axle[0], axle[1] - Math.min(w.coreDia / 2, R - 8) - 3, z); return { ...one(q(m - cw / 2), q(m + cw / 2)), dashes: [[P(axle[0], axle[1] - R - 3, zc - wide / 2), P(axle[0], axle[1] - R - 3, zc + wide / 2)]] }; }
       case 'coreDia': { const c = Math.min(w.coreDia / 2, R - 8), z = zc + wide / 2 + 4; return one(P(axle[0], axle[1] - c, z), P(axle[0], axle[1] + c, z)); }
       case 'patch': return one(P(axle[0], axle[1] + R + 4, zc - b.wheels.patch / 2), P(axle[0], axle[1] + R + 4, zc + b.wheels.patch / 2));
       default: return null;

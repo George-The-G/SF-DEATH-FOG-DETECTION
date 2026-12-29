@@ -158,3 +158,15 @@ test('what no ride knows yet is kept and drawn, says so, and changes nothing in 
   bench.click({ dataset: { b: 'lip', at: 'wheels', v: 'round' } }); assert.equal(q().wheels.lipR, 9); go('patch', 'wheels'); assert.ok(q().wheels.width >= q().wheels.patch);
   const old = W.freshBuild('single'), low = structuredClone(old); low.micro = 4; low.flush = 3; const deckAt = (b) => W.facts(b).hw.deck.deckHeight; near(deckAt(old) - deckAt(low), 0.007, 1e-9, 'a drop and a flush mount lower him');
 });
+
+test('no setting that says it is not in the ride yet changes the ride, at either end of its slider', async () => {
+  const { createBench } = await import('../../site/v3/game/open/bench.js');
+  for (const wide of [28, 44, 65, 75]) {
+    const garage = createGarage(null), bench = createBench({ garage, redraw() {} }); bench.click({ dataset: { do: 'new' } }); bench.tap({ shape: 'double' }); const q = () => garage.bench.build, put = (b, at, value) => bench.input({ dataset: { b, at }, value: String(value) }, true);
+    put('patch', 'wheels', wide); assert.equal(q().wheels.patch, wide); const was = W.pack(q()), lists = [['', W.DECK], ['wheels', W.WHEELS], ...['front', 'rear'].flatMap((e) => [[e, W.MEASURES], [`${e}.bs`, W.BUSHING], [`${e}.rs`, W.BUSHING]])]; let n = 0;
+    for (const [at, list] of lists) for (const f of list) if (f.soon) { for (const v of f.list ? f.list.map((x) => x[0]) : [f.min, f.max]) { if (f.list) bench.click({ dataset: { b: f.key, at, v } }); else put(f.key, at, v); assert.deepEqual(W.pack(q()), was, `${at} ${f.key} ${v}`); n++; } }
+    assert.ok(n > 50); assert.ok(q().wheels.width >= wide);
+  }
+  const garage = createGarage(null), bench = createBench({ garage, redraw() {} }); bench.click({ dataset: { do: 'new' } }); bench.tap({ shape: 'double' }); const w = () => garage.bench.build.wheels, put = (b, v) => bench.input({ dataset: { b, at: 'wheels' }, value: String(v) }, true);
+  put('patch', 65); put('width', 70); put('patch', 75); assert.equal(w().width, 75); put('patch', 40); assert.equal(w().width, 45); put('patch', 65); assert.equal(w().width, 70, 'there and back is where it was');
+});

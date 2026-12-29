@@ -37,7 +37,7 @@ export const about = (b) => `${facts(b).axles.toFixed(1)} in · ${n1(b.front.ang
 
 /** away(): is he online, where boards of one's own stay at home? */
 export function createBench({ garage, redraw, away = () => false }) {
-  let view = 'boards', part = 'trucks', end = 'front', lean = 10, doubt = '', root = null, held = null, rest = null; const opened = new Set(['contour', 'bs', 'rs', 'urethane', 'core']); // rest: for the length of the deck (setDeck). view: 'boards' | 'new' | 'bench'. held: the setting that was touched last, { key, path }, for the picture. doubt: what a second tap confirms
+  let view = 'boards', part = 'trucks', end = 'front', lean = 10, doubt = '', root = null, held = null, rest = null, rim = null; const opened = new Set(['contour', 'bs', 'rs', 'urethane', 'core']); // rest: for the length of the deck (setDeck). rim: how much wider than its patch the wheel was before the patch was moved. view: 'boards' | 'new' | 'bench'. held: the setting that was touched last, { key, path }, for the picture. doubt: what a second tap confirms
   const B = () => garage.bench.build;
 
   // @sec: rows
@@ -81,14 +81,15 @@ export function createBench({ garage, redraw, away = () => false }) {
   }
   const field = (path, key) => (key === 'lean' ? LEAN : key === 'lb' ? LB : (path === 'wheels' ? WHEELS : path === '' ? DECK : path.includes('.') ? BUSHING : [...TRUCK, ...MEASURES, ...STACK]).find((f) => f.key === key));
   /* what follows from it: other lips are another edge, a wider tread a wider wheel, and tall bushings are tall */
-  function along(o, key, was) {
-    const w = (v) => fit(WHEELS.find((f) => f.key === 'width'), v, v); if (key === 'lip') Object.assign(o, lipped(o)); if (key === 'patch') o.width = Math.max(o.patch, w(o.width + o.patch - was)); if (key === 'width') o.patch = Math.min(o.patch, o.width);
+  function along(o, key, was0) {
+    const past = rim; rim = null; if (key === 'lip') { Object.assign(o, lipped(o)); o.width = Math.max(o.patch, o.width); }
+    if (key === 'patch') { rim = past ?? was0.width - was0.patch; o.width = Math.min(WHEELS.find((f) => f.key === 'width').max, o.patch + rim); } if (key === 'width') o.width = Math.max(o.patch, o.width); // the ride knows only the patch, so the width gives way
     if (key === 'tall') o.bs.high = o.rs.high = HIGH[o.tall];
   }
   function set(path, key, v) {
     if (key === 'lean') { lean = v; return; } if (key === 'lb') { garage.setWeight(v); return; }
     const b = cleanBuild(B()), o = path.split('.').filter(Boolean).reduce((q, k) => q[k], b), f = field(path, key), to = fit(f, v, get(path, key));
-    if (key === 'height') o.bpa = withHeight(o, to); else if (path === '') { if (key === 'length') rest ??= b.length - b.wb; else rest = null; setDeck(b, key, typeof to === 'number' ? Math.round(to * 1000) / 1000 : to, rest ?? undefined); } else { const was = o[key]; o[key] = typeof to === 'number' ? Math.round(to * 100) / 100 : to; along(o, key, was); } garage.put(b);
+    if (key === 'height') o.bpa = withHeight(o, to); else if (path === '') { if (key === 'length') rest ??= b.length - b.wb; else rest = null; rim = null; setDeck(b, key, typeof to === 'number' ? Math.round(to * 1000) / 1000 : to, rest ?? undefined); } else { const was = { ...o }; o[key] = typeof to === 'number' ? Math.round(to * 100) / 100 : to; along(o, key, was); } garage.put(b);
   }
 
   // @sec: views
@@ -137,9 +138,9 @@ export function createBench({ garage, redraw, away = () => false }) {
     html() { if (view === 'bench' && !garage.bench) view = 'boards'; return view === 'bench' ? bench() : view === 'new' ? start() : boards(); },
     foot: () => (view === 'boards' ? null : `${act('boards', 'Your boards')}${view === 'bench' ? `<button type="button" class="df-btn primary" data-do="save"${garage.dirty ? '' : ' disabled'}>Save board</button>` : ''}`),
     /// Back to the list, when the page or the tab is left. What is on the bench stays there.
-    home() { held = rest = null; if (view !== 'boards') DO.boards(); doubt = ''; },
+    home() { held = rest = rim = null; if (view !== 'boards') DO.boards(); doubt = ''; },
     click(b) {
-      const d = b.dataset; if (d.do) { held = rest = null; if (DO[d.do](d.v) !== true) doubt = ''; redraw(`[data-do="${d.do}"]${d.v ? `[data-v="${d.v}"]` : ''}`, ['part', 'end'].includes(d.do) ? 'part' : ['same', 'fit', 'undo', 'delete', 'ride'].includes(d.do) || doubt ? '' : 'top'); return true; }
+      const d = b.dataset; if (d.do) { held = rest = rim = null; if (DO[d.do](d.v) !== true) doubt = ''; redraw(`[data-do="${d.do}"]${d.v ? `[data-v="${d.v}"]` : ''}`, ['part', 'end'].includes(d.do) ? 'part' : ['same', 'fit', 'undo', 'delete', 'ride'].includes(d.do) || doubt ? '' : 'top'); return true; }
       if (!d.b) return false; touch(b); const f = field(d.at, d.b);
       if (d.v !== undefined) { set(d.at, d.b, d.v); redraw(`[data-b="${d.b}"][data-at="${d.at}"][data-v="${d.v}"]`); return true; }
       const v = get(d.at, d.b) + d.by * f.step; set(d.at, d.b, Math.min(f.max, Math.max(f.min, Math.round(v / f.step) * f.step))); if (garage.bench) fresh(); else redraw(`[data-b="${d.b}"][data-by="${d.by}"]`); return true;
