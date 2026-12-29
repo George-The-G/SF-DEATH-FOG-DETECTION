@@ -318,7 +318,7 @@ async function loadMeshes() {
   const bld = Promise.resolve(LASER).then((l) => (l ? null : withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'))); bld.catch(() => {});
   try {
     const roads = withTimeout(loadStreets(streetFiles()), 60000, 'streets').catch(() => null); // the ground is laid under the streets
-    GROUND = await withTimeout(loadGround(streetFiles().read), 60000, 'terrain'); GROUND.measured = !!(await LAND); const under = await roads;
+    GROUND = await withTimeout(LAND ? LAND.then((own) => loadGround(streetFiles().read, own && own.get('near'))) : loadGround(streetFiles().read), 60000, 'terrain'); GROUND.measured = !!(await LAND); const under = await roads;
     const { geometry: g, step, ni, nj } = groundGeometry(THREE, GROUND, EX, under && under.graph);
     const p = g.attributes.position, col = new Float32Array(p.count * 3), lo = new THREE.Color(.045, .085, .08), hi = new THREE.Color(.114, .178, .125), c = new THREE.Color();
     for (let k = 0; k < p.count; k++) { const y = p.getY(k) / EX; c.copy(lo).lerp(hi, clamp(y / 260, 0, 1)); if (y < 0.6) c.set('#10263f'); col.set([c.r, c.g, c.b], k * 3); }

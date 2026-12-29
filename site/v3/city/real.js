@@ -1,0 +1,52 @@
+/* What the level generator's steps bring to a part of the city (spikes/pointcloud/photo.py): the color of every roof, the color of the ground, true cliffs, and bushes that can be seen from a street.
+   Only a city whose file names ROOFS, PHOTO, NEAR, PATCH and BUSHES has them (city/laser.js filesOf); for any other city nothing here is loaded.
+     putRoofs(squares, buffer)          gives squares[i].roof, three bytes a building, 0 0 0 = not known; laser.js draws them
+     const R = await loadReal({ F, get, read })   { box, photo: a picture, bushes, ground, before }
+     world.photo = R; world.bushes = R.bushes     for game/render/city.js and dress.js */
+import { readBrush } from '../game/render/brush.js';
+import { loadGround } from './ground.js';
+import { parseGround } from './laser.js';
+import { VIEW_EX, ENTITY_SCALE } from '../game/render/scale.js';
+
+const TILE = /^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.(bin|webp)$/, KINDS = ['ROOFS', 'PHOTO', 'NEAR', 'PATCH', 'BUSHES'];
+/// The names of these files in a city's list, or nothing unless all of them are there.
+export function realFiles(s) {
+  if (!KINDS.every((k) => typeof s[k] === 'string' && TILE.test(s[k]) && s[`${k}_BYTES`] > 0) || !/^game\/data\/terrain_[a-z]+\.bin$/.test(s.patch || '') || !(Array.isArray(s.photoBox) && s.photoBox.length === 4 && s.photoBox.every(Number.isFinite))) return {};
+  return Object.fromEntries([...KINDS.flatMap((k) => [k, `${k}_BYTES`]), 'patch', 'photoBox'].map((k) => [k, s[k]]));
+}
+
+export function putRoofs(squares, buffer) {
+  const dv = new DataView(buffer); if (dv.getUint32(0, true) !== 0x31465244) throw new Error('roof colors: not the right file');
+  for (let i = 0, n = dv.getUint32(4, true), o = 8; i < n; i++) { const q = squares[dv.getUint32(o, true)], k = dv.getUint32(o + 4, true); if (!q || q.foot.length !== k) throw new Error('roof colors: made for another city'); q.roof = new Uint8Array(buffer, o + 8, k * 3); o += 8 + k * 3 + (4 - k * 3 % 4) % 4; }
+}
+
+/// ground: with the true cliffs; before: as the trees of the file stand on it.
+export async function loadReal({ F, get, read }) {
+  const [files, patch, near, bushes, picture] = await Promise.all([get(F.GROUND, F.GROUND_BYTES).then(parseGround), get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES), get(F.BUSHES, F.BUSHES_BYTES).then(readBrush), read(F.PHOTO)]);
+  const [x, z, w, d] = F.photoBox, from = (m) => (p) => (m.has(p) ? Promise.resolve(m.get(p)) : read(p)); bushes.covers = (a, b) => a >= x && a < x + w && b >= z && b < z + d;
+  const before = (await loadGround(from(files))).terrain, ground = (await loadGround(from(new Map([...files, [F.patch, patch]])), near)).terrain;
+  return { box: F.photoBox, bushes, ground, before, photo: await createImageBitmap(new Blob([picture], { type: 'image/webp' }), { colorSpaceConversion: 'none' }) };
+}
+
+/// Bushes as the street draws things: heights stretched, on the ground at(x, z) that is drawn there.
+export function standBushes(B, { at }) {
+  const y = Float32Array.from(B.y, (v, i) => { const g = at(B.x[i], B.z[i]); return (g === g ? g : v) * VIEW_EX; }); return { ...B, y, h: B.h.map((v) => v * ENTITY_SCALE) }; // on the drawn ground, which follows the survey to about half a metre
+}
+
+/// Trees of the file stand on the ground of before: where a cliff moved it, they go along.
+export function seatTrees(S, { ground, before, bushes }) { for (let i = 0; i < S.n; i++) if (bushes.covers(S.x[i], S.z[i])) { const d = ground.at(S.x[i], S.z[i]) - before.at(S.x[i], S.z[i]); if (Math.abs(d) > .05) S.y[i] += d; } return S; }
+
+// @sec: how it is drawn
+/// The ground's picture for the ground shader (GND_FS in game/render/city.js, PHOTO).
+export function groundLook(THREE, R) {
+  const t = new THREE.Texture(R.photo), [x, z, w, d] = R.box; t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true;
+  return { defines: { PHOTO: 1 }, uniforms: { uPhoto: { value: t }, uPhotoBox: { value: new THREE.Vector4(x, z, 1 / w, 1 / d) } }, dispose() { t.dispose(); } };
+}
+/// The wall material (BLD_VS, BLD_FS there) with the roof's own color. Buildings without one keep the made-up paint.
+export function paintRoofs(m) {
+  const put = (k, a, b) => { if (!m[k].includes(a)) throw new Error('real roofs: the wall shader has changed'); m[k] = m[k].replace(a, b); };
+  m.vertexShader = `attribute vec3 aRoof; varying vec4 vRoofC;\n${m.vertexShader}`; put('vertexShader', /void main\(\)\s*\{/.exec(m.vertexShader)[0], 'void main(){ vRoofC = vec4(pow(aRoof, vec3(2.2)), step(.001, aRoof.r));');
+  m.fragmentShader = `varying vec4 vRoofC;\n${m.fragmentShader}`; put('fragmentShader', 'vec3 onMap = vMapCol;', 'vec3 onMap = vMapCol; if (vRoof > .5 && vRoofC.a > .5) { own = vRoofC.rgb; onMap = mix(vMapCol, vRoofC.rgb * .8, .85); }');
+  if (m.fragmentShader.includes('vec3 col = albedo * tint;')) put('fragmentShader', 'vec3 col = albedo * tint;', 'vec3 col = vRoofC.a > .5 ? albedo : albedo * tint;');
+  return m;
+}

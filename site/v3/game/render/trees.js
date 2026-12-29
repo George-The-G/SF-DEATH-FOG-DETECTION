@@ -402,7 +402,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
   /// In a level: how far (m) a plant with leaves down to the ground goes into a bank, so that its lower side does not hang in the air. At most `most`.
   const intoBank = (x, z, rad, most) => { if (!ground) return 0; const q = .7 * rad, y = ground.at(x, z), low = Math.min(ground.at(x - q, z), ground.at(x + q, z), ground.at(x, z - q), ground.at(x, z + q)); return low < y ? Math.min(most, .7 * (y - low)) : 0; };
   /// Where the laser survey measured the bushes beside a level's road (brush.js), none are made up: on a bank they stood out as green stones in the air.
-  const surveyed = (x, z) => { const near = world.brush && world.terrain && world.terrain.near; return !!near && near.parts(x, z) > 1; };
+  const surveyed = (x, z) => { if (world.bushes) return world.bushes.covers(x, z); const near = world.brush && world.terrain && world.terrain.near; return !!near && near.parts(x, z) > 1; };
   /// Those it leaves out are lower than this (m, BRUSH_M in tools/tracks/brush.py): that is how high a made-up fern may be there.
   const UNSEEN = .35, small = (x, z, h) => (h > UNSEEN && surveyed(x, z) ? UNSEEN / h : 1);
   /* squares: { x0, z0, size, n, reach: when each tree goes, as sizeOf / sqrt(rank), the largest first, tree, more, tint, morph, solid, card, mesh } */
