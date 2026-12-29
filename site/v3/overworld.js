@@ -13,6 +13,7 @@ import {
   trackSpec,
 } from './game/tracks/registry.js';
 import { choices } from './game/world/runs.js';
+import { WEATHERS, TIMES, readOutlook, keepOutlook } from './game/open/outlook.js';
 import { flight } from './overworld_fly.js';
 import { placeLabels } from './overworld_labels.js';
 import { onNewer } from './fresh.js';
@@ -26,6 +27,7 @@ const USGS = (name) => (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest
 const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], topo: [USGS('USGSTopo')] }, MAX_TILE_Z = 16;
 /* Building roads needs a build server: the one of tools/preview.py on this computer, or a deployed one. Without it "New road" is left out. "Manage" is on this computer only. */
 const BETA = !['0', null].includes(new URLSearchParams(location.search).get('beta')), SIM2 = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-sim2'), SF_PAGE = buildPlayUrl(null, { beta: BETA, sim2: SIM2 }); // the city this page came from
+const OUTLOOK = BETA && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-outlook'), store = (() => { try { return localStorage; } catch { return null; } })();
 const phone = () => innerWidth <= 720; // as overworld.css has it
 const HOME = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
@@ -539,12 +541,13 @@ function renderTrackList() {
 
     const playHref = t.id === 'sf'
       ? SF_PAGE
-      : buildPlayUrl(t, { routeId: r?.id || '', beta: BETA, sim2: SIM2 });
+      : buildPlayUrl(t, { routeId: r?.id || '', beta: BETA, sim2: SIM2, outlook: OUTLOOK || !BETA });
     const ways = r && choices(t.routes, r), pick = (k, label, all, sel) => (all.length > 1 ? `<label class="ow-field"><span>${label}</span><select class="ow-route-pick" data-pick="${k}">${all.map((q) => `<option value="${esc(q.run.id)}"${q.id === sel ? ' selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : '');
 
     card.innerHTML = `${headHtml}
       <div class="ow-card-foot">
         ${ways && t.routes.filter((q) => !q.of).length > 1 ? pick('road', 'Road', t.routes.filter((q) => !q.of).map((q) => ({ id: q.id, name: q.name, run: q })), r.of || r.id) : ''}${ways ? pick('from', 'Drop in at', ways.starts, ways.from) + pick('to', 'Ride down to', ways.ends, ways.to) : ''}
+        ${r && OUTLOOK ? skyRow() : ''}
         <div class="ow-card-actions">
           <a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' ? 'Go to the city' : 'Start skating'}</a>
           ${state.localApi && t.id !== 'sf' ? `<a class="ow-btn ghost" href="${esc(buildViewUrl(t.id, r ? r.of || r.id : ''))}">View</a><button type="button" class="ow-btn ghost" data-action="manage">Manage</button>` : ''}
@@ -554,18 +557,21 @@ function renderTrackList() {
     const manage = card.querySelector('[data-action="manage"]');
     if (manage) manage.onclick = () => openLevel(t.id);
     card.querySelectorAll('[data-pick]').forEach((q) => { q.onchange = () => { state.selectedRouteId[t.id] = q.value; tookRun(t); renderTrackList(); queueDraw(); $('ow-list').querySelector(`[data-pick="${q.dataset.pick}"]`)?.focus(); }; });
+    card.querySelectorAll('[data-sky]').forEach((q) => { q.onchange = () => { keepOutlook(store, { [q.dataset.sky]: q.value }); }; });
     card.querySelector('.ow-card-mini').onclick = () => goTo(t, 'tour');
     $('ow-peek').innerHTML = `<div class="ow-card-body"><h3>${esc(t.name)}</h3><div class="ow-meta">${esc(summary)}</div></div><a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' ? 'Go' : 'Skate'}</a>`;
     box.appendChild(card);
     requestAnimationFrame(() => { const pane = $('pane-tracks'); pane.scrollTop = Math.max(0, card.offsetTop + card.offsetHeight - pane.offsetTop - pane.clientHeight + 12); }); // its button stays in sight however long the list gets
   }
 }
+/** The weather and the hour one drops into, the same choice as at the top of a road (game/open/outlook.js). */
+const skyRow = () => { const v = readOutlook(store), one = (k, label, list) => `<label class="ow-field"><span>${label}</span><select class="ow-route-pick" data-sky="${k}">${list.map((q) => `<option value="${q.id}"${q.id === v[k] ? ' selected' : ''}>${q.id === 'real' ? 'Real, as it is now' : q.name}</option>`).join('')}</select></label>`; return `<div class="ow-sky">${one('weather', 'Weather', WEATHERS)}${one('time', 'Time of day', TIMES)}</div>`; };
 const tookRun = (t) => { if (stage?.on && stage.id === t.id) stage.choose(primaryRoute(t)); };
 
 // @sec: managing one level, on this computer only
 async function openLevel(id) {
   const { createLevelTool } = await import('./overworld_level.js');
-  state.level?.close(); state.level = createLevelTool({ id, pane: $('pane-level'), post, showBatch, fitPoints, queueDraw, worldToScreen, reload: loadCatalog, leave: () => setTab('tracks'), play: (routeId) => buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2 }), look: (routeId) => buildViewUrl(id, routeId) });
+  state.level?.close(); state.level = createLevelTool({ id, pane: $('pane-level'), post, showBatch, fitPoints, queueDraw, worldToScreen, reload: loadCatalog, leave: () => setTab('tracks'), play: (routeId) => buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2, outlook: OUTLOOK || !BETA }), look: (routeId) => buildViewUrl(id, routeId) });
   state.selectedId = id; setTab('level'); await state.level.open();
 }
 
@@ -734,7 +740,7 @@ async function generateDrop() {
       const builtId = res.id || id;
       await loadCatalog();
       st.textContent = 'Ready! Launching skate world…';
-      location.href = buildPlayUrl({ id: builtId, baseUrl: res.baseUrl || '' }, { beta: BETA, sim2: SIM2 });
+      location.href = buildPlayUrl({ id: builtId, baseUrl: res.baseUrl || '' }, { beta: BETA, sim2: SIM2, outlook: OUTLOOK || !BETA });
       return;
     }
     st.textContent = 'Build queued on GitHub Actions (~20–60s). Polling for completion…';
@@ -746,7 +752,7 @@ async function generateDrop() {
         const sj = await sr.json();
         if (sj.status === 'ready') {
           st.textContent = 'Track ready! Opening…';
-          location.href = buildPlayUrl({ id: sj.id || id, baseUrl: sj.baseUrl || '' }, { beta: BETA, sim2: SIM2 });
+          location.href = buildPlayUrl({ id: sj.id || id, baseUrl: sj.baseUrl || '' }, { beta: BETA, sim2: SIM2, outlook: OUTLOOK || !BETA });
           return;
         }
       }
@@ -942,7 +948,7 @@ function toCity() {
   let back = false; try { const u = new URL(document.referrer); back = u.origin === location.origin && u.pathname === new URL('./', location.href).pathname && history.length > 1; } catch { /* opened by itself */ }
   if (back) history.back(); else location.href = SF_PAGE;
 }
-addEventListener('pageshow', () => { leaving = false; });
+addEventListener('pageshow', (e) => { leaving = false; if (OUTLOOK && e.persisted) renderTrackList(); }); // the weather may have been changed on the road
 onNewer(() => { if (leaving) return; history.replaceState(history.state, '', `${location.pathname}${location.search}${stage?.on ? `#${state.selectedId}` : ''}`); location.reload(); }); // back on a map that was left open: today's roads and names
 $('ow-back').onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); toCity(); };
 
