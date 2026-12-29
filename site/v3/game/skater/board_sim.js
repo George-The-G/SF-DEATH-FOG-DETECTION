@@ -309,7 +309,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       // 4. Normal force on deck & 4-wheel distribution (fore/aft COP + TRUE board-axis pitch transfer + lateral transfer + warp!)
       // Use board-nose longitudinal force `s.fxBoard` (NOT travel-axis `s.lonA`!): during a sideways drift, braking force
       // is lateral `fyBoard` (handled by dNlatF/R), NOT nose-to-tail pitch transfer!
-      const totalDeckN = Math.max(10, (legForceN + hw.mass * G) * s.bears);
+      const totalDeckN = Math.max(10, legForceN + hw.mass * G * s.bears); // his legs already push against what the road adds (gEff in biomech.js)
       const dNlon = clamp((s.fxBoard * hw.deck.deckHeight) / wb, -totalDeckN * 0.18, totalDeckN * 0.18);
       // Allow authentic front-foot weighting up to 84% (critical for keeping front wheels planted while kicking rear out!)
       const frontFrac = clamp((lr + xCop) / wb, 0.16, 0.84);
