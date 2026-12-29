@@ -47,6 +47,15 @@ class Driveways(unittest.TestCase):
         self.assertEqual(D.find_driveways(D.curbs([STREET]), [house(50)], look, np.array([[60.0, 0]]))[0], [])
         self.assertEqual(self.find(look, house(50) - (0, 6)), [])  # 3.5 m behind the sidewalk
 
+    def test_a_garden_behind_a_wide_sidewalk_has_none(self):
+        look = photo()
+
+        def pale_near_the_street(p):  # 7 of the 9.5 m from the curb to the house
+            out = look(p)
+            out[(p[..., 1] < 9.5) & (p[..., 0] > 52) & (p[..., 0] < 57)] = CONCRETE
+            return out
+        self.assertEqual(self.find(pale_near_the_street, house(50)), [])
+
     def test_shops_are_no_homes_and_two_pieces_of_a_street_no_corner(self):
         self.assertEqual([D.is_home(t) for t in ({"building": "yes"}, {"building": "house"}, {"building": "retail"}, {"building": "yes", "shop": "books"}, {})], [True, True, False, False, False])
         streets = [{"pts": [[0, 0], [50, 0]]}, {"pts": [[50, 0], [90, 0]]}, {"pts": [[90, 0], [90, 40]]}, {"pts": [[90, 0], [140, 0]]}, {"node": [50, 0]}, {"node": [90, 0]}]

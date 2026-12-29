@@ -38,6 +38,7 @@ HOUSE = 25.0  # m from the curb: a house farther back has a drive, not a drivewa
 FLOOR = (60.0, 700.0)  # m2: smaller is a shed, larger no home
 PALE, GRAY, GREEN = 105, 0.27, 1.02  # paved ground in the photo: this light (of 255), no more colorful than this, no greener than red by this
 SURE = 0.65  # share of the strip that must look so: 15 of 17 houses above it, looked at one by one, have their driveway there
+HALF = 0.5  # and of its half next to the house: near the street the real sidewalk or the edge of the road can lie in it
 WIDE = 3.25  # m: a strip narrower than a car is a path
 LEAST, MOST = 2.8, 6.5  # m of lowered curb, from one car to two and a half
 PLAZA = 12.0  # m: paved wider than this it is a yard or a parking lot, with no saying where one drives in
@@ -109,7 +110,9 @@ def find_driveways(curb: np.ndarray, houses: list[np.ndarray], photo: Callable[[
         looked += 1
         ok = paved(photo(o + at[:, None, None] * u + deep[None, :, None] * n))
         share = (ok & between).sum(1) / np.maximum(between.sum(1), 1)
-        strip = nd.uniform_filter1d(np.where(front - walk < APART, 0, share), int(WIDE / FINE), mode="constant")
+        inner = between & (deep > (walk + front[:, None]) / 2)
+        sure = np.where((front - walk < APART) | ((ok & inner).sum(1) < HALF * inner.sum(1)), 0, share)
+        strip = nd.uniform_filter1d(sure, int(WIDE / FINE), mode="constant")
         i = int(strip.argmax())
         if strip[i] < SURE:
             continue
@@ -120,8 +123,8 @@ def find_driveways(curb: np.ndarray, houses: list[np.ndarray], photo: Callable[[
             a -= 1
         while b < len(on) - 1 and on[b + 1]:
             b += 1
-        k = int(BESIDE / FINE)
-        if (b - a) * FINE > PLAZA or max(share[max(0, a - k):a + 1].min(), share[b:b + k + 1].min()) >= OPEN:
+        k, by = int(BESIDE / FINE), nd.uniform_filter1d(share, int(1 / FINE), mode="nearest")
+        if (b - a) * FINE > PLAZA or max(by[max(0, a - k):a + 1].min(), by[b:b + k + 1].min()) >= OPEN:
             continue
         c = o + u * (at[a] + at[b]) / 2
         d, k = tree.query(c)
