@@ -74,7 +74,7 @@ export function createSigns(world, data) {
     world.surface(x, z, 0, 0, sf); if (sf.onRoad || sf.steps) return false;
     if (world.collide && world.collide(x, z, 0.25, hit, sf.y).hits) return false;
     if (world.stairs && world.stairs.at(x, z)) return false;
-    const e = sf.edge; if (e >= 0 && world.walks && Math.abs(sf.lat) - g.edgeHalfW[e] < 3.5) { const side = sf.lat < 0 ? -1 : 1; for (const d of [-0.4, 0, 0.4]) if (world.walks.cutAt(e, sf.s + d, side) > 0) return false; }
+    const e = sf.edge; if (e >= 0 && world.walks && Math.abs(sf.lat) - g.edgeHalfW[e] < world.walks.fullAt(e, sf.lat) + 0.5) { const side = sf.lat < 0 ? -1 : 1; for (const d of [-0.4, 0, 0.4]) if (world.walks.cutAt(e, sf.s + d, side) > 0) return false; }
     return true;
   }
   /** The pole of the wires that stands here already, as the city also hangs its signs on them. */

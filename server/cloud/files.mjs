@@ -11,7 +11,7 @@ const site = new URL('../../site/v3/', import.meta.url), out = new URL('.files/'
 /* every level that is switched on for it (tracks/registry.js): what the road is made of and the walls, nothing of the picture */
 async function tracks() {
   const json = async (f) => JSON.parse(await readFile(new URL(f, site), 'utf8')), dir = 'game/tracks/', out = [`${dir}catalog.json`];
-  for (const t of (await json(out[0])).tracks) { if (!isOnline(t)) continue; const { id } = t; const at = `${dir}${id}/`, m = await json(`${at}roads.json`), laser = await json(`${at}laser.json`).catch(() => ({})); out.push(...['roads.json', 'roads.bin', 'routes.json', 'terrain_city.bin', ...Object.values(m.districts || {}).map((d) => d.terrain), ...[m.near, m.edge, m.surface, m.humps].filter(Boolean)].map((f) => at + f)); for (const f of ['buildings.bin', 'laser.json', laser.city && laser.city.file]) if (f && await access(new URL(at + f, site)).then(() => true, () => false)) out.push(at + f); }
+  for (const t of (await json(out[0])).tracks) { if (!isOnline(t)) continue; const { id } = t; const at = `${dir}${id}/`, m = await json(`${at}roads.json`), laser = await json(`${at}laser.json`).catch(() => ({})); out.push(...['roads.json', 'roads.bin', 'routes.json', 'terrain_city.bin', ...Object.values(m.districts || {}).map((d) => d.terrain), ...[m.near, m.edge, m.surface, m.humps, m.sidewalks, m.driveways].filter(Boolean)].map((f) => at + f)); for (const f of ['buildings.bin', 'laser.json', laser.city && laser.city.file]) if (f && await access(new URL(at + f, site)).then(() => true, () => false)) out.push(at + f); }
   return out;
 }
 /// Every file of site/v3/ that the Workers get.

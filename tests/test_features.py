@@ -96,7 +96,7 @@ class Report(unittest.TestCase):
         (self.level / "roads.json").write_text(json.dumps({"surface": "surface.json"}))
         r = self.rows(skipped="Built without the laser survey")
         self.assertEqual(r.pop("surface")["real"], "1.2 km of dirt, 105 m of bad pavement", "that step needs no survey")
-        self.assertTrue(all("Built without" in q["missing"] for q in r.values()))
+        self.assertEqual({q for q, v in r.items() if "Built without" in v["missing"]}, {s.id for s in features.STEPS if s.laser})
 
     def test_a_step_newer_than_the_build_asks_for_a_new_one(self):
         self.rows()

@@ -24,6 +24,9 @@ node tools/gear-lab/calibrate.mjs                       where the three calibrat
 | `wheel3d.mjs`, `wheel3d_store.mjs`, `tables/wheels3d/` | The urethane between core and road as one piece of rubber in 3D: where the load sits across the wheel at any load and side force, lips, overhang and core set included. `wheel.mjs` reads it for every shape that was solved | Finite elements at large deformation with contact and friction (`solid.mjs`, built for the bushings), checked against Hertz's line contact |
 | `summary.mjs` | A wheel's numbers as a rider asks for them, and in the form `compileWheel` in the live game uses | |
 | `warm.mjs` | How warm the urethane is through a ride: heat from sliding, holding and rolling, soaking in, cooling to road and air. Command `warm_lab.mjs` | Carslaw & Jaeger (conduction), Hilpert (air); depth of the inner heat and the cooling are guesses |
+| `board.mjs` | The whole board in a steady turn: both trucks in 3D on their solved bushings (`truck.mjs`), four wheels each with its own load, the rider's weight where his feet put it (`mass.mjs`), and the load the turn's own drag moves to the front wheels. Radius, slip of each end, what the feet hold, which end lets go first. Command `board_lab.mjs` | Steady-state cornering of a two-axle vehicle (as in Gillespie, *Fundamentals of Vehicle Dynamics*, ch. 6), with this bench's own parts |
+| `board_time.mjs` | The whole board in time, seen from above: it runs along and across its own length and turns, with its own weight and turning weight, on the same trucks and wheels. How it answers a lean; a slide twisted out, held and let back. Command `board_time_lab.mjs` | Planar motion of a two-axle vehicle (Gillespie ch. 6; Pacejka, *Tyre and Vehicle Dynamics*, ch. 1), with this bench's own parts |
+| `wobble.mjs` | Speed wobble: whether a small shake of a board rolling straight dies or grows, by speed, and how fast it swings. The deck leans on its trucks, the rider above the deck on his ankles, the wheels slip. Command `wobble_lab.mjs` | Hubbard, *Lateral dynamics and stability of the skateboard*, J. Appl. Mech. 46 (1979); Kremnev and Kuleshov (2008); Varszegi, Takacs, Stepan and Hogan, J. R. Soc. Interface 13 (2016), https://pmc.ncbi.nlm.nih.gov/articles/PMC5014061 |
 | `reference.mjs` | Wheels George knows, with makers' sizes, and his reports as checks | Makers' pages, George |
 | `table.mjs` | The shared form of every result table, and its reader | |
 
@@ -111,6 +114,7 @@ One table serves every durometer and rebound of a shape, because the solve is in
     node tools/gear-lab/warm_lab.mjs again [name] [--rest 3] [--times 4]                 the same slide again and again
     node tools/gear-lab/warm_lab.mjs roll [name] [--speed 15] [--mins 5]                 minutes of rolling straight
     node tools/gear-lab/warm_lab.mjs wheels [--deg 16 --secs 3]                          the reference wheels side by side
+    node tools/gear-lab/warm_lab.mjs loop [name ...] [--deg 50] [--secs 1]               into a slide and out again: breaking loose, sliding, hooking up
 
 **Where the heat comes from.** A wheel at a slip angle takes side force times speed times the sine of the angle from the ride, and all of it becomes heat; that much is mechanics. `sideForce` now says where: `work` is friction between urethane and road, of which the wheel keeps `warm` (24 %, the rest goes into the road, which is always new under it), and `inside` is the rest, which left the surface as shear waves each time the road took hold of it and each time it snapped back, and is lost in the urethane. Rolling adds the rolling resistance times the speed, also inside.
 
@@ -126,6 +130,17 @@ One table serves every durometer and rebound of a shape, because the solve is in
 - *Rebound decides the heat from holding and rolling; hardness and grip the heat from sliding.* At the limit, with every wave lost, the 82A wheel of lower rebound loses 553 W inside, the usual wheel 444 W, the 75A Snakes 351 W. Rolling at 15 m/s: 30, 22 and 14 W. Sliding at 45 degrees it is the other way round: the 75A Snakes put 191 W into the wheel through the surface and end at 51 C, the 82A Snakes 142 W and 43 C, because the softer wheel slides with more resistance.
 - *A wheel warms up on a long roll.* Five minutes at 15 m/s: the usual wheel's surface is at 29 C and 36 C 4 mm down, the low-rebound 82A at 34 and 46 C, the 75A Snakes at 26 and 32 C, all still rising. The model then gives the usual wheel 1.00 at the limit for 1.08 cold.
 - *Weather.* The same slide on a 5 C day starts at 0.59, on a 35 C day at 0.50.
+- *A wheel hooks up with less than it took to break it loose* (`loop`: up to 50 degrees in 0.3 s, held 1 s, back in 0.5 s). It comes back warm, so the most it holds on the way out is 11 to 21 % under what it held on the way in:
+
+  | | breaks loose | slides, start to end | hooks up | break / slide | hook / slide |
+  |---|---|---|---|---|---|
+  | Snakes 75A | 1.00 | 0.53 to 0.47 | 0.87 | 2.13 | 1.86 |
+  | Snakes 82A | 0.77 | 0.38 to 0.35 | 0.68 | 2.23 | 1.96 |
+  | 82A of lower rebound | 1.16 | 0.42 to 0.38 | 0.92 | 3.04 | 2.42 |
+  | Reimer purple | 1.01 | 0.54 to 0.49 | 0.90 | 2.06 | 1.83 |
+  | usual wheel | 1.10 | 0.50 to 0.45 | 0.92 | 2.41 | 2.02 |
+
+  "Break / slide" is how much is lost on letting go (George's icy), "hook / slide" how hard the wheel takes hold again when the board straightens (what throws a rider). The 75A wheels are lowest in both, the 82A of low rebound far highest: George's forgiving Snakes and his notably grippy 82A. This is the same ordering as limit over slide above, so it is not a new test; what is new is the size of the hookup, which no number of the bench gave before. Square and round lips come out alike (2.44 and 2.03 against 2.39 and 2.02). The table is at a constant 10 m/s. A slide that also slows the board hooks up nearer to what it broke loose with, because slow slides hold more: slowing from 10 to 5 m/s during the hold, the usual wheel hooks up 10 % under breaking loose and the Snakes 75A 6 %, and hook / slide falls from 2.02 to 1.62 (found in the review of PR 435, run again here).
 
 **Beside the live game** (`board_sim.js`: a 0.6 mm skin over a core; its numbers are marked assumed there). `gameWarmth` runs the game's own formula through the same ride.
 
@@ -146,9 +161,183 @@ The share agrees, though both rest on the same textbook idea. The bench's surfac
 
 **Not in it.** Warm urethane being softer (only friction reads the temperature). A wheel that stops turning: square to its path it is taken to turn at 2 % of its speed, so a flat spot cannot form. Heat into the core and bearings, and out of the side walls. The road warmed by the wheel in front.
 
+## The whole board in a turn
+
+```
+node tools/gear-lab/board_lab.mjs turn none --lean 2 --speed 8      one turn: radius, slip of each end, load on each wheel, what the feet hold
+node tools/gear-lab/board_lab.mjs show [none single double]         each start board's handling in a few numbers per speed
+node tools/gear-lab/board_lab.mjs what none --speed 8               one setting changed at a time
+```
+
+`board.mjs` is where the parts meet. It takes a build as the tuning page keeps it and a rider (weight, share over the front foot), and for a lean of the deck and a speed finds the steady turn: each end gives the side force that goes with the weight standing over it; its two wheels give that at some slip angle, each wheel read at its own load; each truck steers by its lean, its load and that side force; where the two ends then point is the turn. The acceleration is searched until it agrees with itself. Nothing here was tested on a real board.
+
+**How the load gets to the four wheels.**
+- *Between the wheels of one truck.* The bushings press the inner wheel down as the deck leans (`roll` of `truck.mjs`), and the side force, which acts at the road, a wheel's radius under the axle, presses the outer one down.
+- *Between the axles.* Steered wheels' side forces point partly backwards, and wheels roll with some loss. The rider's weight is high over a short wheelbase (`high`, 0.9 m, a guess, on 0.54 m for the race board), so that drag moves load from the rear axle to the front: 23 N on the race board at 8 m/s and 0.65 g (2 degrees of lean), which leaves the front truck 132 N on its inner wheel and 396 N on its outer one, the rear 168 and 234. The side force each end must give stays with where the weight stands, so the rear has to hold more per load than the front. Which of the two stays put is the rider's doing: here his body stays and his feet press further forward; if he kept the press of his feet he would have moved back, and the rear would again give more side force per load. Certain is only that the two come apart by drag times height over weight. `--high 0` leaves this out.
+
+**Checks.** At a crawl the radius is what the two axles point to, within 0.4 %. The wheel is read from a grid of 28 angles by 10 loads per speed (`sideForce` is too slow to ask thousands of times): off the grid it is within 1.1 % of the wheel model, and half the grid changes a turn's g by under 0.5 %. The four wheels carry the whole weight; what each end's wheels give at the slip found is the turn's pull on the weight over it; what the feet hold equals the moments of the four wheels' forces about the line under the soles (within 2 %; the review of PR 436 found the same from its own sum). The same truck at both ends under even weight, with `high` 0: both ends steer, slip and load alike. A board ridden in time (`board_time.mjs`, below) settles on the same turn within 0.5 % (0.3163 against 0.3165 g, 0.644 against 0.648) and spins where this model says no steady turn exists. 11 tests, `tests_js/game/gear_lab_board.test.mjs`.
+
+**Found, the three start boards** (`show`; 200 lb, 60 % over the front foot). All of it is what the models say together, untested. The race board has ball pivots and ball guides on its kingpins; the two kick boards have trucks with cup pivots, taken as new: no play (numbers redone 2026-12-29 with trucks that hold their hangers, see below).
+
+| | m/s | g per degree of lean | lean for 0.4 g | radius over the trucks' own | most it turns | what ends it |
+|---|---|---|---|---|---|---|
+| race board | 4 | 0.085 | 4.6 | 1.00 | 0.73 g at 7.1 degrees | rear lets go, it spins |
+| | 8 | 0.317 | 1.3 | 1.10 | 0.80 g at 2.3 | rear, spins |
+| | 14 | 0.746 | 0.5 | 1.34 | 0.85 g at 1.1 | rear, spins |
+| single kick | 4 | 0.078 | 5.1 | 1.04 | 0.86 g at 9.3 | rear, spins |
+| | 8 | 0.276 | 1.4 | 1.17 | 0.87 g at 2.7 | rear, spins |
+| | 14 | 0.690 | 0.6 | 1.52 | 0.77 g at 1.1 | rear, spins |
+| double kick | 4 | 0.081 | 4.9 | 1.04 | 0.92 g at 9.7 | rear, spins |
+| | 8 | 0.284 | 1.4 | 1.18 | 0.96 g at 2.9 | rear, spins |
+| | 14 | 0.684 | 0.6 | 1.54 | 0.84 g at 1.1 | rear, spins |
+
+- *At speed a turn takes very little lean.* 0.4 g at 14 m/s is a radius of 50 m: the two axles together need 0.6 degrees of steer for it, which the race board gives at 0.4 degrees of lean without slip and 0.5 with.
+- *Slip widens the race board's turn more the faster it goes*, by nothing at 4 m/s and a third at 14: the front slips a few tenths of a degree more than the rear, and at speed that is a large part of all the steer there is. Why the front: it carries 54 % of the weight, and in the wheel model a wheel's side force near straight grows far slower than its load (at 2 degrees of slip, 0.57 of the load at 50 N, 0.32 at 200 N, 0.23 at 420 N). This rests on that one property of the wheel model, which nothing has tested.
+- **The rear lets go first, and before its wheels are at their limit.** As the turn tightens, its drag takes load off the rear, the rear slips more, and that tightens the turn further. Past some lean no steady turn is left: at that held lean the board turns ever tighter until it is sideways (`spins`). On the race board at 8 m/s that is at 2.3 degrees of lean and 0.80 g, where the wheels alone would hold 0.94 (`--high 0`: the front then gives first, at 7 degrees). A rider can steer against a spin; a held lean cannot. This is the steady model's version of a hard carve turning into a drift, and it hangs on how high his weight is and on him not moving it: 0.3 m lower gives 0.82 g at 2.7 degrees.
+- **The kick boards turn like the race board; "cast trucks steer out of the turn at speed" is withdrawn.** Until 2026-12-29 this guide had the single kick need 9.2, 4.8 and 3.3 degrees of lean for 0.4 g at 4, 8 and 14 m/s, three to five times what it needs now, and laid that on its cast trucks. George, who rides them: a cast and a precision truck of the same geometry lean and turn the same when new; casting only makes the metal softer, so it bends sooner with wear, and looser tolerances can give marginally more play. What the model had was a hanger held sideways by its bushings' shear alone, which let the turn's side force push it a millimetre or two along the axle and steer it out. `truck.mjs` now holds a new hanger on its kingpin (TRUCK.md), and the single kick's level front truck turns about 0.12 degrees out under 200 N sideways where it turned 1.9.
+- **What is left of it: how firmly the hanger is held still counts at speed, and that number is a guess.** At 14 m/s a turn of 0.4 g needs well under a degree of steer from both axles together, so hundredths of a degree of give per 100 N are a large part of it. The single kick, lean for 0.4 g at 4, 8 and 14 m/s:
+
+  | hanger held with | 4 m/s | 8 | 14 | most it turns at 14 m/s |
+  |---|---|---|---|---|
+  | 20,000 N per mm | 5.0 | 1.4 | 0.5 | 0.77 g |
+  | 5,000, as taken | 5.1 | 1.4 | 0.6 | 0.77 |
+  | 1,000 | 5.6 | 1.8 | 0.9 | 0.90 |
+  | 5,000 past 0.1 mm of play | 5.3 | 1.6 | 0.8 | 0.77 |
+  | 5,000 past 0.3 mm of play | 5.6 | 2.0 | 1.1 | 0.77 |
+  | the bushings' shear alone, as before | 9.2 | 4.8 | 3.3 | 0.80 |
+
+  The most it turns at 8 m/s is 0.87 g in every row but the last (0.86). So a new board answers within a few tenths of a degree of lean whatever the hold, and a truck with play needs a little more lean before it turns, most near straight. MEASURE.md numbers 5 (how far a pull moves the hanger) and 6 (lean against radius, ridden) would put a measured number in place of the 5,000.
+- *What the feet hold* (`hold`, and `toRail`: how far from the middle of the deck toward the rail the rider's weight has to press) is mostly the turn's side force on the lever from the road to his soles, less the bushings.
+
+**One setting at a time** (`what none --speed 8`, race board):
+
+| | g per degree | lean for 0.4 g | radius over the trucks' own | feet hold, Nm | most it turns, g | at a lean of |
+|---|---|---|---|---|---|---|
+| as it is | 0.317 | 1.3 | 1.10 | 21.4 | 0.80 | 2.3 |
+| front truck 5 degrees steeper | 0.375 | 1.1 | 1.09 | 20.3 | 0.80 | 1.9 |
+| rear truck 5 degrees steeper | 0.333 | 1.2 | 1.11 | 21.3 | 0.81 | 2.3 |
+| hangers 20 mm wider | 0.318 | 1.3 | 1.09 | 21.4 | 0.81 | 2.2 |
+| axles 2 in further apart | 0.288 | 1.4 | 1.10 | 21.8 | 0.81 | 2.6 |
+| 1/4 in risers | 0.317 | 1.3 | 1.10 | 23.7 | 0.80 | 2.3 |
+| rider 50 lb heavier | 0.308 | 1.3 | 1.12 | 25.5 | 0.77 | 2.3 |
+| weight 10 % further back | 0.390 | 1.0 | 0.90 | 21.2 | 0.79 | 1.9 |
+| his weight 0.3 m lower (a tuck) | 0.313 | 1.3 | 1.11 | 21.5 | 0.82 | 2.7 |
+| 3 lb under the deck behind the front truck | 0.313 | 1.3 | 1.11 | 21.7 | 0.81 | 2.4 |
+| rear bushings 5A harder (beside the fast form's 21.3) | 0.316 | 1.3 | 1.10 | 25.9 | 0.81 | 2.4 |
+| rear bushings 5A softer | 0.316 | 1.3 | 1.09 | 19.1 | 0.79 | 2.2 |
+| wheels 4A harder (beside the unsolved wheel's 0.79) | 0.317 | 1.3 | 1.09 | 21.4 | 0.70 | 2.0 |
+| wheels of 15 points less rebound | 0.323 | 1.2 | 1.08 | 21.3 | 0.89 | 2.3 |
+| contact patch 10 mm narrower | 0.313 | 1.3 | 1.10 | 21.5 | 0.77 | 2.2 |
+| mold skin all over | 0.313 | 1.3 | 1.10 | 21.5 | 0.83 | 2.3 |
+
+The most it turns is the last steady turn before the spin and is good to about 0.02 g: just before a spin the turn grows steeply with the lean and small errors of the wheel grow with it (the review of PR 436 found up to 0.023 between two ways of searching, and 1.5 % between two board models there). Differences smaller than that in this column are not findings. What a steady turn can show: truck angles, wheelbase and where the weight stands change how hard the board turns for a lean and at what lean it lets go; bushings and risers change what the feet hold; the wheel's urethane and the rider's weight change the most it can turn. Weight moved 10 % toward the back foot is the largest single change: 23 % more turn per degree, and the rear now slips more than the front from the start, so the turn tightens instead of widening. Hanger width, wheel size, core set and a 3 lb plate change next to nothing here. That is not a finding that they do not matter: what riders say of them is about how a board lets go, hooks up and shakes, which a steady turn does not hold. `what` takes about 6 minutes on a kick board.
+
+**Taken for granted, each a guess.** The rider's body stays where it is over the board as the turn builds, 0.9 m up, and he does not twist the board with his feet. The deck does not twist, so both trucks lean alike. Both wheels of a truck slip at the same angle, on a level axle. The wheels' own trail does not twist the axle: the review of PR 436 put that at 0.15 to 0.23 degrees out of the turn per Nm on the kick boards' trucks as they were held then, and 0.02 on the race board; held as now it is about 0.03 (2 Nm twist a new Caliber's axle 0.05 degrees), and it is not in here. No slope, no air, no braking beyond the turn's own drag. Wheels at the air's temperature. When a wheel's load comes down to nothing the model ends (`lifts`), it does not tip the hanger.
+
+## The whole board in time
+
+```
+node tools/gear-lab/board_time_lab.mjs answer none --speed 8 --lean 1     how quickly it answers a lean
+node tools/gear-lab/board_time_lab.mjs slide none --speed 10 --deg 60     twisted out into a slide, held, let back: the numbers
+node tools/gear-lab/board_time_lab.mjs trace none                         the same slide, every 0.05 s
+node tools/gear-lab/board_time_lab.mjs wheels none                        that slide with other urethane on the same board
+```
+
+`board_time.mjs` rides the board of `board.mjs` through time. Seen from above the board is one stiff body that runs along and across its own length and turns. The rider's weight goes where the point under him goes; his body does not turn with the board (`bodySpin`, 0, a guess), so the board with his feet on it swings under him: 0.45 kg m2 on the race board. What he twists it with he takes from his own body. Each millisecond every end is asked the same things as in a steady turn: the truck's steer for the lean and side force (from a grid of `truck.mjs` answers, worked out once per board), each wheel's side force for its slip angle, load and speed. Nothing here was tested on a real board.
+
+**What the rider does** is given, not found: the deck's lean through time, and either a twist or an angle between board and path that he wants (`aim`), toward which he twists like a spring with a damper and no harder than 120 Nm (`hand`, all three numbers guesses). In `answer` he holds the deck at a lean whatever the board does. In `slide` the deck stays level and he only twists: a real slide also has him lean back against it and drop his weight, which is not in here.
+
+**Checks.** Held at 1 and 2 degrees at 8 m/s the ride settles on `turn()`'s g within 0.5 % (0.3163 against 0.3165, 0.644 against 0.648); at 3 degrees, where `turn()` says no steady turn exists, it goes sideways. What the wheels take out of a slide (side force times sideways sliding, and rolling loss) is what the board loses in motion, less what his twist puts in: within 0.5 % at steps of 1 ms, 0.25 % at half that. Half the step, or the trucks feeling a change of side force three times slower (`settle`, there for the solver), change no number of a slide by more than 1 %. A slide to the left is the mirror image. The review's own ride (board and rider as two pinned bodies, another way of stepping, the side force solved in every step) gives the same slide within 1 %, and the spin starting at the same lean, 2.34 degrees at 8 m/s, as `limit()`. In a slide the board is slowed and pushed aside by exactly its wheels' side force. 5 tests, `tests_js/game/gear_lab_board_time.test.mjs`.
+
+**Found, race board, 200 lb** (untested). A slide here is from 10 m/s, out to 60 degrees in 0.3 s, held 1 s, back in 0.4 s (`slide`).
+
+- *It answers a lean slower the faster it goes*, and without swinging past: leant to 1 degree within 0.1 s, it is at 90 % of its turn after 0.10 s at 4 m/s, 0.25 s at 8 and 0.42 s at 14.
+- *What the board decides: braking, speed lost, hook-up.* It brakes at 0.45 g at first and 0.59 g at the end, because the wheels hold more the slower they slide, and has lost 5.3 m/s by then. Let back, it pulls sideways with up to 0.94 g, building at 3.2 g per second, and is straight again 0.40 s after he starts. These move little with how the rider is guessed: his spring half or twice as stiff, or his body turning with the board or not, change the braking and the hook-up's pull by under 5 %, the speed lost by up to 8 % (the board is out sooner or later) and how fast the hook-up builds by up to 15 % (2.7 to 3.6 g per second). A slower way out is a longer slide and so a different one: out in 1 s it has lost 8.4 m/s and hooks up with 0.69 g.
+- *What the rider's guess decides: the twist.* Getting it out takes 83 Nm at most; once the rear has let go the board swings out by itself and he holds it back with up to 49 Nm; holding the slide takes a few Nm, because both ends slide and nothing wants to turn. But the 83 is the pace he is told to keep: out in 0.15, 0.3, 0.6, 1 s it is 120 (all he is allowed), 83, 58, 46 Nm, and with his spring at 200 or 800 Nm per rad 64 or 107. The 49 hangs on how much of his body turns with the board: 49, 73, 113 Nm for 0, 0.5, 1.3 kg m2 (`--body`).
+- *A twist alone is not how a slide is started or held.* What he twists the board with turns his own body the other way. A body of 1.3 kg m2, left free, would have been turned back 87 degrees when the board is out and 316 by the end of the hold (`body` in the rows, `turned` from `slide`). No rider does that: he gets the board out by leaning, by taking weight off the rear and by what his arms and the road give him, none of which is in here. So read the twists as what the board asks for by this one way, not as what a rider's feet feel.
+- *How far out*, at the same pace: to 30 degrees brakes at 0.39 g and hooks up gently (0.8 g per second); to 85 degrees brakes at 0.41 to 0.51 g and hooks up at 4.5 g per second. (The twists, 58 and 101 Nm, are again the pace's.)
+- *The two kick boards* (longer, 78A wheels of lower rebound, trucks on cups) brake at 0.44 g rising to 0.69 and 0.73, and hook up with 1.06 and 1.09 g at 4.2 and 4.4 g per second. The single kick takes 115 Nm to get out and all 120 he is allowed to be held back, the double kick 120 both ways, and they swing past the 60 degrees he wants, to 64 and 72; allowed 300 Nm, the single kick is held back with 127 and reaches 64 all the same, so it is the board that swings out, not the limit on his twist. How the hangers are held hardly shows in a slide: with hangers free to shift, as before 2026-12-29, the same numbers were 0.67 and 0.70, 1.04 and 1.08, 64 and 70.
+- *Other urethane on the same board* (`wheels`; none of these wheels is solved in 3D, so the first row differs a little from the slide above):
+
+  | | brakes, g, start to end | m/s lost | hooks up, g | g per s | twist out, Nm, in 0.3 s | in 1 s |
+  |---|---|---|---|---|---|---|
+  | as it is (76A, rebound 0.90) | 0.46 to 0.63 | 5.4 | 0.96 | 3.2 | 78 | 42 |
+  | 6A harder | 0.34 to 0.39 | 3.8 | 0.78 | 3.0 | 76 | 41 |
+  | 30 points less rebound | 0.52 to 1.01 | 7.0 | 1.13 | 6.2 | 86 | 47 |
+  | 6A harder and 30 points less rebound | 0.39 to 0.50 | 4.6 | 1.12 | 6.6 | 88 | |
+  | mold skin all over | 0.49 to 0.72 | 5.9 | 1.01 | 3.4 | 79 | |
+
+  The hard high-rebound wheel brakes least and takes hold again softly (George's icy); the low-rebound wheels brake more and hook up twice as fast (his notably grippy). These orderings come from the wheel model, where rebound's effect is his own report fed back (see "Where each input comes from"), so they are no new test of it; what is new is their size on a board. At a set pace the twist to get out differs little between them (76 to 88 Nm in 0.3 s, 41 to 47 in 1 s), though the wheels' limits differ by half: at that pace most of the twist goes into turning the board, not into breaking the wheels loose. The 1.01 g at the end of the third row is a board nearly stopped.
+- *How good the numbers are.* With a finer wheel grid (42 angles, 17 loads, 12 speeds; the review's run) braking, hook-up and the twists move by up to 3 %. The twist while it slides does not hold: 1.5 Nm instead of 3.0, so read it as "a few Nm". The tests' coarse grid is rougher still (the twist to hold back 42 instead of 49 Nm).
+
+**Taken for granted, each a guess.** The rider as above, and that his body takes his twist without turning. Wheels give their side force at once: a wheel's side force builds over about its contact's length of rolling, a few milliseconds here. Trucks answer at once: no bushing damping, no hanger weight, so nothing here can shake. Wheels stay at the air's temperature, so a slide does not ease as it lasts (`warm.mjs` does that for one wheel, by 14 % in 1.5 s). The snap and grab of slow slides (`wheel.mjs`, below about 6 m/s) is averaged out in the wheel's curves. The deck is level and stiff, the road flat and even.
+
+## Wobble
+
+```
+node tools/gear-lab/wobble_lab.mjs show none      by speed, forwards and switch: does a shake grow, how fast it swings, what swings
+node tools/gear-lab/wobble_lab.mjs rider none     the same board under other riders: ankles tense or loose, weight forward or back, standing or low
+node tools/gear-lab/wobble_lab.mjs what none      one setting changed at a time
+```
+
+`wobble.mjs` asks one question of a board rolling straight: if it is shaken a little, does the shake die or grow, and how fast does it swing? Four things move: the board sideways, its heading, the deck's lean on its trucks, and the rider's lean above the deck. Everything is taken as straight lines about rolling straight, so there is no time step in it: the answer is the motion's own rates (eigenvalues), one set per speed. It says whether a small shake grows, not how large it gets. Nothing here was tested on a real board.
+
+- *The trucks* are `truck.mjs` asked at small swings (half a degree of lean, a twentieth of the load sideways): how much the axle steers per lean and per side force, what the feet must hold per lean (and how much of that is the bushings', whose loss damps it), how far the axle moves sideways under the soles per lean, and how much a side force tips the deck.
+- *The wheels* are `wheel.mjs` at a quarter of a degree of slip: about 9 times their load per rad on the race board, the same from 0.05 to 1 degree. Their side force follows the slip within 10 mm of rolling (`RELAX`, a guess; 3 or 30 mm change nothing).
+- *The board* is `mass.mjs`: what leans with the deck (deck, feet, baseplates, a weight under it) and what does not (hangers, wheels).
+- *The rider does nothing.* He is a stiff body on the spring and damping his ankles have by themselves when he stands still: 0.9 of what his weight asks of them and 8 Nm s per rad (Loram and Lakie 2002, measured at swings of 0.06 degrees). He does not balance, tense up or react. A skater does all three, so read the speeds below as what the board does to a passenger.
+
+**Checks** (6 tests, `tests_js/game/gear_lab_wobble.test.mjs`).
+
+- A rider stiff on his board on wheels that do not slip is the textbook's case (Hubbard 1979): the lean then obeys one equation, and the model gives its swing and damping within 0.3 % at 2, 5 and 10 m/s, never shakes with his weight ahead of where the trucks' steering balances, shakes at any speed the other way round (Kremnev and Kuleshov), and holds him up from the speed the equation gives.
+- The half of it that turns is the board ridden in time: with the deck leant a quarter of a degree and held, it settles on the turn `board_time.mjs` settles on within 0.2, 0.9 and 1.8 % at 4, 8 and 14 m/s and takes as long to get there (0.10, 0.22, 0.32 s against 0.10, 0.23, 0.34).
+- The trucks obey virtual work: a side force tips the deck by exactly as much as a lean moves the axle sideways (38 and 57 mm on the race board, within 2 %; two separate answers of `truck.mjs`).
+- The review's own equations (from the parts' energies, in other coordinates) give the growth within 0.05 a second and the swings within 0.01 a second at 5 to 30 m/s on all three boards.
+- Stepped through time (RK4) from a small push, a shake at 15 m/s grows and swings as its eigenvalue says within 3 % and 1 %, and half the step changes the growth by under 0.5 %. So no damping here comes from a time step.
+
+**Found** (200 lb, 60 % over the front foot, the rider doing nothing; untested).
+
+- *Split angles calm a board, on the same trucks.* The race board as it is, 55 degrees in front and 20 behind: a shake grows from 7.1 m/s and by 1.75 a second at 15 m/s. The same board with 40 and 40: from walking pace, 2.5 a second, and doubling within a swing from 8.5 m/s instead of 14.8. The single kick with 50 and 50: from walking pace, 1.80, doubling within a swing from 11.3 m/s; as it is, 50 and 38: from 4.6 m/s, 1.60, doubling from 14.1; with 50 and 20: from 7.1 m/s, 1.35, doubling from 16.5. Riders say the same. The model was not told.
+- *Wheels that slip are what lets a board shake at all.* On wheels 30 times stiffer sideways the race board never shakes forwards, as the textbook says. On the bench's wheels a board answers a lean later the faster it goes (0.1 s at 4 m/s, 0.3 s at 14), and steering that comes late under a body that is falling over swings it back too far. With wheels twice as stiff the shake starts at 14 m/s instead of 7 and never doubles within a swing; with half, it doubles within a swing from 7 m/s. So every speed below hangs on the wheel model's stiffness near straight, which nothing has tested.
+- *What swings.* The board goes from side to side under him while his own middle hardly moves: 2 to 3 swings a second, he leans about twice as far as the deck, and the board moves 3 to 4 cm sideways per degree of deck lean. That is what a speed wobble looks like. A second, quick shake (6 to 7 a second on the race board, 7 to 10 on the kick boards, he stands nearly still in it) dies out at every speed up to 30 m/s, but ever more slowly.
+- *By speed*, growth per second and swings a second:
+
+  | | holds him up from | shake grows from | doubles within a swing from | at 10 m/s | 15 | 20 | 30 | switch at 15 |
+  |---|---|---|---|---|---|---|---|---|
+  | race board | 1.8 m/s | 7.1 m/s (16 mph) | 14.8 m/s (33 mph) | 0.65, 1.9 | 1.75, 2.5 | 2.5, 2.9 | 3.0, 3.4 | 4.0 |
+  | single kick | 1.9 | 4.6 | 14.1 | 0.89, 1.8 | 1.60, 2.2 | 1.9, 2.6 | 1.7, 3.0 | 2.7 |
+  | double kick | 1.9 | 3.8 | 13.8 | 0.92, 1.7 | 1.59, 2.2 | 1.9, 2.5 | 1.7, 2.9 | 2.5 |
+
+  A growth of 1.75 a second at 2.5 swings a second doubles the shake in one swing. Below the first speed the board cannot hold a passenger up at all: he balances himself.
+- *Switch on split trucks shakes from the start* and more than twice as fast (4.0 against 1.75 a second at 15 m/s), with the steep truck behind. George knows this one; the model was not told.
+- *The rider decides more than the board* (`rider none`, at 15 m/s):
+
+  | | grows, 1/s | swings a second | shake grows from | doubles within a swing from |
+  |---|---|---|---|---|
+  | as he is | 1.75 | 2.5 | 7.1 m/s | 14.8 m/s |
+  | ankles twice as tense | 3.4 | 2.8 | 6.8 | 10.9 |
+  | four times as tense | 4.3 | 3.0 | 6.9 | 10.4 |
+  | half as tense | dies | 2.0 | not up to 40 | never |
+  | ankles damped four times as much | 0.65 | 2.8 | 12.0 | 21.1 |
+  | weight 80 % over the front foot | 1.2 | 2.4 | 9.3 | 20.6 |
+  | weight 40 % over the front foot | 2.6 | 2.5 | 3.9 | 10.2 |
+  | his middle 0.3 m lower | 0.86 | 2.8 | 9.0 | never |
+  | 60 lb lighter | 1.25 | 2.4 | 8.1 | 23.2 |
+  | 60 lb heavier | 2.1 | 2.5 | 6.5 | 12.7 |
+
+  Loose, forward and low is what riders say, and what the model says without having been told. Tensing up is the worst a passenger can do.
+- *One setting at a time* (`what none`, at 15 m/s): a steeper front truck, a flatter rear truck and a longer wheelbase each calm it a little (1.65, 1.65, 1.60 against 1.75 a second); wheels 6A harder more (1.48, and doubling within a swing only from 18 m/s). On the race board bushings 8A harder or softer change next to nothing, and trucks held three times or a third as firmly hardly more. On the single kick the same (`what single`: rear bushings 8A softer or harder 1.58 against 1.60 a second). A 4 lb weight under the deck makes it a little worse, most at the rear (1.79 behind the front truck, 1.88 in the middle, 2.10 ahead of the rear truck) and a little worse hung lower (2.01 at 60 mm under the deck against 1.88).
+- *The kick boards shake much as the race board does.* They start sooner (4.6 and 3.8 m/s against 7.1), grow about as fast at 15 m/s (1.60 and 1.59 against 1.75 a second) and double within a swing from 14 m/s, as it does. Until 2026-12-29 this guide had them calmer at speed (1.07, never doubling). That was the sideways give the truck model then let their hangers have, which calms a passenger's shake here and which George says a new truck does not have ("The whole board in a turn"). The hold's number moves it little: 1.44 a second at 1,000 N per mm, 1.64 at 20,000, against 1.60. A truck with play is another matter: inside its play the hanger is as loose as it was before, so the answer hangs on how large the shake already is (the single kick with 0.1 mm of play, read at a side pull of 5 % of the load: 1.08; at 20 %: 1.37), and a model of small swings cannot follow that.
+- *The side force tipping the deck back calms it most of all.* The axle sits 38 to 67 mm under the soles in the leaning, so the turn's side force pushes the deck upright. Without that the race board's shake grows 4.3 a second at 15 m/s instead of 1.75.
+- *More loss in the bushings makes it worse*, not better (five times the loss: 2.3 against 1.75 a second): the deck then follows his lean later.
+
+**What goes against experience, and what is missing.** One thing: riders tighten their trucks against wobble, and for this passenger bushings hardly matter (trucks held three times as firmly: 1.76 against 1.75 a second on the race board; the review's own model: 1.66 against 1.72). The likely reason is the rider: he reacts, a fifth to a third of a second late, and Varszegi et al. (2016) show that this alone makes a board shake at speed, on wheels that do not slip, and the more the more a small lean steers. A rider who reacts with a reaction time is the next step; until then the speeds above are a passenger's. Left out and small, by the review's own run (under 0.16 a second all together): the wheels' trail, the axle's plain sideways shift under side force, the wheels' spin. Also left out: play in the trucks (they are taken as new and read at half a degree of swing; from 0.1 to 2 degrees neither the race board nor the single kick changes), the cup's rubbing, the hangers' own turning weight, the rider's turning about his long axis, a road that is not flat. What decides the speeds, the wheels' stiffness near straight, can be measured at home: MEASURE.md number 15.
+
+**Guesses.** The ankles (measured on people standing still, not on skaters), the body as one stiff piece with its turning weight scaled by how high he stands, `RELAX`, where the bushings' loss is read (at each shake's own rate, from `urethane.mjs`), and all of `truck.mjs`'s and `wheel.mjs`'s own.
+
 ## Open
 
-- **Lips.** Solved in 3D, the lip's radius still changes grip by about 1 % at equal width and core. George and every rider say lips matter, and that round lips can let go unexpectedly. **The cause is the friction law, not the wheel** (review of PR 427, repeated here). Handed made-up footprints in place of a solved one, `wheel.mjs` gives the usual wheel at 233 N a limit of 1.13 with the load spread evenly over all 52 mm of its width, 1.07 over 26 mm, 1.02 over 13 mm and 0.94 over 6 mm. Halving the width in use costs 5 %, and a lip moves a few percent of the load, so no lip can change grip by more than about a percent here, however exactly the wheel is solved. The other candidates fail the same way in this model: tipped 2.5 degrees either way, round and square lips stay within 0.01 of each other (the review's solve), and skin on the lips adds at most 0.004. An axle that bends, a crowned road and skinned lips can only matter together with a friction law that cares about pressure peaks or edges: a sharp edge catching the road's texture, urethane that tears or smears where the pressure peaks. That law is the next thing to build for lips; a more exact wheel will not do it. Apart from that, makers pair lip shapes with widths, cores and urethanes, so part of what riders feel is those. A wheel sawn in half, to see the core and the side walls, would settle the largest guess in the shape.
+- **Lips.** Solved in 3D, the lip's radius still changes grip by about 1 % at equal width and core. George and every rider say lips matter, and that round lips can let go unexpectedly. **The cause is the friction law, not the wheel** (review of PR 427, repeated here). Handed made-up footprints in place of a solved one, `wheel.mjs` gives the usual wheel at 233 N a limit of 1.13 with the load spread evenly over all 52 mm of its width, 1.07 over 26 mm, 1.02 over 13 mm and 0.94 over 6 mm. Halving the width in use costs 5 %, and a lip moves a few percent of the load, so no lip can change grip by more than about a percent here, however exactly the wheel is solved. The other candidates fail the same way in this model: tipped 2.5 degrees either way, round and square lips stay within 0.01 of each other (the review's solve), and skin on the lips adds at most 0.004. An axle that bends, a crowned road and skinned lips can only matter together with a friction law that cares about pressure peaks or edges: a sharp edge catching the road's texture, urethane that tears or smears where the pressure peaks. A more exact solve of the same shape will not do it. Apart from that, makers pair lip shapes with widths, cores and urethanes, so part of what riders feel is those. A wheel sawn in half, to see the core and the side walls, would settle the largest guess in the shape. What is known from elsewhere, 2026-12-29: (1) Fortunato, Ciaravola, Furno, Scaraggi, Lorenz and Persson, "On the dependency of rubber friction on the normal force or load: theory and experiment" (arXiv:1512.01359), go through five reasons why rubber friction on roads falls with pressure and find that in most cases it is mainly frictional heating, which also makes friction depend on the slide's history. That is the pressure dependence this bench has, and since `warm.mjs` the history too. The paper is about friction against the nominal pressure, so it speaks against a further law for even pressure; it says nothing on an edge digging in or urethane tearing, and those stay open. (2) A shop's guide says lips change grip itself, through flex, and so backs George's report: "a sharp lip will flex and dig into the pavement when turning, providing more grip", rounded lips "generally offer less traction", and with square lips "the thickness of the lips will determine how much they grip"; a lip with more urethane behind it "allows for smoother slides as the lips aren't digging into the pavement as hard" and makes "the kickout of the slide easier with less hookup" ([Motion Boardshop](https://motionboardshop.com/pages/how-lip-shape-and-profile-effects-wheels); a shop's account, not a measurement). The bench's slice has straight side walls, so it knows no thin or thick lip. Since a thin lip flexing is a claim about shape, that shape (a `lipThick`) is tried first, with the limit and the loop of a slide (`warm_lab.mjs loop`) as the measures; a law for edges that dig in or tear is the other candidate and stays open. Whether the shape alone will show anything is open too, for the reason above: this friction law gives little for moving load across the width. Two wheels that differ only in their lips, through MEASURE.md number 1, would say whether there is an effect to explain.
 - **The lips scrub.** In the solve an overhanging lip slides outward on the road each time it is pressed, at the full friction of the road. That costs grip and wears the lip, and it is not handed to `wheel.mjs` yet.
 - **82A against 75A Snakes at the limit.** George felt a bit more edge grip on the 82A, and the maker calls the 82A "a totally new SSF formula", "grippier than the 75a SSF". The model gives it less, with the same guessed rebound (0.88) for both. A lower rebound for the 82A would lift its limit but also make it less icy than the 75A. A ball drop on both wheels would settle the rebound.
 - **Fade with speed.** Sliding grip falls from about 0.93 at 4 m/s to 0.41 at 18 m/s, faster than in the live game (`lab.mjs live usual`: half speed 7 against 32 m/s). Recorded runs through `tools/physics-bench` should decide.
@@ -164,5 +353,6 @@ The share agrees, though both rest on the same textbook idea. The bench's surfac
 - Wear and break-in: the surface a slid wheel gets depends on the pavement's grit (George), and skin wears off; here skin is either on or off (`skin`). The warmth of a wheel is worked out by `warm.mjs` but `summary.mjs` and the live tables still take a wheel at the air's temperature.
 - Any shape a player builds: a new shape takes 13 minutes to solve in 3D. The tuning page needs a fast form fitted to solved shapes, as the bushings have.
 - Wet roads.
-- Hook-up after a slide as a process in time. The curves are steady states.
+- Hook-up after a slide as a process in time. The curves are steady states. `board_time.mjs` rides a whole board through a slide on those steady curves; a wheel's own build-up of side force and warmth during the slide are not in it.
+- A rider who reacts. `wobble.mjs` has a passenger on his ankles' own spring; the slide of `board_time.mjs` a twist that follows an angle. Neither balances.
 - The live game reads nothing from here yet.

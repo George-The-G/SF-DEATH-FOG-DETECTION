@@ -37,6 +37,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from tools.tracks.foliage import _read_roads_bin  # noqa: E402
+from tools.tracks.near import level_streets  # noqa: E402
 from tools.tracks.pavement import _bridge, _normals, fit_planes, resample  # noqa: E402
 
 STEP = 2.0  # m along the road between the places looked at
@@ -65,12 +66,16 @@ ROUGH = 0.12  # m between neighbouring cells: more is a bank or a ditch
 
 # @sec: the road
 def streets(track_dir: Path) -> list[dict]:
-    """The streets the runs go down, as places every STEP metres: { e, s, p, r (to the right), hw, near (on a run), free (on a run and away from junctions) }."""
+    """The streets the runs go down, as places every STEP metres: { e, s, p, r (to the right), hw, near (on a run), free (on a run and away from junctions),
+    walk (width of the sidewalk left and right, 0 none) }."""
     edges, nodes = _read_roads_bin(track_dir / "roads.bin")
     runs = json.loads((track_dir / "routes.json").read_text(encoding="utf-8"))["routes"]
     tree = cKDTree(np.array([[q[0], q[2]] for r in runs for q in r["poly"]]))
     ends = collections.Counter(tuple(np.round(xy[k], 1)) for xy, _ in edges for k in (0, -1))
     joints = [(x, z, r) for x, z, r in nodes if ends[tuple(np.round((x, z), 1))] != 2]
+    roads, walk = track_dir / "roads.json", [(0, 0)] * len(edges)
+    if roads.exists() and "sidewalks" in json.loads(roads.read_text(encoding="utf-8")):
+        walk = [s["walk"] for s in level_streets(track_dir) if "pts" in s]
     out = []
     for e, (xy, hw) in enumerate(edges):
         s, p = resample(xy, STEP)
@@ -82,7 +87,7 @@ def streets(track_dir: Path) -> list[dict]:
         free = near.copy()
         for x, z, r in joints:
             free &= np.hypot(p[:, 0] - x, p[:, 1] - z) > r + JOINT
-        out.append({"e": e, "s": s, "p": p, "r": _normals(p), "hw": hw, "near": near, "free": free})
+        out.append({"e": e, "s": s, "p": p, "r": _normals(p), "hw": hw, "near": near, "free": free, "walk": walk[e]})
     return out
 
 
@@ -264,7 +269,9 @@ def build_edge(track_dir: Path, pts: np.ndarray | None, photos: list[dict], log:
     """Write edge.json of a finished level and name it in roads.json."""
     road = streets(track_dir)
     out = turnouts(road, pts) if pts is not None and len(pts) else []
-    got = {"v": 1, "curbs": curbs(road, photos), "posts": posts(road, out), "turnouts": out}
+    paved = {(st["e"], side) for st in road for side, w in zip((-1, 1), st["walk"]) if w}  # a sidewalk has a curb of its own, and there are no marker posts and no turnouts
+    out = [t for t in out if (t[0], t[1]) not in paved]
+    got = {"v": 1, "curbs": [c for c in curbs(road, photos) if (c[0], c[1]) not in paved], "posts": [q for q in posts(road, out) if (q[0], q[1]) not in paved], "turnouts": out}
     (track_dir / "edge.json").write_text(json.dumps(got, separators=(",", ":")) + "\n", encoding="utf-8")
     rj = track_dir / "roads.json"
     roads = json.loads(rj.read_text(encoding="utf-8"))

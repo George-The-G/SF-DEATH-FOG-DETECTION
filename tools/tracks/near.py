@@ -45,6 +45,7 @@ QUANT_M = 0.04        # heights are stored in steps of this
 UNDER_M = 0.15        # the ground lies this far under the pavement
 EDGE_M = 1.0          # shoulder: from here outward the ground may leave the road's height (SHOULDER in site/v3/game/world/roads.js)
 RISE_M = 1.3          # and from here it may rise: a little further out, as the ground runs straight between points up to 1.8 m apart
+PAST_WALK_M = 0.4, 1.2  # the same, counted from the back edge of a sidewalk
 WALL, BANK = 3.0, 1.3  # steepest rise and fall beside the shoulder, where the game's road is wider than the real one (height per metre)
 SHEER = 12.0          # steepest bank, only where the upper road of a hairpin would hang in the air
 
@@ -70,14 +71,19 @@ def triangle(h00, h10, h01, h11, u, v):
     return np.where(u + v <= 1, h00 + u * (h10 - h00) + v * (h01 - h00), h11 + (1 - u) * (h01 - h11) + (1 - v) * (h10 - h11))
 
 
-def level_streets(level: Path) -> list[dict]:
-    """The streets of a level as the game reads them: {pts: x, z, y, bank per point, hw, bridge, tunnel}, and its junctions as {node}."""
-    js = """import { readFileSync } from 'node:fs'; import { parseRoads } from '%s';
-const b = readFileSync(process.argv[1]), g = parseRoads(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), out = [];
-for (let e = 0; e < g.nEdges; e++) { const pts = []; for (let p = g.polyOff[e]; p < g.polyOff[e + 1]; p++) pts.push([g.px[p], g.pz[p], g.py[p], g.pbank[p]]); out.push({ pts, hw: g.edgeHalfW[e], bridge: !!(g.edgeFlags[e] & 1), tunnel: !!(g.edgeFlags[e] & 2) }); }
-for (let n = 0; n < g.nNodes; n++) out.push({ node: [g.nodeX[n], g.nodeZ[n], g.nodeY[n], g.nodeGx[n], g.nodeGz[n]], r: g.nodeR[n] });
-console.log(JSON.stringify(out));""" % (ROOT / "site/v3/game/world/roads.js").as_uri()
-    return json.loads(subprocess.run(["node", "--input-type=module", "-e", js, str(level / "roads.bin")], check=True, capture_output=True, text=True).stdout)
+def level_streets(level: Path, widths: Path | None = None) -> list[dict]:
+    """The streets of a level as the game reads them: {pts: x, z, y, bank per point, hw, bridge, tunnel}, and its junctions as {node}.
+
+    widths: the list of its sidewalks (site/v3/game/world/walks.js, .bin or .json), or else the level's own if it has one (sidewalks.py). Then each has `walk`, how wide they are left and right of its way, 0 none."""
+    if widths is None and (level / "roads.json").exists() and (own := json.loads((level / "roads.json").read_text(encoding="utf-8")).get("sidewalks")):
+        widths = level / own
+    js = """import { readFileSync } from 'node:fs'; import { gunzipSync } from 'node:zlib'; import { createRoadSurface, parseRoads } from '%s'; import { parseWidths, sidewalkWidths, widthsOf } from '%s';
+const b = readFileSync(process.argv[1]), g = parseRoads(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), out = [], file = process.argv[2]; let walk = null;
+if (file) { const z = readFileSync(file), u = z[0] === 31 ? gunzipSync(z) : z; walk = sidewalkWidths(g, createRoadSurface(g), file.endsWith('.json') ? widthsOf(JSON.parse(u)) : parseWidths(u.buffer.slice(u.byteOffset, u.byteOffset + u.length))); }
+for (let e = 0; e < g.nEdges; e++) { const pts = []; for (let p = g.polyOff[e]; p < g.polyOff[e + 1]; p++) pts.push([g.px[p], g.pz[p], g.py[p], g.pbank[p]]); out.push({ pts, hw: g.edgeHalfW[e], bridge: !!(g.edgeFlags[e] & 1), tunnel: !!(g.edgeFlags[e] & 2), ...(walk && { walk: [walk.of(e, -1), walk.of(e, 1)] }) }); }
+for (let n = 0; n < g.nNodes; n++) out.push({ node: [g.nodeX[n], g.nodeZ[n], g.nodeY[n], g.nodeGx[n], g.nodeGz[n]], r: g.nodeR[n], ...(walk && { walk: Math.max(0, ...Array.from(g.nodeEdge.subarray(g.nodeOff[n], g.nodeOff[n + 1]), (e) => [walk.of(e, -1), walk.of(e, 1)]).flat()) }) });
+console.log(JSON.stringify(out));""" % tuple((ROOT / "site/v3/game/world" / f).as_uri() for f in ("roads.js", "walks.js"))
+    return json.loads(subprocess.run(["node", "--input-type=module", "-e", js, str(level / "roads.bin"), *([str(widths)] if widths else [])], check=True, capture_output=True, text=True).stdout)
 
 
 # @sec: the ground itself
@@ -110,6 +116,11 @@ def folds(xz: np.ndarray, q: np.ndarray, tan: np.ndarray, hw: float, d: np.ndarr
 
 
 # @sec: streets
+def kept(walk) -> tuple:
+    """How far beside the pavement the ground keeps the road's height, and from where it may rise. walk: width of the sidewalk there, 0 none."""
+    return np.where(walk > 0, walk + PAST_WALK_M[0], EDGE_M), np.where(walk > 0, walk + PAST_WALK_M[1], RISE_M)
+
+
 def beside_roads(X: np.ndarray, Z: np.ndarray, H: np.ndarray, streets: list[dict]) -> tuple[np.ndarray, np.ndarray]:
     """Fit the ground to the streets: under the pavement, free from the shoulder outward. -> (heights, most height allowed)."""
     cap, floor, sheer, fold = np.full(X.shape, np.inf), np.full(X.shape, -np.inf), np.full(X.shape, np.inf), np.full(X.shape, np.inf)
@@ -121,6 +132,7 @@ def beside_roads(X: np.ndarray, Z: np.ndarray, H: np.ndarray, streets: list[dict
             d = np.hypot(X - x, Z - z) - s["r"]
             top = y + gx * (X - x) + gz * (Z - z)
             bridge = False
+            edge, rise = kept(np.float64(s.get("walk", 0)))
         else:
             if s["tunnel"]:
                 continue
@@ -136,13 +148,15 @@ def beside_roads(X: np.ndarray, Z: np.ndarray, H: np.ndarray, streets: list[dict
             tan = np.gradient(q[:, :2], axis=0)
             tan /= np.maximum(np.hypot(*tan.T), 1e-9)[:, None]
             side = (xz[:, 0] - q[k, 0]) * -tan[k, 1] + (xz[:, 1] - q[k, 1]) * tan[k, 0]
-            top = (q[k, 2] + np.clip(side, -s["hw"] - EDGE_M, s["hw"] + EDGE_M) * q[k, 3]).reshape(X.shape)
+            left, right = s.get("walk", (0, 0))
+            edge, rise = (v.reshape(X.shape) for v in kept(np.where(side < 0, float(left), float(right))))
+            top = (q[k, 2] + np.clip(side, -s["hw"] - edge.ravel(), s["hw"] + edge.ravel()) * q[k, 3]).reshape(X.shape)
             d = np.where(far, np.inf, dist - s["hw"]).reshape(X.shape)
             bridge = s["bridge"]
             fold = np.minimum(fold, folds(xz, q, tan, s["hw"], d.ravel()).reshape(X.shape) - UNDER_M)
-        out = np.maximum(d - EDGE_M, 0.0)
-        cap = np.minimum(cap, np.where(d < 14, top - UNDER_M + WALL * np.maximum(d - RISE_M, 0.0), np.inf))
-        sheer = np.minimum(sheer, np.where(d < 14, top - UNDER_M + SHEER * np.maximum(d - RISE_M, 0.0), np.inf))
+        out = np.maximum(d - edge, 0.0)
+        cap = np.minimum(cap, np.where(d < 14, top - UNDER_M + WALL * np.maximum(d - rise, 0.0), np.inf))
+        sheer = np.minimum(sheer, np.where(d < 14, top - UNDER_M + SHEER * np.maximum(d - rise, 0.0), np.inf))
         if not bridge:
             floor = np.maximum(floor, np.where(d < 14, top - UNDER_M - BANK * out, -np.inf))
     # inside a hairpin the two roads leave no room for a slope: there the bank under the upper one stands as steep as it must

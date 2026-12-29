@@ -1,7 +1,7 @@
 // A part of the city with the level generator's steps (site/v3/city/real.js): which files count, the roof colors, and that a city without them stays as it was.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { realFiles, putRoofs, paintRoofs, seatTrees, standBushes } from '../../site/v3/city/real.js';
+import { realFiles, putRoofs, paintRoofs, plainRoofs, seatTrees, standBushes } from '../../site/v3/city/real.js';
 import { SETS } from '../../site/v3/city/sets.js';
 
 const K = ['ROOFS', 'PHOTO', 'NEAR', 'PATCH', 'BUSHES'];
@@ -18,6 +18,20 @@ test('roof colors belong to their buildings', () => {
   const b = new Uint8Array(8 + 8 + 8), dv = new DataView(b.buffer); dv.setUint32(0, 0x31465244, true); dv.setUint32(4, 1, true); dv.setUint32(8, 1, true); dv.setUint32(12, 2, true); b.set([1, 2, 3, 4, 5, 6], 16);
   const squares = [{ foot: [0] }, { foot: [0, 0] }]; putRoofs(squares, b.buffer); assert.deepEqual([...squares[1].roof], [1, 2, 3, 4, 5, 6]); assert.equal(squares[0].roof, undefined);
   assert.throws(() => putRoofs([{ foot: [0] }, { foot: [0] }], b.buffer), /another city/);
+});
+
+test("a level's houses get their roof colors, and stand without them if the file is broken", async () => {
+  const { loadHouses } = await import('../../site/v3/city/laser.js'), { readFileSync } = await import('node:fs'), at = 'game/tracks/old-san-marcos/', read = async (p) => { const b = readFileSync(new URL(`../../site/v3/${p}`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+  const { fetcher } = await import('../../site/v3/city/laser_parts.js'), list = JSON.parse(readFileSync(new URL(`../../site/v3/${at}laser.json`, import.meta.url))), plain = await loadHouses(fetcher(read), { city: list.city }, at), n = plain.squares.map((q) => q.foot.length);
+  const size = 8 + n.reduce((s, k) => s + 8 + k * 3 + (4 - k * 3 % 4) % 4, 0), b = new Uint8Array(size), dv = new DataView(b.buffer); dv.setUint32(0, 0x31465244, true); dv.setUint32(4, n.length, true); let o = 8; n.forEach((k, i) => { dv.setUint32(o, i, true); dv.setUint32(o + 4, k, true); b.fill(i + 1, o + 8, o + 8 + k * 3); o += 8 + k * 3 + (4 - k * 3 % 4) % 4; });
+  const get = (roofs) => (p, bytes) => (p.endsWith('roofs.bin') ? Promise.resolve(roofs) : fetcher(read)(p, bytes)), R = { ...list, roofs: { file: 'roofs.bin', bytes: size } }, warn = console.warn;
+  const own = await loadHouses(get(b.buffer), R, at); own.squares.forEach((q, i) => assert.deepEqual([q.roof.length, q.roof[0]], [n[i] * 3, i + 1]));
+  console.warn = () => {}; try { const c = await loadHouses(get(new ArrayBuffer(16)), R, at); assert.ok(c.squares.length === n.length && c.squares.every((q) => !q.roof)); } finally { console.warn = warn; }
+});
+
+test("a level's plain materials take roof colors, each with a shader of its own", () => {
+  const make = (f) => plainRoofs({ onBeforeCompile: f }), a = make((s) => { s.vertexShader += '//a'; }), b = make((s) => { s.vertexShader += '//b'; }); assert.notEqual(a.customProgramCacheKey(), b.customProgramCacheKey());
+  const s = { vertexShader: '#include <common>\n#include <defaultnormal_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>' }; a.onBeforeCompile(s); assert.match(s.vertexShader, /attribute vec3 aRoof[\s\S]*\/\/a/); assert.match(s.fragmentShader, /diffuseColor\.rgb = vRoofC\.rgb/);
 });
 
 test('trees go along with the ground, and only where it moved', () => {

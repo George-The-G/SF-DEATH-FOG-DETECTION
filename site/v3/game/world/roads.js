@@ -9,6 +9,7 @@ import { cutRuns, runsId } from './runs.js';
 
 const CELL = 16, SIDE = 3, FADE = 2, REACH = SIDE + FADE; // sidewalk width, then the blend down to the ground (m)
 export const SIDEWALK_M = SIDE, KERB_M = 0.11;               // and how much higher than the street the sidewalk is (m)
+export const MOST_W = 5.9;                                // the widest sidewalk that beside() takes (m): the look-up squares reach no farther
 const LEVEL = 1.6;                                        // surfaces further apart than this in height are different levels
 const TYPES = { i4: Int32Array, u4: Uint32Array, u2: Uint16Array, i2: Int16Array, u1: Uint8Array, i1: Int8Array };
 
@@ -112,7 +113,7 @@ function buildGrid(g) {
       }
     }
     for (let n = 0; n < nNodes; n++) {
-      const w = nodeR[n] + REACH;
+      const w = nodeR[n] + MOST_W + FADE;
       for (let j = Math.max(0, Math.floor((nodeZ[n] - w - z0) / CELL)); j <= Math.floor((nodeZ[n] + w - z0) / CELL) && j < nz; j++)
         for (let i = Math.max(0, Math.floor((nodeX[n] - w - x0) / CELL)); i <= Math.floor((nodeX[n] + w - x0) / CELL) && i < nx; i++) add(j * nx + i, nP + n);
     }
@@ -171,7 +172,7 @@ export function createPads(g) {
 const MAXC = 64;
 /// Street queries over a parsed graph. side: width at the street's height beside it, fade: the blend down to the ground after that (at most SIDE and FADE).
 export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
-  const reach = side + fade;
+  let reach = side + fade, wide = null; // wide: each street's own width of sidewalk, 2 a street (left, right), once beside() gave it
   const g = graph, { polyOff, px, py, pz, ps, pbank, edgeHalfW, edgeLen, edgeA, edgeB, nodeX, nodeY, nodeZ, nodeR, nodeGx, nodeGz } = g;
   const { mx, mz } = miters(g), grid = readGrid(buildGrid(g), ps), pads = createPads(g), { x0, z0, nx, nz, start, items, nP, segEdge } = grid;
   // candidates of the current query: edge or -1 - node, position, height, its slope, distance inside the kerb, end taper
@@ -245,9 +246,9 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
     let cw = 0, cy = 0, cgx = 0, cgz = 0, cover = 0, sw = 0, sy = 0, sgx = 0, sgz = 0, w = 0, node = -1, nq = 0;
     for (let i = 0; i < n; i++) {
       const lv = Math.abs(cY[i] - y0); if (lv >= LEVEL) continue;
-      const lf = Math.min(1, (LEVEL - lv) * 2), t = Math.max(0, cT[i]), q = cQ[i], k = Math.min(1, Math.max(0, q)) * t * lf;
+      const lf = Math.min(1, (LEVEL - lv) * 2), t = Math.max(0, cT[i]), q = cQ[i], k = Math.min(1, Math.max(0, q)) * t * lf, far = !wide ? reach : (cE[i] < 0 ? nodes[-1 - cE[i]] : wide[cE[i] * 2 + (cL[i] > 0 ? 1 : 0)]) + fade;
       if (k > 0) { cw += k; cy += k * cY[i]; cgx += k * cGx[i]; cgz += k * cGz[i]; if (k > cover) cover = k; }
-      const o = Math.min(1, Math.max(0, (q + reach) / fade)), m = Math.min(1, Math.max(0, (q + reach) / reach)) * t * lf;
+      const o = Math.min(1, Math.max(0, (q + far) / fade)), m = Math.min(1, Math.max(0, (q + far) / far)) * t * lf;
       if (m > 0) { sw += m; sy += m * cY[i]; sgx += m * cGx[i]; sgz += m * cGz[i]; }
       if (o * lf * t > w) w = o * lf * t;
       if (q > 0 && cE[i] < 0 && (node < 0 || q > nq)) { node = -1 - cE[i]; nq = q; }
@@ -275,6 +276,12 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
   function twin(x, z, tx, tz, y) {
     collect(x, z); for (let i = 0; i < n; i++) if (cE[i] >= 0 && cQ[i] >= 0 && !(g.edgeFlags[cE[i]] & 3) && Math.abs(cY[i] - y) >= LEVEL && Math.abs(cTx[i] * tx + cTz[i] * tz) > 0.7 * Math.sqrt(cTx[i] * cTx[i] + cTz[i] * cTz[i])) return cY[i] > y ? 1 : -1;
     return 0;
+  }
+
+  /// The streets that a point at height y lies beside, no farther than their sidewalk may reach: out gets [street, s, side, metres past its kerb] of each, one after the other.
+  function flanks(x, z, y, out) {
+    out.length = 0; collect(x, z); for (let i = 0; i < n; i++) if (cE[i] >= 0 && cQ[i] < 0 && Math.abs(cY[i] - y) < LEVEL) { const o = cL[i] < 0 ? -1 : 1; if (-cQ[i] <= (wide ? wide[cE[i] * 2 + (o > 0 ? 1 : 0)] : side)) out.push(cE[i], cS[i], o, -cQ[i]); }
+    return out;
   }
 
   /// Closest centre-line point within maxR.
@@ -310,5 +317,11 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
     out.y = py[a] + u * (py[b] - py[a]) + lat * (pbank[a] + u * (pbank[b] - pbank[a])); out.tx = dx / l; out.tz = dz / l; out.grade = (py[b] - py[a]) / L;
     return out;
   }
-  return { side, last: O, at, twin, nearest, along, mx, mz, grid: { x0, z0, nx, nz, only: grid.only, each: grid.each }, pads };
+  let nodes = null; // and each junction's, the widest that meets there
+  /// Sidewalks as wide as they are: own, 2 a street, left and right of its way (m, at most MOST_W; 0 none, then as before). The ground beside it keeps its height so far.
+  function beside(own) {
+    let most = side; wide = Float32Array.from(own, (w) => { w = Math.min(MOST_W, w || side); most = Math.max(most, w); return w; }); nodes = new Float32Array(g.nNodes).fill(side); reach = most + fade;
+    for (let v = 0; v < g.nNodes; v++) for (let k = g.nodeOff[v]; k < g.nodeOff[v + 1]; k++) { const e = g.nodeEdge[k]; nodes[v] = Math.max(nodes[v], wide[e * 2], wide[e * 2 + 1]); }
+  }
+  return { side, beside, last: O, at, twin, flanks, nearest, along, mx, mz, grid: { x0, z0, nx, nz, only: grid.only, each: grid.each }, pads };
 }

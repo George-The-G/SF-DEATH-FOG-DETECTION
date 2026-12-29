@@ -21,6 +21,9 @@ const of = (list, ...keys) => keys.map((k) => list.find((f) => f.key === k)), mm
 const nameIn = (list, key, v) => list.find((f) => f.key === key).list.find((q) => q[0] === v)[1], rubber = (q) => `${q.duro}A ${nameIn(BUSHING, 'shape', q.shape).toLowerCase()}`;
 const PARTS = [['deck', 'Deck'], ['trucks', 'Trucks'], ['bushings', 'Bushings'], ['wheels', 'Wheels']], END = { front: 'Front', rear: 'Back' };
 const SHAPES = [['double', 'Double kick', 'Cruising and tricks'], ['single', 'Single kick', 'Freeride'], ['none', 'No kick', 'Downhill and race']];
+/* whose measurements the trucks of a new board start from, by what each of them measured (tools/gear-lab/TRUCK.md) */
+const link = (to, name) => `<a href="${to}" target="_blank" rel="noopener">${name}</a>`;
+const CREDIT = `<p class="credit">Truck measurements: ${link('https://riot-mfg.com/riot-truck-database/', 'Riot Truck Database')}, by Riot and the riders who measured for it. How far the axle sits from the bolts: checked against whole trucks measured by ${link('https://nelsonlongboards.com/blogs/blog/15600437-4-truck-specs-that-manufacturers-dont-bother-telling-you-the-longboard-truck-showdown-part-2', 'Nelson Longboards')}.</p>`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), n1 = (v, d = 1) => String(+v.toFixed(d));
 const PART8 = ['', '⅛', '¼', '⅜', '½', '⅝', '¾', '⅞'];
 /** A number as riders say it. */
@@ -107,7 +110,7 @@ export function createBench({ garage, redraw }) {
   function bench() {
     const q = garage.bench, b = q.build, about1 = { deck: () => rows('', of(DECK, 'shape', 'length', 'width', 'wb')) + more('contour', '') + group('mount', rows('', MORE.mount[1]) + ['front', 'rear'].map((e) => range(e, { ...RISER, name: `${END[e]} riser`, quiet: e === 'rear', say: e === 'front' ? RISER.say : '' })).join('')) + more('feet', '') + group('weights', weights()),
       wheels: () => rows('wheels', of(WHEELS, 'dia', 'patch', 'width', 'lip', 'lipR')) + more('urethane', 'wheels') + more('core', 'wheels'),
-      trucks: () => `${ends()}${rows(end, TRUCK.filter((f) => f !== RISER))}${range('', LEAN)}${group('base', `<p>How the truck is built up. They add up to the ride height, so they are not Riot's numbers of similar names, which are measured along other lines.</p>${rows(end, MORE.base[1])}`)}${more('pivot', end)}`,
+      trucks: () => `${ends()}${rows(end, TRUCK.filter((f) => f !== RISER))}${range('', LEAN)}${group('base', `<p>How the truck is built up. They add up to the ride height. Riot measures its numbers of similar names along other lines, so one truck's numbers can't be copied in here.</p>${rows(end, MORE.base[1])}`)}${more('pivot', end)}${CREDIT}`,
       bushings: () => `${act('fit', `Set bushings for ${garage.lb} lb`)}<div class="df-ward-row"><p>Your weight is on the Skater tab</p></div>${ends()}${rows(end, STACK)}${more('bs', `${end}.bs`)}${more('rs', `${end}.rs`)}` };
     return `<div class="df-bench on"><div class="df-bench-top"><div data-sums>${sums()}</div><div class="df-bench-parts" role="group" aria-label="Part">${PARTS.map(([p, name]) => `<button type="button" data-do="part" data-v="${p}" aria-pressed="${part === p}">${name}</button>`).join('')}</div></div><div data-notes>${warned()}</div>${about1[part]()}`
       + `<h4>This board</h4><label class="df-nick"><span>Name</span><input type="text" data-b="name" maxlength="${NAME_MAX}" value="${esc(b.name)}" autocomplete="off" spellcheck="false" enterkeyhint="done"></label><div class="df-bench-acts">${act('undo', 'Undo changes')}${q.of ? act('copy', 'Save as new', garage.full ? ' disabled' : '') : ''}${act('delete', doubt === 'delete' ? 'Tap again to delete' : q.of ? 'Delete' : 'Throw away')}</div></div>`;

@@ -436,6 +436,8 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-bench details[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
 .df-bench summary small { margin-left: auto; font-size: var(--ui-t2); font-weight: 400; color: var(--ui-soft); }
 .df-bench details > p { margin: 0; font-size: var(--ui-t2); color: var(--ui-soft); }
+.df-bench .credit { margin: 0; padding: 12px 0; border-top: 1px solid var(--ui-line); font-size: var(--ui-t2); line-height: 1.4; color: var(--ui-soft); }
+.df-bench .credit a { padding: 10px 0; color: var(--ui-ink); text-underline-offset: 3px; }
 .df-bench-card { display: flex; margin: 6px 0; border-radius: var(--ui-round); box-shadow: var(--ui-ring); }
 .df-bench-card.on { box-shadow: var(--ui-ring-on); }
 .df-bench-card button { min-height: 56px; padding: 6px 14px; font-weight: 600; }
