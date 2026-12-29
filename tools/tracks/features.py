@@ -52,7 +52,10 @@ def _power(f: Path) -> tuple[str, str]:
 
 
 def _overhead(f: Path) -> tuple[str, str]:
-    return _many(len(_json(f)["poles"]), "wooden pole") and _many(len(_json(f)["poles"]), "wooden pole") + " with wires", ""
+    d = _json(f)
+    said = d.get("said", 0)  # poles only photos or the map know: their height and wires are by rule
+    own = _many(len(d["poles"]) - said, "wooden pole")
+    return _and(own and own + " with wires", _many(said, "wooden pole") and _many(said, "wooden pole") + " from street photos or the open map"), "height and wires of those from photos" if said else ""
 
 
 def _paint(f: Path) -> tuple[str, str]:
@@ -113,7 +116,7 @@ STEPS = (  # in the order they need each other
     Step("barriers", "Low walls and concrete barriers", "barriers:add_barriers", "barriers", "barriers.json", LASER, "None", _barriers),
     Step("brush", "Bushes", "brush:add_brush", "brush", "brush.bin", LASER, "None", _brush),
     Step("power", "High-voltage lines", "towers:add_power", "power", "power.json", LASER, "None", _power),
-    Step("overhead", "Wooden poles and wires", "overhead:add_overhead", "overhead", "overhead.json", LASER, "None", _overhead),  # after power: it leaves out what that has found
+    Step("overhead", "Wooden poles and wires", "overhead:add_overhead", "overhead", "overhead.json", f"{LASER}, {PHOTOS[0].lower()}{PHOTOS[1:]}, the open map", "Only those whose wires the survey shows", _overhead, photos=True),  # after power: it leaves out what that has found
     Step("paint", "Lane paint", "paint:add_paint", "paint", "paint.json", LASER, "The lines usual for that kind of street", _paint),
     Step("edge", "Curbs, marker posts and turnouts", "edge:add_edge", "edge", "edge.json", f"{PHOTOS}, {LASER[0].lower()}{LASER[1:]}, the rule for marker posts", "No curbs, but posts and turnouts", _edge, photos=True),
     Step("fences", "Fences and gates", "fences:add_fences", "fences", "fences.json", f"{PHOTOS}, the open map's gates", "Likely ones by rule", _fences, photos=True),
