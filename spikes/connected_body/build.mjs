@@ -1,5 +1,5 @@
 /* node spikes/connected_body/build.mjs <out dir>: the page that rides today's skater and the one with connected shoulders and arms side by side. Both are the game's own files;
-   the second copy only has its trial switches on (CHEST and KNEES in skater/biomech.js, ARMS in skater/arms.js, `joined` and `whole` in render/pose.js). weights.js: the training he got for this body (training6/t1-701 in the project files: practice on smooth and bad roads, legs, waist and arms he tenses himself, begun from braced legs for the kick; the better of two). */
+   the second copy only has its trial switches on (CHEST and KNEES in skater/biomech.js, ARMS in skater/arms.js, `joined` and `whole` in render/pose.js). weights.js: the training he got for this body (training7/k-901 in the project files: practice on smooth and bad roads, legs, waist and arms he tenses himself, begun from braced legs for the kick; the better of two). */
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)), v3 = path.join(here, '../../site/v3'), out = process.argv[2]; if (!out) throw new Error('out dir?');
 const seen = new Set();

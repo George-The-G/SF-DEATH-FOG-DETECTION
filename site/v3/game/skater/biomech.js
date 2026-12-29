@@ -64,8 +64,8 @@ export const LEGS = { at: 0.26, most: 1800, squat: 0.65, lag: 0.30, edge: 0.92, 
     his leg they are), by the trunk thrown the other way (trunk: m) and by both legs. hold: how fast and how firmly he brings them back; out: m at most;
     first: m they go into a turn before the rest of him; knee: Nm on a rail for each m a hip is out over it; half: m from the middle to each hip, so that
     turning them presses one rail in front and the other behind; high: m between the middle of hips and trunk, which tips him the way his hips are
-    thrown; feels: share of a pull he has answered after each tick, about 0.08 s [ASSUMED]. */
-export const KNEES = { on: 0, shin: 0.75, stiff: 210, damp: 18, most: 0.4, weight: 0.3, hold: [13, 0.8], out: 0.12, first: 0.02, knee: 300, half: 0.13, high: 0.4, trunk: 0.2, feet: 0.45, feels: 0.2 };
+    thrown; feels: share of a pull he has answered after each tick, about 0.08 s; gently: the same for going there first, or his hips snap back when a slide begins and he falls more often [ASSUMED]. */
+export const KNEES = { on: 0, shin: 0.75, stiff: 210, damp: 18, most: 0.4, weight: 0.3, hold: [13, 0.8], out: 0.12, first: 0.02, knee: 300, half: 0.13, high: 0.4, trunk: 0.2, feet: 0.45, feels: 0.2, gently: 0.07 };
 const HIPS = 0.32;       // share of his weight times his height he can balance with from hips and waist, without his feet [ASSUMED]
 // Speed wobble: the board starts it (board_sim.js) and he can only calm it. The faster he goes, the more weight a good rider keeps on the foot in
 // front, and his ankles give with the board and take the swing out of it. A new rider stands in the middle, tenses up and corrects too late,
@@ -213,7 +213,7 @@ const fresh = () => ({
   // thetaLat and thetaLon, seen along the board. He has one middle, not one for each direction.
   xCom: 0.06, xComV: 0,
   swingA: 0, swingAV: 0, swingS: 0, swingSV: 0, // rad his trunk has swung off the pose he holds, to keep his balance: along the board (+ to the leading end) and across it (+ right)
-  hipX: 0, hipXV: 0, kneeF: 0, kneeFV: 0, kneeR: 0, kneeRV: 0, hipT: 0, hipOff: 0, feltF: 0, feltR: 0, // KNEES: hips off their place and shins over the feet of nose and tail (+ right of the nose), and what the hips' weight gives his lean, Nm (+ right)
+  hipX: 0, hipXV: 0, hipGo: 0, kneeF: 0, kneeFV: 0, kneeR: 0, kneeRV: 0, hipT: 0, hipOff: 0, feltF: 0, feltR: 0, // KNEES: hips off their place and shins over the feet of nose and tail (+ right of the nose), and what the hips' weight gives his lean, Nm (+ right)
   legF0: 445, legF1: 445, share: 0.5, // N each leg pushes down with, the leading foot's first, and the share of the load he keeps on it
   // Pelvis & upper-torso yaw relative to the board, and their own yaw rates against the ground (+ clockwise / right)
   psiPelvis: 0, wPelvis: 0,
@@ -690,7 +690,7 @@ export function createBiomech(opts = {}) {
     const legDamp = (11 + 14 * clamp(fLeg / (m * G), 0.2, 1.5)) * ankles * (0.5 + 0.5 * cLegs);
     if (KNEES.on) { // all of it seen from the nose, so that nothing jumps when the other end leads
       const K = KNEES, load = clamp(fLeg / (0.5 * m * G), 0, 1), turned = clamp(s.hipOff, -0.5, 0.5) * K.half, w = K.hold[0] * Math.sqrt(kLegs), across = (s.swingSV - swingWas) / DT;
-      const go = K.first * clamp(1.6 * (rail - leans), -1, 1) * grip * fSign;
+      s.hipGo += (K.first * clamp(1.6 * (rail - leans), -1, 1) * grip * fSign - s.hipGo) * K.gently; const go = s.hipGo;
       const outF = s.hipX + turned, outR = s.hipX - turned, pullF = K.knee * outF * frontEngage * 2, pullR = K.knee * outR * rearEngage * 2; // N m the hips put on each shin
       s.feltF += (pullF - s.feltF) * K.feels; s.feltR += (pullR - s.feltR) * K.feels; // he feels them pull and holds against it, a moment late
       const hipA = clamp(w * w * (go - s.hipX) - 2 * K.hold[1] * w * cLegs * s.hipXV - (1 - K.feet) * yOutAcc * fSign - K.trunk * across * fSign - (pullF + pullR) / (0.85 * m * K.weight), -40, 40);

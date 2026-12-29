@@ -40,7 +40,7 @@ function tick() {
 }
 function dot(at) { const w = pad.clientWidth, h = pad.clientHeight, k = Math.min(1, h / 230), X = w / 2, Y = h * 0.5; $('from').hidden = $('dot').hidden = !at; if (at) { $('from').style.cssText = `left:${X}px;top:${Y}px`; $('dot').style.cssText = `left:${X + at[0] * k}px;top:${Y - at[1] * k}px`; } }
 function draw(r, i, dt) {
-  const b = r.body.s, p = r.pose, own = p.ownBody; Object.assign(p, b); p.ownBody = own; p.id = 'me'; if (p.figure) r.P.dress(p); if (p.bio && b.bio) for (const k of ['arms', 'tense', 'pushUp', 'pushLat', 'pushLon']) p.bio[k] = b.bio[k]; p.skill = b.skill; p.damp = b.damp;
+  const b = r.body.s, p = r.pose, own = p.ownBody; Object.assign(p, b); p.ownBody = own; p.id = 'me'; if (p.figure) r.P.dress(p); if (p.bio && b.bio) for (const k of ['arms', 'tense', 'pushUp', 'pushLat', 'pushLon', 'knees']) p.bio[k] = b.bio[k]; p.skill = b.skill; p.damp = b.damp;
   if (knocked > 0 && r.d === 'now' && p.ownBody?.at) { p.ownBody.at[14] += knocked * 0.35; if (i === 0) knocked = 0; }
   if (r.d === 'new') { const t = b.bio?.tense || [0, 0, 0]; for (let l = 0; l < 3; l++) { const v = Math.max(-1, Math.min(1, t[l])); bars[l].style.cssText = v < 0 ? `right:50%;width:${-50 * v}%` : `left:50%;width:${50 * v}%`; } }
   r.ents.begin(); r.ents.skater(p); r.ents.end(dt);
