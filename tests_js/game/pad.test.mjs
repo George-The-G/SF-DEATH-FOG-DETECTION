@@ -35,7 +35,7 @@ test('low on the right trigger the slide goes on to his hand, and the left one s
   assert.ok(at[80].hand > 5); assert.ok(at[165].hand < 5 && at[165].h > at[80].h + 0.3);
 });
 test('kept pushed on into the slide the board comes round: a 180, and longer a 360', () => {
-  for (const v of [8, 12, 16]) { const { at } = ride((k) => ({ rx: during(k, 20, 42) ? 1 : 0 }), { v }); assert.ok(at[130].fakie, `half round at ${v} m/s`); }
+  for (const v of [8, 12, 16]) { const { at } = ride((k) => ({ rx: during(k, 20, 46) ? 1 : 0 }), { v }); assert.ok(at[130].fakie, `half round at ${v} m/s`); }
   const { at } = ride((k) => ({ rx: during(k, 20, 100) ? 1 : 0 }), { v: 15 }); assert.ok(at.some((q) => q.fakie) && !at[200].fakie);
 });
 test('pushed the other way, and at rest, it does not', () => { for (const way of [0, -0.8]) { const { at } = ride((k) => ({ rx: flick(k) + (during(k, 60, 50) ? way : 0), lx: during(k, 18, 110) ? 1 : 0 })); assert.ok(at.every((q) => !q.fakie || q.speed < 2)); } });

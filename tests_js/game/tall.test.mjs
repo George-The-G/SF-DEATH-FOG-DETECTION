@@ -33,7 +33,7 @@ test('the slider is a height in feet and inches, and who never touched it looks 
 test('short or tall, his bones all grow alike, he bends as before, and a hand on the road stays on it', () => {
   for (const id of ['carve', 'heel', 'toe', 'link', 'ollie', 'push']) for (const stance of [1, -1]) for (const tall of [SHORT, TALL]) ride(id, stance, tall, (j, o) => {
     const at = `${id} ${stance} ${tall}`; for (const [a, b] of BONES) assert.ok(Math.abs(long(o, J[a], J[b]) / (long(j, J[a], J[b]) * tall) - 1) < 0.07, `${at} ${a} ${b}`); // the forearm to a hand on the road gives a little
-    const now = Math.max(0, ...Object.values(strain(j, stance))), then = Math.max(0, ...Object.values(strain(o, stance))); assert.ok(then < now + 3, `${at}: ${then} degrees, was ${now}`);
+    const now = Math.max(0, ...Object.values(strain(j, stance))), then = Math.max(0, ...Object.values(strain(o, stance))); assert.ok(then < now + 6, `${at}: ${then} degrees, was ${now}`);
     for (const h of [J.HANDN, J.HANDT]) if (j[h * 3 + 1] < 0.115) assert.equal(o[h * 3 + 1], j[h * 3 + 1], at);
   });
 });

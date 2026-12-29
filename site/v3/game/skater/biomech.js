@@ -172,8 +172,8 @@ export const CONTROL = {
     from the end that leads, and it turns no further than a waist can on hips that stand over his feet: easily toward his toes' side, hardly past the nose toward his back. Angles in rad, from
     the end that leads, + toward his toes. hips: where his hips point over his feet; turned: how far they may turn from there; tall, low: where his chest points rolling along, standing and in a tuck;
     settle: rad/s his feet and hips come round once he rides with the other end in front [ASSUMED, the angles from STYLE in render/pose.js].
-    Head first: he looks down the road, his chest goes after his eyes, his hips after his chest (down: how much of its turn they take), and when that is not enough his hips open over his feet as well (open: rad, the most). firm, calm: how much harder his waist turns his chest that way, Nm a rad, and how much steadier. */
-export const CHEST = { on: 1, hips: 1.1, tall: 0.42, low: 0.1, settle: 3.5, open: 0.6, down: 0.45, firm: 30, calm: 2.5 };
+    Head first: he looks down the road, his chest goes after his eyes, his hips after his chest (down: how much of its turn they take), and when that is not enough his hips open over his feet as well (open: rad, the most). firm, calm: how much harder his waist turns his chest that way, Nm a rad, and how much steadier; kick: the same while he kicks with the wheels still gripping, or short flicks don't slide. */
+export const CHEST = { on: 1, hips: 1.1, tall: 0.42, low: 0.1, settle: 3.5, open: 0.6, down: 0.45, firm: 30, calm: 2.5, kick: 1.2 };
 
 /** How tense he is, with CHEST: his style (cfg.damp) is what he falls back to, and he tenses or loosens his legs, waist and arms around it as he sees fit (slide_sense.js), each from -1, limp, to 1, braced.
     A braced joint answers harder and settles sooner, a loose one gives. quick: how much of a new tension his muscles take up in a tick; hard: how much stiffer fully braced; most: and how much more he then damps; least: what is
@@ -497,7 +497,8 @@ export function createBiomech(opts = {}) {
     if (joined) {
       if (s.end !== fSign && absSlide > 0.5) { const over = s.hipsAt * toes < 0 ? toes * PI : 0; s.psiUpper += over; s.hipsAt += over; } // counted from the other end now
       else if (s.end !== fSign || !s.hipsAt) { s.hipsAt = toes * CHEST.hips; s.psiUpper = restAt; s.psiPelvis = (restAt - s.hipsAt) * CHEST.down; }
-      const back = clamp(toes * CHEST.hips - drift * clamp(clamp(slide + toes * CHEST.hips, -2.2, 2.2) - toes * 0.35, -CHEST.open, CHEST.open) * (round ? 0 : 1) - s.hipsAt, -CHEST.settle * DT, CHEST.settle * DT) * (absSlide < 1 ? 1 : 0); s.hipsAt += back;
+      const onRound = Math.max(clamp(3 * s.lead * (slide < 0 ? -1 : 1), 0, 1), clamp((absSlide - 1.35) * 5, 0, 1)) * drift; // going on round to square and past it his hips close again: open to the road they hold the board back
+      const back = clamp(toes * CHEST.hips - drift * clamp(clamp(slide + toes * CHEST.hips, -2.2, 2.2) - toes * 0.35, -CHEST.open, CHEST.open) * (round ? 0 : 1 - onRound) - s.hipsAt, -CHEST.settle * DT, CHEST.settle * DT) * (absSlide < 1 ? 1 : onRound); s.hipsAt += back;
     }
     if (s.end !== fSign) { // the other end leads now: slid round he hasn't moved, but put down riding switch he already stands that way
       s.end = fSign;
@@ -589,7 +590,7 @@ export function createBiomech(opts = {}) {
     const maxFootRollT = fLeg * deckHalfW + RIDER_BODY.tauAnkleMax * str;
     // Multi-segment human hip-hinge + waist balance authority (tightrope reflex beyond pure ankle leverage,
     // bounded by rider strength so extreme slide/bump errors still create genuine balance risk!)
-    const hipsT = m * G * hEff * HIPS * str, acrossT = maxFootRollT + m * G * hEff * CARVE.reach * grip * str + hipsT, alongT = fLeg * LEGS.at * LEGS.edge + hipsT;
+    const hipsT = m * G * hEff * HIPS * str, acrossT = maxFootRollT + m * G * hEff * CARVE.reach * grip * str + hipsT, alongT = fLeg * (hw.feet ? hw.feet.half : LEGS.at) * LEGS.edge + hipsT;
     const maxBodyBalT = Math.min(acrossT / Math.max(0.05, Math.abs(cr)), alongT / Math.max(0.05, Math.abs(sr))); // the most he can do straight across his path
 
     const wnBal = (QUICK.slide[0] + QUICK.slide[1] * cfg.skill) * (1 + C.nimble * (intent.led ? 1 : clamp(s.lead * slide * 4, 0, 1))) * (1 - grip) + (QUICK.carve[0] + QUICK.carve[1] * cfg.skill) * grip;
@@ -635,8 +636,9 @@ export function createBiomech(opts = {}) {
     // Where he presses: over his middle, and off it to turn. More weight on the foot in front holds the board further round.
     const stand = round ? 0 : (1 - lettingGo) * (1 + CHECK.stand * check) * clamp(TURN.stand[0] * (Math.abs(slideWant) - Math.abs(slide + TURN.stand[2] * slideRate)), -TURN.stand[1], TURN.stand[1]);
     const pressAt = s.xCom + turnShove + (pressSide + stand + 0.3 * clamp(intent.press ?? 0, -1, 1)) * drift;
-    s.share += (clamp(0.5 + pressAt / (2 * LEGS.at), 0.5 - 0.5 * LEGS.edge, 0.5 + 0.5 * LEGS.edge) - s.share) * LEGS.lag;
-    s.xCop = LEGS.at * (s.legF0 - s.legF1) / Math.max(60, fLeg);
+    const footAt = hw.feet ? hw.feet.half : LEGS.at, footMid = hw.feet ? hw.feet.mid : 0; // he balances over the middle between his feet, wherever on the board that is (hw.feet: half his stance and its middle, m, + to the nose; none: LEGS.at either side)
+    s.share += (clamp(0.5 + pressAt / (2 * footAt), 0.5 - 0.5 * LEGS.edge, 0.5 + 0.5 * LEGS.edge) - s.share) * LEGS.lag;
+    s.xCop = footAt * (s.legF0 - s.legF1) / Math.max(60, fLeg);
     const tauBody = gotAlong * alongLat + gotAcross * alongLon, tauLeanCtrl = tauBody + armT;
     const thetaDD = (gravLeanT + centripT + gloveRestT + pushReactT + tauLeanCtrl) / iPend;
     s.thetaLatV = clamp(s.thetaLatV + thetaDD * DT, -5.5, 5.5);
@@ -692,7 +694,7 @@ export function createBiomech(opts = {}) {
 
     // Exact linear weight distribution split between FRONT foot and REAR foot!
     // Front weight share comes physically from xCop along wheelbase; pressing harder (|leanIn| > 0.55) engages rear rail too!
-    const frontWeightShare = clamp((hw.lr + s.xCop * fSign) / hw.wheelbaseAxle, 0.22, 0.82);
+    const frontWeightShare = clamp((hw.lr + s.xCop * fSign + footMid) / hw.wheelbaseAxle, 0.22, 0.82);
     // Active rear engagement rises when rider presses deep into a carve or shifts weight back
     const rearEngage = clamp(1 - frontWeightShare + 0.14 * Math.max(0, Math.abs(leanIn) - 0.45), 0.18, 0.78);
     const frontEngage = 1 - rearEngage;
@@ -740,7 +742,8 @@ export function createBiomech(opts = {}) {
     // Notice: when twistIn === 0 during a check/Coleman, shoulders stay calm facing downhill (-slide * 0.55) instead of forced spinning!
     const facing = -clamp(slide, -RIDER_BODY.maxWaistYaw - RIDER_BODY.maxPelvisYaw, RIDER_BODY.maxWaistYaw + RIDER_BODY.maxPelvisYaw);
     const psiUpperDes = joined ? clamp(twistIn * RIDER_BODY.maxWaistYaw + (round ? restAt : chestTo) - s.hipsAt + s.lead, -1.4, 1.4) : clamp(twistIn * RIDER_BODY.maxWaistYaw + (round ? 0 : 1) * drift * facing + s.lead, -1.4, 1.4); // joined: from his hips
-    const psiPelvisDes = clamp(joined ? (s.psiUpper - s.hipsAt) * CHEST.down : psiUpperDes * 0.38, -RIDER_BODY.maxPelvisYaw, RIDER_BODY.maxPelvisYaw);
+    // goes: while his shoulders turn the board back, or near square, hips and waist go with where the shoulders mean to be, not with where they are, or he has no swing left to come home from riding backwards
+    const goes = drift * Math.max(clamp(3 * Math.abs(s.lead), 0, 1) * (s.lead * slide < 0 ? 1 : clamp((absSlide - 1) * 4, 0, 1)), clamp((absSlide - 1.35) * 5, 0, 1)); const psiPelvisDes = clamp(joined ? (s.psiUpper - s.hipsAt) * CHEST.down * (1 - goes) + goes * psiUpperDes * 0.38 : psiUpperDes * 0.38, -RIDER_BODY.maxPelvisYaw, RIDER_BODY.maxPelvisYaw);
 
     // Arm spread: tight behind back in tuck, wide balance pole in slides/kicks, full T-pose upright airbrake!
     const airbrakeSpread = clamp((heightIn - 0.72) / 0.28, 0, 1) * clamp((sp - 5) / 8, 0, 1);
@@ -776,7 +779,7 @@ export function createBiomech(opts = {}) {
       const wRel = s.wUpper - s.wPelvis, turn = s.psiUpper - s.hipsAt - s.psiPelvis; // hipsAt is 0 without CHEST
       const pCapT = Math.abs(wRel) > 0.1 ? pWaistMax / Math.abs(wRel) : tauWaistMax;
       const cap = Math.min(tauWaistMax, pCapT);
-      const waist = clamp((40 + 42 * Math.abs(twistIn) + C.waist * clamp(Math.abs(s.lead) / 0.2, 0, 1) + (joined ? CHEST.firm : 0)) * kWaist * (joined ? psiUpperDes - turn - s.psiPelvis : psiUpperDes - psiPelvisDes - turn) - (8.5 + 2.5 * kickIn) * (joined ? CHEST.calm * cWaist * wRel : wRel), -cap, cap)
+      const waist = clamp((40 + 42 * Math.abs(twistIn) + C.waist * clamp(Math.abs(s.lead) / 0.2, 0, 1) + (joined ? CHEST.firm : 0)) * kWaist * (joined ? psiUpperDes - turn - s.psiPelvis - goes * (psiPelvisDes - s.psiPelvis) : psiUpperDes - psiPelvisDes - turn) - (8.5 + 2.5 * kickIn) * (joined ? (CHEST.calm + (CHEST.kick - CHEST.calm) * clamp(3 * kickIn, 0, 1) * (1 - drift)) * cWaist * wRel : wRel), -cap, cap)
         + jointEnd(turn, wRel, RIDER_BODY.maxWaistYaw);
       const hipRel = s.wPelvis - bs.r;
       const hip = clamp(46 * (1 - 0.75 * drift * (1 - CHECK.hips * check)) * (psiPelvisDes - s.psiPelvis) - (10 + TURN.hips * drift) * hipRel - feetPush, -legsMax, legsMax)
@@ -830,11 +833,11 @@ export function createBiomech(opts = {}) {
     wrenchOut.frontRollShare = frontEngage;
     wrenchOut.footYawTorque = footYawT;
     wrenchOut.yOutVel = s.yOutV * fSign;
-    wrenchOut.xCop = s.xCop * fSign;
+    wrenchOut.xCop = s.xCop * fSign + footMid;
     wrenchOut.yCop = clamp((footRollTot * fSign) / Math.max(120, fLeg), -deckHalfW, deckHalfW);
     wrenchOut.legForceN = canBrake ? fLeg * (1 - 0.35 * footBrakeIn) : fLeg;
     wrenchOut.gloveLoadN = s.gloveLoad;
-    wrenchOut.gloveX = s.gloveX * fSign;
+    wrenchOut.gloveX = s.gloveX * fSign + footMid;
     wrenchOut.gloveY = s.gloveY * fSign;
     wrenchOut.gloveMu = env.gloveMu ?? cfg.gloveMu;
     wrenchOut.cda = s.cda;

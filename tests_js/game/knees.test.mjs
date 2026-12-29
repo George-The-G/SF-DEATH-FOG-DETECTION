@@ -21,7 +21,7 @@ test('his knees take up a hump and come back', () => {
 });
 
 test('a bend of the street itself is not a bump: he rides it as one body', () => {
-  const A = ride(street(H, false), 8), B = ride(street(0), 8); assert.ok(A.every((r, i) => Math.abs(r[1] - B[i][1]) < 0.002));
+  const A = ride(street(H, false), 8), B = ride(street(0), 8); assert.ok(A.every((r, i) => Math.abs(r[1] - B[i][1]) < 0.02), "his legs give 2 cm at most (TENSE.road), nothing like the 8 cm of the bend");
 });
 
 test('a saved ride goes on the same in the middle of a hump', () => {
