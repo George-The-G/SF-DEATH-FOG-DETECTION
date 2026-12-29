@@ -52,9 +52,9 @@ test('weight, diameter, rebound and hardness reach the bushings', () => {
   near(mountBoard(W.specOf(R)).front.leverArm - mountBoard(W.specOf(b)).front.leverArm, 0.00635, 1e-9, 'its lever arm');
 });
 
-test('a race board from the workshop is the race board; ready-made ones keep their old sums', () => {
-  const own = W.freshBuild('none'); own.front.kpo = own.rear.kpo = 26; const a = mountBoard(PRESETS.ryan_zm1), b = mountBoard(W.specOf(own)); // the ready-made ones still have their axles where the body learned them
-  near(a.wheelbaseAxle, b.wheelbaseAxle, 0.002, 'wheelbase'); near(a.front.bush.k1, b.front.bush.k1, 0.02 * a.front.bush.k1, 'bushings'); assert.equal(a.front.leverArm, undefined);
+test('a race board from the workshop is the race board', () => {
+  const a = mountBoard(PRESETS.ryan_zm1), b = mountBoard(W.specOf(W.freshBuild('none')));
+  near(a.wheelbaseAxle, b.wheelbaseAxle, 0.002, 'wheelbase'); near(a.front.bush.k1, b.front.bush.k1, 0.02 * a.front.bush.k1, 'bushings');
 });
 
 test('packing, damaged saves and names', () => {

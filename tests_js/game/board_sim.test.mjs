@@ -48,14 +48,14 @@ test('carving emerges purely from 4-wheel lateral forces and deck roll with real
   // Right turn -> lateral tire shear transfers net vertical load onto OUTER (left) wheels!
   assert.ok(fast.s.nFL > fast.s.nFR && fast.s.nRL > fast.s.nRR, 'outer wheels should carry higher load in high-G carve');
 
-  // 2. Slower tight carve (6.5 m/s on cruiser 50/50): deeper deck roll (> 2.5 deg) at same lateral G
+  // 2. Slower tight carve (6.5 m/s on cruiser 50/50): deeper deck roll (> 2.2 deg; 2.5 before its axles stood where real ones do, which turns tighter for the same lean) at same lateral G
   const slow = createBoardSim(flatHill(-0.05), PRESETS.cruiser);
   slow.place(0, 0, 0, 6.5);
   for (let t = 0; t < 90; t++) {
     slow.step({ ...ZERO_WRENCH, footRollTorque: 26, xCop: 0.05 });
   }
   const telS = slow.telemetry();
-  assert.ok(telS.tiltDeg > telF.tiltDeg * 2.5 && telS.tiltDeg > 2.5, `slower carve should lean much deeper (${telS.tiltDeg.toFixed(2)} vs ${telF.tiltDeg.toFixed(2)} deg)`);
+  assert.ok(telS.tiltDeg > telF.tiltDeg * 2.5 && telS.tiltDeg > 2.2, `slower carve should lean much deeper (${telS.tiltDeg.toFixed(2)} vs ${telF.tiltDeg.toFixed(2)} deg)`);
   assert.ok(telS.latG > 0.35 && Math.abs(telS.slipDeg) < 6, `slow carve latG=${telS.latG.toFixed(2)}, slip=${telS.slipDeg.toFixed(2)}`);
 });
 

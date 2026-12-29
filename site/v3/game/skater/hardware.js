@@ -357,6 +357,8 @@ export const ASSUMED_PARAMS = Object.freeze({
 });
 
 // @sec: named real-world & game hardware presets
+/** Where the kingpin meets the baseplate, from the closest bolts: 3 mm fits trucks measured whole (-3 to 7, tools/gear-lab/TRUCK.md). It was 26, a guess that put the axles 1.8 in too far apart. */
+const AT = 3 * MM;
 export const PRESETS = {
   /** A downhill race setup, the one the recorded runs were ridden on:
       [MEASURED] Rider: 90.7 kg, Shangang Project 254 Bro Model (~20" / 500 mm inner WB),
@@ -376,7 +378,7 @@ export const PRESETS = {
     front: {
       type: 'RKP', angleDeg: 55, wedgeDeg: 0, hangerWidth: 100 * MM, rake: 12.0 * MM,
       kpToPivot: 0.913 * IN, axleOffset: 0.577 * IN, kpToBp: 0.986 * IN, bpToPa: 0.740 * IN,
-      innerBoltToKp: 26 * MM, riser: 0, support: 'dual_spherical', seat: 'flat', bushingHeight: 'tall',
+      innerBoltToKp: AT, riser: 0, support: 'dual_spherical', seat: 'flat', bushingHeight: 'tall',
       distBetweenBushings: 0.404 * IN, mass: 0.39, maxLeanDeg: 22,
       bs: { duroA: 78, shape: 'barrel', washer: 'small_flat', rebound: 0.52 },
       rs: { duroA: 78, shape: 'cone',   washer: 'small_flat', rebound: 0.52 },
@@ -385,7 +387,7 @@ export const PRESETS = {
     rear: {
       type: 'RKP', angleDeg: 20, wedgeDeg: 0, hangerWidth: 110 * MM, rake: 0.471 * MM,
       kpToPivot: 0.913 * IN, axleOffset: -0.075 * IN, kpToBp: 0.992 * IN, bpToPa: 0.783 * IN,
-      innerBoltToKp: 26 * MM, riser: 8.5 * MM, support: 'dual_spherical', seat: 'flat', bushingHeight: 'tall',
+      innerBoltToKp: AT, riser: 8.5 * MM, support: 'dual_spherical', seat: 'flat', bushingHeight: 'tall',
       distBetweenBushings: 0.406 * IN, mass: 0.40, maxLeanDeg: 22,
       bs: { duroA: 97, shape: 'barrel', washer: 'small_flat', rebound: 0.48 },
       rs: { duroA: 93, shape: 'barrel', washer: 'large_cup',  rebound: 0.48 },
@@ -412,7 +414,7 @@ export const PRESETS = {
     front: {
       type: 'RKP', angleDeg: 55, wedgeDeg: 0, hangerWidth: 110 * MM, rake: 6.0 * MM,
       kpToPivot: 1.15 * IN, axleOffset: 0.55 * IN, kpToBp: 1.18 * IN, bpToPa: 0.76 * IN,
-      innerBoltToKp: 26 * MM, riser: 0, support: 'dual_spherical', seat: 'flat', bushingHeight: 'tall',
+      innerBoltToKp: AT, riser: 0, support: 'dual_spherical', seat: 'flat', bushingHeight: 'tall',
       distBetweenBushings: 0.39 * IN, mass: 0.41, maxLeanDeg: 22,
       bs: { duroA: 78, shape: 'barrel', washer: 'small_flat', rebound: 0.76 },
       rs: { duroA: 78, shape: 'cone', washer: 'small_flat', rebound: 0.76 },
@@ -421,7 +423,7 @@ export const PRESETS = {
     rear: {
       type: 'RKP', angleDeg: 20, wedgeDeg: 0, hangerWidth: 110 * MM, rake: 0.5 * MM,
       kpToPivot: 1.15 * IN, axleOffset: -0.06 * IN, kpToBp: 1.18 * IN, bpToPa: 0.78 * IN,
-      innerBoltToKp: 26 * MM, riser: 6.0 * MM, support: 'dual_spherical', seat: 'flat', bushingHeight: 'tall',
+      innerBoltToKp: AT, riser: 6.0 * MM, support: 'dual_spherical', seat: 'flat', bushingHeight: 'tall',
       distBetweenBushings: 0.39 * IN, mass: 0.41, maxLeanDeg: 22,
       bs: { duroA: 97, shape: 'barrel', washer: 'small_flat', rebound: 0.72 },
       rs: { duroA: 93, shape: 'barrel', washer: 'large_cup', rebound: 0.72 },
@@ -435,27 +437,27 @@ export const PRESETS = {
     bearings: { crrBase: 0.0010, spacerAlignment: 1.0 },
   },
 
-  /** Freeride single-kick (maps to game's 'kick' board preset: 44/44 Caliber-style 165mm, 24.5" inner WB, 72mm freeride wheels). */
+  /** Freeride single-kick (maps to game's 'kick' board preset: 44/44 Caliber II 168mm (Riot h002, b002), 24" inner WB, 72mm freeride wheels). */
   freeride: {
     id: 'freeride',
     name: 'Single-Kick Freeride 44/44',
     deck: {
-      length: 0.91, widthFront: 0.24, widthMid: 0.245, widthRear: 0.23,
-      wheelbaseInner: 24.5 * IN, mountBias: 0, dropHeight: 0, mass: 2.0, torsionStiff: 780, concaveDepth: 0.013, kickTail: 0.14,
+      length: 36 * IN, widthFront: 0.24, widthMid: 0.245, widthRear: 0.23,
+      wheelbaseInner: 24 * IN, mountBias: 0, dropHeight: 0, mass: 2.0, torsionStiff: 780, concaveDepth: 0.013, kickTail: 0.14,
     },
     front: {
-      type: 'RKP', angleDeg: 44, wedgeDeg: 0, hangerWidth: 165 * MM, rake: 3.4 * MM,
-      kpToPivot: 1.55 * IN, axleOffset: 0.69 * IN, kpToBp: 1.56 * IN, bpToPa: 0.77 * IN,
-      innerBoltToKp: 27 * MM, riser: 0, support: 'standard', seat: 'chamfer', bushingHeight: 'standard',
+      type: 'RKP', angleDeg: 44, wedgeDeg: 0, hangerWidth: 168 * MM, rake: 0,
+      kpToPivot: 1.52 * IN, axleOffset: 0.712 * IN, kpToBp: 1.562 * IN, bpToPa: 0.725 * IN,
+      innerBoltToKp: AT, riser: 0, support: 'standard', seat: 'chamfer', bushingHeight: 'standard',
       distBetweenBushings: 0.195 * IN, mass: 0.46, maxLeanDeg: 22,
       bs: { duroA: 87, shape: 'barrel', washer: 'large_flat', rebound: 0.65 },
       rs: { duroA: 85, shape: 'barrel', washer: 'small_flat', rebound: 0.65 },
       preload: 0.08,
     },
     rear: {
-      type: 'RKP', angleDeg: 44, wedgeDeg: 0, hangerWidth: 165 * MM, rake: 3.4 * MM,
-      kpToPivot: 1.55 * IN, axleOffset: 0.69 * IN, kpToBp: 1.56 * IN, bpToPa: 0.77 * IN,
-      innerBoltToKp: 27 * MM, riser: 0, support: 'standard', seat: 'chamfer', bushingHeight: 'standard',
+      type: 'RKP', angleDeg: 44, wedgeDeg: 0, hangerWidth: 168 * MM, rake: 0,
+      kpToPivot: 1.52 * IN, axleOffset: 0.712 * IN, kpToBp: 1.562 * IN, bpToPa: 0.725 * IN,
+      innerBoltToKp: AT, riser: 0, support: 'standard', seat: 'chamfer', bushingHeight: 'standard',
       distBetweenBushings: 0.195 * IN, mass: 0.46, maxLeanDeg: 22,
       bs: { duroA: 89, shape: 'barrel', washer: 'large_flat', rebound: 0.65 },
       rs: { duroA: 87, shape: 'barrel', washer: 'small_flat', rebound: 0.65 },
@@ -469,18 +471,18 @@ export const PRESETS = {
     bearings: { crrBase: 0.0014, spacerAlignment: 1.0 },
   },
 
-  /** Cruiser / plain longboard (maps to game's 'plain' board preset: 50/50 Paris V3 165mm, 27" inner WB, 70mm). */
+  /** Cruiser / plain longboard (maps to game's 'plain' board preset: 50/50 Paris V3 165mm, 25.25" inner WB, 70mm). */
   cruiser: {
     id: 'cruiser',
     name: 'Longboard Cruiser 50/50',
     deck: {
-      length: 0.96, widthFront: 0.235, widthMid: 0.24, widthRear: 0.235,
-      wheelbaseInner: 26.5 * IN, mountBias: 0, dropHeight: 0, mass: 2.1, torsionStiff: 520, concaveDepth: 0.009, kickTail: 0.12,
+      length: 39 * IN, widthFront: 0.235, widthMid: 0.24, widthRear: 0.235,
+      wheelbaseInner: 25.25 * IN, mountBias: 0, dropHeight: 0, mass: 2.1, torsionStiff: 520, concaveDepth: 0.009, kickTail: 0.12,
     },
     front: {
       type: 'RKP', angleDeg: 50, wedgeDeg: 0, hangerWidth: 165 * MM, rake: 3.4 * MM,
       kpToPivot: 1.557 * IN, axleOffset: 0.719 * IN, kpToBp: 1.60 * IN, bpToPa: 0.755 * IN,
-      innerBoltToKp: 27 * MM, riser: 0, support: 'standard', seat: 'chamfer', bushingHeight: 'standard',
+      innerBoltToKp: AT, riser: 0, support: 'standard', seat: 'chamfer', bushingHeight: 'standard',
       distBetweenBushings: 0.15 * IN, mass: 0.45, maxLeanDeg: 23,
       bs: { duroA: 85, shape: 'barrel', washer: 'large_flat', rebound: 0.65 },
       rs: { duroA: 82, shape: 'cone', washer: 'small_flat', rebound: 0.65 },
@@ -489,7 +491,7 @@ export const PRESETS = {
     rear: {
       type: 'RKP', angleDeg: 50, wedgeDeg: 0, hangerWidth: 165 * MM, rake: 3.4 * MM,
       kpToPivot: 1.557 * IN, axleOffset: 0.719 * IN, kpToBp: 1.60 * IN, bpToPa: 0.755 * IN,
-      innerBoltToKp: 27 * MM, riser: 0, support: 'standard', seat: 'chamfer', bushingHeight: 'standard',
+      innerBoltToKp: AT, riser: 0, support: 'standard', seat: 'chamfer', bushingHeight: 'standard',
       distBetweenBushings: 0.15 * IN, mass: 0.45, maxLeanDeg: 23,
       bs: { duroA: 85, shape: 'barrel', washer: 'large_flat', rebound: 0.65 },
       rs: { duroA: 82, shape: 'cone', washer: 'small_flat', rebound: 0.65 },
