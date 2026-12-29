@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { preprocess, parse } from '../../site/v3/gpu/glsl.js';
 import { toWGSL, LOWEST } from '../../site/v3/gpu/wgsl.js';
 import { toGLSL } from '../../site/v3/gpu/fallback.js';
-import { createRoom } from '../../site/v3/gpu/pool.js';
+import { createRoom, createPools } from '../../site/v3/gpu/pool.js';
 import { GPU, createRenderer } from '../../site/v3/gpu/index.js';
 import { CHUNKS, LIB } from '../../site/v3/gpu/chunks.js';
 
@@ -43,4 +43,17 @@ test('room in a shared buffer: nothing overlaps, and what is given back is joine
     if (i === 1500) R.grow(1500);
   }
   for (const [a, n] of live) R.give(a, n); assert.equal(R.take(1500), 0); assert.equal(R.take(1), -1);
+});
+
+let THREE = null; for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) try { THREE = await import(p); break; } catch { /* not installed */ }
+test('shared buffers: each thing finds its own numbers, also when two share a list, when a colour comes later, and after a long time out of sight', { skip: !THREE && 'three is not installed (set THREE_PATH)' }, () => {
+  const seen = [], renderer = { _attributes: { delete() {} }, backend: { _draw() {} }, _renderObjects() {}, _currentRenderObjectFunction(q) { seen.push(q); } }; createPools(THREE, renderer);
+  const mat = new THREE.MeshBasicMaterial(), I = (v, n = 1) => new THREE.InstancedBufferAttribute(new Float32Array(v), n), item = (o) => ({ object: o, geometry: o.geometry, material: o.material, group: null, groupOrder: 0 });
+  const draw = (...things) => { seen.length = 0; renderer._renderObjects(things.map(item), null, {}, null); };
+  const has = (o, name, values) => { const q = seen.find((k) => k.gpuKind.list.some((i) => i.object === o)), s = q.gpuKind.list.find((i) => i.object === o).gpuSlot, a = name === 'instanceColor' ? q.instanceColor : q.geometry.attributes[name]; assert.ok(a, `${name} is there`); for (let i = 0; i < s.n; i++) for (let j = 0; j < values.length / s.n; j++) assert.equal(a.array[(s.at + i) * a.itemSize + j], values[i * values.length / s.n + j], name); };
+  const at = I([1, 2, 3]), shape = (b) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('aAt', at); g.setAttribute('aSize', I(b)); g.instanceCount = 3; const m = new THREE.Mesh(g, mat); m.updateMatrixWorld(); return m; };
+  const A = shape([4, 5, 6]), B = shape([7, 8, 9]); for (let i = 0; i < 3; i++) { draw(A, B); has(A, 'aSize', [4, 5, 6]); has(B, 'aSize', [7, 8, 9]); has(A, 'aAt', [1, 2, 3]); has(B, 'aAt', [1, 2, 3]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); const home = I([5, 6]); g.setAttribute('aHome', home);
+  const M = new THREE.InstancedMesh(g, mat, 2), many = Array.from({ length: 5 }, () => new THREE.InstancedMesh(g, mat, 2)); draw(M); M.instanceColor = I([1, 0, 0, 0, 1, 0], 3); draw(M); has(M, 'instanceColor', [1, 0, 0, 0, 1, 0]); has(M, 'aHome', [5, 6]);
+  draw(M, ...many); for (let i = 0; i < 1300; i++) draw(M); draw(M, ...many); for (const m of [M, ...many]) has(m, 'aHome', [5, 6]); draw(A, B); has(A, 'aSize', [4, 5, 6]); has(B, 'aSize', [7, 8, 9]);
 });

@@ -21,8 +21,17 @@ export async function createGPURenderer(W, opt, webgl = false) {
   const clock = (on) => { const b = renderer.backend; return b.trackTimestamp = !!(on && b.isWebGPUBackend && b.device.features.has('timestamp-query')); }, took = async () => { await Promise.race([renderer.resolveTimestampsAsync('render'), new Promise((r) => setTimeout(r, 1000))]); let ms = 0; const q = renderer.backend.timestampQueryPool?.render; for (const v of q?.timestamps.values() || []) ms += v; q?.timestamps.clear(); return ms; };
   /// Resolves when the graphics chip has drawn all it was given, for speed tests.
   const gl = renderer.backend.gl, px = new Uint8Array(4), done = () => { if (!gl) return renderer.backend.device.queue.onSubmittedWorkDone(); const at = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, at); };
+  /// The graphics chip was taken away. three.js then draws nothing for ever, also when the chip comes back. So the page hears what it hears from WebGL, and nothing of a return: it starts itself again and puts the player back (app.js).
+  const gone = renderer.onDeviceLost; let lost = false; renderer.onDeviceLost = (info) => { gone.call(renderer, info); if (lost) return; lost = true; if (info.api === 'WebGPU') opt.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true })); if (opt.alone) again(); };
+  opt.canvas.addEventListener('webglcontextrestored', (e) => e.stopImmediatePropagation());
   renderer.gpu = { ...B, W, done, clock, took, keep: false, pools: pools?.stats, name: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl' };
   return renderer;
+}
+
+/// Starts a page again that has no way of its own to do so (levels), once somebody looks at it, and not more than once in two minutes: a phone that keeps losing the picture must not go round in circles.
+function again() {
+  const go = () => { let last = 0; try { last = +sessionStorage.getItem('df-gpu-lost') || 0; sessionStorage.setItem('df-gpu-lost', Date.now()); } catch { return; } if (Date.now() - last > 120000) location.reload(); };
+  setTimeout(() => { if (!document.hidden) go(); else document.addEventListener('visibilitychange', go, { once: true }); }, 1500);
 }
 
 /// What the game asks a WebGLRenderer about its machine. Speed tests ask for the graphics card's own clock and get none.
