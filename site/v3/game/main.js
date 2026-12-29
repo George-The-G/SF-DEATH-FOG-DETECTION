@@ -46,6 +46,7 @@ async function boot() {
   }
   if (onExit) addEventListener('pageshow', (e) => { if (e.persisted && app.phase === 'idle') location.reload(); }); // forward to a level that was left
   window.__ready = true; requestAnimationFrame(loop);
+  if (Q.get('ride') && Q.get('beta') === '1' && Q.get('track')) import('../play/ride.js').then((m) => m.show(app, Q)).catch((e) => console.warn('ride unavailable', e));
   if (['clouds', 'world'].includes(Q.get('play')) && Q.get('beta') === '1' && Q.get('track')) import('../play/level.js').then((m) => m.levelGround(app, Q, isTouch, Q.get('play'))).catch((e) => console.warn('playground unavailable', e));
 }
 boot().catch(fail);
