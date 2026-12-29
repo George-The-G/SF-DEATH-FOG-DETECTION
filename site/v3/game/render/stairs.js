@@ -30,8 +30,9 @@ export function buildStairs(M, f, e, s0, ground) {
   const at = (s) => { const q = Math.min(f.n - 1.0001, Math.max(0, s / f.d)), i = Math.floor(q), t = q - i; return [f.x[i] + t * (f.x[i + 1] - f.x[i]), f.z[i] + t * (f.z[i + 1] - f.z[i]), f.tx[i], f.tz[i]]; }, len = (f.n - 1) * f.d;
   const edge = (s, o) => { const [x, z, tx, tz] = at(s); return [x - tz * o * f.half, z + tx * o * f.half, tx, tz]; }, vert = (p, y, gx, gz, lat, s, w) => M.vert(p[0], y * VIEW_EX, p[1], gx, gz, [lat, s, -1, w], ZERO4, ZERO2, e, s0);
   const quad = (a, b, c, d) => M.idx.push(a, b, c, b, d, c);
-  f.noses.forEach(([s, y], k) => {
-    const to = k + 1 < f.noses.length ? f.noses[k + 1][0] : len, l = edge(s, -1), r = edge(s, 1), n = 6;
+  const first = f.noses.length ? f.noses[0][0] : len, treads = first > 0.3 ? [[0, f.lo], ...f.noses] : f.noses; // level ground before the first step, or a landing without any
+  treads.forEach(([s, y], k) => {
+    const to = k + 1 < treads.length ? treads[k + 1][0] : len, l = edge(s, -1), r = edge(s, 1), n = 6;
     quad(...[[l, y - f.up], [r, y - f.up], [l, y], [r, y]].map(([p, v], i) => vert(p, v, l[2] * n, l[3] * n, i & 1 ? f.half : -f.half, s, DARK))); // the riser looks down the hill
     const cuts = [s]; for (let q = s + 2; q < to - 0.5; q += 2) cuts.push(q); cuts.push(to); // a landing may bend
     for (let i = 0; i + 1 < cuts.length; i++) {
