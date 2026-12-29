@@ -27,6 +27,8 @@ node tools/gear-lab/calibrate.mjs                       where the three calibrat
 
 Units are SI inside (m, N, Pa, m/s, C). `y` across a wheel is positive toward the board.
 
+The deck and the feet on it have their own guide, [DECK.md](DECK.md), and their own command, `decklab.mjs`.
+
 ## Where each input comes from
 
 Every constant in the code carries one of these.
