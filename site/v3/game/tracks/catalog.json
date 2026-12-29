@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2026-12-29T09:37:27Z",
+ "generated_iso": "2026-12-29T09:40:54Z",
  "tracks": [
   {
    "id": "cowtown-024520",
@@ -360,7 +360,7 @@
      -122.36801
     ]
    ],
-   "online": false,
+   "online": true,
    "min_elev_m": 60.3,
    "max_elev_m": 548.2,
    "has_ocean": false,
@@ -742,7 +742,7 @@
      -121.99386
     ]
    ],
-   "online": false,
+   "online": true,
    "min_elev_m": 100.9,
    "max_elev_m": 790.7,
    "has_ocean": false,
@@ -1449,7 +1449,7 @@
      -121.74665
     ]
    ],
-   "online": false,
+   "online": true,
    "min_elev_m": 64.5,
    "max_elev_m": 438.4,
    "has_ocean": false,

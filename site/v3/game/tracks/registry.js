@@ -41,7 +41,7 @@ export const CREDITS = [
 /** The switches the San Francisco game has, so a level rides and looks the same. */
 const LEVEL_SWITCHES = ['newskater', 'crowds', 'clipcam', 'poses', 'tidy', 'friends'];
 
-/** Can this level be ridden with others? Off unless it is switched on, `online = true` in the level's .toml, from where it comes into its meta.json (read by the page) and its entry in catalog.json (read by the server, which has sessions only for these). */
+/** Can this level be ridden with others? A build switches it on unless the level's .toml says `online = false`. From there it comes into its meta.json (read by the page) and its entry in catalog.json (read by the server, which has sessions only for these). */
 export const isOnline = (level) => level?.online === true;
 
 /** Validate a track slug so query parameters can never inject path traversals. */
@@ -187,7 +187,7 @@ export function pointToPolylineDist(px, py, pts) {
 /** The file that tells the generator which road to build: letter for letter what dynamic_spec in tools/tracks/catalog.py writes, for the generator refuses any other setting. waypoints: [[lat, lon], ...] */
 export function trackSpec({ id, name, waypoints }) {
   const safe = [...String(name || '').replace(/["\\\r\n]+/g, ' ').trim()].slice(0, 80).join('').trim() || id;
-  return `# Auto-generated Overworld track spec\n[track]\nid = "${id}"\nname = "${safe}"\nhas_ocean = false\n\n[[route]]\nid = "${id}-run"\nname = "${safe}"\ncolor = "#5ef2ff"\nwaypoints = [\n${waypoints.map(([la, lo]) => `  "${la.toFixed(5)},${lo.toFixed(5)}",`).join('\n')}\n]\n`;
+  return `# Auto-generated Overworld track spec\n[track]\nonline = true\nid = "${id}"\nname = "${safe}"\nhas_ocean = false\n\n[[route]]\nid = "${id}-run"\nname = "${safe}"\ncolor = "#5ef2ff"\nwaypoints = [\n${waypoints.map(([la, lo]) => `  "${la.toFixed(5)},${lo.toFixed(5)}",`).join('\n')}\n]\n`;
 }
 
 /** The commands that build a road from its file in the folder of the level and put it in the list. lidar false: from maps alone. */
