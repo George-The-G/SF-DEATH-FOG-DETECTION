@@ -133,6 +133,18 @@ def test_a_bend_tighter_than_the_road_keeps_its_ground_down():
     assert H[20, 25] < low + 0.05
 
 
+def test_the_ground_stays_under_a_wide_sidewalk_and_only_on_its_side():
+    X, Z = np.meshgrid(np.arange(-14, 14.1, 0.5), np.arange(-10, 10.1, 0.5))
+    pts = [[0, z, 50, 0] for z in (30, 0, -30)]  # goes to -z, so left is -x
+    s = {"tunnel": False, "bridge": False, "hw": 4.0, "pts": pts}
+    H, _ = beside_roads(X, Z, np.full(X.shape, 60.0), [{**s, "walk": [5.0, 0]}])
+    row = H[20]
+    at = {float(x): float(y) for x, y in zip(X[20], row)}
+    assert at[-9.0] < 50 < at[9.0]  # 5 m beside the curb: sidewalk to the left, bank to the right
+    plain, _ = beside_roads(X, Z, np.full(X.shape, 60.0), [s])
+    assert np.array_equal(plain[:, X[0] > 0], H[:, X[0] > 0])
+
+
 def test_barrier_is_found_and_a_hedge_is_not():
     from tools.tracks.barriers import find_barriers
 

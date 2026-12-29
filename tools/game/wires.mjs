@@ -43,7 +43,7 @@ export function surveyor(world, tracks) {
     ground: (x, z) => world.surface(x, z, 0, 0, s).y, roof, wall: (x, z, r = 0.1) => world.collide(x, z, r, h).hits > 0, street: (x, z) => world.surface(x, z, 0, 0, s).onRoad,
     free: (x, z) => !world.surface(x, z, 0, 0, s).onRoad && !s.steps && !world.collide(x, z, 0.2, h).hits && !on.near(x, z, EDGE).length,
     /// Where a rule puts a pole there is no driveway or curb ramp either. One that was measured there stays.
-    clear(x, z) { if (!this.free(x, z)) return false; world.surface(x, z, 0, 0, s); const e = s.edge, W = world.walks; if (e < 0 || !W || Math.abs(s.lat) - world.graph.edgeHalfW[e] > 3.5) return true; for (const d of [-0.4, 0, 0.4]) if (W.cutAt(e, s.s + d, s.lat < 0 ? -1 : 1) > 0) return false; return true; },
+    clear(x, z) { if (!this.free(x, z)) return false; world.surface(x, z, 0, 0, s); const e = s.edge, W = world.walks; if (e < 0 || !W || Math.abs(s.lat) - world.graph.edgeHalfW[e] > W.fullAt(e, s.lat) + 0.5) return true; for (const d of [-0.4, 0, 0.4]) if (W.cutAt(e, s.s + d, s.lat < 0 ? -1 : 1) > 0) return false; return true; },
     /// Is a wire at height y in the ground there? The ground is the one under it: a street on a bridge above does not count.
     buried: (x, y, z) => world.surface(x, z, 0, 0, s, y - OVER).y > y,
     /// The nearest wall within r of a place that is high enough: [x, z] on its face, or null.

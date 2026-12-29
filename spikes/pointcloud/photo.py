@@ -131,7 +131,7 @@ def city_now(over, box, tmp):
     """What the game has there: { parts: rows of square, x, z, angle, w, d, height, rise, kind, building; squares; streets; trees }, its ground files in tmp."""
     subprocess.run(["node", str(ROOT / "spikes/pointcloud/photo.mjs"), "read", over, str(tmp), ",".join(map(str, box))], check=True)
     d = json.loads((tmp / "now.json").read_text())
-    return {"parts": np.array(d["parts"]), "squares": d["squares"], "trees": np.array(d["trees"]).reshape(-1, 3), "streets": near.level_streets(tmp / "game" / "data")}
+    return {"parts": np.array(d["parts"]), "squares": d["squares"], "trees": np.array(d["trees"]).reshape(-1, 3), "streets": near.level_streets(tmp / "game" / "data", widths[0] if (widths := list(tmp.glob("walks.bin"))) else None)}
 
 
 def outlines(parts, box, shape):
@@ -333,7 +333,7 @@ def free_of_streets(b, now, tile=200.0, reach=30.0):
     for s in now["streets"]:
         q = np.array([s["node"]]) if "node" in s else np.asarray(s["pts"], float)
         pad = reach + (s["r"] if "node" in s else s["hw"])
-        streets.append((q[:, 0].min() - pad, q[:, 1].min() - pad, q[:, 0].max() + pad, q[:, 1].max() + pad, s if "node" in s else {**s, "hw": s["hw"] + SIDE}))
+        streets.append((q[:, 0].min() - pad, q[:, 1].min() - pad, q[:, 0].max() + pad, q[:, 1].max() + pad, s if "node" in s else {**s, "hw": s["hw"] + max(s.get("walk", (SIDE,)))}))
     out, sq = [], np.floor(b[:, :2] / tile).astype(int)
     for i, j in np.unique(sq, axis=0):
         x0, z0 = i * tile, j * tile
