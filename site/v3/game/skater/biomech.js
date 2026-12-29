@@ -153,8 +153,9 @@ export const CONTROL = {
 /** One pair of shoulders, on trial (docs/game/SKATING.md): the chest that is drawn is the one that is simulated. on: 0 is beta's body. With it psiUpper is where his chest points,
     from the end that leads, and it turns no further than a waist can on hips that stand over his feet: easily toward his toes' side, hardly past the nose toward his back. Angles in rad, from
     the end that leads, + toward his toes. hips: where his hips point over his feet; turned: how far they may turn from there; tall, low: where his chest points rolling along, standing and in a tuck;
-    settle: rad/s his feet and hips come round once he rides with the other end in front [ASSUMED, the angles from STYLE in render/pose.js]. */
-export const CHEST = { on: 0, hips: 1.1, tall: 0.84, low: 0.14, settle: 2 };
+    settle: rad/s his feet and hips come round once he rides with the other end in front [ASSUMED, the angles from STYLE in render/pose.js].
+    Head first: he looks down the road, his chest goes after his eyes, his hips after his chest (down: how much of its turn they take), and when that is not enough his hips open over his feet as well (open: rad, the most). firm, calm: how much harder his waist turns his chest that way, Nm a rad, and how much steadier. */
+export const CHEST = { on: 0, hips: 1.1, tall: 0.42, low: 0.1, settle: 3.5, open: 0.6, down: 0.55, firm: 30, calm: 1.5 };
 
 /** Default continuous Pose Intent (from phone thumb.intent(), keyboard/gamepad, or calibration spline). */
 export const ZERO_INTENT = Object.freeze({
@@ -279,6 +280,7 @@ export function createBiomech(opts = {}) {
     mass: opts.mass ?? RIDER_BODY.mass,
     strength: opts.strength ?? 1.0,
     skill: clamp(opts.skill ?? 1.0, 0, 1),
+    damp: opts.damp ?? 1, // his style, with CHEST and ARMS: how far his chest and arms swing past before they settle. Less than 1 is loose, more is held
     arms: clamp(opts.arms ?? 0.5, 0, 1), // how much he moves his arms about, 0 quiet to 1 wild
     stance: opts.stance ?? 1,
     gloveMaxFrac: clamp(opts.gloveMaxFrac ?? 0.24, 0.06, 0.45), // max tripod weight share through slide glove
@@ -457,7 +459,7 @@ export function createBiomech(opts = {}) {
     if (joined) {
       if (s.end !== fSign && absSlide > 0.5) { const over = s.hipsAt * toes < 0 ? toes * PI : 0; s.psiUpper += over; s.hipsAt += over; } // counted from the other end now
       else if (s.end !== fSign || !s.hipsAt) { s.hipsAt = toes * CHEST.hips; s.psiUpper = restAt; s.psiPelvis = 0; }
-      const back = clamp(toes * CHEST.hips - s.hipsAt, -CHEST.settle * DT, CHEST.settle * DT) * (absSlide < 1 ? 1 : 0); s.hipsAt += back;
+      const back = clamp(toes * CHEST.hips - drift * clamp(clamp(slide + toes * CHEST.hips, -2.2, 2.2) - toes * 0.35, -CHEST.open, CHEST.open) * (round ? 0 : 1) - s.hipsAt, -CHEST.settle * DT, CHEST.settle * DT) * (absSlide < 1 ? 1 : 0); s.hipsAt += back;
     }
     if (s.end !== fSign) { // the other end leads now: slid round he hasn't moved, but put down riding switch he already stands that way
       s.end = fSign;
@@ -677,7 +679,7 @@ export function createBiomech(opts = {}) {
     // Notice: when twistIn === 0 during a check/Coleman, shoulders stay calm facing downhill (-slide * 0.55) instead of forced spinning!
     const facing = -clamp(slide, -RIDER_BODY.maxWaistYaw - RIDER_BODY.maxPelvisYaw, RIDER_BODY.maxWaistYaw + RIDER_BODY.maxPelvisYaw);
     const psiUpperDes = joined ? clamp(twistIn * RIDER_BODY.maxWaistYaw + (round ? restAt : chestTo) - s.hipsAt + s.lead, -1.4, 1.4) : clamp(twistIn * RIDER_BODY.maxWaistYaw + (round ? 0 : 1) * drift * facing + s.lead, -1.4, 1.4); // joined: from his hips
-    const psiPelvisDes = clamp(psiUpperDes * 0.38, -RIDER_BODY.maxPelvisYaw, RIDER_BODY.maxPelvisYaw);
+    const psiPelvisDes = clamp(joined ? (s.psiUpper - s.hipsAt) * CHEST.down : psiUpperDes * 0.38, -RIDER_BODY.maxPelvisYaw, RIDER_BODY.maxPelvisYaw);
 
     // Arm spread: tight behind back in tuck, wide balance pole in slides/kicks, full T-pose upright airbrake!
     const airbrakeSpread = clamp((heightIn - 0.72) / 0.28, 0, 1) * clamp((sp - 5) / 8, 0, 1);
@@ -710,12 +712,12 @@ export function createBiomech(opts = {}) {
       const wRel = s.wUpper - s.wPelvis, turn = s.psiUpper - s.hipsAt - s.psiPelvis; // hipsAt is 0 without CHEST
       const pCapT = Math.abs(wRel) > 0.1 ? pWaistMax / Math.abs(wRel) : tauWaistMax;
       const cap = Math.min(tauWaistMax, pCapT);
-      const waist = clamp((40 + 42 * Math.abs(twistIn) + C.waist * clamp(Math.abs(s.lead) / 0.2, 0, 1)) * (psiUpperDes - psiPelvisDes - turn) - (8.5 + 2.5 * kickIn) * wRel, -cap, cap)
+      const waist = clamp((40 + 42 * Math.abs(twistIn) + C.waist * clamp(Math.abs(s.lead) / 0.2, 0, 1) + (joined ? CHEST.firm : 0)) * (joined ? psiUpperDes - turn - s.psiPelvis : psiUpperDes - psiPelvisDes - turn) - (8.5 + 2.5 * kickIn) * (joined ? CHEST.calm * cfg.damp * wRel : wRel), -cap, cap)
         + jointEnd(turn, wRel, RIDER_BODY.maxWaistYaw);
       const hipRel = s.wPelvis - bs.r;
       const hip = clamp(46 * (1 - 0.75 * drift * (1 - CHECK.hips * check)) * (psiPelvisDes - s.psiPelvis) - (10 + TURN.hips * drift) * hipRel - feetPush, -legsMax, legsMax)
         + jointEnd(s.psiPelvis, hipRel, RIDER_BODY.maxPelvisYaw);
-      s.wUpper = clamp(ARMS.on ? toes * stepArms(s, dtYaw, iChest, toes * s.wUpper, toes * (waist + gloveTurn), fold, azActual, m, str, cfg.skill, armTarget, toes * waist) : s.wUpper + ((waist + gloveTurn) / iUpper) * dtYaw, -14, 14);
+      s.wUpper = clamp(ARMS.on ? toes * stepArms(s, dtYaw, iChest, toes * s.wUpper, toes * (waist + gloveTurn), fold, azActual, m, str, cfg.skill, armTarget, toes * waist, cfg.damp) : s.wUpper + ((waist + gloveTurn) / iUpper) * dtYaw, -14, 14);
       s.wPelvis = clamp(s.wPelvis + ((hip - waist + footTurn) / iPelvis) * dtYaw, -14, 14);
       s.psiPelvis += (s.wPelvis - bs.r) * dtYaw;
       s.psiUpper += (s.wUpper - bs.r) * dtYaw;

@@ -19,9 +19,9 @@ const riders = (await Promise.all([load('now'), load('new')])).map((m) => {
   const room = m.R.makeRoom(THREE), ents = m.E.createEntities({ THREE, scene: room.scene, groundAt: () => 0, maxSkaters: 2, maxFar: 1, maxVehicles: 1, morePoses: true });
   return { ...m, room, ents, cam: new THREE.PerspectiveCamera(30, 1, 0.1, 60), body: null, th: null, pose: {}, facing: 0, say: $(m.d === 'now' ? 'sa' : 'sb') };
 });
-let show = 'Glove down', T = 0, owed = 0, rate = 1, still = false, yaw = 0.55, up = 0.2, hand = null, knock = 0, wait = 0; const env = { tick: 0, wetMinute: 0, cars: null };
+let damp = 1, show = 'Glove down', T = 0, owed = 0, rate = 1, still = false, yaw = 0.55, up = 0.2, hand = null, knock = 0, wait = 0; const env = { tick: 0, wetMinute: 0, cars: null };
 function fresh() {
-  T = 0; wait = 0; for (const r of riders) { r.body = r.P.createBody(world(), 'skater'); r.body.setPreset?.('ryan_zm1'); r.body.s.stance = 1; r.body.s.skill = 0.7; r.body.place(0, 0, 0, SHOW[show]?.v || 12); r.th = r.H.newThumb(); r.th.size(W, H, 590, 1); r.th.stance = 1; r.pose = {}; r.down = false; r.facing = 0; r.ents.clear(); }
+  T = 0; wait = 0; for (const r of riders) { r.body = r.P.createBody(world(), 'skater'); r.body.setPreset?.('ryan_zm1'); r.body.s.stance = 1; r.body.s.skill = 0.7; if (r.d === 'new') r.body.s.damp = damp; r.body.place(0, 0, 0, SHOW[show]?.v || 12); r.th = r.H.newThumb(); r.th.size(W, H, 590, 1); r.th.stance = 1; r.pose = {}; r.down = false; r.facing = 0; r.ents.clear(); }
 }
 function tick() {
   T += DT * 1000; env.tick++; const ex = SHOW[show]; let at = null;
@@ -39,7 +39,7 @@ function tick() {
 }
 function dot(at) { const w = pad.clientWidth, h = pad.clientHeight, k = Math.min(1, h / 230), X = w / 2, Y = h * 0.5; $('from').hidden = $('dot').hidden = !at; if (at) { $('from').style.cssText = `left:${X}px;top:${Y}px`; $('dot').style.cssText = `left:${X + at[0] * k}px;top:${Y - at[1] * k}px`; } }
 function draw(r, i, dt) {
-  const b = r.body.s, p = r.pose, own = p.ownBody; Object.assign(p, b); p.ownBody = own; p.id = 'me'; if (p.figure) r.P.dress(p); if (p.bio && b.bio) for (const k of ['arms', 'pushUp', 'pushLat', 'pushLon']) p.bio[k] = b.bio[k]; p.skill = b.skill;
+  const b = r.body.s, p = r.pose, own = p.ownBody; Object.assign(p, b); p.ownBody = own; p.id = 'me'; if (p.figure) r.P.dress(p); if (p.bio && b.bio) for (const k of ['arms', 'pushUp', 'pushLat', 'pushLon']) p.bio[k] = b.bio[k]; p.skill = b.skill; p.damp = b.damp;
   if (knocked > 0 && r.d === 'now' && p.ownBody?.at) { p.ownBody.at[14] += knocked * 0.35; if (i === 0) knocked = 0; }
   r.ents.begin(); r.ents.skater(p); r.ents.end(dt);
   const w = view.clientWidth, h = view.clientHeight, half = Math.floor(w / 2), d = Math.atan2(Math.sin(p.h - r.facing), Math.cos(p.h - r.facing)); r.facing += d * (1 - Math.exp(-dt * 2.5));
@@ -57,6 +57,7 @@ function frame(now) {
 const nav = $('nav'), button = (t, f, id) => { const b = document.createElement('button'); b.textContent = t; if (id) b.id = id; b.onclick = f; nav.append(b); return b; }, picks = [];
 const mark = () => { for (const [n, b] of picks) b.setAttribute('aria-pressed', String(n === show)); };
 for (const n of Object.keys(SHOW)) picks.push([n, button(n, () => { show = n; mark(); fresh(); })]);
+$('damp').oninput = (e) => { damp = +e.target.value; $('dampsay').textContent = (1.05 * damp).toFixed(2); for (const r of riders) if (r.d === 'new' && r.body) r.body.s.damp = damp; };
 const slow = button('Slow motion', () => { rate = rate === 1 ? 0.25 : 1; slow.setAttribute('aria-pressed', String(rate < 1)); }); slow.setAttribute('aria-pressed', 'false');
 button('Knock his back arm', () => { knock = 1; knocked = 1; }, 'knock');
 const pt = (e) => { const q = pad.getBoundingClientRect(), k = Math.min(1, q.height / 230); return [(e.clientX - q.left - hand0[0]) / k, -(e.clientY - q.top - hand0[1]) / k]; }; let hand0 = [0, 0];

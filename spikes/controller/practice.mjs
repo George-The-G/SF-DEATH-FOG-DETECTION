@@ -3,11 +3,12 @@
    downhill; and a kick that is too weak or a road that holds more than he expects must not leave him where the board isn't.
    Same seed, same ride. */
 import { createSim2 } from '../../site/v3/game/skater/sim2.js';
-import { ZERO_INTENT } from '../../site/v3/game/skater/biomech.js';
+import { ZERO_INTENT, CHEST } from '../../site/v3/game/skater/biomech.js';
 import { PRESETS } from '../../site/v3/game/skater/hardware.js';
 import { createWish, createPolicy } from './policy.mjs';
 import { createGround, cutCorners, makeCorner } from './corners.mjs';
 
+const CALM = +(process.env.CALM ?? 1); // what a jerk of his chest costs, for each rad/s it changes in a tick
 const DEG = 180 / Math.PI, BOARDS = [PRESETS.ryan_zm1, PRESETS.freeride, PRESETS.ryan_zm1, PRESETS.adrien_ap1, PRESETS.cruiser];
 const SPLIT = BOARDS.map((b) => Math.abs(b.front.angleDeg - b.rear.angleDeg) > 5);
 const sims = BOARDS.map((hardware) => { const road = { g: 0.08, y(x) { return -this.g * x; }, slope() { return -this.g; } }; return { road, ground: createGround(), sim: createSim2(road, { hardware }) }; });
@@ -34,6 +35,7 @@ export function makeSlide(seed) {
   // Real riders slide out of a carve: a swing the other way, then carving into the slide's side for most of a second, and only then the board comes round
   // (George, 2026-12-28; 51 recorded slides agree). ticks out the other way, ticks carving in, and how far he leans into that carve
   q.carve = r() < 0.45 ? { out: pick(15, 45), into: pick(25, 60), lean: Math.min(q.lean, pick(0.25, 0.6)) } : null;
+  q.damp = pick(0.65, 1.5); // his style: every one of them has to hold a slide
   return q;
 }
 /** The same made-up thumb, now in a corner: `kind` 'made' (nobody built it), 'practice' (cut from our roads) or 'exam' (from the two roads kept back).
@@ -62,11 +64,11 @@ function give(sim, k) { // a small stone, a gust, a crack: nothing a rider would
 /** Rides it. weights null = plain reflexes. Returns the cost to bring down and what happened. */
 export function ride(q, weights, see, { bal = 3, knock = true } = {}) {
   const { road, sim, ground } = sims[q.board], act = typeof weights === 'function' ? weights(sim) : weights ? createPolicy(weights) : null, wish = createWish();
-  road.g = q.grade; ground.start(q.ground); road.at = q.ground ? ground.at : undefined; sim.bio.cfg.skill = q.skill; sim.bio.cfg.strength = q.strength; sim.place(0, 0, 0, q.v); if (q.switched) { sim.s.psi = Math.PI; sim.s.fakie = true; }
+  road.g = q.grade; ground.start(q.ground); road.at = q.ground ? ground.at : undefined; sim.bio.cfg.skill = q.skill; sim.bio.cfg.strength = q.strength; sim.bio.cfg.damp = q.damp; sim.place(0, 0, 0, q.v); if (q.switched) { sim.s.psi = Math.PI; sim.s.fakie = true; }
   const C = q.carve, T0 = 18 + (C ? Math.round(C.out + C.into) : 0), T1 = T0 + Math.round(q.swipe), slides = [{ from: T0, held: T1, to: T1 + Math.round(q.hold), side: q.side, lean: q.lean, kick: q.kick }];
   for (const [swipe, hold, lean, kick] of q.linked || []) { const p = slides[slides.length - 1], held = p.to + Math.round(swipe); slides.push({ from: p.to, held, to: held + Math.round(hold), side: -p.side, lean, kick }); }
   const T2 = slides[slides.length - 1].to, END = T2 + 100, TK = Math.round(mix(T0 + 2, T2 + 10, q.knock.at)), path = [];
-  let cost = 0, peak = 0, good = 0, asked = 0, back = END - T2, prev = null, tip = 0, down = 0, light = 0, slid = 0, watts = 0, n = 0, hit = null, snap = null; const tilts = [0, 0]; let lost = 0, fell = 0, fellTo = 0;
+  let cost = 0, peak = 0, good = 0, asked = 0, back = END - T2, prev = null, tip = 0, down = 0, light = 0, slid = 0, watts = 0, n = 0, hit = null, snap = null; const tilts = [0, 0]; let lost = 0, fell = 0, fellTo = 0, chestW = 0;
   function tick(t, main) {
     while (n + 1 < slides.length && t >= slides[n + 1].from) n++;
     const now = slides[n], was = n ? -slides[n - 1].lean : C ? C.lean : -q.setUp; let L = 0, k = 0; // L: lean towards the side of this slide
@@ -96,6 +98,7 @@ export function ride(q, weights, see, { bal = 3, knock = true } = {}) {
     watts += b.powerW; cost += b.powerW / 20000 + bal * risk + (abs > 20 && w.side ? 0.15 * u.kickUrgency : 0); // effort only breaks ties
     if (prev) cost += 0.25 * (Math.abs(u.leanTarget - prev.leanTarget) + Math.abs(u.twistTarget - prev.twistTarget) + Math.abs((u.press || 0) - (prev.press || 0)) + Math.abs((u.leanBack || 0) - (prev.leanBack || 0)) + Math.abs(u.kickUrgency - prev.kickUrgency));
     { const d = s.tilt - tilts[0]; cost += 12 * Math.abs(d - tilts[1]); tilts[0] = s.tilt; tilts[1] = d; } // and the deck doesn't tremble under his feet
+    if (CHEST.on) { const w = b.wUpper; if (t > T0) cost += CALM * Math.abs(w - chestW); chestW = w; } // a relaxed body: his chest isn't thrown about to save him
     prev = u; if (moving) { tip = Math.max(tip, Math.abs(b.balanceErr) * DEG); if (t > T0) down = Math.max(down, b.lonErr * DEG, -now.side * b.balanceErr * DEG); }
     return 0;
   }
