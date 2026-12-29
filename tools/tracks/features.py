@@ -128,8 +128,8 @@ STEPS = (  # in the order they need each other
     Step("brush", "Bushes", "brush:add_brush", "brush", "brush.bin", LASER, "None", _brush),
     Step("power", "High-voltage lines", "towers:add_power", "power", "power.json", LASER, "None", _power),
     Step("overhead", "Wooden poles and wires", "overhead:add_overhead", "overhead", "overhead.json", f"{LASER}, {PHOTOS[0].lower()}{PHOTOS[1:]}, the open map", "Only those whose wires the survey shows", _overhead, photos=True),  # after power: it leaves out what that has found
-    Step("paint", "Lane paint", "paint:add_paint", "paint", "paint.json", LASER, "The lines usual for that kind of street", _paint),
     Step("edge", "Curbs, marker posts and turnouts", "edge:add_edge", "edge", "edge.json", f"{PHOTOS}, {LASER[0].lower()}{LASER[1:]}, the rule for marker posts", "No curbs, but posts and turnouts", _edge, photos=True),
+    Step("paint", "Lane paint", "paint:add_paint", "paint", "paint.json", LASER, "The lines usual for that kind of street", _paint),  # after edge: a gutter looks like an edge line
     Step("fences", "Fences and gates", "fences:add_fences", "fences", "fences.json", f"{PHOTOS}, the open map's gates", "Likely ones by rule", _fences, photos=True),
     Step("surface", "Dirt and bad pavement", "surface:add_surface", "surface", "surface.json", "The open map, and people who know the road", "Good pavement all the way", _surface, laser=False),
     Step("humps", "Speed humps", "road_humps:add_humps", "humps", "humps.json", f"{LASER}, the open map", "Those the open map has, as high as they usually are", _humps, laser=False),

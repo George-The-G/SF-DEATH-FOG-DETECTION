@@ -86,3 +86,21 @@ def test_every_level_has_the_street_its_run_goes_down(tid):
     near = sum(int(st["near"].sum()) for st in road) * 2.0
     assert near > 0.8 * long
     assert all(not (st["free"] & ~st["near"]).any() for st in road)
+
+
+def test_a_gutter_is_no_edge_line(tmp_path, monkeypatch):
+    from tools.tracks import paint
+
+    streets = [(np.array([[0.0, 0], [100, 0]]), 4.0)] * 4
+    monkeypatch.setattr(paint, "_read_roads_bin", lambda p: (streets, []))
+    monkeypatch.setattr(paint, "roads_arrays", lambda b: ({}, {"edgeClass": [0, 0, 0, 1]}))
+    (tmp_path / "roads.bin").write_bytes(b"")
+    (tmp_path / "edge.json").write_text(json.dumps({"curbs": [[0, 1, 0, 80, 15], [1, 1, 0, 20, 15], [2, 1, 0, 80, 15], [3, 1, 0, 80, 15]]}))
+    found = {str(e): [[0, 100, int(e == 2), 1]] for e in range(4)}  # with curbs; with few; with a center line; a larger road
+    paint.gutters(found, tmp_path)
+    assert [found[str(e)][0][3] for e in range(4)] == [0, 1, 1, 1]
+    (tmp_path / "roads.json").write_text('{"sidewalks": "sidewalks.json"}')
+    monkeypatch.setattr(paint, "level_streets", lambda level: [{"pts": [], "walk": [0, 1.5 * (e == 1)]} for e in range(4)] + [{"node": []}])
+    found["1"][0][3] = 1
+    paint.gutters(found, tmp_path)
+    assert found["1"][0][3] == 0  # a sidewalk has a curb of its own

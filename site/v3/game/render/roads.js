@@ -326,7 +326,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       if (stations[stations.length - 1] < len - 1e-3) { stations.push(len); bend.push(true); }
       if (walks) for (const s of walks.bends(e)) { let i = stations.findIndex((q) => q > s - 0.01); if (i < 0) i = stations.length; if (Math.abs(stations[i] - s) < 0.01) bend[i] = true; else { stations.splice(i, 0, s); bend.splice(i, 0, true); } } // where the kerb goes down for a track
       for (const side of [-1, 1]) {
-        const bare = bareAt(e, side), rails = wantRails && (bare || !walks), full = bridge ? Math.min(W, 0.8) : fullAt(e, side); lay(bare);
+        const bare = bareAt(e, side), rails = wantRails && (bare || !walks) && !(world.edge && world.edge.town(e)), full = bridge ? Math.min(W, 0.8) : fullAt(e, side); lay(bare);
         const line = []; for (let p = p0; p < p1; p++) { const q = Math.min(p, p1 - 2), L = g.ps[q + 1] - g.ps[q] || 1, lat = side * hw, y = g.py[p] + lat * g.pbank[p], r = height(g.px[p] + lat * road.mx[p], g.pz[p] + lat * road.mz[p], (g.px[q + 1] - g.px[q]) / L, (g.pz[q + 1] - g.pz[q]) / L, y); line.push(r ? r.y : y); } // the edge of the asphalt as buildRoad draws it
         const edgeY = (s) => { let i = 0; while (i < line.length - 2 && g.ps[p0 + i + 1] < s) i++; const a = g.ps[p0 + i], t = Math.min(1, Math.max(0, (s - a) / (g.ps[p0 + i + 1] - a || 1))); return line[i] + t * (line[i + 1] - line[i]); };
         const secs = [], ss = [], openSeg = [], drives = walks && !bare ? walks.cutsOf(e).filter((o) => o.side === side) : [];
