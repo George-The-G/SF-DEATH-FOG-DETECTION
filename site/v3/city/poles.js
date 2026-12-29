@@ -2,6 +2,7 @@
    Muni wires over the lanes. Measured in the 2023 laser survey and completed by rules (spikes/pointcloud/poles.py, docs/journal/city/poles.md); what a rule added is marked.
      world.overhead = await loadPoles(read, world);      drawing only, nothing collides with it; game/render/wires.js draws it
    A street where the laser saw no wires gets none. */
+import { ROOT } from '../game/world/build.js';
 import { FILE, BYTES } from './poles_file.js';
 
 const MAGIC = 0x314e504c, CELL = 100; // "LPN1"
@@ -22,9 +23,9 @@ export function parsePoles(buffer) {
 
 /// What stands and hangs near a place: near(x, z, reach) -> { poles: [x, foot, z, top, steel, angle, arms], wires }. The foot is on the ground of the game.
 export function plantPoles({ poles, wires }, world) {
-  const P = new Map(), W = new Map(), sf = {}, key = (a, b) => a * 100003 + b, put = (m, x, z, v) => { const k = key(Math.floor(x / CELL), Math.floor(z / CELL)), l = m.get(k); if (l) l.push(v); else m.set(k, [v]); }, stood = new Map();
+  const P = new Map(), W = new Map(), sf = {}, key = (a, b) => a * 100003 + b, put = (m, x, z, v) => { const k = key(Math.floor(x / CELL), Math.floor(z / CELL)), l = m.get(k); if (l) l.push(v); else m.set(k, [v]); }, stood = new Map(), foot = (x, z) => { const y = world.foot ? world.foot(x, z) : NaN; return y === y ? y - ROOT : Infinity; }; // in a level: the lowest ground drawn there
   for (const p of poles) put(P, p[0], p[1], p); for (const w of wires) put(W, (w[0] + w[3]) / 2, (w[2] + w[5]) / 2, w);
-  const stand = (k) => { let l = stood.get(k); if (!l) stood.set(k, l = (P.get(k) || []).map(([x, z, top, steel, a, arms]) => { world.surface(x, z, 0, 0, sf); return [x, Math.min(sf.y, top - 4), z, top, steel, a, arms]; })); return l; };
+  const stand = (k) => { let l = stood.get(k); if (!l) stood.set(k, l = (P.get(k) || []).map(([x, z, top, steel, a, arms]) => { world.surface(x, z, 0, 0, sf); return [x, Math.min(sf.y, top - 4, foot(x, z)), z, top, steel, a, arms]; })); return l; };
   return { network: true, near(x, z, reach) {
     const out = { poles: [], wires: [] }, r2 = reach * reach;
     for (let a = Math.floor((x - reach) / CELL); a <= Math.floor((x + reach) / CELL); a++) for (let b = Math.floor((z - reach) / CELL); b <= Math.floor((z + reach) / CELL); b++) {
