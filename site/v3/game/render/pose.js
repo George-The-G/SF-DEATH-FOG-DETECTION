@@ -270,6 +270,17 @@ export function createPose(style = {}) {
     armSeen = true;
   }
 
+  /** Whatever pulled at them, his arms are as long as they are: a hand that would be out of reach comes in along the road, or toward the shoulder in the air, and the elbow goes where both bones meet. */
+  function keepArms(o) {
+    for (let s = 0; s < 2; s++) {
+      const a = (J.SHN + s) * 3, e = (J.ELBN + s) * 3, h = (J.HANDN + s) * 3, U = BONE.upper, F = BONE.fore, most = (U + F) * 0.995, high = o[a + 1] - o[h + 1]; let dx = o[h] - o[a], dy = o[h + 1] - o[a + 1], dz = o[h + 2] - o[a + 2], d = hyp(dx, dy, dz) || 1e-6;
+      if (d > most) { const flat = hyp(dx, dz); if (o[h + 1] < 0.06 && high < most * 0.98 && flat > 1e-3) { const k = Math.sqrt(most * most - high * high) / flat; dx *= k; dz *= k; } else { const k = most / d; dx *= k; dy *= k; dz *= k; } d = most; } else if (d < 0.12) { const k = 0.12 / d; dx *= k; dy *= k; dz *= k; d = 0.12; }
+      const off = Math.abs(hyp(o[e] - o[a], o[e + 1] - o[a + 1], o[e + 2] - o[a + 2]) - U) + Math.abs(hyp(o[h] - o[e], o[h + 1] - o[e + 1], o[h + 2] - o[e + 2]) - F); if (off < 1e-4) continue;
+      const nx = dx / d, ny = dy / d, nz = dz / d, k = (U * U - F * F + d * d) / (2 * d), r = Math.sqrt(Math.max(0, U * U - k * k)); let ex = o[e] - o[a], ey = o[e + 1] - o[a + 1], ez = o[e + 2] - o[a + 2]; const q = ex * nx + ey * ny + ez * nz; ex -= q * nx; ey -= q * ny; ez -= q * nz; const l = hyp(ex, ey, ez) || 1e-6;
+      o[h] = o[a] + dx; o[h + 1] = o[a + 1] + dy; o[h + 2] = o[a + 2] + dz; o[e] = o[a] + nx * k + (ex / l) * r; o[e + 1] = o[a + 1] + ny * k + (ey / l) * r; o[e + 2] = o[a + 2] + nz * k + (ez / l) * r;
+    }
+  }
+
   /** Where the joint in the middle of his back is, off the middle of the line from hips to chest: m out to the nose-side shoulder, and m forward out of the chest. */
   const round = [0, 0];
   function arch(o, st, lead) {
@@ -404,6 +415,7 @@ export function createPose(style = {}) {
     tameWaist(o); for (let i = 0; i < 12; i++) raw[i] = o[ARM[i]];
     tameArms(o, st); { const f = still ? 1 : 1 - Math.exp(-dt * 14); for (let i = 0; i < 12; i++) { eased[i] += (o[ARM[i]] - raw[i] - eased[i]) * f; o[ARM[i]] = raw[i] + eased[i]; } } // a shoulder at its limit lets go gradually, not from one frame to the next
     if (bio) swingJoints(o, still, dt); else { jointWay.fill(0); armSeen = false; }
+    if (bio) keepArms(o);
     const face = clamp(want.look - x[CY], -1.35, 1.35) + x[CY]; mem.face = Math.atan2(Math.sin(face) * zs, Math.cos(face) * lead);
   }
   body.facts = facts; body.counter = counter; body.flight = flight; body.hold = hold; body.seen = () => seen; body.want = want; body.at = x; body.style = S; body.goal = goal; body.joints = j; body.res = res1; body.from = (list, steps = 40) => { goal.set(list); search(steps); return total(res); }; return body;

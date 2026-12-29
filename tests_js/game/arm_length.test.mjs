@@ -1,0 +1,26 @@
+// An arm stays as long as it is, whatever pulls at it (keepArms in render/pose.js): a glove held on the road used to draw the forearm up to 13 cm too long.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createBody } from '../../site/v3/game/skater/player2.js';
+import { createPose } from '../../site/v3/game/render/pose.js';
+import { J, BONE } from '../../site/v3/game/render/rig.js';
+import { newThumb } from '../../site/v3/game/ui/hand.js';
+
+const flat = { minute: 0, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, onRoad: true, edge: 0, s: x, lat: 0, halfW: 500, tx: 1, tz: 0, grade: 0, node: -1, wet: 0 }), collide: (x, z, r, o = {}) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x, z) => ({ x, z, tx: 1, tz: 0, edge: 0, s: x }) };
+/* one slide, drawn every tick; see(joints, body, pose, tick) */
+function ride({ up = 80, dir = 1, stance = 1, v = 14, ticks = 150 }, see) {
+  const b = createBody(flat, 'skater'), th = newThumb(), p = createPose(), mem = { j: new Float32Array(51) }; b.setPreset('ryan_zm1'); b.s.stance = th.stance = stance; b.s.skill = 0.7; b.place(0, 0, 0, v); th.size(390, 844, 590, 1); th.down(1, 195, 700, 0);
+  for (let k = 1; k < ticks; k++) {
+    const t = (k * 1000) / 60; th.move(1, 195 + dir * (t < 600 ? -25 * Math.max(0, (t - 250) / 350) : 115 * Math.min(1, (t - 600) / 90)), 700 - up * Math.min(1, t / 250), t); th.feel(false, b.s.on); const i = th.read(t);
+    b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); p(mem, b.s, 1 / 60, b.s.slide); see(mem.j, b, p, k);
+  }
+}
+const far = (j, a, b) => Math.hypot(j[a * 3] - j[b * 3], j[a * 3 + 1] - j[b * 3 + 1], j[a * 3 + 2] - j[b * 3 + 2]);
+const slides = (f) => { for (const up of [80, 60, -45]) for (const dir of [1, -1]) for (const stance of [1, -1]) f({ up, dir, stance }); };
+
+
+test('no arm is drawn longer or shorter than it is, glove on the road or not', () => slides((o) => ride(o, (j, b, p, k) => {
+  for (let s = 0; s < 2; s++) { const u = far(j, J.SHN + s, J.ELBN + s) - BONE.upper, f = far(j, J.ELBN + s, J.HANDN + s) - BONE.fore; assert.ok(Math.abs(u) < 0.005 && Math.abs(f) < 0.005, `${JSON.stringify(o)} tick ${k}: ${u}, ${f}`); }
+})));
+
+test('the glove still lies on the road once a low slide stands', () => slides((o) => o.up > 70 && ride(o, (j, b, p, k) => { if (k > 115) assert.ok(Math.min(j[J.HANDN * 3 + 1], j[J.HANDT * 3 + 1]) < 0.08, `${JSON.stringify(o)} tick ${k}`); })));
