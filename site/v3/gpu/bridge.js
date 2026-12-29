@@ -115,7 +115,7 @@ export function bridge(W, renderer) {
   }
   /// The second picture of a shader that draws two at once (the clouds: color, and how far away). It is there once the stage is written.
   class Second extends Node { static get type() { return 'GameShaderSecond'; } constructor(first) { super('vec4'); this.first = first; } generateNodeType() { return 'vec4'; } generate(builder, output) { this.first.build(builder, 'vec4'); return builder.format('outColor1', 'vec4', output); } }
-  /// Depth of a target with several samples a pixel: WebGPU does not melt it down, so the first sample is read.
+  /// Depth of a target with several samples a pixel: WebGPU does not melt it down, so one of its samples is read (LOWEST).
   const many = (t) => gpu && renderer.backend.utils.getTextureSampleData(t).primarySamples > 1;
   /// Reads a texture that has no sampler (nearest pixel, or numbers the chip cannot smooth): smoothing by hand where the texture asks for it.
   function near(o, heads, builder) {
