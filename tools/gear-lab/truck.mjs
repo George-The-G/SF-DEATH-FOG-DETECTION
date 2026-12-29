@@ -28,7 +28,7 @@ const turn = (R, p) => [dot(R[0], p), dot(R[1], p), dot(R[2], p)];
 
 // @sec: geometry
 /** What a truck needs that the tuning page may not say. */
-export const USUAL = { angle: 50, rake: 3, hanger: 165, riser: 0, offset: 17, kpb: 40, bpa: 19, gap: 5, seat: 'chamfer', kpo: 26, seatDepth: 2, piv: 52, pivot: 'cup', cupDepth: 12.5, cupDia: 17.8, cupWall: 2.5, cupDuro: 92, cupPlay: 0, guide: 'hole', bias: 0, nut: 8 };
+export const USUAL = { angle: 50, rake: 3, hanger: 165, riser: 0, offset: 17, kpb: 40, bpa: 19, gap: 5, seat: 'chamfer', kpo: 3, seatDepth: 2, piv: 52, pivot: 'cup', cupDepth: 12.5, cupDia: 17.8, cupWall: 2.5, cupDuro: 92, cupPlay: 0, guide: 'hole', bias: 0, nut: 8 };
 const STACK = { duro: 87, shape: 'barrel', dia: 24, reb: 65, high: 14, washer: 'large_flat', cupH: 4 };
 const AROUND = { width: 9.5, concave: 12, flush: 0, micro: 0, wheelDia: 72, wheelWidth: 52, coreW: 30, set: 0 }; // in, then mm; set as in wheel.mjs: 1 core at the inner lip, 0 center, -1 core at the outer lip
 
@@ -56,6 +56,12 @@ function cupPoints(t, r) {
 function rimPoints(bs, rs, gap, deep) {
   const out = []; for (const [q, sign] of [[bs, -1], [rs, 1]]) { const R = q.dia / 2 * MM + RIM, reach = sign < 0 ? 1 : q.dia / 2 * MM + FACE[q.washer], cup = q.washer.includes('cup') ? q.cupH * MM : 0; if (reach < R) continue; for (let j = 0; j < 16; j++) { const a = 2 * PI * (j + 0.5) / 16; out.push({ p: [R * cos(a), R * sin(a), sign * (gap / 2 + deep)], sign, cup }); } }
   return out;
+}
+
+/** Where a truck's parts are with nobody on it, for drawing and for checking against photos: [out, up] in mm in the side plane, `out` outward from the closest bolts, `up` as a distance below the deck's underside. Outermost is the pivot, close under the deck; then the kingpin; innermost and furthest from the deck the axle. */
+export function pointsOf(t) {
+  const at = (x, z) => [0, 2].map((i) => (t.K[i] + t.X[i] * x + t.Z[i] * z) / MM), g = t.gap / 2, line = t.nose.z, k = -t.K[2] / t.Z[2];
+  return { bushings: at(0, 0), axle: at(t.axle[0], t.axle[2]), pivotTip: at(t.nose.tip, line), pivotMouth: at(t.nose.mouth, line), pivotLine: [at(0, line), at(t.nose.tip, line)], kingpinWay: [t.s, t.c], kingpinAtDeck: at(0, k), seatBoard: at(0, -g), seatRoad: at(0, g), faceBoard: at(0, t.low), faceRoad: at(0, t.high) };
 }
 
 // @sec: what pushes on the hanger. Each force belongs to a point of the hanger and to a stored energy, so that nothing is made or lost over a lean and back
