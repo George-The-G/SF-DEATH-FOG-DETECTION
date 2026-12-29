@@ -157,6 +157,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     for (let i = 0; i < 18; i += 3) { skidCol.array[o + i] = tmpC.r; skidCol.array[o + i + 1] = tmpC.g; skidCol.array[o + i + 2] = tmpC.b; }
     skidNext = (skidNext + 1) % SKIDS; skidUsed = Math.min(SKIDS, skidUsed + 1); skidNew = Math.min(SKIDS, skidNew + 1);
   }
+  const onDirt = (p) => { if (!groundAt || !groundAt.rough) return false; groundAt(p.x, p.z, p.y); return groundAt.o.pave === 2; }; // world/pave.js
   /* wheels: [along, across] offsets from the body centre, along the way it points */
   function mark(key, p, yaw, wheels, half) {
     // only a real slide marks the road: the sim can carry a small angle while rolling or pulling away
@@ -165,7 +166,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const c = Math.cos(yaw), sn = Math.sin(yaw), fresh = !t || frame - t.frame > 2;
     if (!t) { t = { at: [0, 0, 0, 0, 0, 0], frame }; tracks.set(key, t); }
     t.frame = frame;
-    const hex = p.chargeLvl ? SKID_HOT[Math.min(3, p.chargeLvl) - 1] : 0x020205;
+    const hex = p.chargeLvl ? SKID_HOT[Math.min(3, p.chargeLvl) - 1] : onDirt(p) ? 0x4a3824 : 0x020205; // on dirt no rubber stays, only a furrow
     for (let w = 0; w < 2; w++) {
       const [along, across] = wheels[w], x = p.x + c * along - sn * across, z = p.z + sn * along + c * across, i = w * 3;
       // the road under this wheel, not under the body's middle. groundAt has no height hint, so an answer far from the
@@ -188,7 +189,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   }
   /* smoke grows with |slide| x speed; sparks show the charge level; a burst leaves a bright trail. `tail` = metres back to the rear wheels; smoke = TYRES or WHEELS */
   function drift(p, tail, width, smoke) {
-    const dirt = p.pave === 2 && !(p.wet > 40) && (p.speed || 0) > 2, raised = dirt ? p.speed * 0.5 : 0, amount = Math.max(raised, Math.abs(p.slide || 0) * (p.speed || 0) * (dirt ? 1.6 : 1)), level = p.chargeLvl || 0, burst = p.burst > 0; // on dirt the wheels raise dust wherever they roll (world/pave.js)
+    const dirt = (p.speed || 0) > 2 && !((p.air || 0) > 0.05) && onDirt(p) && !(groundAt.o.wet > 40), raised = dirt ? 6 + p.speed * 1.4 : 0, amount = Math.max(raised, Math.abs(p.slide || 0) * (p.speed || 0) * (dirt ? 1.6 : 1)), level = p.chargeLvl || 0, burst = p.burst > 0; // on dirt the wheels raise dust wherever they roll (world/pave.js)
     if ((amount < 1.5 && !level && !burst) || (p.air || 0) > 0.05) return;
     const yaw = p.yaw ?? p.h, c = Math.cos(yaw), sn = Math.sin(yaw), y = drawY(p.y + (memory.get(p.id)?.kerb || 0), 0) + 0.12;
     const at = (side, hex, spark, life, up) => {
@@ -196,7 +197,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       emit(x, y, z, jitter() * 1.6 - c * (spark ? 2 : 0.3), up * (0.6 + jitter()), jitter() * 1.6 - sn * (spark ? 2 : 0.3), life, spark, hex, spark ? 1 : smoke.size);
     };
     const rate = dtLast * 60;
-    if (amount >= 1.5) for (let k = Math.min(3.5, amount / 3.5) * smoke.rate * rate + jitter(); k > 0.5; k--) at(jitter() * width * 1.6, dirt ? 0xb39a78 : 0xffffff, false, smoke.life * (dirt ? 2.2 : 1), dirt ? 0.5 : 0.9);
+    if (amount >= 1.5) for (let k = Math.min(3.5, amount / 3.5) * smoke.rate * rate + jitter(); k > 0.5; k--) at(jitter() * width * 1.6, dirt ? 0xc2a67e : 0xffffff, false, smoke.life * (dirt ? 2.4 : 1), dirt ? 0.7 : 0.9);
     if (level) for (let k = 0; k < rate; k++) at((k % 2 ? 0.5 : -0.5) * width, SPARKS[Math.min(3, level) - 1], true, 0.25, 2.2);
     if (burst) for (let k = 0; k < 2 * rate; k++) at(jitter() * width * 0.5, 0xffd27a, true, 0.3, 0.8);
   }

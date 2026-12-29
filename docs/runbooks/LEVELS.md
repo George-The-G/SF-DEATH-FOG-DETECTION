@@ -44,7 +44,7 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 | File | What it is |
 |---|---|
 | `*.bin`, `*.json`, `*.jpg` | The built level, what players download, about 2 MB |
-| `source/level.toml` | Where the road is, its checkpoints (`[[checkpoint]]`) and named runs (`[[run]]`). Nothing else can be set, so that one generator makes every level |
+| `source/level.toml` | Where the road is, its checkpoints (`[[checkpoint]]`) named runs (`[[run]]`), and where it is dirt or bad pavement (`[[surface]]`). Nothing else can be set, so that one generator makes every level |
 | `source/sources.json` | Everything that went in: links, licences, dates, and how to fetch it again. It is public |
 
 Laser scans, photos, videos and recordings are too large or too private for a public repository. They stay in `data/raw/`, which git ignores.
@@ -61,6 +61,7 @@ A switch of "Online play" alone changes `meta.json`, `catalog.json` and `source/
 - While a level is built, `.building` stands in its folder and the list of levels leaves it out. If the build fails or is cut off, the level is as it was before.
 - After the last road, the tests of the game that ride every level run once over all of them. A new level that fails one is taken out.
 - `online` is true or false in the level's `meta.json` (the game reads it) and in `catalog.json` (the server reads it). It comes from `online` under `[track]` in `source/level.toml`; without that line a build switches it on.
+- Where a road is dirt or really bad pavement, `[[surface]]` says so: `kind = "dirt"` or `"bad"` (or `"good"`, against a wrong tag in the map), `from` and `to` = `"lat,lon"` on the road. Only from someone who knows the road: the laser and the photos take dark dirt for asphalt. The map's own `surface` and `smoothness` tags are read by themselves. After a change: `python tools/tracks/surface.py site/v3/game/tracks/<id>`; the level need not be built again.
 - A road closed to traffic has `closed = true` under `[track]` in `source/level.toml`. The next build puts it in `roads.json`; the level then has no uphill traffic and no bumper car.
 - `tools/tracks/level_api.py` does the work of **Manage**, `levels.py` the checkpoints and runs, `sources.py` the list of sources.
 - `routes.json` holds the line of the road once. Its `runs` say where on it each run begins and ends; the page and the server cut them out alike (`site/v3/game/world/runs.js`).

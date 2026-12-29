@@ -4,7 +4,7 @@
    world.surface answers three things more where there is one: grip, times what good pavement holds; drag, added to the wheels' rolling resistance; rough, 0 to 1, for the camera and the sound; pave, which of the kinds it is.
    And shake: how steeply its bumps go up the way one looks, apart from out.bump, which is for single things like a speed hump: his knees go all loose over one of those, not for a whole road.
    world.pave exists only where createPave() was called. */
-import { sin, cos } from '../core/dmath.js';
+import { sin, cos, PI } from '../core/dmath.js';
 import { hashStr } from '../core/hash.js';
 
 export const GOOD = 0, BAD = 1, DIRT = 2;
@@ -17,7 +17,7 @@ export const FEEL = [
 ];
 const SEAM = 3;                                         // m over which one becomes the other
 /// The bumps: waves that cross each other, so that no two wheels meet the same one. Length (m), the way they run (rad), share of the height. The last two come and go over tens of metres: a road is worse in places.
-const WAVES = [[2.7, 0.3, 0.34], [1.7, 1.9, 0.24], [1.1, 2.7, 0.18], [0.7, 0.9, 0.14], [0.53, 2.2, 0.1]].map(([l, a, h], i) => { const k = 2 * Math.PI / l; return [k * cos(a), k * sin(a), h, i * 1.7]; });
+const WAVES = [[2.7, 0.3, 0.34], [1.7, 1.9, 0.24], [1.1, 2.7, 0.18], [0.7, 0.9, 0.14], [0.53, 2.2, 0.1]].map(([l, a, h], i) => { const k = 2 * PI / l; return [k * cos(a), k * sin(a), h, i * 1.7]; });
 const PATCH = [[0.19, 0.11], [-0.07, 0.23]];
 
 /** Give a world its surfaces. file: surface.json, { v: 1, streets: { street: [[from, to, kind], ...] } } in m along it, or null. -> what to add to the world's id. */

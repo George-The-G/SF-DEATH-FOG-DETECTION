@@ -23,6 +23,11 @@ const FS_HEAD = `
   uniform float uPaint, uRural, uForest; uniform vec3 uSheen;
   float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + vec2(1., 1.)), f.x), f.y); }
+  vec2 jog(vec2 i){ return .15 + .7 * vec2(h21(i), h21(i + 57.3)); }
+  float cracks(vec2 p){ // 0 on the lines between the pieces of broken pavement: how much nearer one piece's middle is than the next one's
+    vec2 i = floor(p), f = fract(p); float a = 9., b = 9.;
+    for (int k = 0; k < 9; k++) { vec2 o = vec2(mod(float(k), 3.) - 1., floor(float(k) / 3.) - 1.); float l = length(o + jog(i + o) - f); if (l < a) { b = a; a = l; } else if (l < b) b = l; }
+    return b - a; }
   float band(float x, float a, float b, float w){ return smoothstep(a - w, a + w, x) * (1. - smoothstep(b - w, b + w, x)); }`;
 /* vA = lat, s, half width, length; vB = lanes A to B, lanes B to A, class + 4 * center line (0 as its class has, 1 none, 2 dashed, 3 double) + 16 * edge lines (0 as always, 1 none, 2 painted), arm codes (A + 4 * B) + 16 * surface (0 good, 1 bad pavement, 2 dirt: world/pave.js); vPad = pad radius at each end */
 const FS_PAINT = `
@@ -32,15 +37,17 @@ const FS_PAINT = `
   float kind = hw0 > 0. ? floor(floor(vB.w + .5) / 16.) : 0.;
   float lat = vA.x, s = vA.y, hw = vA.z, len = vA.w, dA = s - vPad.x, dB = len - vPad.y - s, d = min(dA, dB);
   float wx = max(fwidth(lat), .012), wy = max(fwidth(s), .012);
-  if (kind > 1.5) { // dirt: two firm, pale tracks where the wheels go, loose stones between and beside them, and ripples across the road
-    float track = band(abs(lat), .45, 1.25, .28) * (.7 + .3 * vn(vec2(s * .21, lat))), stone = g1 > 0. ? mix(.5, smoothstep(.62, .8, vn(vW.xz * 13.)), g1) : .5, wash = g3 > 0. ? sin((s + .5 * vn(vW.xz * .7)) * 7.5) * g3 * smoothstep(.3, .7, vn(vW.xz * .09 + 7.)) : 0.;
-    col = mix(vec3(.33, .262, .185), vec3(.225, .17, .118), uForest) * (.72 + .3 * grain + .22 * patchy);
-    col = mix(col, col * 1.24 + .012, track); col *= 1. + .3 * (stone - .5) * (1. - .7 * track) + .1 * wash;
+  if (kind > 1.5) { // dirt: two firm, pale tracks where the wheels go, loose stones between and beside them, dark damp spots, and ripples across the road
+    float track = band(abs(lat + .35 * (vn(vec2(s * .06, 3.)) - .5)), .5, 1.3, .3) * (.65 + .35 * vn(vec2(s * .21, lat))), stone = g1 > 0. ? mix(.5, smoothstep(.6, .8, vn(vW.xz * 13.)), g1) : .5, wash = g3 > 0. ? sin((s + .5 * vn(vW.xz * .7)) * 7.5) * g3 * smoothstep(.3, .7, vn(vW.xz * .09 + 7.)) : 0.;
+    float damp = smoothstep(.5, .85, vn(vW.xz * vec2(.33, .33) + 40.)) * (1. - track), side = smoothstep(hw - 1.1, hw, abs(lat) + .9 * (vn(vW.xz * .8) - .5));
+    col = mix(vec3(.37, .262, .155), vec3(.225, .162, .105), uForest) * (.7 + .34 * grain + .26 * patchy);
+    col = mix(col, col * 1.38 + .015, track); col *= (1. + .45 * (stone - .5) * (1. - .7 * track) + .13 * wash) * (1. - .34 * damp); col = mix(col, vec3(.3, .25, .15) * (.7 + .5 * grain), .6 * side);
   } else if (kind > .5) { // bad pavement: gray with age, cracked like a dry lake bed, mended with darker squares, broken through to the dirt in places
-    float at = vn(vW.xz * .23 + 3.), net = min(abs(vn(vW.xz * 1.7) - .5), abs(vn(vW.xz * 2.9 + 11.) - .5)), crack = g2 * (1. - smoothstep(.012, .012 + .05 + px * .8, net)) * smoothstep(.28, .55, at);
-    vec2 sq = vec2(floor(lat / 1.7 + 40.), floor(s / 3.1)), mend = vec2(fract(lat / 1.7 + 40.), fract(s / 3.1)); float patched = step(.8, h21(sq)) * band(mend.x, .06, .94, .02) * band(mend.y, .05, .8, .02) * g2;
-    float hole = smoothstep(.76, .82, vn(vW.xz * .62 + 21.) + .1 * (grain - .5));
-    col = mix(col * 1.12 + .02, col * .62, patched); col *= 1. - .62 * crack * (1. - patched); col = mix(col, vec3(.24, .195, .145) * (.6 + .5 * grain), hole);
+    float at = smoothstep(.34, .58, vn(vW.xz * .23 + 3.)), net = g3 > 0. && at > 0. ? cracks(vW.xz * 2.1 + .5 * vn(vW.xz * 2.)) : 1., far = g2 > 0. ? cracks(vW.xz * .3 + .35 * vn(vW.xz * .9)) : 1.;
+    float crack = max(g3 * at * (1. - smoothstep(.03, .1 + px * 2., net)), g2 * (1. - smoothstep(.004, .012 + px * .3, far)));
+    vec2 sq = vec2(floor(lat / 1.7 + 40.), floor(s / 3.1)), mend = vec2(fract(lat / 1.7 + 40.), fract(s / 3.1)); float patched = step(.82, h21(sq)) * band(mend.x, .06, .94, .02) * band(mend.y, .05, .8, .02) * g2;
+    float hole = smoothstep(.76, .8, vn(vW.xz * .62 + 21.) + .16 * (grain - .5));
+    col = mix(col * 1.1 + .02, col * .66, patched); col *= 1. - .6 * crack * (1. - patched) - .14 * at * (1. - patched); col = mix(col, vec3(.27, .2, .13) * (.6 + .5 * grain), hole);
   }
   if (hw > 0. && d > 0. && uPaint > 0. && kind < 1.5) {
     float F = floor(vB.x + .5), B = floor(vB.y + .5), mark = floor(vB.z + .5), cls = mod(mark, 4.), mid = mod(floor(mark / 4.), 4.), rims = floor(mark / 16.), code = mod(floor(vB.w + .5), 16.), cA = mod(code, 4.), cB = floor(code / 4.);
