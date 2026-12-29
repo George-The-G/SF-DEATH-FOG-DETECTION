@@ -28,7 +28,7 @@ export function createHill(ctx, pack, hooks) {
         if (racing) {
           const reset = input.btn & ~held & BTN.RESPAWN; held = input.btn;
           if (reset) { const a = route.at(s, pr); p.body.place(a.x, a.z, atan2(a.tz, a.tx), 0); p.emit(EV.RESPAWN); }
-          inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn & ~BTN.RESPAWN; use = inp;
+          inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn & ~BTN.RESPAWN; inp.intent = input.intent; use = inp;
         }
         if (safe > 0) safe--; else if (p.body.s.state === STATE.BAIL) safe = SAFE;
         p.step(tick, use, ghost || safe > 0); if (racing && draft.step(p.body.s, pack.actors)) slings++;
