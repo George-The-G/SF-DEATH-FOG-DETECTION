@@ -9,7 +9,7 @@ try:
 except ImportError as e:  # the release check has neither pytest nor the map packages
     raise unittest.SkipTest(f"needs pytest and the map packages: {e}") from e
 
-STEPS = ("near", "color", "barriers", "brush", "power", "overhead", "paint", "edge", "fences", "humps", "signs")
+STEPS = ("sidewalks", "near", "color", "barriers", "brush", "power", "overhead", "paint", "edge", "fences", "humps", "signs")
 
 
 @pytest.fixture

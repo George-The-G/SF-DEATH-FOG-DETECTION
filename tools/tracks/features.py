@@ -79,6 +79,10 @@ def _fences(f: Path) -> tuple[str, str]:
     return _and("" if d.get("by_rule", True) else text, _many(own, "gate")), _and(text if d.get("by_rule", True) else "", _many(len(gate) - own, "gate"))
 
 
+def _sidewalks(f: Path) -> tuple[str, str]:
+    return f"{_len(_json(f)['meters']['known'])} of street side with a sidewalk", ""
+
+
 def _humps(f: Path) -> tuple[str, str]:
     rule = sum(q[-1] for q in _json(f)["humps"])
     return _many(len(_json(f)["humps"]) - rule, "speed hump"), _many(rule, "speed hump")
@@ -111,6 +115,7 @@ class Step:
 
 
 STEPS = (  # in the order they need each other
+    Step("sidewalks", "Sidewalks", "sidewalks:add_sidewalks", "sidewalks", "sidewalks.json", "The open map", "None", _sidewalks),  # first: the ground is laid down beside them
     Step("near", "Shape of the ground beside the road", "near:add_near_ground", "near", "terrain_near.bin", LASER, "The coarse ground of the level", lambda f: ("ground measured every meter or so", "")),
     Step("color", "Color of that ground", "near_color:add_near_color", "near_color", "near_color.webp", "The aerial photo (USGS)", "The coarse aerial photo", lambda f: ("colors from the aerial photo", "")),
     Step("barriers", "Low walls and concrete barriers", "barriers:add_barriers", "barriers", "barriers.json", LASER, "None", _barriers),
@@ -142,7 +147,7 @@ CITY = {
     "SIGNS": "signs",
     "HUMPS": "humps",
     "WALKS": "sidewalks",
-    "DRIVES": "open: sidewalks and driveways on town streets",
+    "DRIVES": "open: driveways on town streets",
     "STAIRS": "open: public stairways from the open map and the laser survey",
     "RAILS": "open: rails in the street from the open map",
 }
