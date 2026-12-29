@@ -105,7 +105,7 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
     },
     /// Once a frame while playing. s = the player's body, peers = the players as they are drawn.
     frame(s, peers, dt) {
-      clock += dt; me = s; open = null; if (calling && now() - calling > SENT) { calling = 0; hud.toast('Your call did not go out. Try again', 'bad'); } if (fresh && !net() && !dialled) { dialled = true; go.online(); }
+      clock += dt; me = s; open = null; if (calling && now() - calling > SENT) { calling = 0; hud.toast('Your call did not go out. Try again', 'bad'); } if (fresh && !net() && !dialled) { dialled = true; go.online(true); }
       const first = [...who().keys()].find((id) => id < net().player && there(id)); // whoever was here first: two who open the same link at once must not swap places
       if (fresh && until && clock < until) { if (first !== undefined && go.ready()) { fresh = false; keepCrew(storage, code); goTo(first); } } // whoever can't be moved just now waits
       else if (!menu.passing) {

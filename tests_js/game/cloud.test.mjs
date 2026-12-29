@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { OURS, SERVERS, BRANCHES, clean, disturbed, errors, inspect, look, modeFor, parse } from '../../server/cloud/publish.mjs';
 import { ADDRESS, BETA_ADDRESS, SERVER, serverFor } from '../../site/v3/game/net/server.js';
+import { HOSTED } from '../../site/v3/city/cities.js';
+import { filesOf } from '../../site/v3/city/laser.js';
+import { riddenFiles } from '../../site/v3/city/made.js';
 import { NIGHT } from '../../site/v3/game/net/night.js';
 
 const root = new URL('../../', import.meta.url), text = (f) => readFile(new URL(f, root), 'utf8');
@@ -55,6 +58,6 @@ test('the workflow runs for every file the server is built from, and never for a
     for (const [, a] of (await readFile(url, 'utf8')).matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) await walk(new URL(a, url));
   };
   for (const [, c] of configs) await walk(new URL(`server/cloud/${c.main}`, root)); assert.ok(files.size > 30);
-  const used = [...files].map((f) => f.slice(root.href.length)).concat('site/v3/' + NIGHT.file, 'site/v3/data/buildings.bin', 'site/v3/game/data/roads.bin');
+  const used = [...files].map((f) => f.slice(root.href.length)).concat('site/v3/' + NIGHT.file, 'site/v3/data/buildings.bin', 'site/v3/game/data/roads.bin', ...(await Promise.all(HOSTED.map((id) => filesOf(null, id)))).flatMap(riddenFiles).map((f) => `site/v3/${f}`));
   assert.deepEqual(used.filter((f) => !paths.some((p) => (p.endsWith('/**') ? f.startsWith(p.slice(0, -2)) : f === p))), []);
 });

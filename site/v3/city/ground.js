@@ -1,5 +1,6 @@
 /* The ground of the whole city, one for the map and for the street: read from the game's height files, which already lie under the pavement, so streets
    and buildings stand right from the first picture and stay put on the way down. No DOM; three.js is handed in. */
+import { withNear } from '../game/world/near.js';
 import { parseTerrain, makeTerrain, patchwork } from '../game/world/terrain.js';
 
 const CITY = 'game/data/terrain_city.bin', FINE = ['game/data/terrain_potrero.bin', 'game/data/terrain_ggh.bin']; // the finer ones are laid over the first
@@ -7,9 +8,11 @@ const STEP = 60, REACH = 20, SINK = 0.5; // the drawn grid (m). Each point goes 
 const SEA = 0.6;                         // below this it is water (m)
 
 /** read(path) -> ArrayBuffer. Resolves to { terrain, at(x, z), files }: true metres; files = path -> buffer, so that nobody fetches them again. */
-export async function loadGround(read) {
+/// near: true cliffs for a part of it (city/real.js), or null. lazy: laid only where somebody asks, for a server with little memory (near.js).
+export async function loadGround(read, near = null, { lazy = false } = {}) {
   const names = [CITY, ...FINE], got = await Promise.all(names.map((n) => (n === CITY ? read(n) : read(n).catch((e) => { console.warn(e); return null; })))); // without a finer one the city's own ground does
-  const [city, ...rest] = got.map((b) => b && parseTerrain(b)), fine = rest.filter(Boolean), terrain = fine.length ? patchwork(city, fine) : makeTerrain(city); terrain.city = city;
+  const [city, ...rest] = got.map((b) => b && parseTerrain(b)), fine = rest.filter(Boolean); let terrain = fine.length ? patchwork(city, fine) : makeTerrain(city); terrain.city = city;
+  if (near) { terrain = await withNear(terrain, near, { lazy }); terrain.near.walks = true; } // walks: the streets there keep their sidewalks (game/world/index.js)
   return { terrain, at: (x, z) => { const y = terrain.at(x, z); return y === y ? y : 0; }, files: new Map(names.map((n, i) => [n, got[i]]).filter((f) => f[1])) };
 }
 

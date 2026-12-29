@@ -52,7 +52,8 @@ test('a run with traffic is confirmed, ridden at real speeds and not otherwise',
 test('the realistic skater’s run is confirmed on the board it was ridden on, and on no other', { timeout: 300000 }, async () => {
   const jobs = [], L = room({ checker: { check: async (job) => { jobs.push(structuredClone(job)); return checkRun(whole, job); } } }), a = await L.join('Ann', { newSkater: true, sim2: true }); await L.run(2); a.drive = skate(); a.online.parts.world.real = true; a.begin(modeOf('run'));
   const b = a.game.mode.body; b.s.stance = -1; Object.assign(b.s, TOGETHER, { kit: null }); b.setPreset('ryan_zm1'); // as app.js does online
-  for (let i = 0; i < 900 && !a.results.length; i++) await L.run(1); assert.equal(a.results[0].checked, true, a.results[0].why); const [j] = jobs; assert.deepEqual([j.skater, j.preset, j.stance], [2, 'ryan_zm1', -1]);
+  const bot = a.drive; a.drive = (g) => { const i = bot(g); return { ...i, intent: { leanTarget: i.steer / 127, heightTarget: i.thr > 0 ? 0.2 : 0.6 } }; }; // as the thumb gives it
+  for (let i = 0; i < 900 && !a.results.length; i++) await L.run(1); assert.equal(a.results[0].checked, true, a.results[0].why); const [j] = jobs; assert.ok(j.minds.length > 0); assert.equal(checkRun(whole, { ...structuredClone(j), minds: [] }).ok, false, 'without what the thumb asked it is another ride'); assert.deepEqual([j.skater, j.preset, j.stance], [2, 'ryan_zm1', -1]);
   assert.equal(checkRun(whole, { ...structuredClone(j), preset: 'cruiser' }).ok, false); for (const preset of ['toString', 'mine', 3]) assert.match(checkRun(whole, { ...structuredClone(j), preset }).why, /board/);
 });
 test('a run on a board of his own is confirmed with that board and weight, and with no other', { timeout: 300000 }, async () => {

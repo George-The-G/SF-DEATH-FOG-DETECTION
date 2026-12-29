@@ -9,7 +9,7 @@ export async function createGPURenderer(W, opt, webgl = false) {
   renderer.render = (scene, camera) => {
     const bg = scene.background, screen = renderer.getRenderTarget() === null; let alpha = 1;
     if (screen) { if (bg && bg.isColor) scene.background = back.copy(bg).convertLinearToSRGB(); else { renderer.getClearColor(was); alpha = renderer.getClearAlpha(); renderer.setClearColor(back.copy(was).convertLinearToSRGB(), alpha); } }
-    try { draw(scene, camera); } finally { if (screen) { if (bg && bg.isColor) scene.background = bg; else renderer.setClearColor(was, alpha); } }
+    B.check(); try { draw(scene, camera); } finally { if (screen) { if (bg && bg.isColor) scene.background = bg; else renderer.setClearColor(was, alpha); } }
   };
   const copy = renderer.copyFramebufferToTexture.bind(renderer), SCREEN = { renderTarget: null, textures: null, depth: true, stencil: false };
   /// (where, texture) as it was in 0.160, also after the picture is done.

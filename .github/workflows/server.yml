@@ -21,7 +21,17 @@ on:
       - "site/v3/game/tracks/**"        # the levels, each with sessions of its own
       - "site/v3/game/traffic/**"
       - "site/v3/game/world/**"
-      - "site/v3/city/laser_parts.js"   # the walls of a level
+      - "site/v3/city/cities.js"        # which measured city, and what it is made of
+      - "site/v3/city/made.js"
+      - "site/v3/city/ground.js"
+      - "site/v3/city/laser.js"
+      - "site/v3/city/laser_files.js"
+      - "site/v3/city/laser_parts.js"   # the walls, also those of a level
+      - "site/v3/city/laser_roads.js"
+      - "site/v3/city/real.js"
+      - "site/v3/city/sets.js"
+      - "site/v3/city/stand_files.js"
+      - "site/v3/lasercity/**"
       - "site/v3/data/**"
       - "site/v3/replay/2026-09-20/**"   # the wet streets of net/night.js
 
@@ -63,6 +73,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       # Beta's server then gets a short test without the token: six scripted players on the realistic skater. Both servers share one free allowance a day, so it stays small.
       - if: github.ref_name != 'v3-dev' && steps.publish.outputs.at
-        run: npm ci --ignore-scripts --no-audit --no-fund --prefix server/relay && node server/cloud/load.mjs --at "$AT" --n 6 --sec 170 --skater real
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix server/relay && node server/cloud/load.mjs --at "$AT" --n 6 --sec 170 --skater real --city beta
         env:
           AT: ${{ steps.publish.outputs.at }}

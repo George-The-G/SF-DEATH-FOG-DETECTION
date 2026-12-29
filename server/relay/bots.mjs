@@ -1,14 +1,17 @@
-/* Scripted players for trying the relay without people: node bots.mjs [--url ws://127.0.0.1:8787/relay] [--n 8] [--sec 60] [--from 0] [--hill <route id>] [--skater new|real]. real: beta's realistic skater.
+/* Scripted players for trying the relay without people: node bots.mjs [--url ws://127.0.0.1:8787/relay] [--n 8] [--sec 60] [--from 0] [--hill <route id>] [--city <name>|beta] [--skater new|real]. real: beta's realistic skater.
    Each one runs the whole game as a phone would, minus drawing, and rides hill runs. Needs Node 22. Prints what they saw at the end. */
 import { performance } from 'node:perf_hooks';
 import { join } from '../../site/v3/game/net/online.js';
 import { createPath, createRider, onNewSkater } from '../../tools/game/playtest/bots.mjs';
 import { TOGETHER } from '../../site/v3/game/open/gear.js';
 import { loadCity } from './world.mjs';
+import { DEFAULT } from '../../site/v3/city/cities.js';
+import { cityUrl } from '../../site/v3/game/net/server.js';
 
 const opt = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
-const url = opt('url', 'ws://127.0.0.1:8787/relay'), n = +opt('n', 8), sec = +opt('sec', 60), from = +opt('from', 0), nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const { F, data, world, weatherId, routes } = await loadCity({ newSkater: !!opt('skater'), sim2: opt('skater') === 'real' }), hills = [...routes.values()], run = F.modes.find((m) => m.meta.id === 'run'), bots = [];
+const asked = opt('city', ''), city = asked === 'beta' ? DEFAULT.beta.replace('today', '') : asked, url = cityUrl(opt('url', 'ws://127.0.0.1:8787/relay'), city), // beta: the city beta opens with
+  n = +opt('n', 8), sec = +opt('sec', 60), from = +opt('from', 0), nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const { F, data, world, weatherId, routes } = await loadCity({ newSkater: !!opt('skater'), sim2: opt('skater') === 'real', city }), hills = [...routes.values()], run = F.modes.find((m) => m.meta.id === 'run'), bots = [];
 const now = () => performance.now(), sum = { results: [], toasts: {}, peers: 0, frames: 0, slow: 0 };
 
 function begin(b) {

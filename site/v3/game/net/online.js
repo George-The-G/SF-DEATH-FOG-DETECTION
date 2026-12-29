@@ -7,8 +7,8 @@ import { makeSession, mismatch } from '../core/session.js';
 import { createInputLog, cleanInput } from '../core/inputlog.js';
 import { createClient, webSocketOpener } from './client.js';
 import { createCityClock, cityHash } from './sync.js';
-import { createCrowd } from '../npc/crowd.js';
-import { readState, packInputs, cleanName, MAX_RUN_TICKS } from './protocol.js';
+import { createCrowd, baysOf } from '../npc/crowd.js';
+import { readState, packInputs, cleanName, MAX_RUN_TICKS, MAX_INPUTS } from './protocol.js';
 
 const FAR = 2 * TICK_HZ;            // further than this from where we should be: fetch the city instead of hurrying
 const OLD = 10 * TICK_HZ;           // a snapshot older than this was asked for before a break, and catching up from it would stop the picture
@@ -41,7 +41,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
 
   function build() {
     const session = makeSession(net.session), bad = mismatch(session, { ...session, worldId: data.worldId, weatherId }); if (bad) throw new Error(`${bad} differs from the relay`);
-    sessionOf = session; const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }), npc = F.createNpc({ graph: data.graph, session, world, traffic, routes: data.routes });
+    sessionOf = session; const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }), npc = F.createNpc({ graph: data.graph, session, world, traffic, routes: data.routes }); world.bays = baysOf(world, traffic);
     parts = { world, graph: data.graph, session, net, traffic, npc, createBody: F.createBody, createPlayerBody: F.createPlayerBody, createScore: F.createScore };
     if (crowd) parts.crowd = createCrowd({ graph: data.graph, session, world, traffic, size: crowd, ...(data.run ? { crowds, run: data.run } : {}) }); // everyone meets their own: it is no part of what is shared
     city = createCityClock(parts, net.drain); game = null; playing = false; stale = true; run = null; hashAt = -1; ask();
@@ -64,16 +64,16 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
     if (stale || tick % HASH_EVERY !== 1 || tick === hashAt) return; hashAt = tick; net.say({ t: 'hash', tick, h: cityHash(parts) });
   }
 
-  // @sec: runs, for the relay to replay. The log holds no intent (what the thumb asks of the realistic skater's body): the modes that are handed in don't pass it on to him either (modes/run.js, hill.js)
+  // @sec: runs, for the relay to replay
   function watch(g, mode, route, match) {
     const step = g.step, log = createInputLog(), inp = { steer: 0, thr: 0, btn: 0 }, r = run = { broken: stale, sent: false }, from = g.tick;
     if (!stale) net.say({ t: 'run_start', tick: from, mode: mode.meta.id, route: route ? route.id : '', ...(match ? { match: match.id } : {}) });
     g.step = (input) => {
       const y = g.mode.body, b = y && y.s; if (log.ticks === 0) { r.stance = b ? b.stance : undefined; r.preset = b?.preset ?? null; r.own = y?.own ?? null; r.board = y?.boardKey; } else if (b && !r.sent && (b.stance !== r.stance || y.boardKey !== r.board)) r.broken = true; // the relay replays a whole run in the stance and on the board it began with
-      if (!r.sent && log.ticks < MAX_RUN_TICKS) { inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn; log.push(cleanInput(inp)); } step(input); check(g.tick);
+      if (!r.sent && log.ticks < MAX_RUN_TICKS) { inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn; inp.intent = F.sim2 ? input.intent || null : null; log.push(cleanInput(inp)); } step(input); check(g.tick);
       if (!r.sent && g.mode.done && g.mode.result) {
-        r.sent = true; const o = g.mode.result; if (o.failed || o.unchecked) return;
-        net.sendRun({ tick: from, mode: mode.meta.id, route: route ? route.id : '', stance: r.stance, skater: F.sim2 ? 2 : F.createPlayerBody ? 1 : 0, preset: r.preset, own: r.own, score: o.score || 0, timeMs: o.timeMs || 0, hash: g.mode.hash(), whole: !r.broken && !net.late }, packInputs(log.runs));
+        r.sent = true; const o = g.mode.result; if (o.failed || o.unchecked) return; let inputs = packInputs(log.runs, log.minds); const long = inputs.length > MAX_INPUTS || log.ticks >= MAX_RUN_TICKS; if (long) inputs = new Uint8Array(0);
+        net.sendRun({ tick: from, mode: mode.meta.id, route: route ? route.id : '', stance: r.stance, skater: F.sim2 ? 2 : F.createPlayerBody ? 1 : 0, preset: r.preset, own: r.own, minds: log.minds.length > 0, score: o.score || 0, timeMs: o.timeMs || 0, hash: g.mode.hash(), long, whole: !long && !r.broken && !net.late }, inputs);
       }
     };
   }

@@ -41,8 +41,9 @@ def at_arc(xy, arc, s):
 
 
 # @sec: plan shape
-def round_bends(xy, r):
-    """Replace each bend by an arc of radius r (smaller where the neighbours leave no room), in steps of about 9 degrees."""
+def round_bends(xy, r, step_deg=9.0, off=0.0):
+    """Replace each bend by an arc of radius r (smaller where the neighbours leave no room), in steps of about step_deg.
+    off: a slight bend gets a wider arc, as wide as stays this near (m) to its corner."""
     xy = _simplify_xy_2d(xy, 0.25)
     keep = np.concatenate([[True], np.hypot(*np.diff(xy, axis=0).T) > 0.3])
     if len(xy) > 2 and not keep[-1]:
@@ -63,11 +64,12 @@ def round_bends(xy, r):
             out.append(p)
             continue
         th_c = min(abs(th), math.radians(170))
-        t = min(r * math.tan(th_c / 2), (0.49 if i > 1 else 0.9) * lu, (0.49 if i < n - 2 else 0.9) * lv)
+        wide = max(r, off / (1 / math.cos(th_c / 2) - 1))
+        t = min(wide * math.tan(th_c / 2), (0.49 if i > 1 else 0.9) * lu, (0.49 if i < n - 2 else 0.9) * lv)
         rr = t / math.tan(th_c / 2)
         sg = 1 if th > 0 else -1
         c = p - u * t + np.array([-u[1], u[0]]) * rr * sg
-        k = max(1, math.ceil(abs(th) / math.radians(9)))
+        k = max(1, math.ceil(abs(th) / math.radians(step_deg)))
         s0 = p - u * t - c
         for q in range(k + 1):
             f = th * q / k
@@ -563,6 +565,15 @@ def profile(e, La, Ra, Rb, pa, pb, t_fn, bump=None, *, smooth_m=SMOOTH_M, max_gr
     return s, y, worst
 
 
+def apart(s, least=0.4):
+    """Sorted places along a street without those that nearly touch the one before: rounded to centimetres, so short a piece points anywhere. Both ends stay."""
+    keep = [s[0]]
+    for v in s[1:-1]:
+        if v - keep[-1] >= least and s[-1] - v >= least:
+            keep.append(v)
+    return np.array([*keep, s[-1]])
+
+
 def thin(cols, tol, *, max_seg_m=250.0, max_dy_m=math.inf, max_deg=0.0):
     """Fewest points that keep every column within its tolerance (and optional bend angle cap) when joined by straight lines."""
     n = len(cols)
@@ -617,10 +628,12 @@ def find_spans(edges):
     return out
 
 
-def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX_BANK, pad_grade=PAD_GRADE, smooth_m=SMOOTH_M, bend_extra_r=3.5, min_elev=0.6, smooth_plan=False, true_bank=False, bank_smooth_m=38.0):
-    """Fill in each edge's final polyline: e['pts'] = rows of x, z, y, bank, and node pads. -> (node data, stats)."""
+def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX_BANK, pad_grade=PAD_GRADE, smooth_m=SMOOTH_M, bend_extra_r=3.5, min_elev=0.6, smooth_plan=False, smooth_bends=False, true_bank=False, bank_smooth_m=38.0):
+    """Fill in each edge's final polyline: e['pts'] = rows of x, z, y, bank, and node pads. -> (node data, stats).
+
+    smooth_bends: every bend as wide as stays within 0.4 m of its corner, in fine steps. For streets whose line is fitted to real curbs: smooth_plan pulls their bends off them."""
     for e in edges:
-        e["xy"] = smooth_plan_spline(e["xy"], e["hw"], bend_extra_r, max_off=0.2 if e.get("true_line") else 1.6, measured=bool(e.get("true_line"))) if smooth_plan else round_bends(e["xy"], e["hw"] + bend_extra_r)
+        e["xy"] = smooth_plan_spline(e["xy"], e["hw"], bend_extra_r, max_off=0.2 if e.get("true_line") else 1.6, measured=bool(e.get("true_line"))) if smooth_plan else round_bends(e["xy"], e["hw"] + bend_extra_r, 3.0, 0.4) if smooth_bends else round_bends(e["xy"], e["hw"] + bend_extra_r)
     R, arms = pad_radii(edges, pos)
     grp = group_nodes(edges, pos, R)
     for e in edges:
@@ -718,6 +731,8 @@ def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX
         pa, pb = planes[grp[e["a"]]], planes[grp[e["b"]]]
         if same[i]:
             s = np.unique(np.concatenate([e["arc"], [min(ra, L / 2)]]))
+            if smooth_bends:
+                s = apart(s)
             p = at_arc(e["xy"], e["arc"], s)
             y = plane_y(pa, p[:, 0], p[:, 1])
             m = miters(p)
@@ -730,6 +745,8 @@ def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX
             s = np.unique(np.concatenate([e["arc"], ps]).round(4))
             s = s[np.concatenate([[True], np.diff(s) > 0.02])]
             s[-1] = L
+            if smooth_bends:
+                s = apart(s)
             p = at_arc(e["xy"], e["arc"], s)
             y = np.interp(s, ps, py)
             m = miters(p)
@@ -795,12 +812,14 @@ def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX
             must[np.searchsorted(s, L - rb - 0.02).clip(0, len(s) - 1)] = True
         tol = np.array([0.015, 0.015, 0.01, 0.006 / e["hw"]]) if smooth_plan else np.array([0.05, 0.05, 0.02, 0.02 / e["hw"]])
         cols = np.column_stack([s, p, y, bank])
+        if smooth_bends and same[i]:
+            cols = cols[thin(cols, tol, max_deg=3.0)]
         if not same[i]:
             cut = [0, *np.nonzero(must)[0].tolist(), len(s) - 1]
             keep = must.copy()
             for a, b in zip(cut, cut[1:]):
                 if b > a:
-                    keep[a:b + 1] |= thin(cols[a:b + 1], tol, max_dy_m=55.0 if smooth_plan else math.inf, max_deg=2.2 if smooth_plan else 0.0)
+                    keep[a:b + 1] |= thin(cols[a:b + 1], tol, max_dy_m=55.0 if smooth_plan else math.inf, max_deg=2.2 if smooth_plan else 3.0 if smooth_bends else 0.0)
             cols = cols[keep]
         e["pts"] = cols[:, 1:]
         n_pt += len(cols)
