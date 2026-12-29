@@ -4,6 +4,7 @@
 import { ENTITY_SCALE, VIEW_EX } from './scale.js';
 import { SIDEWALK_M, KERB_M } from '../world/roads.js';
 import { buildRails, buildStairs } from './stairs.js';
+import { buildHump } from './humps.js';
 import { APRON, FLARE, PARAPET, WALL_W, isFree, rise as riseOf, walkWidth } from '../world/walks.js';
 import { createBarriers, nearBarrier } from './barriers.js';
 import { ROOT } from '../world/build.js';
@@ -72,14 +73,15 @@ const FS_WET = `
 
 /// The street material: a lit three.js material with procedural asphalt, paint and a wet sheen.
 /// map: { glsl, uniforms } gives the streets a second look, the wetness colours of the weather app's map (render/city.js MAP_GLSL has the idea).
-function makeMaterial(THREE, uniforms, map) {
+function makeMaterial(THREE, uniforms, map, humps = false) {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  m.customProgramCacheKey = () => `roads${map ? 1 : 0}${humps ? 1 : 0}`; // the text of the function below is the same for all of them
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, map ? map.uniforms : {});
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + VS_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n  vA = aA; vB = aB; vPad = aPad; vWet = street(aSpot.xyz, false); vW = position;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z += projectionMatrix[3].z * aSpot.w * (.008 + .0003 * gl_Position.w) / max(gl_Position.w, 1.);'); // where streets lie over each other, the same one always wins
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + FS_HEAD).replace('#include <color_fragment>', FS_PAINT)
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  if (vA.z < 0.) normal = normalize(vNormal);') // kerbs, skirts and end caps are lit alike from both sides
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  if (vA.z < 0.' + (humps ? ' || cameraPosition.y > vW.y' : '') + ') normal = normalize(vNormal);') // kerbs, skirts and end caps are lit alike from both sides, and where a city has speed humps so is their far side, which peeks over the top
       .replace('#include <opaque_fragment>', map ? map.glsl.mix + FS_WET.replace('#include <opaque_fragment>', '  outgoingLight = mix(outgoingLight, mapped, uMap);\n  #include <opaque_fragment>') : FS_WET);
     if (map) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + map.glsl.head);
   };
@@ -112,7 +114,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   const bStyle = world && world.biome && world.biome.under ? world.biome.under.style : '';
   const forestAmt = bStyle === 'redwood_forest' ? 1.0 : bStyle === 'coastal_moist' ? 0.5 : 0.0;
   let Q = QUALITY[quality] || QUALITY.med;
-  const uniforms = { uPaint: { value: 1 }, uRural: { value: rural ? 1 : 0 }, uForest: { value: forestAmt }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, weather = far ? far.weather : createStreetWeather({ THREE, graph: g }), mat = makeMaterial(THREE, { ...uniforms, ...weather.uniforms }, map); let file = null;
+  const uniforms = { uPaint: { value: 1 }, uRural: { value: rural ? 1 : 0 }, uForest: { value: forestAmt }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, weather = far ? far.weather : createStreetWeather({ THREE, graph: g }), mat = makeMaterial(THREE, { ...uniforms, ...weather.uniforms }, map, !!world.humps); let file = null;
   const P = {}, tiles = [];
   const height = (x, z, tx, tz, hint) => { const r = road.at(x, z, tx, tz, hint); return Math.abs(r.y - hint) < 1.2 && r.found ? r : null; };
 
@@ -352,6 +354,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         }
       }
     }
+    if (world.humps) for (const q of world.humps.list) if (q.e >= T.first && q.e < T.first + T.count) { const a = g.edgeA[q.e], b = g.edgeB[q.e]; buildHump(M, q, g, road, [[g.edgeLanesF[q.e], g.edgeLanesB[q.e], g.edgeClass[q.e], armCode(a, q.e) + 4 * armCode(b, q.e)], [g.nodeR[a], g.nodeR[b]]]); }
     if (world.stairs) for (const f of stairsOf(T)) { const i = f.n >> 1, r = road.at(f.x[i], f.z[i], 0, 0), near = r.edge >= 0; buildStairs(M, f, near ? r.edge : T.first, near ? r.s : 0, (x, z) => gndAt(x, z) || 0); buildRails(M, f, near ? r.edge : T.first, near ? r.s : 0, world.stairs); }
     /// Does the sidewalk of a street already lie here?
     const laid = (x, z, y) => { const r = road.at(x, z, 0, 0, y); if (r.edge < 0) return false; const e = r.edge, hw = g.edgeHalfW[e], out = Math.abs(r.lat) - hw, side = r.lat < 0 ? -1 : 1, s = r.s; return out > 0 && out < W && s > 0 && s < g.edgeLen[e] && widthAt(e, s, side, W) >= out; };
