@@ -37,11 +37,11 @@ test('a very long level, whose file holds places more coarsely, comes out clear 
 test('the outline follows the shader: whoever changes how a level draws a crown changes outline() too', async () => {
   const js = await readFile(new URL('../../site/v3/game/render/trees.js', import.meta.url), 'utf8');
   for (const part of ['float sx = .86 + .28 * q; return vec2(p.x * sx, p.y / sx);', 'm = (fract(q * 41.3) - .5) * .16;', 'return .07 + .011 * aTree.w;', 'mix(1., mix(.76, 1.24, aMorph.y), hasM * smoothstep(.45, .95, yRel) * (1. - aShade.y))',
-    '(aMorph.x - uFoot[kind]) * .55 * (1. - aShade.y) * smoothstep(.02, .38, yRel)', 'turn(oval(at.xy) * R * taperScale + aLimb.xy * thick())', 'clamp(yRel + footShift, -.04, 1.08) * H + at.z * lift', 'xy += leanOf() * max(0., yLocal);', 'min(1.92 * sqrt(R * H), 1.3 * H)']) assert.ok(js.includes(part), part);
+    '(measured - usual) * .55 * smoothstep(.02, .38, yRel), -.04, 1.08)', 'measured = aMorph.x, usual = uFoot[kind]', 'turn(oval(at.xy) * R * taperScale + aLimb.xy * thick())', '(${CROWN_AT}) * H + at.z * lift', 'xy += leanOf() * max(0., yLocal);', 'min(1.92 * sqrt(R * H), 1.3 * H)']) assert.ok(js.includes(part), part);
 });
 
 test('the build makes the same models without three.js, and low plants reach no farther than SPREAD says', need, () => {
-  for (let k = 0; k < KINDS.length; k++) for (const fine of [false, true]) { const a = modelOf(SHAPES, k, fine).attributes, b = modelOf(THREE, k, fine).attributes; for (const n of ['position', 'aLimb']) { assert.equal(a[n].array.length, b[n].array.length); assert.ok(a[n].array.every((q, i) => Math.abs(q - b[n].array[i]) < 1e-5), `${KINDS[k]} ${n}`); } }
+  for (let k = 0; k < KINDS.length; k++) for (const fine of [false, true]) { const a = modelOf(SHAPES, k, fine, true).attributes, b = modelOf(THREE, k, fine, true).attributes; for (const n of ['position', 'aLimb']) { assert.equal(a[n].array.length, b[n].array.length); assert.ok(a[n].array.every((q, i) => Math.abs(q - b[n].array[i]) < 1e-5), `${KINDS[k]} ${n}`); } }
   SPREAD.forEach((far, k) => { const P = modelOf(THREE, KINDS.length + k, false).attributes.position.array; let most = 0; for (let i = 0; i < P.length; i += 3) most = Math.max(most, Math.hypot(P[i], P[i + 2])); assert.ok(most <= far && most > far - .15, `${k}: ${most}`); });
 });
 
