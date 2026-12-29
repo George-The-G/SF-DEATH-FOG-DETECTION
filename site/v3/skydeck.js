@@ -436,7 +436,7 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft
       const now = st.ms; // a newer run: keep the noise where it is
       if (st.sky && now) { const o = drift(skyBracket(st.sky.frames, now), now), n = drift(skyBracket(p.frames, now), now); st.off = [st.off[0] + o[0] - n[0], st.off[1] + o[1] - n[1]]; }
       st.sky = p; st.bad = false; st.failed.clear(); st.sig = '';
-    } catch (e) { if (!st.sky) st.bad = true; } finally { st.fetching = false; }
+    } catch (e) { if (!st.sky) st.bad = true; } finally { st.fetching = false; if (src !== st.src) fetchIndex(); } // another source was set while this one was on its way
   }
   function load(f) {
     if (st.tex.has(f.file) || st.pending.has(f.file) || st.failed.has(f.file)) return;
