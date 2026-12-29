@@ -33,5 +33,14 @@ Page code for 60 pictures at 14th Ave 1647 m, 553 draws (container, no graphics 
 
 First run on George's iPhone 17 Pro Max, 2026-12-29 (ms a picture / in a row / page code): today 9.25 / 5.01 / 2.97, WebGPU 9.38 / 4.95 / 3.04, fallback 10.57 / 6.12 / 4.78. The port alone gains nothing there.
 
+Second run (`ways=cost`, same day, WebGPU, ms in a row): as it is 5.4, half the pixels 4.9, a picture of a few dots 3.8, one triangle a draw 2.15, **without buildings 2.2**, without plants 5.0, every other part 5.1 to 5.3. Today's renderer: 5.2, without buildings 2.0. So the time goes to the corners of the buildings, with either renderer; the number of draws and the pixels matter little.
+
+`&ways=corners` times the buildings as they are now against the way before (`&corners=old`), with both renderers, there and back again.
+
+## Fewer corners for the buildings (`city/laser.js`, both renderers)
+- Every shape shares its corners through an index (`shared`), so each is worked out once and not once a triangle.
+- A box brings two walls and its roof, 12 corners instead of 30. Nobody sees more than two walls of a box, so `TURN` in the vertex shader turns each to the side the camera is on. A new material for these shapes must call `turned()` as `together()` and `turning` do, or half of the walls are missing. Such a wall is marked by `normal.y = -.6`.
+- 14th Ave 1647 m at 440x796 pixel ratio 3: 3.81 to 1.72 million corners. Pictures of the buildings alone are equal to the last bit.
+
 ## Made for WebGPU
-- Targets marked `once` (`aaRT` in `app.js`) do not store their 4 samples of colour and depth after a picture: 32 bytes a pixel that nobody reads. three.js stores them by default. Never mark a target that is drawn into twice without clearing, or whose depth is read. Not measured on a phone yet: `samples stored` in `ways=cost` is the old way.
+- Targets marked `once` (`aaRT` in `app.js`) do not store their 4 samples of colour and depth after a picture: 32 bytes a pixel that nobody reads. three.js stores them by default. Never mark a target that is drawn into twice without clearing, or whose depth is read. On the phone it saved nothing in a row (5.44 against 5.4 ms); `samples stored` in `ways=cost` is the old way.

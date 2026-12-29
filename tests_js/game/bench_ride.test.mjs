@@ -79,3 +79,7 @@ test('where the time goes: WebGPU first, then today, one thing changed at a time
   const run = (way, ms, without) => ({ way, cost: true, stops: [{ ms, swing: .4, cpu: 3, chip: null, without }] }), runs = [run('webgpu', 5, { 'a dot': { ms: 3, cpu: 3 }, buildings: { ms: 2, cpu: 2 }, 'samples stored': { ms: 6, cpu: 3 } }), run('today', 5.2, { 'a dot': { ms: 3.1, cpu: 3 }, buildings: { ms: 2.2, cpu: 2 } })];
   assert.deepEqual(costs(runs).map((l) => [l.what, l.webgpu?.ms, l.today?.ms]), [['as it is', 5, 5.2], ['a dot', 3, 3.1], ['without buildings', 2, 2.2], ['samples stored', 6, undefined]]); assert.deepEqual(compared(runs), []); assert.deepEqual(costs([{ way: 'today', stops: [{ ms: 1 }] }]), []);
 });
+test('old corners against new: both renderers, there and back, and the table keeps the four apart', () => {
+  const list = waysOf(new URLSearchParams('ways=corners')).map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.deepEqual(list.map((u) => `${u.get('gpu') || ''}${u.get('corners') || ''}`), ['1', '1old', '', 'old', 'old', '', '1old', '1']); assert.ok(list.every((u) => u.get('bare') === '1'));
+  const run = (way, ms) => ({ way, stops: [{ ms, inRow: { ms }, cpu: 1 }] }); assert.deepEqual(compared([run('webgpu', 3), run('webgpu-old', 5), run('today', 4), run('today-old', 6)]).map((w) => w.name), ['Today', 'Today, old corners', 'WebGPU', 'WebGPU, old corners']);
+});
