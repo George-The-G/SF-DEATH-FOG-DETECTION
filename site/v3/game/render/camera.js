@@ -128,7 +128,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     const firing = follows && s.burst > 0;
     if (firing && !wasBurst && !snap) kick = 1;
     wasBurst = firing; kick *= Math.exp(-dt * 3.2);
-    if (!feel || s.afoot || (s.kind && s.kind !== 'skater')) round = 0; const ahead = hdg + turn * blk + swing + round, reach = rig.look * (1 - 0.6 * blk);
+    if (!feel || (s.kind && s.kind !== 'skater')) round = 0; const ahead = hdg + turn * blk + swing + round, reach = rig.look * (1 - 0.6 * blk);
     const own = mode === 'chase' || mode === 'pack' || mode === 'tail', added = own ? Math.min(view.lens * VIEW.lens, Math.max(0, widest(camera.aspect || 1) - rig.fov) / 2) : 0; // a screen on its side starts wide: leave speed its half
     let back = rig.back * zoom + blk, up = rig.up * zoom + 0.7 * blk, fov = rig.fov + added, yaw = ahead + Math.PI;
     if (size) { back += size.back * zoom; up += size.up * zoom; tgt.y += size.lookUp; }
@@ -140,6 +140,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     lately = snap ? v : lately + (v - lately) * (1 - Math.exp(-dt * 1.2)); // the speed of a moment ago
     closer += ((feel ? Math.min(1, Math.abs(slide) / 0.7) * FAST.inSlide * feel.slide : 0) - closer) * (snap || fresh ? 1 : 1 - Math.exp(-dt * 6));
     surge = skating && !show ? Math.max(-1, Math.min(1, (v - lately) / 4)) : 0; rush = skating ? rushAt(v) : 0; quick = !!feel && skating && !s.afoot;
+    if (!quick) settle(dt, !!feel && skating);
     if (quick) { const at = fast(s, v, dt, want, back, up, gain - pushed); back = at.back; up = at.up; wider = at.wider; }
     else if (skating) {
       wider = RUSH.lens * rush + RUSH.surgeLens * surge; up -= RUSH.drop * rush; back += RUSH.surgeBack * surge;
@@ -174,6 +175,11 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
       fov = Math.min(60, Math.max(14, (2 * Math.atan(3.2 / d) * 180) / Math.PI)) * zoom;
     }
     return fov;
+  }
+
+  /* off the board: what the fast follow cam had turned comes back softly, or at once where there is nobody to follow; the way he went is forgotten, so that it begins anew when he steps on */
+  function settle(dt, softly) {
+    const k = softly && !snap && !fresh ? Math.exp(-dt * 4) : 0; see *= k; bank *= k; round *= k; sharp *= k; closer *= k; omega = long = gains = warp = 0; was = null;
   }
 
   /* the follow cam of feel.js: from the ordinary place behind him (back, up) towards the film's, by how fast he goes */
@@ -213,7 +219,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
   /* what the lens is aimed at, swung into the turn about the lens itself */
   const aim = new THREE.Vector3();
   function turned(at) {
-    if (!quick || Math.abs(see) < 1e-4) return at;
+    if (Math.abs(see) < 1e-4) return at;
     const x = at.x - pos.x, z = at.z - pos.z, c = Math.cos(see), n = Math.sin(see); return aim.set(pos.x + x * c - z * n, at.y, pos.z + x * n + z * c);
   }
 
@@ -276,7 +282,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
       const trail = SHOVE.back * shove; pos.x -= Math.cos(hdg) * trail; pos.z -= Math.sin(hdg) * trail; // after the easing, which would swallow it, and taken off again below
       const floor = ground(pos.x, pos.z) + CLEAR * 0.6; if (pos.y < floor) pos.y = floor;
       keepOut(pos, tgt);
-      camera.position.copy(pos); if (quick) offBody(camera.position, s); camera.lookAt(turned(look)); pos.x += Math.cos(hdg) * trail; pos.z += Math.sin(hdg) * trail; if (!(calm && calm.matches)) { camera.rotateX(-SHOVE.nod * shove); if (quick) camera.rotateZ(-bank); } shake(s, dt); camera.updateProjectionMatrix();
+      camera.position.copy(pos); if (quick) offBody(camera.position, s); camera.lookAt(turned(look)); pos.x += Math.cos(hdg) * trail; pos.z += Math.sin(hdg) * trail; if (!(calm && calm.matches)) { camera.rotateX(-SHOVE.nod * shove); if (bank) camera.rotateZ(-bank); } shake(s, dt); camera.updateProjectionMatrix();
       felt.amount = quick ? Math.min(1, pace) * feel.wind : rush; felt.vx = s.vx || 0; felt.vz = s.vz || 0;
       if (quick && show && show.v > (s.speed || 0)) { felt.vx = Math.cos(s.h) * show.v; felt.vz = Math.sin(s.h) * show.v; }
       felt.blur = quick ? feel.blur : 0; felt.pace = quick ? pace + 0.35 * warp : 0; felt.slope = -slope; felt.way = way; felt.high = groundAt ? pos.y - ground(pos.x, pos.z) : FAST.up;

@@ -108,3 +108,10 @@ test('looking ahead: the road begins it, his lean into the bend brings the rest,
   assert.ok(eye(mild, 0.6) > 2 * eye(mild, 0) && eye(mild, 0.6) < eye(hairpin, 0.6)); assert.ok(Math.abs(eye(hairpin, -0.6) - eye(hairpin, 0)) < 1e-6, 'leaning away takes nothing and adds nothing');
   assert.ok(Math.abs(eye(hairpin, 1, 0)) < 1e-6 && eye(hairpin, 1, 1) > eye(hairpin, 1)); assert.ok(eye({ ...hairpin, turn: -2.5, bear: -0.9 }, -0.6) < -0.2);
 });
+test('stepping off the board and on again in a turn does not jerk the picture', { skip }, () => {
+  for (const aspect of [PHONE, 16 / 9]) for (const [turn, v] of [[0.6, 5], [0.9, 5], [-0.9, 5]]) {
+    const worst = (steps, feel = {}) => { const camera = new THREE.PerspectiveCamera(60, aspect, 0.3, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0 }), s = { x: 0, y: 0, z: 0, h: 0, air: 0, state: 0, kind: 'skater', speed: v }, was = new THREE.Quaternion(); let most = 0; cam.setFeel(feel && { shake: 0, ...feel }); cam.setView(LIKED);
+      for (let i = 0; i < 720; i++) { s.afoot = steps && i >= 300 && i < 480; s.h += turn / 60; s.vx = Math.cos(s.h) * v; s.vz = Math.sin(s.h) * v; s.x += s.vx / 60; s.z += s.vz / 60; cam.update(s, 1 / 60); if (i > 240) most = Math.max(most, was.angleTo(camera.quaternion) * 180 / Math.PI); was.copy(camera.quaternion); } return most; };
+    assert.ok(worst(true) < worst(false) + 2, `${aspect} ${turn}: ${worst(true)} against ${worst(false)}`);
+  }
+});
