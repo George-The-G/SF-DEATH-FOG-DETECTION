@@ -47,7 +47,7 @@ export function createBoard(THREE) {
     /* something turned on a lathe: [radius, height] in mm, standing on p and pointing along d */
     const turned = (to, line, p, d, m, sides = 28) => { const o = add(to, new T.LatheGeometry(line.map(([r, h]) => new T.Vector2(r * MM, h * MM)), sides), m); o.position.set(p[0] * MM, p[1] * MM, p[2] * MM); o.quaternion.setFromUnitVectors(Y, new T.Vector3(...d).normalize()); };
 
-    const IN = 25.4, L = (b.length * IN) / 2, W = (b.width * IN) / 2, bolt = (e) => 1000 * (e === 'front' ? hw.lf : hw.lr) - 1000 * hw[e].dxAxle, out = Math.max(bolt('front'), bolt('rear')) + PAST_BOLT, flat = Math.min(L - 45, Math.max(L - TIP[b.shape], out)); // nose and tail are the same on every length; only a board kept from before that rule may have less left for them
+    const IN = 25.4, L = (b.length * IN) / 2, W = (b.width * IN) / 2, bolt = (e) => 1000 * (e === 'front' ? hw.lf : hw.lr) - 1000 * hw[e].dxAxle, out = Math.max(bolt('front'), bolt('rear')) + PAST_BOLT, flat = Math.min(L - 45, Math.max(L - TIP[b.shape], out)); // nose and tail are the same on every length
     tag = { part: 'deck' }; whole = { L, W, b, bolt, hw };
     add(group, deckShape(b, L, W, flat, -5.5, 5.5, 0), mat(c.deck)); add(group, deckShape(b, L, W, flat, -1.8, 1.4, -0.25), mat(new T.Color(c.deck).multiplyScalar(0.62).getHex())); /* the plies */ add(group, deckShape(b, L, W, flat, 5.6, 6.6, 3), mat(GRIP, 2));
     for (const e of ['front', 'rear']) {

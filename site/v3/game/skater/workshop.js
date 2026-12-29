@@ -71,19 +71,21 @@ export const freshBuild = (shape = 'none') => structuredClone(Object.hasOwn(STAR
 export const PAST_BOLT = 70, TIP = Object.fromEntries(Object.entries(RAW).map(([k, b]) => [k, ((b.length - b.wb) * 25.4) / 2 - PAST_BOLT]));
 /** The shortest deck (in) that has its trucks on the flat between nose and tail. */
 export const shortest = (b) => b.wb + Math.max(b.holesF, b.holesR) + (2 * (PAST_BOLT + TIP[b.shape])) / 25.4;
+const LEN = DECK.find((f) => f.key === 'length'), WB = DECK.find((f) => f.key === 'wb'), over = (b, n) => shortest(b) - n > 0.02;
+/* long enough for its trucks, and where no deck is, the trucks closer together */
+const roomy = (b) => { if (over(b, LEN.max)) b.wb = Math.max(WB.min, r2(b.wb - (shortest(b) - LEN.max))); if (over(b, b.length)) b.length = Math.min(LEN.max, Math.ceil((shortest(b) - 0.02) * 4) / 4); return b; };
 /** One number of the deck changed, in place, and what follows from it: a longer deck is longer in the middle, so its trucks move apart with it, and holes near the ends make the deck longer.
     rest: how much longer than its wheelbase the deck was when he took hold of the slider, so that sliding there and back ends where it began. */
 export function setDeck(b, key, v, rest = b.length - b.wb) {
-  const [LEN, WB] = ['length', 'wb'].map((k) => DECK.find((f) => f.key === k)), over = (n) => shortest(b) - n > 0.02; b[key] = v; if (key === 'length') b.wb = r2(clamp(v - rest, WB.min, WB.max));
-  if (over(LEN.max)) { if (key === 'holesF' || key === 'holesR') while (b[key] > 0 && over(LEN.max)) b[key]--; if (over(LEN.max)) b.wb = Math.max(WB.min, r2(b.wb - (shortest(b) - LEN.max))); }
-  if (over(b.length)) b.length = Math.min(LEN.max, Math.ceil((shortest(b) - 0.02) * 4) / 4); return b;
+  b[key] = v; if (key === 'length') b.wb = r2(clamp(v - rest, WB.min, WB.max));
+  if (key === 'holesF' || key === 'holesR') while (b[key] > 0 && over(b, LEN.max)) b[key]--; return roomy(b);
 }
 
-/** Whatever was kept, made a whole board: missing or damaged parts come from the board one starts with. */
+/** Whatever was kept, made a whole board: missing or damaged parts come from the board one starts with. A deck kept from before nose and tail had their length grows until its trucks fit; its wheelbase stays. */
 export function cleanBuild(o) {
   const b = freshBuild(o?.shape); b.name = cleanName(o?.name);
   for (const [path, f] of FIELDS) at(b, path)[f.key] = fit(f, at(o, path)?.[f.key], at(b, path)[f.key]);
-  return b;
+  return roomy(b);
 }
 export const pack = (b) => FIELDS.map(([path, f]) => { const v = at(b, path)[f.key]; return f.list ? f.list.findIndex((q) => q[0] === v) : v; });
 export function unpack(a) { const b = freshBuild('none'); FIELDS.forEach(([path, f], i) => { at(b, path)[f.key] = f.list ? (f.list[a[i]] || f.list[0])[0] : a[i]; }); return b; }
