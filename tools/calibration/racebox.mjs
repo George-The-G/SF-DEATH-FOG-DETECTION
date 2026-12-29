@@ -19,7 +19,7 @@ export function parseCsv(text) {
   if (at < 0) throw new Error('not a RaceBox CSV: no "Record" line');
   const names = lines[at].split(','), col = (re) => names.findIndex((n) => re.test(n));
   const c = { t: col(/^Time/), lat: col(/^Latitude/), lon: col(/^Longitude/), alt: col(/^Altitude/), v: col(/^Speed/), wx: col(/^GyroX/), wy: col(/^GyroY/), wz: col(/^GyroZ/) };
-  for (const k in c) if (c[k] < 0) throw new Error(`no column for ${k}`);
+  for (const [k, word] of Object.entries({ t: 'time', lat: 'latitude', lon: 'longitude', alt: 'altitude', v: 'speed' })) if (c[k] < 0) throw new Error(`the file has no ${word} column`);
   const unit = /m\/s/.test(names[c.v]) ? 1 : /mph/i.test(names[c.v]) ? 0.44704 : /km\/h|kph/i.test(names[c.v]) ? 1 / 3.6 : NaN;
   if (!unit) throw new Error(`unknown speed unit: ${names[c.v]}`);
   const altUnit = /\((ft|feet)\)/i.test(names[c.alt]) ? 0.3048 : 1, out = { t: [], lat: [], lon: [], alt: [], v: [], w: [[], [], []] };
@@ -28,7 +28,7 @@ export function parseCsv(text) {
     const f = line.split(','); if (f.length < names.length) continue;
     const t = Date.parse(f[c.t]) / 1000; if (!(t > last)) continue; // repeated or broken lines
     last = t; out.t.push(t); out.lat.push(+f[c.lat]); out.lon.push(+f[c.lon]); out.alt.push(f[c.alt] * altUnit); out.v.push(f[c.v] * unit);
-    [c.wx, c.wy, c.wz].forEach((k, i) => out.w[i].push(+f[k]));
+    [c.wx, c.wy, c.wz].forEach((k, i) => out.w[i].push(k < 0 ? 0 : +f[k])); // without a gyro the angle to the path stays unknown
   }
   const head = Object.fromEntries(lines.slice(0, at).map((l) => l.split(',')).filter((f) => f.length === 2));
   return { ...out, track: head.Track || '' };
@@ -57,13 +57,14 @@ const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1] ?? NaN;
 export function unwrap(q) { const out = [q[0]]; for (let i = 1; i < q.length; i++) { const d = q[i] - q[i - 1]; out.push(out[i - 1] + d - 2 * Math.PI * Math.round(d / (2 * Math.PI))); } return out; }
 /** The columns at even steps of 0.04 s, so that a missing sample doesn't shift anything. */
 function even(d, i0, i1) {
-  const n = Math.floor((d.t[i1] - d.t[i0]) / DT) + 1, src = [d.x, d.y, d.alt, d.v, ...d.w], out = src.map(() => new Array(n)); let j = i0, gap = 0;
+  const n = Math.floor((d.t[i1] - d.t[i0]) / DT) + 1, src = [d.x, d.y, d.alt, d.v, ...d.w], out = src.map(() => new Array(n)), holes = []; let j = i0, gap = 0;
+  for (let i = i0; i < i1; i++) if (d.t[i + 1] - d.t[i] > 0.25) holes.push([+(d.t[i] - d.t[i0]).toFixed(2), +(d.t[i + 1] - d.t[i0]).toFixed(2)]);
   for (let k = 0; k < n; k++) {
     const t = d.t[i0] + k * DT; while (j < i1 - 1 && d.t[j + 1] < t) j++;
     const f = Math.min(1, Math.max(0, (t - d.t[j]) / (d.t[j + 1] - d.t[j]))); gap = Math.max(gap, d.t[j + 1] - d.t[j]);
     src.forEach((q, c) => { out[c][k] = q[j] + (q[j + 1] - q[j]) * f; });
   }
-  const [x, y, alt, v, ...w] = out; return { x, y, alt, v, w, gap };
+  const [x, y, alt, v, ...w] = out; return { x, y, alt, v, w, gap, holes };
 }
 
 /** Every descent: rolling for 20 s or more, ending at least 15 m lower than it began. Lifts back up and walks are left out. */
@@ -95,6 +96,7 @@ function fit3(w, y, use) {
     before and back from after, and the two are blended. `miss` is how far they disagree: the honest error of the angle.
     Null where the gyro can't be made to agree with the path. */
 export function slip(e, { sure = 5 } = {}) {
+  if (e.w.every((q) => q.every((x) => x === 0))) return { angle: null, miss: null, fit: null };
   const n = e.v.length, dir = mean(unwrap(e.x.map((_, i) => { const a = Math.max(0, i - 3), b = Math.min(n - 1, i + 3); return Math.atan2(e.y[b] - e.y[a], e.x[b] - e.x[a]); })), 2);
   const turn = mean(slope(dir), 4), slowing = mean(slope(mean(e.v, 3)), 3).map((a) => (a < -1 ? 1 : 0)), near = mean(slowing, 25);
   const grip = e.v.map((v, i) => v > 5 && near[i] === 0); let best = null;
@@ -185,7 +187,7 @@ export function toRun(e, road, id) {
       slipDeg: a.angle ? +(a.angle[i] * DEG).toFixed(2) : 0, slipMiss: a.miss ? +(a.miss[i] * DEG).toFixed(1) : null, tiltDeg: 0, off: +q.d.toFixed(2) };
   });
   const L = road.line.length, on = samples.map((p) => p.speed > 2.5 && p.off < 12 && p.s > 0.5 && p.s < L - 0.5), i0 = on.indexOf(true), i1 = on.lastIndexOf(true);
-  return { id, startTime: new Date(e.t0 * 1000).toISOString(), gyro: a.fit && { offDegS: +a.fit.off.toFixed(2), lagS: a.fit.lag * DT, up: a.fit.u.map((q) => +q.toFixed(2)), used: !!a.angle }, tilt: false, longestGapS: +e.gap.toFixed(2), activeWindow: [i0, i1],
+  return { id, startTime: new Date(e.t0 * 1000).toISOString(), gyro: a.fit && { offDegS: +a.fit.off.toFixed(2), lagS: a.fit.lag * DT, up: a.fit.u.map((q) => +q.toFixed(2)), used: !!a.angle }, tilt: false, longestGapS: +e.gap.toFixed(2), holes: e.holes, activeWindow: [i0, i1],
     alignment: { medianLatErrM: +median(samples.slice(i0, i1 + 1).map((p) => p.off)).toFixed(2), activeDurS: +((i1 - i0) * DT).toFixed(1), maxSpeedMs: Math.max(...samples.slice(i0, i1 + 1).map((p) => p.speed)) }, samples };
 }
 
@@ -202,7 +204,8 @@ export function importFiles(files, roads = gameRoads()) {
   while (lost.length) { // the rest: group those that ride the same line
     const first = lost.shift(), own = { zone: first.zone, ...makeshift([first]) }, same = [first];
     for (let i = lost.length - 1; i >= 0; i--) if (lost[i].zone === first.zone && share(lost[i], own) > 0.6) same.push(...lost.splice(i, 1));
-    const id = `new-${(first.track || 'road').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`; out.set(id, { road: { id, zone: first.zone, ...makeshift(same) }, makeshift: true, list: same.sort((p, q) => p.t0 - q.t0) });
+    const word = `new-${(first.track || 'road').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`; let id = word; for (let k = 2; out.has(id); k++) id = `${word}-${k}`; // two roads may carry the same name
+    out.set(id, { road: { id, zone: first.zone, ...makeshift(same) }, makeshift: true, list: same.sort((p, q) => p.t0 - q.t0) });
   }
   for (const o of out.values()) o.runs = o.list.map((e) => ({ ...toRun(e, o.road, new Date(e.t0 * 1000).toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')), file: e.file }));
   return out;

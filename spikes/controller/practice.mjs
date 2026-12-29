@@ -6,10 +6,11 @@ import { createSim2 } from '../../site/v3/game/skater/sim2.js';
 import { ZERO_INTENT } from '../../site/v3/game/skater/biomech.js';
 import { PRESETS } from '../../site/v3/game/skater/hardware.js';
 import { createWish, createPolicy } from './policy.mjs';
+import { createGround, cutCorners, makeCorner } from './corners.mjs';
 
 const DEG = 180 / Math.PI, BOARDS = [PRESETS.ryan_zm1, PRESETS.freeride, PRESETS.ryan_zm1, PRESETS.adrien_ap1, PRESETS.cruiser];
 const SPLIT = BOARDS.map((b) => Math.abs(b.front.angleDeg - b.rear.angleDeg) > 5);
-const sims = BOARDS.map((hardware) => { const road = { g: 0.08, y(x) { return -this.g * x; }, slope() { return -this.g; } }; return { road, sim: createSim2(road, { hardware }) }; });
+const sims = BOARDS.map((hardware) => { const road = { g: 0.08, y(x) { return -this.g * x; }, slope() { return -this.g; } }; return { road, ground: createGround(), sim: createSim2(road, { hardware }) }; });
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 /** How he stands in a slide: one fixed form each while he learns. Height as the thumb asks for it. */
@@ -35,6 +36,16 @@ export function makeSlide(seed) {
   q.carve = r() < 0.45 ? { out: pick(15, 45), into: pick(25, 60), lean: Math.min(q.lean, pick(0.25, 0.6)) } : null;
   return q;
 }
+/** The same made-up thumb, now in a corner: `kind` 'made' (nobody built it), 'practice' (cut from our roads) or 'exam' (from the two roads kept back).
+    He slides to the inside of the bend, and no faster than a rider would come into it. */
+export function makeCornerSlide(seed, kind = 'made') {
+  const q = makeSlide(seed), r = rng(seed * 6271 + 101); let c;
+  if (kind === 'made') c = makeCorner(r, q.linked.length > 0); else { const all = cutCorners()[kind]; c = all[Math.floor(r() * all.length)]; if (r() < 0.5) c = { ...c, way: -c.way, k: c.k.map((x) => -x), c: c.c.map((x) => -x) }; }
+  const tight = Math.max(...c.k.slice(0, 40).map(Math.abs), 1e-3); q.side = c.way; q.v = Math.min(q.v, Math.max(7, Math.sqrt((6 + 6 * r()) / tight))); q.ground = c; // 6 to 12 m/s2 to the side: more than wheels hold, which is why he slides
+  return q;
+}
+/** What he practises on: `mix` 'straight', as until 2026-12-29, or 'corners', where half the slides are in one, made up and real alike. */
+export const practiceSlide = (seed, mix) => (mix !== 'corners' || seed % 2 ? makeSlide(seed) : makeCornerSlide(seed, seed % 4 ? 'made' : 'practice'));
 const mix = (a, b, k) => a + (b - a) * (k < 0 ? 0 : k > 1 ? 1 : k), clampUp = (x) => (x > 1 ? 1 : x);
 
 /** How badly he is off balance, in rad: into the turn or the hill counts a third of being thrown out of it or downhill. */
@@ -50,8 +61,8 @@ function give(sim, k) { // a small stone, a gust, a crack: nothing a rider would
 
 /** Rides it. weights null = plain reflexes. Returns the cost to bring down and what happened. */
 export function ride(q, weights, see, { bal = 3, knock = true } = {}) {
-  const { road, sim } = sims[q.board], act = typeof weights === 'function' ? weights(sim) : weights ? createPolicy(weights) : null, wish = createWish();
-  road.g = q.grade; sim.bio.cfg.skill = q.skill; sim.bio.cfg.strength = q.strength; sim.place(0, 0, 0, q.v); if (q.switched) { sim.s.psi = Math.PI; sim.s.fakie = true; }
+  const { road, sim, ground } = sims[q.board], act = typeof weights === 'function' ? weights(sim) : weights ? createPolicy(weights) : null, wish = createWish();
+  road.g = q.grade; ground.start(q.ground); road.at = q.ground ? ground.at : undefined; sim.bio.cfg.skill = q.skill; sim.bio.cfg.strength = q.strength; sim.place(0, 0, 0, q.v); if (q.switched) { sim.s.psi = Math.PI; sim.s.fakie = true; }
   const C = q.carve, T0 = 18 + (C ? Math.round(C.out + C.into) : 0), T1 = T0 + Math.round(q.swipe), slides = [{ from: T0, held: T1, to: T1 + Math.round(q.hold), side: q.side, lean: q.lean, kick: q.kick }];
   for (const [swipe, hold, lean, kick] of q.linked || []) { const p = slides[slides.length - 1], held = p.to + Math.round(swipe); slides.push({ from: p.to, held, to: held + Math.round(hold), side: -p.side, lean, kick }); }
   const T2 = slides[slides.length - 1].to, END = T2 + 100, TK = Math.round(mix(T0 + 2, T2 + 10, q.knock.at)), path = [];
@@ -63,7 +74,7 @@ export function ride(q, weights, see, { bal = 3, knock = true } = {}) {
     const h = mix(q.height, q.late, (t - T1) / 40), low = Math.min(1, Math.max(0, (0.4 - h) / 0.34));
     const plain = { ...ZERO_INTENT, leanTarget: L * now.side, heightTarget: h, foreAftTarget: 0.18 + 0.28 * (0.64 - h) / 0.6, kickUrgency: k, twistTarget: -now.side * k * 0.85, gloveIntent: low * (0.4 + 0.6 * Math.abs(L)) };
     const w = wish.read(plain, sim.s.speed), u = act ? act(plain, w, sim.bio.s, sim.s) : plain, slip = !main && hit.what === 'grip' && t < TK + 14 ? 1 + 0.35 * hit.hard * hit.a : 1;
-    sim.stepIntent(q.weak < 1 ? { ...u, kickUrgency: u.kickUrgency * q.weak } : u, { grip: q.grip * slip });
+    sim.stepIntent(q.weak < 1 ? { ...u, kickUrgency: u.kickUrgency * q.weak } : u, { grip: q.grip * slip }); if (q.ground) ground.move(sim.s.x, sim.s.z, sim.s.vx, sim.s.vz);
     const s = sim.s, b = sim.bio.s, a = now.side * s.slide * DEG, abs = Math.abs(a), moving = s.speed > 4, // slower than that he can always step off
        want = w.side ? 26 + 37 * clampUp(Math.max(0, Math.abs(plain.leanTarget) - 0.3) / 0.7) : 0, risk = moving && t >= T0 ? danger(b, now.side) : 0;
     // Falls are off in the game, so he hangs at the end of his lean and rides on. Here it counts as the fall it would be.
@@ -90,19 +101,19 @@ export function ride(q, weights, see, { bal = 3, knock = true } = {}) {
   }
   const mark = () => { const s = sim.s, b = sim.bio.s; return [s.slide, b.thetaLat, b.thetaLon, s.h, s.r * 0.25]; };
   const last = Math.min(END, TK + WATCH);
-  for (let t = 0; t < END; t++) { if (knock && t === TK) snap = { sim: sim.save(), w: { ...wish.w }, n }; tick(t, true); if (knock && t >= TK && t < last) path.push(mark()); }
-  const end = Math.abs(sim.s.slide) * DEG;
+  for (let t = 0; t < END; t++) { if (knock && t === TK) snap = { sim: sim.save(), w: { ...wish.w }, n, ground: { ...ground.s } }; tick(t, true); if (knock && t >= TK && t < last) path.push(mark()); }
+  const end = Math.abs(sim.s.slide) * DEG, astray = q.ground ? Math.abs(Math.atan2(sim.s.vz * Math.cos(ground.s.dir) - sim.s.vx * Math.sin(ground.s.dir), sim.s.vx * Math.cos(ground.s.dir) + sim.s.vz * Math.sin(ground.s.dir))) * DEG : 0; // how far he ends up off the way the road goes
   // The same ride again from the knock on: how far is it from the ride without? Small and shrinking is stable.
   let far = 0, count = 0, late = 0, lateN = 0;
   if (knock) {
-    sim.load(snap.sim); Object.assign(wish.w, snap.w); n = snap.n; lost = 0; hit = q.knock; give(sim, hit);
+    sim.load(snap.sim); Object.assign(wish.w, snap.w); Object.assign(ground.s, snap.ground); n = snap.n; lost = 0; hit = q.knock; give(sim, hit);
     for (let t = TK; t < last; t++) {
       cost += 0.6 * tick(t, false); const at = path[t - TK], me = mark(); let d = 0; for (let i = 0; i < 5; i++) d += (me[i] - at[i]) ** 2; d = Math.min(1.2, Math.sqrt(d));
       if (t > TK + 24) { far += d; count++; } if (t >= TK + 54) { late += d; lateN++; }
     }
     far /= Math.max(1, count); late /= Math.max(1, lateN); cost += 110 * far + 60 * late;
   }
-  return { cost: cost / (END / 100) / 10, peak, good: asked ? good / asked : 1, back, stuck: end > 18, over: peak > 95, light, slid, tip, down, fell: fell > 0, fellOut: fellTo > 0, far, late, watts: watts / END };
+  return { astray, cost: cost / (END / 100) / 10, peak, good: asked ? good / asked : 1, back, stuck: end > 18, over: peak > 95, light, slid, tip, down, fell: fell > 0, fellOut: fellTo > 0, far, late, watts: watts / END };
 }
 
 /** The same numbers over many slides nobody practised on. */
