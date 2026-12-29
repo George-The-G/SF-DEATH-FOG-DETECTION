@@ -21,16 +21,13 @@ export function createNetwork(g) {
   const nRoads = nEdges * 2;
 
   // @sec: centre lines. Headings are blended at each vertex, so a car turns smoothly through bends.
-  const vx = new Float64Array(px.length), vz = new Float64Array(px.length);
-  for (let e = 0; e < nEdges; e++) for (let i = polyOff[e], a = i, b = polyOff[e + 1] - 1; i <= b; i++) {
-    const p = Math.max(a, i - 1), q = Math.min(b, i + 1), dx = px[q] - px[p], dz = pz[q] - pz[p], l = Math.sqrt(dx * dx + dz * dz) || 1;
-    vx[i] = dx / l; vz[i] = dz / l;
-  }
+  let vx = 0, vz = 0; /// Sets vx, vz: the heading at vertex i of the street with the vertices a to b. Worked out each time: a table for the whole city takes 6 MB.
+  const heading = (i, a, b) => { const p = i > a ? i - 1 : a, q = i < b ? i + 1 : b, dx = px[q] - px[p], dz = pz[q] - pz[p], l = Math.sqrt(dx * dx + dz * dz) || 1; vx = dx / l; vz = dz / l; };
   /// Point at distance s along an edge (A to B), lat to the right. out: x, y, z, tx, tz.
   function along(e, s, lat, out) {
-    let a = polyOff[e], b = polyOff[e + 1] - 1; s = clamp(s, 0, edgeLen[e]);
+    const a0 = polyOff[e], b0 = polyOff[e + 1] - 1; let a = a0, b = b0; s = clamp(s, 0, edgeLen[e]);
     while (b - a > 1) { const m = (a + b) >> 1; if (ps[m] <= s) a = m; else b = m; }
-    const u = clamp((s - ps[a]) / (ps[b] - ps[a] || 1e-6), 0, 1), tx = vx[a] + u * (vx[b] - vx[a]), tz = vz[a] + u * (vz[b] - vz[a]), l = Math.sqrt(tx * tx + tz * tz) || 1;
+    const u = clamp((s - ps[a]) / (ps[b] - ps[a] || 1e-6), 0, 1); heading(a, a0, b0); const ax = vx, az = vz; heading(b, a0, b0); const tx = ax + u * (vx - ax), tz = az + u * (vz - az), l = Math.sqrt(tx * tx + tz * tz) || 1;
     out.tx = tx / l; out.tz = tz / l;
     out.x = px[a] + u * (px[b] - px[a]) - out.tz * lat; out.z = pz[a] + u * (pz[b] - pz[a]) + out.tx * lat;
     out.y = py[a] + u * (py[b] - py[a]) + (bank ? lat * (bank[a] + u * (bank[b] - bank[a])) : 0);
@@ -96,7 +93,7 @@ export function createNetwork(g) {
     const e = r >> 1; laneOff[r + 1] = laneOff[r] + lanesOf(r); inBox[r] = boxOf[head(r)]; outBox[r] = boxOf[tail(r)];
     roadS0[r] = r & 1 ? setB[e] : setA[e]; roadLen[r] = Math.max(0, clear(e));
     let v = g.edgeSpeed[e]; // slow for the tightest bend: about 0.3 g sideways, measured over 12 m
-    for (let i = polyOff[e], b = polyOff[e + 1] - 1, j = i; i < b; i++) { while (j < b && ps[j] - ps[i] < 12) j++; const t = Math.abs(vx[i] * vz[j] - vz[i] * vx[j]), l = ps[j] - ps[i]; if (t > 0.15 && l > 3) v = Math.min(v, Math.sqrt(3 * l / t)); }
+    for (let a = polyOff[e], i = a, b = polyOff[e + 1] - 1, j = i; i < b; i++) { while (j < b && ps[j] - ps[i] < 12) j++; heading(i, a, b); const ix = vx, iz = vz; heading(j, a, b); const t = Math.abs(ix * vz - iz * vx), l = ps[j] - ps[i]; if (t > 0.15 && l > 3) v = Math.min(v, Math.sqrt(3 * l / t)); }
     roadV[r] = Math.max(3, v);
   }
   if (g.nodeArm) for (let n = 0; n < nNodes; n++) for (let i = g.nodeOff[n]; i < g.nodeOff[n + 1]; i++) { const e = g.nodeEdge[i]; if (edgeB[e] === n) roadArm[2 * e] = g.nodeArm[i]; if (edgeA[e] === n) roadArm[2 * e + 1] = g.nodeArm[i]; }

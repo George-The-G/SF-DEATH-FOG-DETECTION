@@ -4,7 +4,7 @@ import { GUTTER, SIDE, RAMP, CUSHION, TABLE, along, across } from '../world/hump
 import { VIEW_EX } from './scale.js';
 
 const ROWS = 6, WIDE = 2.5, OVER = 1, PAINT = 1.5, UP = 0.004; // pieces along it, and m across it at most (the depth offset of a larger triangle near the camera is far too big, and it covers the paint); how far asphalt and paint win over the street under them (aSpot.w in roads.js), as little as will do, or they cover the wheels on them; m the paint lies above the asphalt
-/* The street shader paints a stop line from 4.1 to 4.5 m before a junction. A place that says it is there, wherever it is, is worn white paint. */
+/* The street shader paints a stop line from 4.1 to 4.5 m before a junction. A place that says it is there, wherever it is, is worn white paint. On country roads, which have no stop lines, it knows the paint by these very numbers (roads.js). */
 const WHITE = [[0, 4.3, 9, 100], [0, 1, 0, 1], [0, 0]]; // one lane, arriving there
 const A = [0, 0], B = [0, 0], far = (bs, b) => Math.max(0, bs[0] - b, b - bs.at(-1)); // m from a piece
 

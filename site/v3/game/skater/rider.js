@@ -20,6 +20,7 @@ import { persistence, nearestCar, KNEES } from '../sim/body.js';
 import { pickFlip, TRICKS, grabOf, canGrab, onHeels as heelside } from '../sim/tricks.js';
 import { STATE, BTN } from '../core/const.js';
 import { createSlider, BOARD } from './slide.js';
+import { CAUGHT } from './groove.js';
 
 const FLIPS = TRICKS.slice(0, 6).map((k) => (k ? [k.rollTurns, k.yawTurns, k.pitchTurns] : [0, 0, 0]));
 const G = 9.81, DT = 1 / 60, DECK = 0.115, FEET = 0.26, SIZE = 1.0625; // SIZE: the figure is drawn this much larger than life (SKATER_SCALE), and a foot on the road must stay where it is drawn
@@ -303,6 +304,7 @@ export function createRider(course, opt0 = {}, make = createSlider) {
     const was = s.on; sl.step(input1, tell); if (m.foot && !s.on && s.speed < RIDER.slow) turnBy(steer * 0.03 * (1 - s.speed / RIDER.slow)); // with a foot on the road he can still turn it
     if (m.move === MOVE.MANUAL) { manual(steer, thr); return; } if (m.move === MOVE.PIVOT) return; m.th *= 0.7; m.b *= 0.7;
     if (!m.foot && s.speed < 1.2 && was) s.vx = s.vz = s.speed = 0;
+    if (s.caught > CAUGHT.ticks) { s.caught = 0; fall(4); return; } // skater/groove.js
     m.lost = opt.falls && s.risk > RIDER.lost && s.speed > 3 ? m.lost + 1 : 0; if (m.lost > RIDER.lostFor) fall(s.on ? 1 : 4);
   }
   const glide = (steer) => { input1.steer = clamp(steer * 40, -40, 40); input1.thr = 0; input1.btn = 0; const up = s.up, upV = s.upV, low = s.low; sl.step(input1, null); s.up = up; s.upV = upV; s.low = low; };

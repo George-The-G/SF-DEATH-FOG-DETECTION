@@ -84,9 +84,7 @@ export function walkWidth(g, road) {
   const P = {}, free = isFree(road);
   /// Is this stretch of a street the only one that can matter around here? Saves most of the looking.
   const alone = (e, x, z) => {
-    const { x0, z0, nx, nz, off, items, nP, segEdge } = road.grid, i = Math.floor((x - x0) / 16), j = Math.floor((z - z0) / 16); if (i < 0 || j < 0 || i >= nx || j >= nz) return false;
-    const a = off[j * nx + i], b = off[j * nx + i + 1]; for (let k = a; k < b; k++) if (items[k] >= nP || segEdge[items[k]] !== e) return false;
-    return a === b || g.ps[items[b - 1] + 1] - g.ps[items[a]] < 45;
+    const { x0, z0, nx, nz } = road.grid, i = Math.floor((x - x0) / 16), j = Math.floor((z - z0) / 16); return i >= 0 && j >= 0 && i < nx && j < nz && road.grid.only(j * nx + i, e) < 45;
   };
   /// Half the room up to a roadway on another level, or full.
   const beside = (e, x, z, y, ux, uz, full) => {
@@ -124,11 +122,11 @@ export function createWalks(world, drives = null) {
   const spots = new Map();
   /** The kerb a driveway lies on: [street, s, side], the nearest one of those around, or null. */
   function onKerb(k) {
-    if (spots.has(k)) return spots.get(k); const x = drives.x[k], z = drives.z[k], { x0, z0, nx, nz, off, items, nP, segEdge } = road.grid, i = Math.floor((x - x0) / 16), j = Math.floor((z - z0) / 16); let best = ON_KERB, out = null;
-    if (i >= 0 && j >= 0 && i < nx && j < nz) for (let q = off[j * nx + i]; q < off[j * nx + i + 1]; q++) {
-      const p = items[q]; if (p >= nP) continue; const e = segEdge[p]; if (g.edgeFlags[e] & 3) continue; const dx = g.px[p + 1] - g.px[p], dz = g.pz[p + 1] - g.pz[p], L = Math.sqrt(dx * dx + dz * dz) || 1, t = ((x - g.px[p]) * dx + (z - g.pz[p]) * dz) / (L * L); if (t < -0.2 || t > 1.2) continue;
+    if (spots.has(k)) return spots.get(k); const x = drives.x[k], z = drives.z[k], { x0, z0, nx, nz } = road.grid, i = Math.floor((x - x0) / 16), j = Math.floor((z - z0) / 16); let best = ON_KERB, out = null;
+    if (i >= 0 && j >= 0 && i < nx && j < nz) road.grid.each(j * nx + i, (p, e) => {
+      if (g.edgeFlags[e] & 3) return; const dx = g.px[p + 1] - g.px[p], dz = g.pz[p + 1] - g.pz[p], L = Math.sqrt(dx * dx + dz * dz) || 1, t = ((x - g.px[p]) * dx + (z - g.pz[p]) * dz) / (L * L); if (t < -0.2 || t > 1.2) return;
       const lat = ((z - g.pz[p]) * dx - (x - g.px[p]) * dz) / L, d = Math.abs(Math.abs(lat) - g.edgeHalfW[e]); if (d < best) { best = d; out = [e, g.ps[p] + Math.min(1, Math.max(0, t)) * L, lat < 0 ? -1 : 1]; }
-    }
+    });
     spots.set(k, out); return out;
   }
   delete world.widthList; road.beside(wants.own); // the ground keeps the street's height as far as its sidewalk goes

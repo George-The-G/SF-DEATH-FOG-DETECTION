@@ -751,6 +751,7 @@ export function createBiomech(opts = {}) {
     wrenchOut.uneven = !!env.uneven;
     wrenchOut.offRoad = !!env.offRoad;
     wrenchOut.pushAx = pushAx + brakeAx;
+    wrenchOut.grooves = env.grooves || null;
     return wrenchOut;
   }
 
