@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { settings, BASES, baseOf } from '../../tools/gear-test/settings.mjs';
-import { MEASURES, slide, SWIPES } from '../../tools/gear-test/rides.mjs';
+import { MEASURES, slide, SWIPES } from '../../site/v3/game/open/rides.js';
 import { judge } from '../../tools/gear-test/judge.mjs';
 import { EFFECTS } from '../../site/v3/game/open/effects.js';
 import * as W from '../../site/v3/game/skater/workshop.js';
