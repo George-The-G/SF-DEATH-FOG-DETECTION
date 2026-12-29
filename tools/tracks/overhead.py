@@ -254,6 +254,10 @@ class Aside:
                     xz = q[k] + ((xz - q[k]) / d if d > 0.3 else np.array([1.0, 0.0])) * room
         return xz
 
+    def paved(self, xz: np.ndarray) -> bool:
+        """Is there asphalt? Where streets lie close together it may not find a way out."""
+        return any(tree.query(xz)[0] < room - CLEAR_M for tree, _, room in self.roads)
+
 
 def hang(poles: list[dict], links: list[list], ground: Ground, high: np.ndarray, aside: Aside) -> dict:
     """What the game draws: poles [x, z, top, steel, angle, arms, seen] and wires [x, y, z, x, y, z, sag]."""
