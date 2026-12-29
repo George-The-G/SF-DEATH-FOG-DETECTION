@@ -23,12 +23,14 @@ node tools/physics-bench/bench.mjs check                     break the physics o
 3. **The bar comes from the rider himself.** Good enough means as near as he is to himself at the same place in another run.
 4. **It has to beat a guess.** The guess knows no physics: he loses speed at the average rate of his other runs. Where a guess is as near, the test says so.
 5. **Every score says how sure it is.** The 95 % range comes from drawing whole places again and again, because five runs through one corner are not five corners.
+   Few places say little: the range is widened for them, and below 10 places no verdict is given. On trial data the range for `leans` then holds 95 % of the time and the one for `off by` about 91 %.
 6. **It knows what it can't tell.** Weight on the hand, lean of the deck, temperature, wind, posture and body weight are not recorded. Each is tried both ways,
    and a verdict that one of them could turn round is not given.
 7. **It gets the right answer when the answer is known.** Made-up rides, ridden by the game's own physics and written out like a RaceBox file with noise and lost
    samples, have to score as right.
 8. **It notices physics that is wrong.** `check` breaks the physics in nine ways and shows which tests see it.
-9. **It can be repeated.** Same input, same numbers. Each score keeps fingerprints of the physics, the roads and the rides, and scores on rebuilt roads are not compared.
+9. **It can be repeated.** Same input, same numbers. Each score keeps fingerprints of the physics, the roads and the rides, and `compare` refuses, and says why, when anything but the physics
+   changed: rides, weight or gear in `rider.json`, roads, or the benchmark's own rules.
 10. **It keeps fresh rides fresh.** Numbers chosen on a ride will fit that ride. A ledger notes which rides have been used.
 11. **It gives no single grade.** One number would let a gain in rolling hide a loss in slides.
 
@@ -39,7 +41,8 @@ Where this comes from: simulation validation in vehicle engineering asks for agr
 ## The two levels
 
 - **The board on a rig** (`rig.mjs`). The rider is left out. The rig stands on the board with his weight, follows his path and holds his slide angle.
-  Wheels, trucks, air and slope do the rest. It judges wheels, drag and hardware.
+  Wheels, trucks, air and slope do the rest. It judges the wheels' sliding and grip.
+  It can't judge bushings, and air drag and rolling resistance are fitted away, because his posture isn't known: a change there shows in the drag area that `compare` prints.
 - **The game's rider** (`rider.mjs`, with `--thumb`). For up to 24 slides per rider it searches for the thumb stroke that turns the board as he did and keeps his line.
   Speed is not part of the search. It judges whether body and controls can do what he did.
 
@@ -55,9 +58,9 @@ Where this comes from: simulation validation in vehicle engineering asks for agr
 | a guess | Error of the guess without physics. |
 
 Verdicts: `good` beats the guess and is within the rider's own spread. `fair` beats the guess only. `no better than a guess` means this test can't show that the physics
-is right, not that it is wrong. `leans one way` and `poor` are the ones to work on. In `compare`, `can not be told` names the unknown that would turn the answer round.
+is right, not that it is wrong. `leans one way` and `poor` are the ones to work on; `may lean one way` is not certain yet. In `compare`, `can not be told` names the unknown that would turn the answer round.
 
-## Results, 29 December 2026 (physics 386d79f13a, 14 runs of two riders)
+## Results, 29 December 2026 (physics af7f26e484, 14 runs of two riders)
 
 | Test | Off by | Himself | A guess | Leans | Can judge | Verdict |
 |---|---|---|---|---|---|---|
@@ -67,13 +70,13 @@ is right, not that it is wrong. `leans one way` and `poor` are the ones to work 
 | Speed lost in a slide | 3.7 km/h | 6.5 | 3.9 | -1.9 | ±1.9 | no better than a guess |
 | Force while sliding | 0.09 g | 0.08 | 0.08 | +0.02 | ±0.06 | no better than a guess |
 | How far a slide turns him | 0.17 g | | | -0.03 | ±0.05 | good |
-| Same slide by the game's rider, speed | 2.6 km/h | 7.4 | 2.8 | 0.0 | ±0.7 | no better than a guess |
-| How near he brings the board to the angle | 6.8 deg | | | | | fair (2 deg on made-up rides) |
-| Widest angle he gets to | 11.5 deg | | | -8.3 | ±4.0 | leans one way |
+| Same slide by the game's rider, speed | 3.3 km/h | 7.4 | 2.8 | +0.7 | ±0.6 | no better than a guess |
+| How near he brings the board to the angle | 6.6 deg | | | | | fair (2 deg on made-up rides) |
+| Widest angle he gets to | 9.7 deg | | | -6.8 | ±4.0 | may lean one way |
 | Slides without losing balance | 100 % | | | | | good |
 
 What it can tell today: 15 % too much sliding friction, friction that doesn't fade with speed, wheels half as stiff. What it can't: 15 % too little sliding friction
-(a deck leaned a little less explains the same), 25 % less peak grip and three times the rolling resistance. The rider test rests on one rider so far, because the other's
+(a deck leaned a little less explains the same), 25 % less peak grip and three times the rolling resistance (the fitted drag area drops from 0.41 to 0.37 m2 instead). The rider test rests on one rider so far, because the other's
 files have no usable slide angle. More riders help most there.
 
 ## Adding a rider
@@ -92,11 +95,16 @@ files have no usable slide angle. More riders help most there.
 | `airC` | air temperature by hour in UTC, `{ "2020-01-01T10": 18 }`. Without it 15 degrees, give or take 10 |
 | `skip` | stretches not to score, `{ "track", "fromM", "toM", "why" }`, for example where the road's height is wrong |
 
-4. `files` says what was accepted. A road the game has is found by itself. For any other road, one is made from the rides, with height from GPS and no camber.
+4. `files` says what was accepted, and what looks odd. Then decide what the new rides are for, because `run` and `check` leave fresh rides out:
+   `mark <name> all spent` to work with them from now on, or keep them for one final test with `run --open`.
+   A good habit is to mark some and keep some. 
+   A road the game has is found by itself. For any other road, one is made from the rides, with height from GPS and no camber.
 5. Record 25 samples a second, box fixed to the **board** and flat, not in a pocket. Several runs on one road are worth most, because only they give the bar.
 
 Refused, with the reason: not a RaceBox CSV, under 10 samples a second, too short, no descent, speeds of a car, speed and position that disagree, more speed than the hill
-gives, far from the road, a ride that is already there. Flagged but used: missing samples (that part is left out) and a gyro that doesn't follow the path (slide angles left out).
+gives, far from the road, a ride that is already there. latitude and longitude swapped, a height or weight that would need a drag area no rider has.
+Flagged but used: missing samples and leaps of the position (that part is left out), lines with a value missing (left out), a clock that jumps (the file is cut there), a speed column more than 2 % off,
+an unusual drag area, no gyro or one that doesn't follow the path (slide angles left out). The same ride in another unit counts as the same ride.
 
 ## Which rides still count as unseen
 

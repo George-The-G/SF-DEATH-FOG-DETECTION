@@ -30,10 +30,16 @@ export function rideAll(physics, lib, { statusOf = () => 'seen', change = {}, un
     list.forEach((p, k) => {
       const go = (o) => { const m = o === 'light' ? { mass: light } : o === 'heavy' ? { mass: heavy } : o === 'cold' ? { warmer: run.airC === null ? -10 : -4 } : o === 'warm' ? { warmer: run.airC === null ? 10 : 4 } : o; const { drag: d = 1, ...rest } = m; return ride(physics, run, p, spec, { ...base, cda: cda * d, ...rest }); }, r = go({});
       const moved = unknowns ? Object.fromEntries(UNKNOWN[p.kind].map(([name, a, b]) => { const x = go(a), y = go(b); return [name, [(x.off - y.off) / 2, ((x.force ?? 0) - (y.force ?? 0)) / 2]]; })) : {};
-      rows.push({ key: `${run.print}:${p.kind}:${k}`, rider: rider.code, run: run.name, status: statusOf(run.print), place: `${rider.code}|${run.road.name}|${Math.round(p.s / 60)}`, road: run.road.name, s: p.s, v: p.v, side: p.side, dur: p.t1 - p.t0, kind: p.kind, sure: p.sure ?? null, real: r.real, sim: r.sim, off: r.off, force: r.force, forceReal: r.forceReal, bend: r.bend, slip: r.slip, loose: r.loose, moved });
+      rows.push({ key: `${run.print}:${p.kind}:${k}`, rider: rider.code, run: run.name, status: statusOf(run), road: run.road.name, s: p.s, v: p.v, side: p.side, dur: p.t1 - p.t0, kind: p.kind, sure: p.sure ?? null, real: r.real, sim: r.sim, off: r.off, force: r.force, forceReal: r.forceReal, bend: r.bend, slip: r.slip, loose: r.loose, moved });
     });
   }
-  return { rows, drag };
+  return { rows: placed(rows), drag };
+}
+
+/** Gives every row its place: pieces of one kind on one road that start within 40 m of each other share one, whichever run they are from. */
+export function placed(rows) {
+  const at = {}; for (const r of [...rows].sort((a, b) => a.s - b.s)) { const g = `${r.rider}|${r.road}|${r.kind}`, q = at[g]; if (!q || r.s - q.s > 40) at[g] = { s: r.s, n: (q?.n ?? -1) + 1 }; r.place = `${g}|${at[g].n}`; }
+  return rows;
 }
 
 /** The same place in two of his runs: how much he differs from himself (rms of the difference). */
@@ -45,12 +51,16 @@ export function himself(rows, what = 'real') {
 /** A guess that knows no physics: he loses speed here at the rate he did on average in his other runs, for as long as this piece lasts. */
 function guesses(rows) { return rows.map((r) => { const o = rows.filter((q) => q.rider === r.rider && q.run !== r.run), use = o.length >= 3 ? o : rows.filter((q) => q !== r); return mean(use.map((q) => q.real / q.dur)) * r.dur - r.real; }); }
 
-/** Draws whole places again and again (the same corner in five runs is one place), and returns f's middle 95 %. */
+const ENOUGH = 10; // places; with fewer the ranges can't be trusted, whatever is done to them, and no verdict is given
+/** Student's t for 95 % over its value for very many places: a few places say less about their own scatter than many do. */
+const wider = (n) => { const d = n - 1, z = 1.96; return (1 + (z * z + 1) / (4 * d) + (5 * z ** 4 + 16 * z * z + 3) / (96 * d * d)) * Math.sqrt(n / d); };
+
+/** Draws whole places again and again (the same corner in five runs is one place), and returns f's middle 95 %, widened for few places. */
 export function spread(rows, f, { times = 1000, seed = 1 } = {}) {
   const groups = [...rows.reduce((m, r, i) => m.set(r.place, [...(m.get(r.place) || []), i]), new Map()).values()], rnd = dice(seed), out = [];
   if (groups.length < 4) return [NaN, NaN];
   for (let t = 0; t < times; t++) { const pick = []; for (let g = 0; g < groups.length; g++) pick.push(...groups[Math.floor(rnd() * groups.length)]); out.push(f(pick)); }
-  out.sort((a, b) => a - b); return [out[Math.floor(times * 0.025)], out[Math.floor(times * 0.975)]];
+  out.sort((a, b) => a - b); const mid = f(rows.map((_, i) => i)), w = wider(groups.length); return [mid + w * (out[Math.floor(times * 0.025)] - mid), mid + w * (out[Math.floor(times * 0.975)] - mid)];
 }
 
 // @sec: the tests
@@ -69,8 +79,11 @@ export const TESTS = [
   { id: 'rider.falls', kind: 'thumb', say: 'Slides in which he keeps his balance', unit: '%' },
 ];
 
-/** One test over some rows: { value, spread, bias, biasSpread, limit, bar, guess, n, places, verdict, note }. */
-export function judge(test, rows) {
+/** One test over some rows. With too few places the numbers are given, but no verdict. */
+export function judge(test, rows) { const j = score(test, rows); if (j.value !== undefined && j.places < ENOUGH) { j.verdict = `only ${j.places} places, too few to say`; j.leans = false; j.beats = false; } return j; }
+
+/** { value, spread, bias, biasSpread, limit, bar, guess, n, places, verdict, note }. */
+function score(test, rows) {
   let R = rows.filter((r) => r.kind === test.kind), offs, bar = null, guess = null, limit = 0;
   const unsure = (k) => { const names = Object.keys(R[0]?.moved || {}); return Math.sqrt(names.reduce((s, n) => s + mean(R.map((r) => r.moved[n][k])) ** 2, 0)); };
   if (test.id === 'slide.force' ) R = R.filter((r) => r.force !== null && r.forceReal !== null);
@@ -89,7 +102,7 @@ export function judge(test, rows) {
   out.leans = Math.min(Math.abs(out.biasSpread[0]), Math.abs(out.biasSpread[1])) > limit && Math.sign(out.biasSpread[0]) === Math.sign(out.biasSpread[1]);
   // Being within his own spread means nothing where a guess is just as near: then the test can't tell good physics from none
   out.verdict = guess && !out.beats ? (out.leans ? 'poor' : 'no better than a guess') : out.leans ? 'leans one way' : out.bar === null ? 'beats a guess' : out.value <= out.bar ? 'good' : 'fair';
-  if (test.id === 'slide.path' || test.id === 'rider.top') out.verdict = out.leans ? 'leans one way' : 'good';
+  if (test.id === 'slide.path' || test.id === 'rider.top') out.verdict = out.leans ? 'leans one way' : Math.abs(out.bias) > limit ? 'may lean one way' : 'good';
   return out;
 }
 
@@ -106,6 +119,6 @@ export function versus(test, A, B, limit = 0) {
   const turns = Object.keys(Q[0].moved || {}).filter((n) => [-1, 1].some((w) => { const e = (key) => rms(Q.map((q) => q[key] + w * q.moved[n][part])); return (e('b') - e('a')) * d < 0; }));
   const together = Math.hypot(...Object.keys(Q[0].moved || {}).map((n) => mean(Q.map((q) => q.moved[n][part])))), whole = (key, w) => rms(Q.map((q) => q[key] + w * together)); // and with several of them a little off at once
   if (together && !turns.length && [-1, 1].some((w) => (whole('b', w) - whole('a', w)) * d < 0)) turns.push('several of these together');
-  const verdict = Q.every((q) => Math.abs(q.a - q.b) < 1e-9) ? 'identical' : Math.abs(d) < LEAST[test.unit] || !(sp[1] < 0 || sp[0] > 0) ? 'no clear difference' : turns.length ? 'can not be told' : d < 0 ? 'better' : 'worse';
+  const places = new Set(Q.map((q) => q.place)).size, verdict = Q.every((q) => Math.abs(q.a - q.b) < 1e-9) ? 'identical' : places < ENOUGH ? 'too few places' : Math.abs(d) < LEAST[test.unit] || !(sp[1] < 0 || sp[0] > 0) ? 'no clear difference' : turns.length ? 'can not be told' : d < 0 ? 'better' : 'worse';
   return { id: test.id, n: Q.length, from: left(Q.map((q) => q.a)), to: left(Q.map((q) => q.b)), lean: [mean(Q.map((q) => q.a)), mean(Q.map((q) => q.b))], limit, change: d, spread: sp, turns, verdict };
 }

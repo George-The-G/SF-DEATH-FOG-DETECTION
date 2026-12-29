@@ -19,7 +19,7 @@ export function parseCsv(text) {
   if (at < 0) throw new Error('not a RaceBox CSV: no "Record" line');
   const names = lines[at].split(','), col = (re) => names.findIndex((n) => re.test(n));
   const c = { t: col(/^Time/), lat: col(/^Latitude/), lon: col(/^Longitude/), alt: col(/^Altitude/), v: col(/^Speed/), wx: col(/^GyroX/), wy: col(/^GyroY/), wz: col(/^GyroZ/) };
-  for (const k in c) if (c[k] < 0) throw new Error(`no column for ${k}`);
+  for (const [k, word] of Object.entries({ t: 'time', lat: 'latitude', lon: 'longitude', alt: 'altitude', v: 'speed' })) if (c[k] < 0) throw new Error(`the file has no ${word} column`);
   const unit = /m\/s/.test(names[c.v]) ? 1 : /mph/i.test(names[c.v]) ? 0.44704 : /km\/h|kph/i.test(names[c.v]) ? 1 / 3.6 : NaN;
   if (!unit) throw new Error(`unknown speed unit: ${names[c.v]}`);
   const altUnit = /\((ft|feet)\)/i.test(names[c.alt]) ? 0.3048 : 1, out = { t: [], lat: [], lon: [], alt: [], v: [], w: [[], [], []] };
@@ -28,7 +28,7 @@ export function parseCsv(text) {
     const f = line.split(','); if (f.length < names.length) continue;
     const t = Date.parse(f[c.t]) / 1000; if (!(t > last)) continue; // repeated or broken lines
     last = t; out.t.push(t); out.lat.push(+f[c.lat]); out.lon.push(+f[c.lon]); out.alt.push(f[c.alt] * altUnit); out.v.push(f[c.v] * unit);
-    [c.wx, c.wy, c.wz].forEach((k, i) => out.w[i].push(+f[k]));
+    [c.wx, c.wy, c.wz].forEach((k, i) => out.w[i].push(k < 0 ? 0 : +f[k])); // without a gyro the angle to the path stays unknown
   }
   const head = Object.fromEntries(lines.slice(0, at).map((l) => l.split(',')).filter((f) => f.length === 2));
   return { ...out, track: head.Track || '' };
@@ -96,6 +96,7 @@ function fit3(w, y, use) {
     before and back from after, and the two are blended. `miss` is how far they disagree: the honest error of the angle.
     Null where the gyro can't be made to agree with the path. */
 export function slip(e, { sure = 5 } = {}) {
+  if (e.w.every((q) => q.every((x) => x === 0))) return { angle: null, miss: null, fit: null };
   const n = e.v.length, dir = mean(unwrap(e.x.map((_, i) => { const a = Math.max(0, i - 3), b = Math.min(n - 1, i + 3); return Math.atan2(e.y[b] - e.y[a], e.x[b] - e.x[a]); })), 2);
   const turn = mean(slope(dir), 4), slowing = mean(slope(mean(e.v, 3)), 3).map((a) => (a < -1 ? 1 : 0)), near = mean(slowing, 25);
   const grip = e.v.map((v, i) => v > 5 && near[i] === 0); let best = null;

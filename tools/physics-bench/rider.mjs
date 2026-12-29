@@ -8,6 +8,7 @@ import { loadPhysics } from './physics.mjs';
 import { loadRider } from './library.mjs';
 import { pieces, airAt, warmth, rms } from './events.mjs';
 import { dice } from './synth.mjs';
+import { placed } from './score.mjs';
 
 const LEAD = 1.6, TAIL = 0.6, REACH = 100, DEG = 180 / Math.PI, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (x) => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
 /* A stroke: name, lowest, highest, first guess, first spread. Sideways in units of REACH pixels toward the slide, heights in pixels, times in s from his braking. */
@@ -57,7 +58,7 @@ if (!isMainThread && workerData?.riderTest) {
       const [light, heavy] = lib.rider.massRange || [o.mass * 0.92, o.mass * 1.08], off = (more) => stroke(P, run, p, lib.spec, u, { ...o, ...more }).off, w = run.airC === null ? 10 : 4;
       const moved = { temperature: [(off({ warmer: -w }) - off({ warmer: w })) / 2, 0], weight: [(off({ mass: light }) - off({ mass: heavy })) / 2, 0] };
      
-      out.push({ key: `${run.print}:thumb:${Math.round(p.t0 * 10)}`, rider: lib.rider.code, run: run.name, place: `${lib.rider.code}|${run.road.name}|${Math.round(p.s / 60)}`, road: run.road.name, s: p.s, kind: 'thumb', dur: r.dur, real: r.real, off: r.off, angle: r.angle, line: r.line, top: r.top - r.topReal, fell: r.fell, moved, stroke: u }); }
+      out.push({ key: `${run.print}:thumb:${Math.round(p.t0 * 10)}`, rider: lib.rider.code, run: run.name, road: run.road.name, s: p.s, kind: 'thumb', dur: r.dur, real: r.real, off: r.off, angle: r.angle, line: r.line, top: r.top - r.topReal, fell: r.fell, moved, stroke: u }); }
   }
   parentPort.postMessage(out);
 }
@@ -65,5 +66,5 @@ if (!isMainThread && workerData?.riderTest) {
 /** The rider test over all riders, on several cores. */
 export async function rideThumbs({ root, ids, drags, prints, weightsFile = '', most = 24, cores = 4 }) {
   const got = await Promise.all(Array.from({ length: cores }, (_, part) => new Promise((ok, no) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { riderTest: true, root, ids, drags, prints, weightsFile, most, part, parts: cores } }); w.once('message', ok); w.once('error', no); })));
-  return got.flat().sort((a, b) => (a.key < b.key ? -1 : 1));
+  return placed(got.flat().sort((a, b) => (a.key < b.key ? -1 : 1)));
 }
