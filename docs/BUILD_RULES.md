@@ -6,7 +6,9 @@ An object is a tower, a pole, a post, a sign: anything the generator makes rathe
 
 | Rule | Checked by |
 | --- | --- |
-| It stands on the ground. | `faults` in `site/v3/game/world/build.js` |
+| Each of its feet ends in the ground, 0.3 m (`ROOT`) below the lowest ground there. One foot on the ground is not enough. | `faults` in `site/v3/game/world/build.js` |
+| A house or wall reaches the ground under its whole outline, so that nobody can look under it. | `reachFaults` (houses), `check_build.mjs` (walls) |
+| A house stands on at most 12 m of wall below its measured foot. More means that its place or its foot is wrong. | `check_build.mjs` |
 | No tower or pole stands on a street. | `check_build.mjs` |
 | It stands inside the level's ground, and its measured foot is within 12 m of the game's ground. | `check_build.mjs` |
 | Every part touches another part that leads to the ground. Nothing floats. | `faults` |
@@ -17,10 +19,29 @@ An object is a tower, a pole, a post, a sign: anything the generator makes rathe
 
 `node tools/tracks/check_build.mjs <level folder>` lists all faults of a finished level and ends with exit code 1 if there are any. The steps that write objects (`towers.py`, `edge.py`) run it themselves, so a level with a loose wire is not built.
 
+## The ground is the ground that is drawn
+
+**Rule (George, 2026-12-29): things that are planted on the ground are connected to the ground.**
+
+A level draws its ground twice: finely around the camera, and as large triangles far away, which can lie some metres lower. Beside the road it also lies lower than the road's shoulder. So "the ground" for everything that stands is the lowest of what is drawn at a place:
+
+- In the game: `world.foot(x, z)`, set by `render/city.js` once the ground is there. A foot goes to `world.foot` minus `ROOT`; a wide thing takes `lowest(outline, world.foot)`.
+- In the check: `check_build.mjs` builds the far ground for every picture quality and tests against each, every 0.5 m along an outline.
+- `world.surface` is what a wheel rolls on. It is right for the height something stands at, never for how deep its foot goes.
+- What lies flat on the ground (gravel) or grows on it (plants) moves with the drawn ground instead: `standing` and `SEAT` in `render/farground.js`.
+
+| Thing | How it reaches the ground |
+| --- | --- |
+| Houses | `rootsOf` in `site/v3/city/laser_parts.js`: every wall goes down, so no underside is ever seen |
+| Towers, tall poles, wooden poles | their legs end at `world.foot` |
+| Marker posts, curbs | `postFoot` and `curbBack` in `world/edge.js` |
+| Rubble walls, barriers, parapets | `dips` in `render/barriers.js` |
+| Steel rails, the road's own side | `render/roads.js` (made from the road, so there is no file to check) |
+
 ## Adding an object
 
 1. **Decide where it stands** in a Python step in `tools/tracks/`, from measurements, with the same rules for every road. Write numbers (place, way, size, design), not shapes.
-2. **Describe it** in `site/v3/game/world/<name>.js` as a function of those numbers: `{ parts: [{ a, b, w, w2, c }], holds: { name: [x, y, z] } }`. Shape and holds come from the same few sizes, so that they always fit. Examples: `tower` in `power.js`, `post` in `edge.js`.
+2. **Describe it** in `site/v3/game/world/<name>.js` as a function of those numbers: `{ parts: [{ a, b, w, w2, c }], holds: { name: [x, y, z] }, feet: [[x, y, z]] }`. Shape and holds come from the same few sizes, so that they always fit. Examples: `tower` in `power.js`, `post` in `edge.js`.
 3. **Draw it** with `partsMesh` (`site/v3/game/render/parts.js`). No shape is made in the render file.
 4. **Check it**: add its kind to `checkBuild`, and to `tests_js/game/build.test.mjs` in its smallest and largest size, on level ground and on a slope.
 5. **Show it** in the playground ([PLAYGROUNDS.md](PLAYGROUNDS.md)) and write a journal entry.
