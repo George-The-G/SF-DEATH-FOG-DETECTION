@@ -15,7 +15,8 @@ import {
 import { choices } from './game/world/runs.js';
 import { WEATHERS, TIMES, readOutlook, keepOutlook } from './game/open/outlook.js';
 import { flight } from './overworld_fly.js';
-import { placeLabels, around, pill } from './overworld_labels.js';
+import { placeLabels, around } from './overworld_labels.js';
+import { layout as standAt, shapeOf, grown, dot, dusk, callout, drawing, NAME_FONT, FIG_FONT } from './overworld_callout.js';
 import { onNewer } from './fresh.js';
 import { createAhead, spared } from './held.js';
 
@@ -123,10 +124,11 @@ function getTile(layer, z, x, y, ask = true) {
   if (cached || !ask) return cached || { ok: false };
   for (const old of tileCache.keys()) { if (tileCache.size <= 640) break; tileCache.delete(old); } // the oldest first
   const entry = { img: null, ok: false };
-  Promise.all(LAYERS[layer].map((at) => loadTile(at(z, wx, y)))).then((all) => {
+  entry.coming = Promise.all(LAYERS[layer].map((at) => loadTile(at(z, wx, y)))).then((all) => {
     entry.img = layer === 'dark' ? darkTile(all) : all[0];
     entry.ok = !!entry.img;
     if (entry.ok) queueDraw(); else setTimeout(() => { if (tileCache.get(key) === entry) { tileCache.delete(key); queueDraw(); } }, 15000); // asked for again, for when the signal was gone
+    return entry.img;
   });
   tileCache.set(key, entry);
   return entry;
@@ -158,15 +160,16 @@ const glides = () => !calm.matches || (glide ? glide === 'on' : state.localApi);
 function showGlide() { const b = $('ow-glide'); b.hidden = !calm.matches; b.classList.toggle('on', glides()); b.setAttribute('aria-pressed', glides()); }
 $('ow-glide').onclick = () => { glide = glides() ? 'off' : 'on'; try { localStorage.setItem(GLIDE, glide); } catch { /* not kept */ } showGlide(); };
 calm.addEventListener('change', showGlide);
+const NEAR = 1.6; // zoom steps before the end of a flight from which on a place may begin to build itself
 const move = { id: 0, zoom: null, until: 0 }; // id: a new move ends the one before; zoom: where the wheel or a button is zooming to; until: when a flight is over (ms)
 const halt = () => { move.id++; move.zoom = null; if (move.until) { move.until = 0; queueDraw(); } };
 /** Go to a view: out, across and in, or at once for whoever wants no motion. A hand on the map ends it. */
-function flyTo(to, wait = 0, then = null) {
-  showMap(); if (stage?.on) { leave3d(() => flyTo(to, 0, then)); return; }
+function flyTo(to, wait = 0, then = null, near = null) { // near(): may what comes after it begin before the map has arrived?
+  showMap(); if (stage?.on) { leave3d(() => flyTo(to, 0, then, near)); return; }
   halt(); const mine = move.id, f = flight({ lat: state.lat, lon: state.lon, zoom: state.zoom }, to, canvas.clientWidth || innerWidth);
   if (!glides() || !f.ms) { Object.assign(state, to); queueDraw(); then?.(); return; }
   for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) askTiles(f.at(t), 2); askTiles(to, 2); askTiles(to);
-  const t0 = performance.now() + wait; move.until = t0 + f.ms; const step = (t) => { if (mine !== move.id) return; const over = t >= t0 + f.ms; if (over) move.until = 0; Object.assign(state, f.at((t - t0) / f.ms)); drawMap(); if (!over) requestAnimationFrame(step); else then?.(); }; requestAnimationFrame(step);
+  const t0 = performance.now() + wait; move.until = t0 + f.ms; move.at = (t) => f.at((t - t0) / f.ms); const step = (t) => { if (mine !== move.id) return; const over = t >= t0 + f.ms; if (over) move.until = 0; Object.assign(state, f.at((t - t0) / f.ms)); drawMap(); if (!over && near && t - t0 > f.ms / 2 && state.zoom > to.zoom - NEAR && near()) { near = null; then?.(); then = null; } if (!over) requestAnimationFrame(step); else then?.(); }; requestAnimationFrame(step);
 }
 /** Zoom by some steps with the place under (px, py) staying there; more steps on the way are added to it. then() at the end. */
 function zoomBy(d, px, py, then) {
@@ -178,7 +181,7 @@ function zoomBy(d, px, py, then) {
 }
 
 /** Go to where all the points show. */
-const fitPoints = (points, then = null) => { showMap(); const v = viewOf(points); if (v) flyTo(v, 0, then); };
+const fitPoints = (points, then = null, near = null) => { showMap(); const v = viewOf(points); if (v) flyTo(v, 0, then, near); };
 /** What one sees of the map between the head of the page and the list: { x0, y0, x1, y1 }. */
 function free() {
   const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight, p = $('ow-panel').getBoundingClientRect(), top = Math.min(h / 3, $('ow-top').getBoundingClientRect().bottom);
@@ -210,37 +213,65 @@ const LABEL_FONT = '600 15px "Barlow Semi Condensed", "Arial Narrow", system-ui,
 let pins = []; // the places of this frame; drawLabels() names them once all stand
 let taps = []; // what a tap can take in the picture as it was last drawn: { box: of a name or a square, line: from a name to its square, square: [x, y], act }
 
-/** A place as the city map writes it: a small square in its own colour; its name follows in drawLabels(). */
-function drawPin(x, y, color, label, r = 5, showLabel = true, gap = r + 8, { act = null, chosen = false } = {}) {
-  const p = { x, y, r, gap, color, act, chosen, label: showLabel ? label : '' }; drawSquare(p); pins.push(p);
+/** A place on the map: a round point in its own colour; its name follows in drawLabels(). dim: it stands back behind the chosen road. */
+function drawPin(x, y, color, label, r = 5, showLabel = true, gap = r + 8, { act = null, dim = false } = {}) {
+  const p = { x, y, r, gap, color, act, dim, label: showLabel ? label : '' }; drawPoint(p); pins.push(p);
 }
-function drawSquare({ x, y, r, color }) {
-  ctx.fillStyle = 'rgba(9, 15, 30, .85)'; ctx.fillRect(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4);
-  ctx.fillStyle = color; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+function drawPoint({ x, y, r, color, dim }) { ctx.save(); if (dim) ctx.globalAlpha *= 0.6; dot(ctx, x, y, color, r); ctx.restore(); }
+
+// @sec: the chosen road, in the lettering of overworld_callout.js
+let come = { id: null, at: 0, side: null, shift: 0 }, title = null; // come: since when the chosen road has been coming up; title: what drawLabels() has to draw for it in this picture
+const RISE = 650;
+/** The chosen road in this picture: where its lettering stands and how far it has become the road on the map. */
+function chosenNow(w, h) {
+  const t = state.tab === 'tracks' && state.tracks.find((q) => q.id === state.selectedId); if (!t) return null;
+  if (come.id !== t.id) come = { id: t.id, at: performance.now(), side: null, shift: 0 };
+  const k = glides() ? Math.min(1, (performance.now() - come.at) / RISE) : 1; if (k < 1) queueDraw();
+  const up = !!stage?.on && !stage.flat, g = !up && trackScreenGeometry(t, w, h), span = !g ? 0 : g.isArea || g.pts.length < 2 ? g.rad * 2 : g.spanPx, m = up || stage?.on ? 1 : grown(span);
+  const r = t.id === 'sf' ? null : primaryRoute(t), figs = r ? [`${Math.round((r.drop || 0) * 3.28084).toLocaleString('en-US')} ft down`, `${(r.length / 1609.344).toFixed(1)} miles`] : ['The whole city, live'];
+  const name = t.id === 'sf' ? 'San Francisco' : t.name.replace(/\s*\(.*?\)\s*$/, '');
+  ctx.font = NAME_FONT; let wide = ctx.measureText(name).width; ctx.font = FIG_FONT; wide = Math.max(wide, ...figs.map((s) => (ctx.measureText(s).width + 9) * figs.length));
+  /* the head of the map, where the title ends up */
+  const f = free(), under = (id) => $(id).getBoundingClientRect().bottom, top = under('ow-search-form') + 4, head = top + 72, // under the row that 3D adds (All roads, Fly over again)
+      mid = (f.x0 + f.x1) / 2;
+  const half = Math.max(96, wide / 2 + 4), there = { cx: mid, half, rule: head, side: 'up', road: null, text: { x0: mid - half, x1: mid + half, y0: head - 32, y1: head + 28 } };
+  there.box = there.text;
+  let at = there, pin = null, pts = null;
+  if (m < 1) {
+    pin = { x: g.cx, y: g.cy, color: t.id === 'sf' ? '#f2c230' : '#5ef2ff' }; if (pin.x < 0 || pin.x > w || pin.y < top || pin.y > h) return null;
+    const credit = $('ow-credit').getBoundingClientRect(), bottom = phone() && credit.height ? credit.top - 2 : h - 20, path = t.id !== 'sf' && t.path_ll?.length > 1 ? t.path_ll : null;
+    const own = standAt({ pin, w, top, bottom, wide, shape: !!path, side: come.side, shift: come.shift, others: state.tracks.filter((q) => q !== t).map((q) => { const o = trackScreenGeometry(q, w, h); return { x: o.cx, y: o.cy }; }) }); come.side = own.side; come.shift = own.shift;
+    const lerp = (a, b) => a + (b - a) * m; at = { ...own, cx: lerp(own.cx, there.cx), rule: lerp(own.rule, there.rule), half: lerp(own.half, there.half) };
+    const boxed = (k) => ({ x0: at.cx - at.half, x1: at.cx + at.half, y0: lerp(own[k].y0, there[k].y0), y1: lerp(own[k].y1, there[k].y1) }); at.box = boxed('box'); at.text = boxed('text');
+    if (path && (own.road || m > 0)) pts = shapeOf(path.map(([la, lo]) => [lon2x(lo, 12), lat2y(la, 12)]), own.road || { x: pin.x, y: pin.y, w: 1, h: 1 }, path.map(([la, lo]) => worldToScreen(la, lo, w, h)), m);
+  }
+  return { t, at, pin, name, figs, k, m, pts };
 }
 
 const slots = new Map(), textWide = new Map(), KEEP_OFF = '.ow-title, #ow-back, #ow-search-form, .ow-layers, #ow-glide, #ow-in3d, #ow-panel, #ow-zoom, #ow-credit';
 /** What lies on the map and must stay readable, as boxes. */
 const covers = () => [...document.querySelectorAll(KEEP_OFF)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }));
-/** The names in white with a thin line under them that runs on to their place, the chosen road's first (it is drawn last) and in a pill. Where places crowd together a name moves aside (overworld_labels.js). */
+/** The names in white with a thin line under them that runs on to their place, and the chosen road's own lettering over them. Where places crowd together a name moves aside (overworld_labels.js). */
 function drawLabels(road = []) {
-  const W = canvas.clientWidth, H = canvas.clientHeight, seen = new Map();
+  const W = canvas.clientWidth, H = canvas.clientHeight, seen = new Map(), own = title; title = null;
   ctx.save(); ctx.font = LABEL_FONT; ctx.textBaseline = 'middle'; ctx.lineWidth = 1.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const wide = (t) => { if (!textWide.has(t)) textWide.set(t, ctx.measureText(t).width); return textWide.get(t); };
   for (const p of pins) { p.wide = p.label ? wide(p.label) : 0; const n = seen.get(p.label) || 0; seen.set(p.label, n + 1); p.key = `${p.label}/${n}`; }
-  const names = placeLabels([...pins].reverse(), { w: W, h: H, blocks: covers(), road, last: slots });
-  for (const o of names) if (o.pin.chosen) {
-    const b = pill(o.pin, o); ctx.beginPath(); ctx.roundRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, Math.min(17, (b.y1 - b.y0) / 2)); // a taller one is a rounded box: its ends stay off the name
-    ctx.fillStyle = 'rgba(9, 15, 30, .72)'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke();
-    for (const p of pins) drawSquare(p); // the pill may lie over its own and its neighbours'
-  }
+  const names = placeLabels([...pins].reverse(), { w: W, h: H, blocks: covers(), avoid: own ? [own.at.text] : [], road: own?.pts && own.m < 1 ? [...road, ...own.pts] : road, last: slots });
+  if (own) { dusk(ctx, own.at, Math.min(1, own.k * 2) * (1 - 0.4 * own.m)); for (const p of pins) if (!p.ghost) drawPoint(p); }
   ctx.shadowColor = 'rgba(9, 15, 30, .95)'; ctx.shadowBlur = 6; ctx.fillStyle = ctx.strokeStyle = '#fff';
   for (const { pin, x0, x1, y0, line: [ax, ay, bx, by] } of names) {
+    ctx.globalAlpha = pin.dim ? 0.6 : 1;
     ctx.beginPath(); ctx.moveTo(x0, ay); ctx.lineTo(x1, ay); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.stroke();
     ctx.fillText(pin.label, x0, y0 + 9); ctx.fillText(pin.label, x0, y0 + 9);
   }
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+  if (own) { if (own.pts && own.m < 1) drawing(ctx, own.pts, own.k, own.m); callout(ctx, own); }
+  const again = own && !stage?.on ? () => selectTrack(own.t.id, { frameMap: true }) : null;
   taps = [...names.filter((o) => o.pin.act).map((o) => ({ box: o, line: o.line, act: o.pin.act })),
     ...pins.filter((p) => p.act).map((p) => ({ box: around(p, { x0: p.x, x1: p.x, y0: p.y, y1: p.y }), square: [p.x, p.y], act: p.act }))];
+  /* the chosen road's place and lettering; last, so that a name or a point over it comes first */
+  if (again) { taps.push({ box: own.at.text, act: again }); if (own.pin) taps.push({ box: { x0: own.pin.x - 14, x1: own.pin.x + 14, y0: own.pin.y - 14, y1: own.pin.y + 14 }, square: [own.pin.x, own.pin.y], act: again }); }
   ctx.restore(); pins = [];
 }
 /** What a tap at (x, y) takes: the square it hits, else the nearest name, line or square within a thumb's reach. */
@@ -254,9 +285,10 @@ function tapped(x, y) {
 }
 document.fonts?.ready.then(() => { textWide.clear(); queueDraw(); });
 
-/** A road seen from too far to draw: one square and its name. */
-function drawArea(cx, cy, { id, sel, label, dotColor }) {
-  drawPin(cx, cy, dotColor, label, 5, true, sel ? 16 : 13, { chosen: sel, act: state.tab === 'tracks' ? () => selectTrack(id, { frameMap: true }) : null });
+/** A road seen from too far to draw: one point and its name. The chosen one has its own lettering instead. */
+function drawArea(cx, cy, { id, sel, label, dotColor, dim }) {
+  if (sel) pins.push({ x: cx, y: cy, r: 12, gap: 20, color: dotColor, label: '', ghost: true }); // names keep off it
+  else drawPin(cx, cy, dotColor, label, 5, true, 13, { dim, act: state.tab === 'tracks' ? () => selectTrack(id, { frameMap: true }) : null });
 }
 
 function trackScreenGeometry(t, w, h) {
@@ -336,29 +368,32 @@ function drawMap() {
   }
 
   // Draw tracks: merge start/finish into a clean area circle when close on screen; reveal road + TOP/END pins when zoomed in
-  const MERGE_PX = 48;
+  const MERGE_PX = 48, chosen = chosenNow(w, h), small = !!chosen && chosen.m < 1, dim = !!chosen?.pin;
   const ordered = [...state.tracks].sort((a, b) => (a.id === state.selectedId) - (b.id === state.selectedId));
   for (const t of ordered) {
-    if (stage?.on && t.id === state.selectedId) continue; // the ground has it
+    if (stage?.on && !stage.flat && t.id === state.selectedId) continue; // the ground has it
     if (state.tab === 'level' && t.id === state.level?.id) continue;
     const sel = t.id === state.selectedId && state.tab === 'tracks';
     const g = trackScreenGeometry(t, w, h);
     const shortTitle = t.name.replace(/\s*\(.*?\)\s*$/, '');
+    if (sel && small) { if (chosen.pin) pins.push({ x: chosen.pin.x, y: chosen.pin.y, r: 12, gap: 20, label: '', ghost: true }); continue; } // its lettering draws it
 
     if (g.isArea) {
       drawArea(g.cx, g.cy, {
         id: t.id,
         sel,
+        dim,
         label: 'San Francisco',
         dotColor: '#f2c230',
       });
       continue;
     }
 
-    if (g.spanPx < MERGE_PX) {
+    if (g.spanPx < MERGE_PX && !sel) {
       drawArea(g.cx, g.cy, {
         id: t.id,
         sel,
+        dim,
         label: shortTitle,
         dotColor: '#5ef2ff',
       });
@@ -378,7 +413,7 @@ function drawMap() {
       ctx.restore();
     }
     const stops = sel && stopsOf(t); if (stops) for (const q of [...stops].sort((a, b) => !!a.on - !!b.on)) { const [x, y] = worldToScreen(...q.at, w, h); drawPin(x, y, q.on === 'from' ? '#5ef2ff' : q.on === 'to' ? '#f2c230' : '#ffffff', q.name, q.on ? 7 : 5.5, true, undefined, { act: () => takeStop(q) }); }
-    const pick = state.tab === 'tracks' && !sel ? { act: () => selectTrack(t.id, { frameMap: true }) } : {};
+    const pick = state.tab === 'tracks' && !sel ? { dim, act: () => selectTrack(t.id, { frameMap: true }) } : {};
     if (!stops && g.sScreen) {
       drawPin(g.sScreen[0], g.sScreen[1], '#5ef2ff', sel ? 'Start' : shortTitle, sel ? 7 : 5.5, true, undefined, pick);
     }
@@ -391,6 +426,7 @@ function drawMap() {
   }
 
   if (state.tab === 'level') state.level?.draw(ctx, w, h, drawPin);
+  title = chosen;
   // Draw active Drop road and draggable Start/End pins
   if (state.tab === 'drop') {
     if (state.routeCoords && state.routeCoords.length > 1) {
@@ -417,7 +453,7 @@ function drawMap() {
       drawPin(px, py, col, lbl, 7.5, true);
     }
   }
-  const own = state.tab === 'tracks' && state.tracks.find((t) => t.id === state.selectedId); drawLabels(own ? roadPx(own, w, h) : []); shown = { lat: state.lat, lon: state.lon, zoom: state.zoom, w, h, f: free() };
+  const own = state.tab === 'tracks' && state.tracks.find((t) => t.id === state.selectedId); drawLabels(own && !small ? roadPx(own, w, h) : []); shown = { lat: state.lat, lon: state.lon, zoom: state.zoom, w, h, f: free() };
 }
 /** The chosen road in the picture, a point every few pixels: names keep off it. */
 function roadPx(t, w, h) {
@@ -433,7 +469,7 @@ function drawPlaces(w, h) {
     const stops = stopsOf(t) || [t.end_ll && { at: t.end_ll, on: 'to', name: 'Finish' }, { at: t.start_ll, on: 'from', name: 'Start' }].filter(Boolean);
     for (const q of [...stops].sort((a, b) => !!a.on - !!b.on)) drawPin(...worldToScreen(...q.at, w, h), q.on === 'from' ? '#5ef2ff' : q.on === 'to' ? '#f2c230' : '#ffffff', q.name, q.on ? 7 : 5.5, true, undefined, { act: q.run ? () => takeStop(q) : null });
   }
-  drawLabels(roadPx(t, w, h));
+  title = chosenNow(w, h); drawLabels(roadPx(t, w, h));
 }
 
 // @sec: Track catalog loading & focused card rendering
@@ -495,12 +531,15 @@ function selectTrack(trackId, { frameMap = true, how = 'tour' } = {}) {
 
 // @sec: from the flat map to the ground of a road and back
 const air = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : loadTile(LAYERS.aerial[0](z, x, y)));
+/** The flat map one comes from, for the ground of a place until it is built: mostly here already. */
+const flatTile = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : getTile(state.layer, z, x, y)?.coming ?? Promise.resolve(null));
 /** The picture as the ground's camera needs it, see createStage(). */
 function groundView() { const f = free(), w = canvas.clientWidth, h = canvas.clientHeight, m = phone() ? 16 : 40; return { w, h, cx: (f.x0 + f.x1) / 2, cy: (f.y0 + f.y1) / 2, wide: Math.max(120, f.x1 - f.x0 - 2 * m), high: Math.max(90, f.y1 - f.y0 - 2 * m), seen: phone() ? { x: 0, y: 0, w, h: Math.max(1, Math.min(h, $('ow-panel').getBoundingClientRect().top + 1)) } : null }; }
-const needStage = () => (stageOnce ||= import('./overworld_flyover.js').then((m) => { stage = m.createStage({ canvas: $('ow-ground'), sparing: spared, frame: drawMap, soon: queueDraw, tile: air, view: groundView, lying: (v) => { Object.assign(state, viewUnder(v)); askTiles(state); } }); return stage; }).catch(() => { stageOnce = null; return null; }));
+const BUILDS = BETA && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-buildup'); // on beta: a place builds itself while one flies there (overworld_build.js); ?feat=-buildup shows the map's own ground only
+const needStage = () => (stageOnce ||= import('./overworld_flyover.js').then((m) => { stage = m.createStage({ canvas: $('ow-ground'), sparing: spared, builds: BUILDS, frame: drawMap, soon: queueDraw, tile: air, flatTile, view: groundView, lying: (v) => { Object.assign(state, viewUnder(v)); askTiles(state); } }); return stage; }).catch(() => { stageOnce = null; return null; }));
 /** The flat view with the place of v in the middle of what one sees, and the other way round. */
 const viewUnder = (v) => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2; return { zoom: v.zoom, lon: clamp(x2lon(lon2x(v.lon, v.zoom) - dx, v.zoom), -179.9, 179.9), lat: clamp(y2lat(lat2y(v.lat, v.zoom) - dy, v.zoom), -84, 84) }; };
-const viewSeen = () => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2, z = state.zoom; return { zoom: z, lat: y2lat(lat2y(state.lat, z) + dy, z), lon: x2lon(lon2x(state.lon, z) + dx, z) }; };
+const viewSeen = (s = state) => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2, z = s.zoom; return { zoom: z, lat: y2lat(lat2y(s.lat, z) + dy, z), lon: x2lon(lon2x(s.lon, z) + dx, z) }; };
 const LOADING = 'Loading the road…';
 /** Somewhere else to go to, or a hand on the map: a road that is still loading no longer opens by itself. -> the number of this visit. */
 function newVisit() { if ($('ow-coords').textContent === LOADING) $('ow-coords').textContent = 'Pick a road'; return ++visit; }
@@ -511,12 +550,12 @@ async function goTo(t, how) {
   loadAhead(t);
   /* there: the map has arrived; here: the ground is loaded */
   const mine = newVisit(); let there = false, here = false; const ready = needStage().then((s) => mine === visit && s); showMap();
-  const arrived = new Promise((done) => { if (stage?.on && stage.id === t.id) { done(); return; } if (how === 'cut') { if (stage?.on) stage.hide(); halt(); Object.assign(state, viewOf(pointsOf(t))); queueDraw(); done(); } else fitPoints(pointsOf(t), done); });
+  const arrived = new Promise((done) => { if (stage?.on && stage.id === t.id) { done(); return; } if (how === 'cut') { if (stage?.on) stage.hide(); halt(); Object.assign(state, viewOf(pointsOf(t))); queueDraw(); done(); } else fitPoints(pointsOf(t), done, BUILDS && how === 'tour' ? () => here : null); });
   const loaded = ready.then(async (s) => { if (!s) return false; if (s.on) await arrived; return mine === visit && s.load(t); }); // what one still sees is not taken away
   arrived.then(() => { there = true; if (mine === visit) sayAt(); }); loaded.then(() => { here = true; sayAt(); });
   const sayAt = () => { if (mine === visit && !state.level) $('ow-coords').textContent = there && !here ? LOADING : 'Pick a road'; };
   await arrived; const move = move3d.id; if (!await loaded || mine !== visit || state.tab !== 'tracks' || move !== move3d.id) return;
-  stage.choose(primaryRoute(t)); if (stage.on) { if (glides()) stage.again(); else stage.whole(true); } else { halt(); stage.enter(viewSeen(), !glides() ? 'cut' : how); } show3d();
+  stage.choose(primaryRoute(t)); if (stage.on) { if (glides()) stage.again(); else stage.whole(true); } else { const from = performance.now(), at = move.until > from ? move.at : null; halt(); stage.enter(viewSeen(), !glides() ? 'cut' : how, at && ((ms) => viewSeen(at(from + ms)))); } show3d();
 }
 const move3d = { id: 0 }; // counts what a hand does to the map: whoever takes hold of it while a road loads keeps it flat
 /** Back to the flat map, then on from there, unless a hand took hold of the map meanwhile. */
