@@ -31,6 +31,7 @@ export const RIDE = {
   late: 12, kick: 0.75, // ticks after a push or a landing in which a swipe that was already there still counts, and how hard at least
   heavy: 0.1, // share of his weight the road pushes back more than that while he lands: until then the wheels hold too well to kick, so he waits
   drop: 1, // m/s his middle still comes down with: the wheels have touched, but the landing is yet to come
+  shaken: 0.4,         // how loose they stay on a surface that is rough all over, of how loose a bump leaves them [ASSUMED]
   firm: 4,             // how quickly his knees are firm again behind a bump, 1/s
   fade: 0.9,           // what is left each tick of lean and twist when the wheels carry nobody
 };
@@ -47,7 +48,7 @@ const fresh = () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, h: 0, speed: 0, psi: 0, r
 
 /** createRide(course, sim, wish): wish as freshWish() in slide_sense.js. asked(input): what the player wants this tick, before rider.js makes less of it. */
 export function createRide(course, sim, wish) {
-  const s = fresh(), KEYS = Object.keys(s), keep = persistence(s, KEYS), bs = sim.s, env = { wet: 0, offRoad: false }, opt = { board: null, trucks: 0.3, rebound: 0.5, stance: 1, rough: true, top: LEG.top };
+  const s = fresh(), KEYS = Object.keys(s), keep = persistence(s, KEYS), bs = sim.s, env = { wet: 0, offRoad: false, grip: 1, drag: 0 }, opt = { board: null, trucks: 0.3, rebound: 0.5, stance: 1, rough: true, top: LEG.top };
   let raw = null, moves = null; // moves: `m` of rider.js
 
   /** What rider.js did to him goes into the simulation. Untouched numbers go back exactly as they came. */
@@ -98,7 +99,7 @@ export function createRide(course, sim, wish) {
   function step(input) {
     if (s.swing) { swing(); return; }
     take(); const y0 = bs.y, whole = raw || input, foot = moves && moves.foot, busy = moves && (moves.foot || moves.move), keys = !whole.intent, u = course.look(bs.x, bs.z, bs.h);
-    course.tell(bs.y, s.lift); env.wet = u.wet ?? 0; env.loose = s.loose; env.offRoad = !(u.paved ?? u.onRoad) && !foot; // pushing, the grass hardly holds him
+    course.tell(bs.y, s.lift); env.wet = u.wet ?? 0; env.loose = s.loose; env.grip = u.grip ?? 1; env.drag = foot ? 0 : u.drag ?? 0; env.uneven = u.rough > 0; env.offRoad = !(u.paved ?? u.onRoad) && !foot; // pushing, the grass hardly holds him
     let it = intentOf(whole); const steer = clamp(whole.intent ? it.leanTarget || 0 : (whole.steer || 0) / 127, -1, 1); if (!foot) turnSlow(steer);
     if (busy) it = { ...it, leanTarget: clamp(input.steer / 127, -RIDE.tilt, RIDE.tilt), heightTarget: RIDE.easy, foreAftTarget: 0.14, twistTarget: 0, gloveIntent: 0, grabIntent: 0, kickUrgency: 0, footBrake: 0, push: 0 };
     else if (moves?.grab) it = { ...it, push: 0, heightTarget: Math.min(it.heightTarget, RIDE.low), gloveIntent: 0 }; // low enough to reach the board, and a hand that holds it is not on the road
@@ -115,8 +116,8 @@ export function createRide(course, sim, wish) {
     sim.stepIntent(sense(it, wish, sim.bio.s, bs), env); bs.round = wish.angle; if (foot && !bs.speed && (vx || vz)) { bs.vx = vx; bs.vz = vz; bs.speed = Math.sqrt(vx * vx + vz * vz); } give(); // the simulation stops a board that creeps; not one that a leg has just begun to shove
     const vy = (bs.y - y0) / DT;
     /* A bump lifts the board, not him: his body goes on as it went and his knees take it up. What reaches him is what his legs then push. The street's own bends are long, and lift him with it. */
-    const back = DT / 4, x = bs.x - bs.vx * back, z = bs.z - bs.vz * back, c = cos(bs.psi), n = sin(bs.psi), { lf, lr } = sim.hw, laid = (l) => course.look(x + l * c, z + l * n, bs.h).bump || 0; // where the wheels were when the board's height was read: it is the mean of theirs
-    const rise = (laid(lf) + laid(-lr)) / 2 * bs.speed, riseV = (rise + s.rise) / 2, up = riseV - s.riseV; s.rise = rise; s.riseV = riseV; s.loose = rise ? 1 : Math.max(0, s.loose - RIDE.firm * DT); if (up) sim.bio.s.hComV -= up;
+    const back = DT / 4, x = bs.x - bs.vx * back, z = bs.z - bs.vz * back, c = cos(bs.psi), n = sin(bs.psi), { lf, lr } = sim.hw, laid = (l) => { const q = course.look(x + l * c, z + l * n, bs.h); shake += (q.shake || 0) / 2; return q.bump || 0; }; let shake = 0; // where the wheels were when the board's height was read: it is the mean of theirs
+    const rise = (laid(lf) + laid(-lr)) / 2 * bs.speed, all = rise + shake * bs.speed, riseV = (all + s.rise) / 2, up = riseV - s.riseV; s.rise = all; s.riseV = riseV; s.loose = rise ? 1 : Math.max(RIDE.shaken * (u.rough || 0), s.loose - RIDE.firm * DT); if (up) sim.bio.s.hComV -= up;
     s.lift = clamp((vy - s.gvy - up) / DT, -6, 12); s.gvy = vy;
   }
 
