@@ -140,3 +140,11 @@ test('every setting says what it is; measured effects belong to a setting there 
   const garage = createGarage(null), bench = createBench({ garage, redraw() {} }); assert.ok(!bench.html().includes('data-b="lb"'), 'the weight is on the Skater tab'); assert.ok(bench.weight().includes('data-b="lb"')); EFFECTS['bushing.duro.rs'] = 'only here'; EFFECTS['deck.length'] = 'on the deck';
   try { bench.click({ dataset: { do: 'new' } }); bench.tap({ shape: 'double' }); bench.click({ dataset: { do: 'part', v: 'bushings' } }); assert.equal(bench.html().split('only here').length, 2); bench.click({ dataset: { do: 'part', v: 'deck' } }); assert.ok(bench.html().includes('on the deck')); } finally { delete EFFECTS['bushing.duro.rs']; delete EFFECTS['deck.length']; }
 });
+
+test('a board saved with a deck too short for its trucks grows once, and then its length goes by steps', async () => {
+  const { createBench } = await import('../../site/v3/game/open/bench.js'), old = { ...W.freshBuild('single'), name: 'Old', length: 33, wb: 24 }, garage = createGarage({ boards: [{ id: 'b1', ...old }], on: 'b1' }), bench = createBench({ garage, redraw() {} }), q = () => garage.bench.build;
+  assert.equal(garage.boards[0].wb, 24); bench.click({ dataset: { do: 'tune', v: 'b1' } }); const L = q().length; assert.ok(L >= W.shortest(q()) - 0.021 && L < W.shortest(q()) + 0.25); assert.ok(!garage.dirty);
+  const go = (b, by) => bench.click({ dataset: { b, at: '', by } }); go('stiff', '1'); assert.equal(q().length, L); assert.equal(q().wb, 24);
+  for (const [by, want] of [['1', L + 0.25], ['-1', L], ['-1', L - 0.25], ['-1', L - 0.5], ['1', L - 0.25], ['1', L]]) { go('length', by); near(q().length, want, 0.001, `length after ${by}`); near(q().wb, 24 + want - L, 0.011, 'the trucks go with it'); }
+  for (const shape of ['none', 'single', 'double']) { const b = W.cleanBuild({ ...W.freshBuild(shape), length: 28, wb: 28, holesF: 3, holesR: 3 }); assert.equal(b.length, 42); assert.ok(W.shortest(b) <= 42.021); assert.deepEqual(W.cleanBuild(b), b); }
+});
