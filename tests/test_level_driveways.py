@@ -50,9 +50,9 @@ class Driveways(unittest.TestCase):
     def test_a_garden_behind_a_wide_sidewalk_has_none(self):
         look = photo()
 
-        def pale_near_the_street(p):  # 7 of the 9.5 m from the curb to the house
+        def pale_near_the_street(p):  # 8 of the 11 m from the curb to the house
             out = look(p)
-            out[(p[..., 1] < 9.5) & (p[..., 0] > 52) & (p[..., 0] < 57)] = CONCRETE
+            out[(p[..., 1] < 12) & (p[..., 0] > 52) & (p[..., 0] < 57)] = CONCRETE
             return out
         self.assertEqual(self.find(pale_near_the_street, house(50)), [])
 
