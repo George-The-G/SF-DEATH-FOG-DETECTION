@@ -8,6 +8,14 @@ import { fetcher } from './city/laser_parts.js';
 import { streetArrays } from './city/streets.js';
 import { readStand } from './game/render/trees.js';
 
+/** A file, however slowly it comes; given up when nothing at all has come for WAIT ms, so that the parts after it get their turn. */
+const WAIT = 20000;
+export async function steady(u) {
+  const stop = new AbortController(); let t = 0; const on = () => { clearTimeout(t); t = setTimeout(() => stop.abort(), WAIT); };
+  try { on(); const r = await fetch(new URL(u, import.meta.url), { signal: stop.signal }); if (!r.ok) throw new Error(`${u}: ${r.status}`); const all = [], from = r.body.getReader(); let n = 0; for (;;) { on(); const { done, value } = await from.read(); if (done) break; all.push(value); n += value.length; } const out = new Uint8Array(n); n = 0; for (const a of all) { out.set(a, n); n += a.length; } return out.buffer; } finally { clearTimeout(t); }
+}
+/** The colour of a city's land by its height in metres; the sea, once lit, is the dark map's. */
+export function landTint(THREE) { const lo = new THREE.Color(.075, .125, .115), hi = new THREE.Color(.17, .25, .18), sea = new THREE.Color('#0c1528'), q = new THREE.Color(); return (y) => (y < .6 ? q.copy(sea) : q.copy(lo).lerp(hi, Math.min(1, y / 260))); }
 const text = (b) => JSON.parse(new TextDecoder().decode(b));
 /** The streets as the map draws them, and the little that createStreets() asks of the graph beside that. */
 const streetsOf = ({ graph, routes }, ex) => ({ arrays: streetArrays(graph, routes, ex), graph: { tiles: graph.tiles, nWet: graph.nWet, streets: graph.streets, nEdges: 0 } });
@@ -19,11 +27,11 @@ async function city({ THREE, ex, read }) {
     async ground() {
       const land = laser.parseGround(await get(F.GROUND, F.GROUND_BYTES)), own = async (u) => land.get(u.replace(/^\.\//, '')) || read(u); streets = await loadStreets({ base: './', read: own }); G = await ground.loadGround(own);
       const R = createRoadSurface(streets.graph); world = { terrain: G.terrain, surface(x, z, a, b, o) { const r = R.at(x, z, 0, 0); o.onRoad = !!r.found && Math.abs(r.lat) <= streets.graph.edgeHalfW[r.edge]; o.y = o.onRoad ? r.y : G.at(x, z); return o; } };
-      const { geometry: g } = ground.groundGeometry(THREE, G, ex, streets.graph), pos = g.attributes.position.array, col = new Uint8Array(pos.length), lo = new THREE.Color(.075, .125, .115), hi = new THREE.Color(.17, .25, .18), sea = new THREE.Color('#0a1122'), q = new THREE.Color();
-      for (let k = 0; k < pos.length; k += 3) { const y = pos[k + 1] / ex; if (y < .6) q.copy(sea); else q.copy(lo).lerp(hi, Math.min(1, y / 260)); col[k] = q.r * 255; col[k + 1] = q.g * 255; col[k + 2] = q.b * 255; }
+      const { geometry: g } = ground.groundGeometry(THREE, G, ex, streets.graph), pos = g.attributes.position.array, col = new Uint8Array(pos.length), tint = landTint(THREE);
+      for (let k = 0; k < pos.length; k += 3) { const q = tint(pos[k + 1] / ex); col[k] = q.r * 255; col[k + 1] = q.g * 255; col[k + 2] = q.b * 255; }
       return { pos, col, normal: g.attributes.normal.array, index: g.index.array, files: new Map([...G.files].map(([n, b]) => [n, b.slice(0)])) };
     },
-    streets: async () => streetsOf(streets, ex),
+    streets: async () => streetsOf(streets ||= await loadStreets({ base: './', read }), ex), // without the ground's file: the map's own streets
     async freeways() {
       const m = await import('./city/laser_roads.js'), g = m.buildRoads(THREE, m.parseRoads(await get(F.ROADS, F.ROADS_BYTES)), world);
       return g.children.map(({ geometry: { attributes: a, index }, material }) => ({ pos: a.position.array, col: a.color.array, normal: a.normal.array, index: index.array, over: material.polygonOffset }));
@@ -47,7 +55,7 @@ export async function createPrepare(o) { setViewEx(o.ex); const P = await (o.sf 
 /** All the lists of numbers in an answer: they move over instead of being copied. */
 export function lists(v, out = new Set()) { if (ArrayBuffer.isView(v)) out.add(v.buffer); else if (v instanceof ArrayBuffer) out.add(v); else if (v instanceof Map || Array.isArray(v)) for (const q of v.values()) lists(q, out); else if (v && typeof v === 'object') for (const q of Object.values(v)) lists(q, out); return out; }
 if (typeof WorkerGlobalScope !== 'undefined' && globalThis instanceof WorkerGlobalScope) {
-  let P = null; const read = async (u) => { const r = await fetch(new URL(u, import.meta.url)); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.arrayBuffer(); };
+  let P = null; const read = steady;
   globalThis.onmessage = async ({ data: { id, name, o } }) => {
     try { if (o) P = createPrepare({ ...o, read, THREE: o.sf ? await import(o.three) : null }); const p = await P, a = o ? p.parts : await p[name](); postMessage({ id, a }, [...lists(a)]); } catch (e) { postMessage({ id, e: String(e?.message || e) }); }
   };

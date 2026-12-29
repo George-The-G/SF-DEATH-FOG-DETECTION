@@ -5,14 +5,15 @@
      b.update(eye) before each picture -> whether something is still growing; b.end()
    Every place goes through the same list, PARTS; a new kind of part is one more entry there: make(c, data, wave) is a generator that builds in small steps. Where the files of a place lie, and all the heavy work on them, is in overworld_prepare.js, which runs beside the page. */
 import { setViewEx } from './game/render/scale.js';
-import { besideThePage } from './overworld_prepare.js';
+import { besideThePage, landTint, steady } from './overworld_prepare.js';
 import { build } from './city/laser.js';
 import { loadGround } from './city/ground.js';
 import { createStreets } from './city/streets.js';
 import { createTrees } from './game/render/trees.js';
 
+export { landTint, steady };
 const EDGE = { street: 260, house: 900, tree: 700, ground: 500, wire: 400 }; // m over which a wave grows what it reaches
-const CROSS = 6, GAP = .6, STEP = 5, SIDE = 256;       // s a wave takes to the far end, slow at first, where one looks; s from the start of one part to the next, at least; ms a picture may spend on building; the heights the shaders know: SIDE x SIDE
+const SCANNED = .07, CROSS = 6, GAP = .6, STEP = 5, SIDE = 256;       // the least size of the scan soon after its start, as a share of the picture; s a wave takes to the far end, slow at first, where one looks; s from the start of one part to the next, at least; ms a picture may spend on building, four times that while nothing moves; the heights the shaders know: SIDE x SIDE
 const GLOW = 'vec3(.12, .72, .85)';
 
 const SCAN = `gl_FragColor.rgb += ${GLOW} * pow(1. - k_, 4.);`; // the bright line where a wave is just now
@@ -114,30 +115,31 @@ const PARTS = [
 export function createBuild({ THREE, parent, camera, sf, dir, meta, at, box, ex, heart, reach, beyond = 0, touch, changed, read }) {
   setViewEx(ex); const root = new THREE.Group(), work = createWork(), low = heightMap(THREE, at, box), state = { done: [], left: null, failed: [] }, waves = []; root.name = 'build'; parent.add(root);
   const c = { THREE, root, camera, at, ex, heart, read, touch, warm: !sf, biome: meta.biome || null, // warm: the walls' colours by day, as in the levels
-    each: [], ends: [] }; let gone = false, quick = false, was = 0, clock = 0;
+    each: [], ends: [] }; const roughs = []; let gone = false, quick = false, was = 0, clock = 0;
   const wave = (edge) => { const w = { upTo: Infinity, front: 0, t: 0, pace: (reach + edge) / CROSS ** 2, from: Math.max(clock, (waves.at(-1)?.from ?? -GAP) + GAP), end: reach + edge, uniforms: { uHeart: { value: new THREE.Vector2(...heart) }, uFront: { value: 0 }, uEdge: { value: edge }, uLow: { value: low }, uBox: { value: new THREE.Vector4(...box) } } }; return w; };
-  const first = wave(EDGE.ground); first.end += beyond;
+  const first = wave(EDGE.ground); first.end += beyond; waves.push(first); // the scan: it begins at once, over what is known of the land already
   (async () => {
     const P = await besideThePage({ THREE, sf, dir, ex, read }); if (gone) { P.end(); return; } c.ends.push(() => P.end());
-    const parts = PARTS.filter((p) => P.parts.includes(p.name)); state.left = parts.length; if (!P.parts.includes('ground')) waves.push(first); // its ground is here: the scan begins at once
+    const parts = PARTS.filter((p) => P.parts.includes(p.name)); state.left = parts.length;
     state.beside = !!P.worker; const coming = []; for (const p of parts) { const l = Promise.resolve(coming.at(-1)).catch(() => {}).then(() => (gone ? null : P.ask(p.name))); l.catch(() => {}); coming.push(l); } // all of them one after the other, while the map still flies
     for (let i = 0; i < parts.length && !gone; i++) {
       const p = parts[i];
-      try { const data = await coming[i]; if (gone) return; if (data) { const w = p.name === 'ground' ? first : wave(p.edge); waves.push(w); changed(); await work.add(p.make(c, data, w)); } state.done.push(p.name); } catch (e) { console.warn(`${p.name} left out:`, e); state.failed.push(p.name); if (p.name === 'ground') return; }
+      try { const data = await coming[i]; if (gone) return; if (data) { const w = wave(p.edge); if (p.name === 'ground') w.then = () => { for (const o of roughs) o.visible = false; }; waves.push(w); changed(); await work.add(p.make(c, data, w)); } state.done.push(p.name); } catch (e) { console.warn(`${p.name} left out:`, e); state.failed.push(p.name); }
       state.left--; changed();
     }
     if (!gone) P.end(); // the worker's memory is free again
   })().catch((e) => { console.warn('the place stays as the map has it:', e); state.failed.push('all'); });
   return {
     state, /** Has every part grown to its end? */ get done() { return state.left === 0 && waves.every((w) => w.front >= w.end); },
+    /** The land as far as it is known at first: it goes once the city's own ground lies there. */ rough(o) { roughs.push(o); },
     /** The map's own ground, which the city's takes the place of ('under'), and the ground a road brings along ('show'). */ wear: (m, how) => wear(m, first, how),
     /** No waves: each part stands at once, for who wants no animations. */ atOnce() { quick = true; },
     /** Before each picture. v = { eye, far: m from the camera to what it looks at, high: of the picture in CSS px, fov, still: nothing else moves } */
     update(v) {
-      const now = performance.now(), dt = Math.min(.05, (now - was) / 1000); was = now; clock += dt; work.run(STEP); let more = work.busy; for (const f of c.each) if (f(v) === true) more = true;
+      const now = performance.now(), dt = Math.min(.05, (now - was) / 1000); was = now; clock += dt; work.run(v?.idle || quick ? STEP * 4 : STEP); let more = work.busy; for (const f of c.each) if (f(v) === true) more = true;
       for (const w of waves) {
-        if (w.front < w.end) { more = true; if (quick) w.front = Math.min(w.end, w.upTo); else if (clock >= w.from) { w.t += dt; w.front = Math.min(w.end, w.upTo, w.pace * w.t ** 2); if (w.front === w.upTo) w.t = Math.sqrt(w.front / w.pace); } } // a wave that waits for its next houses goes on at its own pace afterwards
-        w.uniforms.uFront.value = w.front;
+        if (w.front < w.end) { more = true; if (quick) w.front = Math.min(w.end, w.upTo); else if (clock >= w.from) { w.t += dt; w.front = Math.min(w.end, w.upTo, w.pace * w.t ** 2); if (w === first && v) w.front = Math.min(w.end, Math.max(w.front, SCANNED * v.far * Math.tan(v.fov * Math.PI / 360) * 2 * Math.min(1, clock / .5))); if (w === first || w.front === w.upTo) w.t = Math.sqrt(w.front / w.pace); } } // a wave that waits for its next houses goes on at its own pace afterwards
+        w.uniforms.uFront.value = w.front; if (w.then && w.front >= w.end) { w.then(); w.then = null; }
       }
       return more;
     },
