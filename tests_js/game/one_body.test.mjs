@@ -84,6 +84,16 @@ test('a pre-carve loosens the board: with the same lean and the same kick, too w
   }
 });
 
+test('a glove-down slide is a reliable move: on every board, low and lower, at any speed he gets into it without losing his balance, and hardly ever a warning', () => {
+  let warned = 0, n = 0;
+  for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const up of [45, 65, 85]) for (const v of [7, 11, 15, 19]) for (const dir of [1, -1]) {
+    let run = 0, longest = 0, most = 0, flash = false;
+    swipe({ board, up, v, dir, set: 0, px: 112, held: 900, ms: 2600 }, (b, t) => { const r = b.sim.bio.s; if (t > 600) { run = b.s.speed > 4.5 && Math.max(Math.abs(r.tipLat), Math.abs(r.tipLon)) > 1 ? run + 1 : 0; longest = Math.max(longest, run); most = Math.max(most, b.s.slide * dir * DEG); if (b.s.wobble > 0.4) flash = true; } });
+    n++; if (flash) warned++; assert.ok(longest <= 12 && most > 35 && most < 95, `${board}, thumb ${up}, ${v} m/s, to ${dir}: ${longest} ticks past his balance, ${most.toFixed(0)} degrees`);
+  }
+  assert.ok(warned <= 0.15 * n, `a warning in ${warned} of ${n}`);
+});
+
 test('the full circle: SLIDE, TRICK and BOOST together in a slide bring him all the way round, often enough and never much further', () => {
   let full = 0, n = 0;
   for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const v of [10, 14]) for (const dir of [1, -1]) {

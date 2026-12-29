@@ -178,5 +178,6 @@ Weights and constants were chosen with Ryan's slides in view, so 3.8 is not an u
 ### After it: a short kick (2026-12-29)
 With a kick of a quarter of a second no set-up mattered (docs/game/SKATING.md, pre-carve). It lasts 6 ticks at speed now, and he practised once more with that (seed 91, 560 s, from the weights above).
 Two more rounds (seeds 92 and 93) changed nothing that counts and rode Ryan's slides worse or the same, so the first one stayed. As before the cures were mechanical, found by reading single rides:
-he stood up out of the hill while the board was still far across (`ACROSS`), he spent the kick while the wheels were heavy (`HEAVY`), and he caught himself too hard after it (`KICK.soft`).
+he stood up out of the hill while the board was still far across (`ACROSS`), he started the kick while the wheels were heavy (`HEAVY`), and he caught himself too hard after it (`KICK.soft`), at first noticed only in stand-up slides.
+The review found the same fault in low slides, where it hit much harder: check low slides apart, and weak riders on the race board, after every change (`lowlost`).
 With the short kick, stand-up slides also come round further, 75 to 81 degrees held instead of about 64 with the same thumb.
