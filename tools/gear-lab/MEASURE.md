@@ -20,7 +20,8 @@ Replaces: how stiff each shape and durometer is, the ramp-up near the limit, and
 1. Clamp the truck's baseplate to a bench, hanger free, wheels off.
 2. Hook the scale to the axle's end and pull at a right angle to the axle, in the direction that leans the hanger.
 3. At 5, 10, 15, 20 degrees of hanger lean (phone's angle meter on the hanger), read the pull. Note the distance from the kingpin to the hook.
-4. Repeat with another bushing, another washer, the nut a turn tighter.
+4. Repeat with another bushing, and the nut a turn tighter. Note the nut in turns past finger tight.
+5. Do it once with flat washers and once with cupped ones, same bushings, same nut position.
 
 Torque = pull x distance.
 
@@ -74,4 +75,17 @@ Replaces: how much side force a foot passes on before it moves.
 
 A weighted shoe on the grip tape, pulled sideways with the scale. Read the pull at which it moves.
 
-Most valuable first: 1 (wheel grip), 3 (rebound), 5 (slop), 2 (bushing), 8 (deck).
+## 10. Ring-down of a truck
+
+Replaces: how much a bushing damps at riding rates (the guess `tail`, which rebound does not give).
+
+1. Clamp the truck by its baseplate, wheels on, bushings as you ride them.
+2. Lean the hanger about 10 degrees and let go. Film it in slow motion from the side.
+3. Read how high each of the first 3 or 4 swings reaches as a share of the one before, and the time per swing.
+4. If it dies within one swing, tape a wrench or bar across the hanger to slow it, and note its weight and length.
+
+## 11. Bushing and washer sizes with a calliper
+
+A cone's narrow and wide end, height and hole of each bushing. Inner width, depth and rim width of the cupped washers. Depth and width of the seat in the hanger. No maker prints these.
+
+Most valuable first: 1 (wheel grip), 3 (rebound), 10 (ring-down), 5 (slop), 2 (bushing torque), 8 (deck).
