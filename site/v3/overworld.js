@@ -164,16 +164,19 @@ const NEAR = 3.2, MIDDLE = 0.3; // from when on in a flight a place may begin to
 const move = { id: 0, zoom: null, until: 0 }; // id: a new move ends the one before; zoom: where the wheel or a button is zooming to; until: when a flight is over (ms)
 const halt = () => { move.id++; move.zoom = null; if (move.until) { move.until = 0; queueDraw(); } };
 /** Go to a view: out, across and in, or at once for whoever wants no motion. A hand on the map ends it. */
-function flyTo(to, wait = 0, then = null, near = null) { // near(): may what comes after it begin before the map has arrived?
+function flyTo(to, wait = 0, then = null, near = null) { // near(): how far (m) the land goes around what comes after it, if that may begin before the map has arrived, else 0
   showMap(); if (stage?.on) { leave3d(() => flyTo(to, 0, then, near)); return; }
   halt(); const mine = move.id, f = flight({ lat: state.lat, lon: state.lon, zoom: state.zoom }, to, canvas.clientWidth || innerWidth);
   if (!glides() || !f.ms) { Object.assign(state, to); queueDraw(); then?.(); return; }
   for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) askTiles(f.at(t), 2); askTiles(to, 2); askTiles(to);
   let t0 = performance.now() + wait, was = 0; move.until = t0 + f.ms; move.at = (t) => f.at((t - t0) / f.ms);
-  const close = () => state.zoom > to.zoom - NEAR && Math.hypot(lon2x(to.lon, state.zoom) - lon2x(state.lon, state.zoom), lat2y(to.lat, state.zoom) - lat2y(state.lat, state.zoom)) < MIDDLE * Math.min(canvas.clientWidth, canvas.clientHeight);
+  const goal = viewSeen(to), close = (land) => { // the place is in the free part of the picture, the map nearly over it, and the land around it fills the picture
+    const z = state.zoom; if (!land || z <= to.zoom - NEAR) return false; const w = canvas.clientWidth, h = canvas.clientHeight, f = free(), x = w / 2 + lon2x(goal.lon, z) - lon2x(state.lon, z), y = h / 2 + lat2y(goal.lat, z) - lat2y(state.lat, z), low = phone() ? f.y1 + 36 : h;
+    return x > f.x0 + (phone() ? 0 : 60) && x < f.x1 && y > f.y0 && y < low + (phone() ? 60 : -20) /* there it comes up from behind the list at once */ && Math.hypot(lon2x(to.lon, z) - lon2x(state.lon, z), lat2y(to.lat, z) - lat2y(state.lat, z)) < MIDDLE * Math.min(w, h) && Math.max(x, w - x, y, low - y) * 156543 * Math.cos(goal.lat * Math.PI / 180) / 2 ** z < land * 0.95;
+  };
   const step = (t) => {
     if (mine !== move.id) return; if (was && t - was > 100 && t > t0) { t0 += t - was - 100; move.until = t0 + f.ms; } was = t; // after a hitch, such as a place being put together, it goes on from where it was
-    const over = t >= t0 + f.ms; if (over) move.until = 0; Object.assign(state, f.at((t - t0) / f.ms)); drawMap(); if (!over && near && t - t0 > f.ms / 2 && close() && near()) { near = null; then?.(); then = null; } if (!over) requestAnimationFrame(step); else then?.();
+    const over = t >= t0 + f.ms; if (over) move.until = 0; Object.assign(state, f.at((t - t0) / f.ms)); drawMap(); if (!over && near && t - t0 > f.ms / 2 && close(near())) { near = null; then?.(); then = null; } if (!over) requestAnimationFrame(step); else then?.();
   }; requestAnimationFrame(step);
 }
 /** Zoom by some steps with the place under (px, py) staying there; more steps on the way are added to it. then() at the end. */
@@ -231,10 +234,11 @@ const RISE = 650, TITLE = 550; // ms: until it has come up, and at least from it
 function chosenNow(w, h) {
   const t = state.tab === 'tracks' && state.tracks.find((q) => q.id === state.selectedId); if (!t) return null;
   if (stage?.on && stage.id !== t.id) return null; // still over another road: it comes up once the map is back
+  const g = trackScreenGeometry(t, w, h), away = !(g.cx >= 0 && g.cx <= w && g.cy >= 0 && g.cy <= h); if (away && move.until && !stage?.on) return null; // on the way there, over somewhere else
   if (come.id !== t.id) come = { id: t.id, at: performance.now(), side: null, shift: 0 };
   const k = glides() ? Math.min(1, (performance.now() - come.at) / RISE) : 1; if (k < 1) queueDraw();
-  const g = trackScreenGeometry(t, w, h), to = stage?.on ? 1 : grown(g.isArea || g.pts.length < 2 ? g.rad * 2 : g.spanPx), now = performance.now(), step = (now - (come.seen || 0)) / TITLE; come.seen = now;
-  const lost = stage?.on && !(g.cx >= 0 && g.cx <= w && g.cy >= 0 && g.cy <= h), m = come.m = come.m === undefined || !glides() || lost ? to : clamp(to, come.m - step, come.m + step); if (m !== to) queueDraw(); // where the ground takes over early, the name still glides up
+  const to = stage?.on ? 1 : grown(g.isArea || g.pts.length < 2 ? g.rad * 2 : g.spanPx), now = performance.now(), step = (now - (come.seen || 0)) / TITLE; come.seen = now;
+  const m = come.m = come.m === undefined || !glides() || (stage?.on && away) ? to : clamp(to, come.m - step, come.m + step); if (m !== to) queueDraw(); // where the ground takes over early, the name still glides up
   const r = t.id === 'sf' ? null : primaryRoute(t), figs = r ? [`${Math.round((r.drop || 0) * 3.28084).toLocaleString('en-US')} ft down`, `${(r.length / 1609.344).toFixed(1)} miles`] : ['The whole city, live'];
   const name = t.id === 'sf' ? 'San Francisco' : t.name.replace(/\s*\(.*?\)\s*$/, '');
   ctx.font = NAME_FONT; let wide = ctx.measureText(name).width; ctx.font = FIG_FONT; wide = Math.max(wide, ...figs.map((s) => (ctx.measureText(s).width + 9) * figs.length));
@@ -567,7 +571,7 @@ async function goTo(t, how) {
   loadAhead(t);
   /* there: the map has arrived; here: the ground is loaded */
   const mine = newVisit(); let there = false, here = false; const ready = needStage().then((s) => mine === visit && s); showMap();
-  const arrived = new Promise((done) => { if (stage?.on && stage.id === t.id) { done(); return; } if (how === 'cut') { if (stage?.on) stage.hide(); halt(); Object.assign(state, viewOf(pointsOf(t))); queueDraw(); done(); } else fitPoints(pointsOf(t), done, BUILDS && how === 'tour' ? () => here : null); });
+  const arrived = new Promise((done) => { if (stage?.on && stage.id === t.id) { done(); return; } if (how === 'cut') { if (stage?.on) stage.hide(); halt(); Object.assign(state, viewOf(pointsOf(t))); queueDraw(); done(); } else fitPoints(pointsOf(t), done, BUILDS && how === 'tour' ? () => (here && stage.id === t.id ? stage.land : 0) : null); });
   const loaded = ready.then(async (s) => { if (!s) return false; if (s.on && s.id !== t.id) { s.ahead(t); await gone(s, mine); } return mine === visit && s.load(t); }); // what one still sees is not taken away, but the files of the next place are on their way
   arrived.then(() => { there = true; if (mine === visit) sayAt(); }); loaded.then(() => { here = true; sayAt(); });
   const sayAt = () => { if (mine === visit && !state.level) $('ow-coords').textContent = there && !here ? LOADING : 'Pick a road'; };
