@@ -36,8 +36,7 @@ const metres = (r) => (r > 99 ? 'straight on' : `${r.toFixed(r < 10 ? 2 : 1)} m`
 /** One line about a board. */
 export const about = (b) => `${facts(b).axles.toFixed(1)} in · ${n1(b.front.angle, 0)}/${n1(b.rear.angle, 0)}° · ${n1(b.wheels.dia)} mm`;
 
-/** away(): is he online, where boards of one's own stay at home? */
-export function createBench({ garage, redraw, away = () => false }) {
+export function createBench({ garage, redraw }) {
   let view = 'boards', part = 'trucks', end = 'front', lean = 10, doubt = '', root = null, held = null, rest = null, rim = null; const opened = new Set(['contour', 'bs', 'rs', 'urethane', 'core']); // rest: for the length of the deck (setDeck). rim: how much wider than its patch the wheel was before the patch was moved. view: 'boards' | 'new' | 'bench'. held: the setting that was touched last, { key, path }, for the picture. doubt: what a second tap confirms
   const B = () => garage.bench.build;
 
@@ -98,13 +97,12 @@ export function createBench({ garage, redraw, away = () => false }) {
 
   // @sec: views
   /* typed, with no upper end: a slider would have to name a heaviest */
-  const weight = () => `<div class="df-ward-row"><h3>${LB.name}</h3><div class="df-bench-set lb"><button type="button" ${id('', LB)} data-by="-1" aria-label="Your weight, less">−</button><label><input type="text" inputmode="numeric" ${id('', LB)} value="${garage.lb}" maxlength="4" autocomplete="off" enterkeyhint="done" aria-label="Your weight in pounds"><span>lb</span></label><button type="button" ${id('', LB)} data-by="1" aria-label="Your weight, more">+</button></div>${tell(away() ? 'Online everybody weighs the same, so yours counts when you are on your own again' : 'With your gear on. Your bushings carry it', effectOf('weight'))}</div>`;
+  const weight = () => `<div class="df-ward-row"><h3>${LB.name}</h3><div class="df-bench-set lb"><button type="button" ${id('', LB)} data-by="-1" aria-label="Your weight, less">−</button><label><input type="text" inputmode="numeric" ${id('', LB)} value="${garage.lb}" maxlength="4" autocomplete="off" enterkeyhint="done" aria-label="Your weight in pounds"><span>lb</span></label><button type="button" ${id('', LB)} data-by="1" aria-label="Your weight, more">+</button></div>${tell('With your gear on. Your bushings carry it', effectOf('weight'))}</div>`;
   const card = (name, line, on, id1, more) => `<div class="df-bench-card${on ? ' on' : ''}"><button type="button" data-do="ride" data-v="${id1}" aria-pressed="${on}"><strong>${esc(name)}</strong><small>${line}</small></button>${more}</div>`;
   const boards = () => {
     const q = garage.bench, loose = q && garage.dirty ? card(q.build.name || 'New board', `${about(q.build)} · Not saved`, garage.on === 'bench', 'bench', '<button type="button" data-do="bench">Tune</button>') : '';
-    return `<div class="df-bench"><div class="df-ward-row"><h3>Your boards</h3>${away() ? AWAY : ''}${loose}${garage.boards.filter((b) => !(loose && q.of === b.id && garage.on === 'bench')).map((b) => card(b.name, about(b), garage.on === b.id, b.id, `<button type="button" data-do="tune" data-v="${b.id}" aria-label="Tune ${esc(b.name)}">${doubt === `tune${b.id}` ? 'Drop the unsaved one?' : 'Tune'}</button>`)).join('')}${act('new', 'New board', garage.full ? ' disabled' : '')}${garage.full ? '<p>No room for more. Delete one first.</p>' : garage.boards.length || loose ? '' : '<p>Build your own from the deck up: trucks, bushings, wheels.</p>'}</div></div>`;
+    return `<div class="df-bench"><div class="df-ward-row"><h3>Your boards</h3>${loose}${garage.boards.filter((b) => !(loose && q.of === b.id && garage.on === 'bench')).map((b) => card(b.name, about(b), garage.on === b.id, b.id, `<button type="button" data-do="tune" data-v="${b.id}" aria-label="Tune ${esc(b.name)}">${doubt === `tune${b.id}` ? 'Drop the unsaved one?' : 'Tune'}</button>`)).join('')}${act('new', 'New board', garage.full ? ' disabled' : '')}${garage.full ? '<p>No room for more. Delete one first.</p>' : garage.boards.length || loose ? '' : '<p>Build your own from the deck up: trucks, bushings, wheels.</p>'}</div></div>`;
   };
-  const AWAY = '<p>Online everybody rides the same board, so yours stay at home until you are on your own again.</p>';
   const start = () => `<div class="df-bench"><div class="df-ward-row"><h3>Pick a shape</h3>${garage.dirty ? '<p>This takes the place of the board you have not saved.</p>' : ''}<div class="df-bench-shapes">${SHAPES.map(([v, name, say]) => `<button type="button" data-do="shape" data-v="${v}"><strong>${name}</strong><small>${say}</small></button>`).join('')}</div></div></div>`;
   function bench() {
     const q = garage.bench, b = q.build, about1 = { deck: () => rows('', of(DECK, 'shape', 'length', 'width', 'wb')) + more('contour', '') + group('mount', rows('', MORE.mount[1]) + ['front', 'rear'].map((e) => range(e, { ...RISER, name: `${END[e]} riser`, quiet: e === 'rear', say: e === 'front' ? RISER.say : '' })).join('')) + more('feet', '') + group('weights', weights()),

@@ -15,7 +15,7 @@ import { createSim2, isSlide } from './sim2.js';
 import { createRide, LEG } from './ride2.js';
 import { createRider, MOVE, FOOT, RIDER } from './rider.js';
 import { PRESETS, applySliders } from './hardware.js';
-import { specOf, pack, unpack, PACKED } from './workshop.js';
+import { specOf, packOwn, unpack, PACKED } from './workshop.js';
 import { freshWish, goRound } from './slide_sense.js';
 import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
@@ -325,12 +325,12 @@ export function createBody(world, kind = 'skater') {
 
   /** name: a ready-made board, null for the sliders. mine: { build, lb }, a board of his own and his weight; either may be missing. */
   function setPreset(name, mine = null) {
-    own = mine && (mine.build || mine.lb) ? [mine.lb || 0, mine.build ? 1 : 0, ...(mine.build ? pack(mine.build) : new Array(PACKED).fill(0))] : null;
+    own = packOwn(mine);
     s.preset = (name && PRESETS[name]) ? name : null;
     d.hwPreset = -1;
     tune();
     show();
   }
 
-  return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, rider: r, setPreset, get boardKey() { return `${s.preset}|${own ? own.join() : ''}`; } };
+  return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, rider: r, setPreset, /** his own board and weight as numbers (packOwn), or null */ get own() { return own; }, get boardKey() { return `${s.preset}|${own ? own.join() : ''}`; } };
 }
