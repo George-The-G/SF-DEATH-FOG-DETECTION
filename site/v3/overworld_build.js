@@ -87,7 +87,7 @@ function* makeFreeways(c, tiles, wave) {
   c.ends.push(() => { for (const o of made) o.geometry.dispose(); mat.dispose(); over.dispose(); }); for (const t of tiles) { const o = meshOf(T, t, t.over ? over : mat); made.push(o); c.root.add(o); yield; }
 }
 function* makeHouses(c, squares, wave) {
-  const group = build([], { THREE: c.THREE, later: true, ground: (x, z) => c.at(x, z) - 4, /* they may stand there before the finer ground does */ warm: c.warm, tall: true }), away = (q) => Math.hypot(q.x0 + 250 - c.heart[0], -q.y0 - 250 - c.heart[1]); group.scale.y = c.ex; c.root.add(group);
+  const group = build([], { THREE: c.THREE, later: true, ground: (x, z) => c.at(x, z) - 4, /* they may stand there before the finer ground does */ warm: c.warm, tall: true, roofs: squares.some((q) => q.roof) }), away = (q) => Math.hypot(q.x0 + 250 - c.heart[0], -q.y0 - 250 - c.heart[1]); group.scale.y = c.ex; c.root.add(group);
   const dressed = new Set(), dress = (from) => { for (let i = from; i < group.children.length; i++) { const o = group.children[i], m = o.material; if (dressed.has(m)) continue; dressed.add(m); if (o.geometry.attributes.aHome) m.defines = { ...m.defines, HAS_HOME: 1 }; m.color.multiplyScalar(c.warm ? 1 : 1.2); wear(m, wave, 'house'); } };
   const list = [...squares].sort((a, b) => away(a) - away(b)); c.each.push((v) => lod(group, v)); c.ends.push(() => group.traverse((o) => { o.geometry?.dispose(); o.dispose?.(); }));
   for (const q of list) { const n = group.children.length; wave.upTo = Math.max(0, away(q) - 360); group.userData.add(q); dress(n); yield; } wave.upTo = Infinity;

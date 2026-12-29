@@ -18,22 +18,24 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT)]
 from tools.tracks.features import STEPS, write_report  # noqa: E402
 
-FILES = {q.key: q.file for q in STEPS if q.key != "near_color"}  # as roads.json names them
-COLOR = "near_color.webp"
+ELSEWHERE = {"near_color": "meta.json", "roofs": "laser.json"}  # the files roads.json doesn't name
+FILES = {q.key: q.file for q in STEPS if q.key not in ELSEWHERE}
 POINTS = ("near_points.npz", "near_all.npz", "wide_all.npz")  # what the steps keep of the survey
 
 
 def clear(level: Path) -> None:
     """Forget what an earlier build left: the steps begin from the level as build_track.py wrote it."""
-    for f in (*FILES.values(), COLOR):
+    for f in (q.file for q in STEPS):
         (level / f).unlink(missing_ok=True)
-    for name, keys in (("roads.json", FILES), ("meta.json", ("near_color",))):
+    for name, keys in (("roads.json", FILES), *((name, (k,)) for k, name in ELSEWHERE.items())):
+        if not (level / name).exists():
+            continue
         d = json.loads((level / name).read_text(encoding="utf-8"))
         old = [k for k in keys if k in d]
         for k in old:
             del d[k]
         if old:
-            (level / name).write_text(json.dumps(d, indent=1) if name == "meta.json" else json.dumps(d, separators=(",", ":")), encoding="utf-8")
+            (level / name).write_text(json.dumps(d, indent=1) if name != "roads.json" else json.dumps(d, separators=(",", ":")), encoding="utf-8")
 
 
 def run_steps(level: Path, lidar_dir: Path, *, skipped: str = "", log: Callable[[str], None] = print) -> None:

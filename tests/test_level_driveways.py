@@ -7,6 +7,7 @@ from unittest import mock
 
 try:
     import numpy as np
+    from PIL import Image
 
     from tools.tracks import driveways as D
     from tools.tracks import fences
@@ -86,6 +87,21 @@ class Driveways(unittest.TestCase):
             self.assertEqual(D.add_driveways(level, Path(d) / "lidar", log=said.append), [])
             self.assertNotIn("driveways", json.loads((level / "roads.json").read_text()))
             self.assertIn(D.UNSURE, said[-1])
+
+    def test_one_missing_piece_of_the_photo_is_left_out_and_many_are_an_error(self):
+        meta, places = {"x0": 0, "y0": 0, "crs": "EPSG:32610"}, np.array([[300.0 * k + 150, 150] for k in range(20)])
+        gray = Image.new("RGB", (1000, 1000), (9, 9, 9))
+        for bad, fine in ((1, True), (5, False)):
+            with self.subTest(bad=bad), tempfile.TemporaryDirectory() as d:
+                def fetch(x0, *rest, bad=bad):
+                    if x0 < 300 * bad:
+                        raise RuntimeError("bad gateway")
+                    return gray
+                with mock.patch.object(D, "_fetch_aerial_tile", fetch):
+                    if fine:
+                        self.assertEqual(D.aerial(places, meta, Path(d), lambda m: None, pad=1)(places[:2]).tolist(), [[0, 0, 0], [9, 9, 9]])
+                    else:
+                        self.assertRaises(RuntimeError, D.aerial, places, meta, Path(d), lambda m: None, pad=1)
 
     def test_a_fence_leaves_them_open(self):
         s = np.arange(0.0, 201.0)
