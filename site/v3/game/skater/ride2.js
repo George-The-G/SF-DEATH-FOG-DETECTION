@@ -115,7 +115,8 @@ export function createRide(course, sim, wish) {
     sim.stepIntent(sense(it, wish, sim.bio.s, bs), env); if (foot && !bs.speed && (vx || vz)) { bs.vx = vx; bs.vz = vz; bs.speed = Math.sqrt(vx * vx + vz * vz); } give(); // the simulation stops a board that creeps; not one that a leg has just begun to shove
     const vy = (bs.y - y0) / DT;
     /* A bump lifts the board, not him: his body goes on as it went and his knees take it up. What reaches him is what his legs then push. The street's own bends are long, and lift him with it. */
-    const rise = (course.look(bs.x, bs.z, bs.h).bump || 0) * bs.speed, riseV = (rise + s.rise) / 2, up = riseV - s.riseV; s.rise = rise; s.riseV = riseV; s.loose = rise ? 1 : Math.max(0, s.loose - RIDE.firm * DT); if (up) sim.bio.s.hComV -= up;
+    const back = DT / 4, x = bs.x - bs.vx * back, z = bs.z - bs.vz * back, c = cos(bs.psi), n = sin(bs.psi), { lf, lr } = sim.hw, laid = (l) => course.look(x + l * c, z + l * n, bs.h).bump || 0; // where the wheels were when the board's height was read: it is the mean of theirs
+    const rise = (laid(lf) + laid(-lr)) / 2 * bs.speed, riseV = (rise + s.rise) / 2, up = riseV - s.riseV; s.rise = rise; s.riseV = riseV; s.loose = rise ? 1 : Math.max(0, s.loose - RIDE.firm * DT); if (up) sim.bio.s.hComV -= up;
     s.lift = clamp((vy - s.gvy - up) / DT, -6, 12); s.gvy = vy;
   }
 
