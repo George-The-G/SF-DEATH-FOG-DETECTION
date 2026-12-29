@@ -109,8 +109,8 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
   }
 
   function place(s, dt, others) {
-    /* the view everybody starts with is for a skater: in a bus or a car only what the player changed about it counts */
-    const other = feel && s.kind && s.kind !== 'skater'; for (const k in view) view[k] = other ? Math.max(-1, Math.min(1, asked[k] - LIKED[k])) : asked[k];
+    /* the view everybody starts with is for a skater: in a bus or a car a slider still standing there counts as untouched, and one the player moved counts as it is */
+    const other = feel && s.kind && s.kind !== 'skater'; for (const k in view) view[k] = other && asked[k] === LIKED[k] ? 0 : asked[k];
     const rig = RIGS[mode], size = mode === 'tail' ? null : SIZE[s.kind], want = travel(s);
     if (snap || !s.afoot || mode !== 'chase') hdg = snap ? want : hdg + wrap(want - hdg) * (1 - Math.exp(-dt * rig.follow));
     else { const off = wrap(want - hdg), a = Math.abs(off); hdg += Math.sign(off) * Math.min(a, (a > 2 ? Math.max(0.5, Math.sin(a)) : Math.sin(Math.min(a, 1.57))) * (2.2 - 0.9 * Math.min(1, (s.speed || 0) / 3)) * dt); } // on foot the thumb points where to go as seen from here (aimOnFoot in ui/input.js), so the view comes round behind him unhurried
