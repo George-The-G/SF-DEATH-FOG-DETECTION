@@ -1,6 +1,6 @@
 // George's pendulum with a real thumb path: x in px from the middle over ms after the swipe. prints the angle turned, 0 regular .. 180 backwards
 import {N,newThumb,W} from './lib.mjs';const D=57.3,med=a=>[...a].sort((x,y)=>x-y)[a.length>>1],PI=Math.PI;
-export function ride({v=13,st=1,d=1,board='freeride',y=650,g=.08,sk=.55,path,up=1e9,until=4600,mid=195}){const b=N(W(g),'skater');b.setPreset(board);b.s.skill=sk;b.s.stance=st;b.place(0,0,0,v);const th=newThumb();th.stance=st;th.follow=true;th.size(390,844,590,1);th.down(1,mid,700,0);const o=[];let l=0,lost=0,lift=false;
+export function ride({v=13,st=1,d=1,board='freeride',y=650,g=.08,sk=.55,path,up=1e9,until=4600,mid=195,w=390}){const b=N(W(g),'skater');b.setPreset(board);b.s.skill=sk;b.s.stance=st;b.place(0,0,0,v);const th=newThumb();th.stance=st;th.follow=true;th.size(w,844,590,1);th.down(1,mid,700,0);const o=[];let l=0,lost=0,lift=false;
 for(let k=1;k*16.667<until;k++){const T=k*16.667,t=T-500;let x=0;if(t>0){const i=path.findIndex(q=>q[0]>=t);if(i<0)x=path.at(-1)[1];else{const a=i?path[i-1]:[0,0],c=path[i];x=a[1]+(c[1]-a[1])*(t-a[0])/(c[0]-a[0])}}
 const s=b.sim.s,sl=Math.abs(s.slide),tr=b.sim.s.round??(s.fakie?(sl<1.6?PI-sl:0):sl);
 if(t<up)th.move(1,mid+d*x,700+(y-700)*Math.min(1,T/350),T);else if(!lift){lift=true;th.up(1,T)}th.feel(b.s.air>0,b.s.on,tr);const i=th.read(T),it=th.intent(T,b.s.speed);b.step({steer:i.steer,thr:i.thr,btn:i.btn,intent:it},{});
