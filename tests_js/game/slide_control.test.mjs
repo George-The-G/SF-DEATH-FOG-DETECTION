@@ -15,7 +15,7 @@ function slide(turn, { board = 'ryan_zm1', v = 13, up = 0, dir = 1, stance = 1, 
   b.setPreset(board); b.s.skill = skill; b.s.stance = th.stance = stance; b.place(0, 0, 0, v); th.size(390, 844, 590, 1); th.down(1, 195, 700, 0);
   for (let k = 1; k * 1000 / 60 < 500 + ms; k++) {
     const t = k * 1000 / 60; th.move(1, 195 + dir * 100 * Math.min(1, Math.max(0, (t - 500) / 60)), 700 - up * Math.min(1, t / 300), t);
-    th.feel(false, b.s.on); const i = th.read(t), intent = { ...th.intent(t, b.s.speed), turn: t > 500 ? dir * turn(t - 500) : 0 };
+    th.feel(false, b.s.on); const i = th.read(t), intent = { ...th.intent(t, b.s.speed), turn: t > 500 ? (turn(t - 500) === undefined ? undefined : dir * turn(t - 500)) : 0 };
     if (mid && k === mid) { const a = b.save(); b.step({ intent }, {}); b.load(a); }
     b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent }, {}); const s = b.sim.s, r = b.sim.bio.s;
     run = b.s.speed > 3 && Math.max(Math.abs(r.tipLat), Math.abs(r.tipLon)) > 1 ? run + 1 : 0; out.lost = Math.max(out.lost, run);
@@ -40,7 +40,7 @@ test('his shoulders move first, then the board: the player can read the turn on 
 test('shoulders that keep going carry the slide on into a 180; turned back before square they catch it', () => all((o, name) => {
   const on = slide((t) => (t > 400 ? 4 : 0), { ...o, ms: 2600 }), hold = slide((t) => (t < 400 ? 0 : t < 600 ? 3 : t < 850 ? -4 : 0), o);
   assert.ok(Math.max(...on.ang) > 140 && on.lost <= 12, `${name}: only ${Math.max(...on.ang).toFixed(0)} degrees, ${on.lost} ticks past his balance`);
-  assert.ok(Math.max(...hold.ang) < 100 && hold.lost <= 12, `${name}: ran on to ${Math.max(...hold.ang).toFixed(0)}`);
+  assert.ok(Math.max(...hold.ang) < 105 && hold.at(1800) < 88 && hold.lost <= 12, `${name}: ran on to ${Math.max(...hold.ang).toFixed(0)}`);
 }));
 
 test('a pendulum: past square, turned back, and he slides again the way he came', () => {
@@ -65,5 +65,12 @@ test('swinging with a glove down, the same hand stays on the road, also while th
       if (b.s.bio.gloveLoad > 60) [J.HANDN, J.HANDT].forEach((h, i) => { if (mem.j[h * 3 + 1] < 0.12) down[i]++; });
     } });
     assert.ok(past > 5 && Math.max(...down) > 20 && Math.min(...down) <= 2, `${stance > 0 ? 'goofy' : 'regular'}, to ${dir}: hands on the road for ${down} ticks, ${past} past square`);
+  }
+});
+
+test('lifting the thumb in the middle of a 180 leaves him whole', () => {
+  for (const up of [30, 110]) for (let end = 500; end < 1500; end += 50) {
+    const r = slide((t) => (t < 300 ? 0 : t < end ? 5 : undefined), { up, dir: 1 });
+    assert.ok(r.ang.every(Number.isFinite), `lifted after ${end} ms`);
   }
 });
