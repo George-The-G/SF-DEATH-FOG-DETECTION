@@ -21,7 +21,7 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
   const say = () => { const r = studio?.doing, name = r && TABS.flatMap((t) => t.rows).find((q) => q.key === shows)?.name, t = r ? `${name}: ${r}` : line; if (tag.textContent !== t) tag.textContent = t; };
   let shows = null, line = ''; const show = (e) => { const k = e.target.closest?.('.df-ward-row')?.dataset.row; if (k && tab === 'skater') { shows = k; studio?.demo(k); } };
   let full = false; const wide = el.querySelector('[data-full]');
-  function setFull(v) { full = v; el.classList.toggle('full', v); wide.innerHTML = MENU_ICONS[v ? 'less' : 'more']; wide.title = v ? 'Show skater' : 'Hide skater'; wide.setAttribute('aria-label', wide.title); }
+  function setFull(v) { full = v; el.classList.toggle('full', v); wide.innerHTML = MENU_ICONS[v ? 'less' : 'more']; wide.title = v ? 'Show picture' : 'Hide picture'; wide.setAttribute('aria-label', wide.title); }
   try { setFull(win.localStorage.getItem(FULL) === '1'); } catch { setFull(false); }
 
   // @sec: rows

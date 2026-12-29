@@ -30,11 +30,11 @@ export const MOVES = {
 /* which moves show a setting, and from where. Chosen by measuring how far apart the joints are with the slider at its two ends (tests_js/game/studio.test.mjs). */
 export const SHOWS = {
   stance: { moves: ['roll', 'carve'] }, strength: { moves: ['carve', 'heelUp'] }, push: { moves: ['push'], view: 'whole' }, skill: { moves: ['toe', 'link'] }, arms: { moves: ['carve', 'toe'] },
-  height: { moves: ['ollie'] }, wind: { moves: ['fast', 'toeUp'] }, kick: { moves: ['heelUp', 'toe'] }, width: { moves: ['roll', 'carve'], view: 'feet' }, front: { moves: ['roll', 'heel'], view: 'feet' }, back: { moves: ['heelUp', 'toe'], view: 'feet' },
+  height: { moves: ['ollie'], view: 'jump' }, wind: { moves: ['fast', 'toeUp'] }, kick: { moves: ['heelUp', 'toe'] }, width: { moves: ['roll', 'carve'], view: 'feet' }, front: { moves: ['roll', 'heel'], view: 'feet' }, back: { moves: ['heelUp', 'toe'], view: 'feet' },
 };
 /* where the camera stands: how much of the window's free height the picture is (m), the height looked at, the first turn round him (rad, 0 = ahead of him) and up, and how wide it has to be beside that height */
 const VIEWS = {
-  look: { tall: 2.5, at: 1.05, yaw: 0.5, up: 0.1, wide: 0.36 }, skater: { tall: 2.5, at: 0.8, yaw: 0.5, up: 0.2, wide: 0.62 }, whole: { tall: 2.6, at: 0.9, yaw: 0.9, up: 0.16, wide: 0.62 }, feet: { tall: 1.25, at: 0.32, yaw: 0.85, up: 0.5, wide: 0.8 },
+  look: { tall: 2.5, at: 1.05, yaw: 0.5, up: 0.1, wide: 0.36 }, skater: { tall: 2.5, at: 0.8, yaw: 0.5, up: 0.2, wide: 0.62 }, whole: { tall: 2.6, at: 0.9, yaw: 0.9, up: 0.16, wide: 0.62 }, jump: { tall: 3.1, at: 1.15, yaw: 0.5, up: 0.12, wide: 0.62 }, feet: { tall: 1.25, at: 0.32, yaw: 0.85, up: 0.5, wide: 0.8 },
   board: { tall: 0.6, at: 0, yaw: 1.05, up: 0.42, wide: 1.75 }, deck: { tall: 0.6, at: 0, yaw: 1.2, up: 0.32, wide: 1.75 }, wheels: { tall: 0.5, at: -0.05, yaw: 1.15, up: 0.12, wide: 1.95 },
   trucks: { tall: 0.27, at: -0.05, yaw: 0.75, up: -0.32, wide: 1.1, near: true }, bushings: { tall: 0.17, at: -0.045, yaw: 0.8, up: -0.3, wide: 1.1, near: true },
 };
