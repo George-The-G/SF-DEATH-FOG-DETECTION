@@ -49,6 +49,7 @@ A level draws its ground twice: finely around the camera, and as large triangles
 - `tests/test_features.py` fails when the game reads a file that is in neither list, and when the generator names a single road.
 - City records (DataSF and the like) are one source of a step, never the only one: say what the open map, street photos or the laser survey give where there is no such record.
 - Example: speed humps. San Francisco reads the city's list (`tools/game/humps.py`); every other road gets those the laser survey shows and those the open map has (`tools/tracks/road_humps.py`). Shape, ride and paint are one piece of code (`game/world/humps.js`). What changes the ride goes in the level's worldId and to the online server (`server/cloud/files.mjs`).
+- Example: stop signs and traffic lights. San Francisco reads the city's lists (`tools/game/signs.py`), every other road the open map and street photos (`tools/tracks/road_signs.py`); one piece of code stands and draws them (`game/world/signs.js`). Where neither source has a stop sign, none is made up.
 - After each build `source/report.json` says for every step what came from measurements, what was placed by rule, and what is missing and why. The level tool shows it under "Beside the road".
 
 ## Adding an object

@@ -44,8 +44,8 @@ def is_signal(r):
     return bool(r.get("shape")) and r.get("type") in SIGNALS
 
 
-def heads(found, tf):
-    """Sightings -> one [x dm, z dm, facing in degrees from north, kind (2: high up, on an arm), tenths of sightings] per light, those seen most first."""
+def heads(found, tf, origin=(X0, Y0)):
+    """Sightings -> one [x dm, z dm, facing in degrees from north, kind (2: high up, on an arm), tenths of sightings] per light, those seen most first. tf: from degrees to metres; origin: the corner of the place in them."""
     pts, cells = [], defaultdict(list)
     for f in sorted(found, key=lambda f: f["id"]):
         kind = KINDS.get(f["object_value"].removeprefix("object--traffic-light--").rsplit("-", 1)[0], KINDS.get(f["object_value"].removeprefix("object--traffic-light--")))
@@ -54,7 +54,7 @@ def heads(found, tf):
         up = 0 if kind or "height" not in f else 1 if f["height"] > HIGH and f.get("pole", 0) <= POST else -1  # 0: not known, it goes with either
         x, y = tf.transform(*f["geometry"]["coordinates"])
         name = f["object_value"]
-        pts.append((x - X0, Y0 - y, f["aligned_direction"], kind, 0.4 if name.endswith("side") else 1.0, up))  # seen from the side its facing is a guess
+        pts.append((x - origin[0], origin[1] - y, f["aligned_direction"], kind, 0.4 if name.endswith("side") else 1.0, up))  # seen from the side its facing is a guess
         cells[int(pts[-1][0] // 4), int(pts[-1][1] // 4)].append(len(pts) - 1)
 
     def like(i):

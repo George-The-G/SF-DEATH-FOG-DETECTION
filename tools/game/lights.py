@@ -109,7 +109,7 @@ def box(geometry):
     return (*map(min, zip(*p)), *map(max, zip(*p))) if p else None
 
 
-def height(feature, seen, photos, at):
+def height(feature, seen, photos, at, spot=spot):
     """How high a light hangs over the ground, or None, and the photos that show it best: [(photo, box), ...]. Two measures that go wrong for different reasons, half of each:
     from the recorded places of light and camera, and from how big a light of known size looks."""
     x, z = spot(feature["geometry"])
@@ -153,14 +153,10 @@ def under(b, things):
     return best
 
 
-if __name__ == "__main__":
-    import mapbox_vector_tile  # noqa: F401  before anything is asked
-
-    signals = [r for r in rows(None, "ybh5-27n2") if is_signal(r)]
-    with ThreadPoolExecutor(6) as ex:
-        found = {f["id"]: f for page in ex.map(around, signals) for f in page}
+def add_heights(found, at, spot=spot):
+    """Give the drivers' lights among found (id -> feature) their "height". at: the ground (x, z) -> m; spot: a photo's or a light's geometry -> x, z. -> how many got one"""
     want = [i for i, f in found.items() if "general" in f["object_value"] and not f["object_value"].endswith("side") and (f.get("last_seen_at") or "") >= SINCE]
-    print(len(found), "lights around", len(signals), "signals; heights wanted of", len(want), flush=True)
+    print("heights wanted of", len(want), "of", len(found), "lights", flush=True)
 
     def sightings(i):
         return [(d["image"]["id"], d["geometry"]) for d in ask(f"{i}/detections", fields="image,geometry") if d.get("image")][:8]
@@ -173,9 +169,9 @@ if __name__ == "__main__":
     with ThreadPoolExecutor(8) as ex:
         pages = ex.map(lambda k: ask("images", image_ids=",".join(ids[k : k + 50]), fields=fields), range(0, len(ids), 50))
         photos = {m["id"]: m for page in pages for m in page}
-    at, show = ground(), {}
+    show = {}
     for i in want:
-        h, best = height(found[i], seen[i], photos, at)
+        h, best = height(found[i], seen[i], photos, at, spot)
         if h is not None:
             found[i]["height"] = h
             if h > HIGH and best:
@@ -190,5 +186,15 @@ if __name__ == "__main__":
         things = dict(zip(ids, ex.map(poles, ids)))
     for i, best in show.items():
         found[i]["pole"] = round(statistics.median(under(b, things[p]) for p, b in best), 2)
+    return sum("height" in f for f in found.values())
+
+
+if __name__ == "__main__":
+    import mapbox_vector_tile  # noqa: F401  before anything is asked
+
+    signals = [r for r in rows(None, "ybh5-27n2") if is_signal(r)]
+    with ThreadPoolExecutor(6) as ex:
+        found = {f["id"]: f for page in ex.map(around, signals) for f in page}
+    add_heights(found, ground())
     Path(sys.argv[1]).write_bytes(gzip.compress(json.dumps(list(found.values())).encode(), 9, mtime=0))
     print(sum(f.get("pole", 0) > POST for f in found.values()), "of them stand on a post", flush=True)

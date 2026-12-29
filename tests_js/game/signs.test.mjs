@@ -65,3 +65,9 @@ test('no arm through a house or too low over a higher street, no two posts on on
 test('an arm starts on the drivers\' right, also where the left is nearer', () => {
   const { o } = drivers(createSigns(crossing(), list({ heads: [[-40, -90, 180, 2, 40]] })).near(0, 0, 60)).find(({ l }) => l.over); assert.ok(o.x >= 6);
 });
+test('a sign from the open map is told its way in degrees; where no traffic knows lights they all flash', () => {
+  const w = crossing(); w.graph.nodeArm = new Array(8).fill(0); const posts = createSigns(w, { names: [''], stops: [[0, 60, 1, 0, 350]], signals: [], heads: [] }).near(0, 0, 60);
+  assert.equal(posts.length, 1); assert.ok(posts[0].tz < -0.9, 'for those who travel north, whatever its quarter says');
+  for (const { l } of drivers(createSigns(crossing(), list()).near(0, 0, 60))) assert.ok(l.rest === 1 || l.rest === 2);
+  assert.equal(w.signs.light, null);
+});

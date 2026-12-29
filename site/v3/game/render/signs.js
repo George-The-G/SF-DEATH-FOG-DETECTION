@@ -48,7 +48,7 @@ export function createSigns({ THREE, parent, world, quality = 'med' }) {
   let shown = '';
   function shine() {
     const t = performance.now(), flash = t % 1200 < 600; let s = flash ? 'a' : 'b';
-    for (const h of heads) { const { o } = h; const phase = !o.flash && world.signs.light ? world.signs.light(o.node, o.edge) : -1; h.on = o.flash ? (flash ? (o.flash === 2 ? 0 : 1) : -1) : phase < 0 ? -1 : SHOWS[phase]; s += h.on; }
+    for (const h of heads) { const { o } = h, blink = o.flash || (world.signs.light ? 0 : o.rest), phase = blink ? -1 : world.signs.light(o.node, o.edge); h.on = blink ? (flash ? (blink === 2 ? 0 : 1) : -1) : phase < 0 ? -1 : SHOWS[phase]; s += h.on; }
     if (s === shown) return; shown = s;
     for (const { o, at, on } of heads) if (o.walk) lamps.setColorAt(at, colour.setRGB(...(on === 2 ? WALK : on < 0 ? OFF : WAIT))); else for (let i = 0; i < 3; i++) { const [r, g, b] = LAMPS[i], k = i === on ? 1 : DARK; lamps.setColorAt(at + i, colour.setRGB(r * k, g * k, b * k)); }
     lamps.instanceColor.needsUpdate = true;
