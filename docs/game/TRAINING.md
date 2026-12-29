@@ -83,6 +83,10 @@ Measured 2026-12-29: ten trainings of 120 rounds from the weights of 8329f0a1, s
 
 Corners stay in the scores, because a later change of the physics could break them.
 
+### The training for real boards
+
+2026-12-29, five seeds with corner practice: 102 to 135 falls of 12,000, untrained 131. Seed 4 (105) went on, because the one with 102 fell more than twice as often after a U. Numbers: `spikes/controller/README.md`, "Fifth training". Trainings on faulty physics just before gained nothing: nearly all falls were between slides, where the trained part does nothing. So sort the untrained falls first (which moment, how far across), and train only when they lie in slides.
+
 ### What decides which version is used
 
 In this order, by the thread that trains (2026-12-29): falls in linked and low slides, slides past 95 degrees, Ryan's slides, plain carves, then the tests `player2`, `pose_bio` and `one_body`. The trainer's own cost hardly helps: it barely moves between versions that ride quite differently. About 3,600 rides are needed to tell close versions apart by falls.

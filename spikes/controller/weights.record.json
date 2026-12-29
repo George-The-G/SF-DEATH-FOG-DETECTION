@@ -1,0 +1,260 @@
+{
+ "what": "body",
+ "commit": "d6621f195a995ef603137b6c77940c2a0df40e41",
+ "data": [
+  {
+   "name": "corners of our roads",
+   "hash": "7bd122ebe822"
+  }
+ ],
+ "road": null,
+ "seed": 4,
+ "settings": {
+  "rounds": 120,
+  "from": "8a4d1e7d54b7",
+  "mix": "corners",
+  "code": "20fecdada1da",
+  "pairs": 40,
+  "slides": 24,
+  "sigma": 0.05,
+  "weights": "7f5d01baa65a"
+ },
+ "node": "v22.24.0",
+ "scores": [
+  {
+   "name": "corner, linked: past 95 degrees",
+   "value": 0.867,
+   "spread": [
+    0.507,
+    1.477
+   ],
+   "n": 1500,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "corner, linked: spirals after a knock",
+   "value": 3.067,
+   "spread": [
+    2.307,
+    4.066
+   ],
+   "n": 1500,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "corner, linked: would have fallen",
+   "value": 2.067,
+   "spread": [
+    1.46,
+    2.919
+   ],
+   "n": 1500,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "corner, one slide: past 95 degrees",
+   "value": 0.133,
+   "spread": [
+    0.037,
+    0.485
+   ],
+   "n": 1500,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "corner, one slide: spirals after a knock",
+   "value": 0.867,
+   "spread": [
+    0.507,
+    1.477
+   ],
+   "n": 1500,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "corner, one slide: would have fallen",
+   "value": 0.4,
+   "spread": [
+    0.183,
+    0.87
+   ],
+   "n": 1500,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "game, linked: past 95 degrees",
+   "value": 0.556,
+   "spread": [
+    0.302,
+    1.02
+   ],
+   "n": 1800,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "game, linked: slides that come",
+   "value": 72.653,
+   "spread": [
+    70.547,
+    74.662
+   ],
+   "n": 1800,
+   "unit": "%",
+   "better": "higher",
+   "set": "check"
+  },
+  {
+   "name": "game, linked: would have fallen",
+   "value": 1.167,
+   "spread": [
+    0.764,
+    1.777
+   ],
+   "n": 1800,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "game, low slide: past 95 degrees",
+   "value": 0,
+   "spread": [
+    0,
+    0.255
+   ],
+   "n": 1500,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "game, low slide: would have fallen",
+   "value": 0.8,
+   "spread": [
+    0.458,
+    1.393
+   ],
+   "n": 1500,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "game, plain carves: past his balance",
+   "value": 30.556,
+   "spread": [
+    23.618,
+    38.503
+   ],
+   "n": 144,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "game, plain carves: the board lets go",
+   "value": 9.722,
+   "spread": [
+    5.88,
+    15.658
+   ],
+   "n": 144,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "straight, linked: past 95 degrees",
+   "value": 0.533,
+   "spread": [
+    0.27,
+    1.049
+   ],
+   "n": 1500,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "straight, linked: spirals after a knock",
+   "value": 3,
+   "spread": [
+    2.25,
+    3.991
+   ],
+   "n": 1500,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "straight, linked: would have fallen",
+   "value": 1.733,
+   "spread": [
+    1.186,
+    2.528
+   ],
+   "n": 1500,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "straight, one slide: past 95 degrees",
+   "value": 0,
+   "spread": [
+    0,
+    0.255
+   ],
+   "n": 1500,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "straight, one slide: spirals after a knock",
+   "value": 1.2,
+   "spread": [
+    0.76,
+    1.889
+   ],
+   "n": 1500,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  },
+  {
+   "name": "straight, one slide: would have fallen",
+   "value": 0.4,
+   "spread": [
+    0.183,
+    0.87
+   ],
+   "n": 1500,
+   "unit": "%",
+   "better": "lower",
+   "set": "check"
+  }
+ ],
+ "scored": {
+  "check": {
+   "code": "88881c280f69",
+   "corners": "7bd122ebe822",
+   "rides": 3000
+  }
+ }
+}
