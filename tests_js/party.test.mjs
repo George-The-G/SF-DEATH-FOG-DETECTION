@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createSeats, layoutOf, shelf, aloneFor, furnish, KEYS } from '../site/v3/party_seats.js';
+import { createSeats, layoutOf, shelf, aloneFor, furnish, cellar, KEYS } from '../site/v3/party_seats.js';
 import { qrOf } from '../site/v3/party_qr.js';
 
 const box = (o = {}) => { const m = new Map(Object.entries(o)); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; }, m }; };
@@ -31,3 +31,9 @@ test('the QR code is the one another program makes', () => { // tests_js/party_q
   assert.throws(() => qrOf('x'.repeat(300)));
 });
 test('the game asks for its seat before any script of its own', () => { const html = readFileSync(new URL('../site/v3/index.html', import.meta.url), 'utf8'); assert.ok(html.indexOf('__party') > 0 && html.indexOf('__party') < html.indexOf('type="module"')); });
+test('a new party begins with the usual settings, and the others keep their skater', () => {
+  const real = box({ 'deathfog.me': '{"look":{"jacket":"rose"}}', 'party1.deathfog.me': '{"look":{"jacket":"teal"}}', 'party1.x': '1', 'party2.deathfog.me': 'mine', 'party2.x': '1' }), one = shelf(real, 'party1.', aloneFor(1)), two = shelf(real, 'party2.', aloneFor(2));
+  furnish(one, 1, 'rose'); assert.equal(JSON.parse(one.getItem('deathfog.me')).look.jacket, 'teal'); furnish(one, 1, 'rose', true); furnish(two, 2, 'rose', true);
+  assert.equal(JSON.parse(one.getItem('deathfog.me')).look.jacket, 'rose'); assert.equal(one.length, 0); assert.equal(two.getItem('deathfog.me'), 'mine'); assert.equal(two.getItem('x'), null);
+});
+test('clips of a seat have a database of their own', async () => { const seen = [], c = cellar({ open: (...a) => seen.push(a), databases: async () => [{ name: 'a' }, { name: 'party2.b' }] }, 'party2.'); c.open('clips', 3); c.open('clips'); assert.deepEqual(seen, [['party2.clips', 3], ['party2.clips']]); assert.deepEqual(await c.databases(), [{ name: 'b' }]); });

@@ -33,13 +33,18 @@ export function shelf(real, name, alone = () => false) {
   };
 }
 
+/// The browser's database with names of its own, so that clips saved in a party don't push out the usual ones.
+export const cellar = (idb, name) => ({ open: (n, ...v) => idb.open(name + n, ...v), deleteDatabase: (n) => idb.deleteDatabase(name + n), cmp: (a, b) => idb.cmp(a, b), databases: async () => (await idb.databases()).filter((d) => d.name.startsWith(name)).map((d) => ({ ...d, name: d.name.slice(name.length) })) });
+
 /** What is a player's own: the skater, the name, where they last stood. The first player is whoever uses this browser anyway, so their skater and name shine through. */
 const OWN = ['deathfog.me', 'deathfog.name'], PLACE = ['deathfog.trail', 'deathfog.reloads', 'deathfog.online'];
 export const aloneFor = (n) => (k) => PLACE.includes(k) || (n > 1 && OWN.includes(k));
 
 const TOPS = ['orange', 'teal', 'rose', 'violet'];
 /// Before a seat's game loads: no place to go back to, a name, and a top nobody else has by default. first: what the first player wears.
-export function furnish(box, n, first = 'orange') {
+/// fresh: a new party. What the last one left goes, or it would hide the usual settings for good; the others keep their skater and name, the first player is again who they are outside.
+export function furnish(box, n, first = 'orange', fresh = false) {
+  if (fresh) for (const k of Array.from({ length: box.length }, (_, i) => box.key(i))) if (n < 2 || !OWN.includes(k)) box.removeItem(k);
   box.removeItem('deathfog.trail'); if (n < 2) return;
   if (box.getItem('deathfog.name') === null) box.setItem('deathfog.name', `Player ${n}`);
   if (box.getItem('deathfog.me') === null) box.setItem('deathfog.me', JSON.stringify({ v: 1, look: { jacket: TOPS.filter((t) => t !== first)[n - 2] } }));

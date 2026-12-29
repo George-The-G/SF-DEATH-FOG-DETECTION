@@ -1,15 +1,14 @@
 /* The split screen on one computer (beta): up to four copies of the game in one page, a controller each, all in one crew online. Every copy is the whole page of the game, unchanged, in a frame of its own;
    it asks window.__party at its start (index.html), and sit() gives it the browser as its player should see it: their controller, their settings, their share of the sound. Friends elsewhere join by the crew's link.
    Guide: docs/game/SPLIT_SCREEN.md. */
-import { createSeats, layoutOf, LAYOUTS, KEYS, shelf, aloneFor, furnish } from './party_seats.js';
+import { createSeats, layoutOf, LAYOUTS, KEYS, shelf, cellar, aloneFor, furnish } from './party_seats.js';
 import { qrOf, qrPath } from './party_qr.js';
 import { newCrew, crewLink } from './game/net/invite.js';
 import { touched, pressed, PADS } from './game/ui/pad.js';
 
 const $ = (id) => document.getElementById(id), KEPT = 'deathfog.party', LONG = 800, SHOWN = 2500, TAP = 200, GUIDE = 16; // ms Menu is held for the panel; ms the Party button stays after the mouse has moved; ms a short press of Menu lasts for the game
 const kept = (() => { try { return JSON.parse(sessionStorage.getItem(KEPT)) || {}; } catch { return {}; } })(), code = kept.code || newCrew(), link = crewLink(new URL('./?beta=1', location.href).href, code);
-if (!/^(localhost|127\.0\.0\.1|deathfog-beta\..*)$/.test(location.hostname) && new URLSearchParams(location.search).get('beta') !== '1') location.replace('./'); // on trial: beta only
-const seats = createSeats(), was = new Map(), held = new Map(), tapped = new Map(), hushed = new Set(); // was: what is down on each controller; held: since when its Menu button is; tapped: until when the game sees a short press of it; hushed: controllers whose buttons mean nothing to the game until they are let go
+const seats = createSeats(), was = new Map(), held = new Map(), tapped = new Map(), outs = new Map(), hushed = new Set(); // was: what is down on each controller; held: since when its Menu button is; outs: since when B is held in the panel; tapped: until when the game sees a short press of it; hushed: controllers whose buttons mean nothing to the game until they are let go
 let shape = LAYOUTS.some((l) => l[0] === kept.shape) ? kept.shape : 'grid', open = true, on = false, hide = 0, said = '';
 const keep = () => { try { sessionStorage.setItem(KEPT, JSON.stringify({ code, shape })); } catch { /* blocked: a reload begins a new crew */ } }; keep();
 const pads = () => { try { return [...navigator.getGamepads()].filter((g) => g && g.connected !== false && g.mapping === 'standard'); } catch { return []; } };
@@ -22,7 +21,9 @@ const asSeen = (g, calls) => { const down = performance.now() < (tapped.get(g.in
 function sit(win) {
   const seat = seats.list.find((s) => s.frame && s.frame.contentWindow === win); if (!seat) return; const { n } = seat;
   const box = store(win, 'localStorage', `party${n}.`, aloneFor(n)); store(win, 'sessionStorage', `party${n}.`, () => true);
-  if (box) try { let first; try { first = JSON.parse(localStorage.getItem('party1.deathfog.me') || localStorage.getItem('deathfog.me')).look.jacket; } catch { /* never dressed */ } furnish(box, n, first); } catch { /* full or blocked: they look alike */ }
+  if (box) try { let first; try { first = JSON.parse(localStorage.getItem('deathfog.me')).look.jacket; } catch { /* never dressed */ } furnish(box, n, first, !seat.furnished); seat.furnished = true; } catch { /* full or blocked: they look alike */ }
+  try { const idb = window.indexedDB, own = idb && cellar(idb, `party${n}.`); if (own) Object.defineProperty(win, 'indexedDB', { configurable: true, get: () => own }); } catch { /* blocked: no clips */ }
+  pointing(win, seat);
   Object.defineProperty(win.navigator, 'getGamepads', { configurable: true, value: () => { const l = [], { who } = seat; if (typeof who === 'number' && !open && !hushed.has(who)) { const g = navigator.getGamepads()[who]; if (g) l[who] = asSeen(g, win.document.body?.dataset.dfPad === '' && performance.now() % 400 < 200); } return Array.from(l, (g) => g || null); } });
   win.__seat = { n, ratio: () => Math.min(devicePixelRatio, 1.25) }; // four pictures on one graphics card: fewer pixels each than the page alone takes (streetRatio in app.js)
   const Ctx = win.AudioContext; seat.gains = [];
@@ -30,6 +31,16 @@ function sit(win) {
     constructor(...a) { super(...a); this.knob = this.createGain(); this.knob.connect(super.destination); seat.gains.push(this.knob.gain); loud(); }
     get destination() { return this.knob || super.destination; }
   };
+}
+/// The page has one keyboard focus, and it belongs to who plays with the keys. In a controller's frame the game's menus point at a button in name only: the frame says it is the active one, and it is drawn as such.
+function pointing(win, seat) {
+  const doc = win.document, H = win.HTMLElement.prototype, { focus, blur } = H, real = Object.getOwnPropertyDescriptor(win.Document.prototype, 'activeElement').get, writes = (el) => el.matches('input[type="text"]'); let at = null;
+  const point = (el) => { if (at === el) return; at?.classList.remove('seat-at'); at = el; el?.classList.add('seat-at'); }, style = doc.createElement('style');
+  style.textContent = '.seat-at { outline: 3px solid var(--ui-ink) !important; outline-offset: 3px; } #worldbtn, .cl-back, .cl-out { display: none !important; }'; doc.documentElement.append(style); // the ways out to the maps: no controller works there
+  H.focus = function (o) { if (seat.who === KEYS || writes(this)) { point(null); focus.call(this, o); return; } if (!this.isConnected) return; point(this); if (!o?.preventScroll) this.scrollIntoView({ block: 'nearest' }); this.dispatchEvent(new win.FocusEvent('focusin', { bubbles: true })); };
+  H.blur = function () { if (at === this) point(null); blur.call(this); };
+  doc.addEventListener('focusin', (e) => { if (e.isTrusted) point(null); }, true); // a click
+  Object.defineProperty(doc, 'activeElement', { configurable: true, get: () => (at?.isConnected ? at : real.call(doc)) });
 }
 const loud = () => { for (const s of seats.list) for (const g of s.gains || []) g.value = 1 / Math.sqrt(seats.list.length); };
 window.__party = { sit };
@@ -41,8 +52,12 @@ function fit() {
 }
 function show(seat) {
   if (seat.view) return; const view = seat.view = document.createElement('div'), f = seat.frame = document.createElement('iframe'), note = seat.note = document.createElement('p'); view.className = 'view'; note.hidden = true;
-  f.title = `Player ${seat.n}`; f.allow = 'autoplay; fullscreen; gamepad; clipboard-write; screen-wake-lock'; view.append(f, note); $('views').append(view); fit(); f.src = link; // on the page and in its place first: a game that starts without a size draws nothing
+  f.title = `Player ${seat.n}`; f.allow = 'autoplay; fullscreen; gamepad; clipboard-write; screen-wake-lock'; view.append(f, note); $('views').append(view); fit(); seat.furnished = seat.landed = false; f.src = link; // on the page and in its place first: a game that starts without a size draws nothing
 }
+/// A copy that has left the game, for another page or for the city's map, where no controller works, is opened again: it lands next to the others.
+function mind() { for (const s of seats.list) { const w = s.frame?.contentWindow; let st = ''; try { st = w.__dbg?.city?.state || ''; } catch { /* another site */ } if (st === 'street') s.landed = true; else if (st === 'above' && s.landed) again(s); } }
+const again = (s) => { s.landed = false; s.frame.src = link; };
+setInterval(mind, 1000);
 function drop(seat) { seat.view?.remove(); seat.view = seat.frame = null; seats.leave(seat); fit(); }
 const toKeys = () => { const s = seats.of(KEYS); if (s?.frame && !open) s.frame.contentWindow.focus(); };
 /// Browsers let a page sound only after a click or a key, and the copies hear of those only in their own frame.
@@ -53,17 +68,18 @@ setInterval(wake, 3000);
 const nameOf = (s) => (s.who === null ? 'Controller lost. Press A on one to go on' : s.who === KEYS ? 'Keyboard' : `Controller ${s.who + 1}`);
 function draw() {
   $('panel').hidden = !open; $('open').hidden = open; const { list } = seats;
-  $('seats').replaceChildren(...[1, 2, 3, 4].map((n) => { const s = list.find((q) => q.n === n), li = document.createElement('li'), b = document.createElement('b'), t = document.createElement('span'); b.textContent = `Player ${n}`; t.textContent = s ? nameOf(s) : 'Press A to join'; li.append(b, t); return li; }));
+  $('seats').replaceChildren(...[1, 2, 3, 4].map((n) => { const s = list.find((q) => q.n === n), li = document.createElement('li'), b = document.createElement('b'), t = document.createElement('span'); b.textContent = `Player ${n}`; t.textContent = s ? nameOf(s) : 'Press A to join'; li.append(b, t); if (s) { const out = document.createElement('button'); out.type = 'button'; out.textContent = 'Leave'; out.setAttribute('aria-label', `Player ${n} leaves`); out.onclick = () => { quit(s); $('go').focus(); }; li.append(out); } return li; }));
   for (const b of $('shapes').children) b.setAttribute('aria-pressed', String(b.dataset.id === shape));
   $('say').textContent = said || (on ? 'The game goes on while this is open, without your controllers.' : 'Press A on each controller, or Enter for the keyboard.');
   $('go').textContent = on ? 'Back to the game' : 'Start'; $('go').disabled = !list.length; $('end').hidden = !on;
-  $('keys').textContent = `Left or right changes the layout, Menu ${on ? 'goes back to the game' : 'starts, B gives up a place'}. While you skate, hold Menu to come back here. A new controller joins with A at any time.`;
+  $('keys').textContent = `Left or right changes the layout, Menu ${on ? 'goes back to the game' : 'starts'}. ${on ? 'Hold B' : 'B'} or, on the keyboard, Backspace gives up a place. While you skate, hold Menu to come back here. A new controller joins with A at any time.`;
   for (const s of list) if (s.note) { s.note.hidden = s.who !== null; s.note.textContent = 'Controller lost. Press A on one to go on'; }
 }
 function choose(id) { shape = id; keep(); fit(); draw(); }
 function toPanel() { open = true; said = ''; draw(); $('go').focus(); }
 function toGame() { if (!seats.list.length) return; open = false; on = true; said = ''; for (const g of pads()) hushed.add(g.index); seats.list.forEach(show); draw(); toKeys(); wake(); }
 function finish() { for (const s of [...seats.list]) drop(s); on = false; open = true; said = ''; draw(); }
+function quit(seat) { drop(seat); said = ''; if (on && !seats.list.length) finish(); else draw(); }
 function join(who) { const got = seats.press(who); if (!got) return; if (typeof who === 'number') hushed.add(who); if (!open) show(got.seat); else if (on) said = `Player ${got.seat.n} is in.`; draw(); toKeys(); }
 
 for (const [id, name] of LAYOUTS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = id; b.textContent = name; b.onclick = () => choose(id); $('shapes').append(b); }
@@ -72,7 +88,7 @@ $('copy').onclick = () => navigator.clipboard.writeText(link).then(() => { $('co
 { const q = qrOf(link), s = $('code'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', `-4 -4 ${q.length + 8} ${q.length + 8}`); s.setAttribute('shape-rendering', 'crispEdges'); path.setAttribute('d', qrPath(q)); s.append(path); }
 addEventListener('keydown', (e) => {
   if (e.repeat) return; if (!open) { if (e.code === 'Escape') toPanel(); return; } const plain = !e.target.closest?.('button');
-  if (e.code === 'Enter' && !seats.of(KEYS) && (plain || e.target === $('go'))) { e.preventDefault(); join(KEYS); } else if (e.code === 'Enter' && plain) toGame(); else if (e.code === 'Escape' && on) toGame();
+  if (e.code === 'Enter' && !seats.of(KEYS) && (plain || e.target === $('go'))) { e.preventDefault(); join(KEYS); } else if (e.code === 'Backspace' && seats.of(KEYS)) quit(seats.of(KEYS)); else if (e.code === 'Enter' && plain) toGame(); else if (e.code === 'Escape' && on) toGame();
 });
 /* the button for the mouse: over the views only while it moves. The frames get the mouse, so they are asked too */
 const near = () => { $('open').classList.add('near'); clearTimeout(hide); hide = setTimeout(() => $('open').classList.remove('near'), SHOWN); };
@@ -85,8 +101,10 @@ function look(now) {
     const k = g.index, down = touched(g), fresh = down & ~(was.get(k) ?? down), hit = (b) => !!(fresh & (1 << b)); was.set(k, down); if (!down) hushed.delete(k); // what is down when it is first seen is no press, except A, with which a browser shows a controller at all
     if (hit(PADS.A) || (!seats.of(k) && pressed(g.buttons[PADS.A]) && !hushed.has(k))) { if (!seats.of(k)) { join(k); continue; } }
     if (!seats.of(k)) continue; const menu = pressed(g.buttons[PADS.MENU]);
-    if (open) { if (hit(PADS.MENU)) toGame(); else if (hit(14) || hit(15)) choose(shape === 'side' ? 'grid' : 'side'); else if (hit(PADS.B) && !on) { seats.leave(seats.of(k)); draw(); } held.delete(k); } else if (hushed.has(k)) held.delete(k); else if (!menu) { if (held.delete(k)) tapped.set(k, performance.now() + TAP); } else if (!held.has(k)) held.set(k, now); else if (now - held.get(k) > LONG) { held.delete(k); toPanel(); }
+    if (open) { if (hit(PADS.MENU)) toGame(); else if (hit(14) || hit(15)) choose(shape === 'side' ? 'grid' : 'side'); else if (hit(PADS.B)) { if (on) outs.set(k, now); else quit(seats.of(k)); } else if (!pressed(g.buttons[PADS.B])) outs.delete(k); else if (now - outs.get(k) > LONG) { outs.delete(k); quit(seats.of(k)); } held.delete(k); } else if (hushed.has(k)) held.delete(k); else if (!menu) { if (held.delete(k)) tapped.set(k, performance.now() + TAP); } else if (!held.has(k)) held.set(k, now); else if (now - held.get(k) > LONG) { held.delete(k); toPanel(); }
   }
 }
-$('views').addEventListener('load', (e) => { try { e.target.contentWindow.addEventListener('mousemove', near); } catch { /* another page */ } }, true);
+$('views').addEventListener('load', (e) => {
+  const s = seats.list.find((q) => q.frame === e.target); try { const w = e.target.contentWindow; w.addEventListener('mousemove', near); if (s && !w.__seat && w.location.href !== 'about:blank') again(s); } catch { /* another site */ if (s) again(s); }
+}, true);
 draw(); requestAnimationFrame(look); window.__ready = true;
