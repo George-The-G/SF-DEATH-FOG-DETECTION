@@ -105,6 +105,6 @@ function look(now) {
   }
 }
 $('views').addEventListener('load', (e) => {
-  const s = seats.list.find((q) => q.frame === e.target); try { const w = e.target.contentWindow; w.addEventListener('mousemove', near); if (s && !w.__seat && w.location.href !== 'about:blank') again(s); } catch { /* another site */ if (s) again(s); }
+  const s = seats.list.find((q) => q.frame === e.target); if (s) s.landed = false; /* it may load itself again, and passes the map on its way down */ try { const w = e.target.contentWindow; w.addEventListener('mousemove', near); if (s && !w.__seat && w.location.href !== 'about:blank') again(s); } catch { /* another site */ if (s) again(s); }
 }, true);
 draw(); requestAnimationFrame(look); window.__ready = true;

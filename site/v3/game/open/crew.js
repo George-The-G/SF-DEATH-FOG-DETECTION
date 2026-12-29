@@ -40,7 +40,7 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
   const called = () => { for (const [id, c] of calls) if (now() - c.at > OLD || (c.free && now() - c.free > CALLED) || !who().has(id)) calls.delete(id); return calls; };
 
   /// Next to a friend: a little uphill of them, rolling down to them. When several come, they do not land in one another; those on one screen (party.js) come at the same moment, before they know of each other, so they go by their seats.
-  const spot = (id) => { const at = there(id); return at ? besideOf(world, at, SPOT + GAP * (win.__seat ? Math.max(0, win.__seat.n - 2) : [...who().keys()].filter((o) => o !== id && o < net().player).length)) : null; };
+  const spot = (id) => { const at = there(id); return at ? besideOf(world, at, SPOT + GAP * (win.__seat ? win.__seat.n - 1 : [...who().keys()].filter((o) => o !== id && o < net().player).length)) : null; };
   function goTo(id) { const q = spot(id); if (!q) { hud.toast(net()?.onMap(id) ? `${nameOf(id)} is looking at the map` : 'No sign of them on the street yet'); return false; } late.delete(id); go.to(q); calls.delete(id); hud.toast(`${nameOf(id)} is just ahead`, 'good'); return true; }
   const accept = (id) => { asks.delete(id); fresh = false; net()?.acceptParty(id); };
 
