@@ -5,6 +5,7 @@ import { ENTITY_SCALE, VIEW_EX } from './scale.js';
 import { SIDEWALK_M, KERB_M } from '../world/roads.js';
 import { buildRails, buildStairs } from './stairs.js';
 import { buildHump } from './humps.js';
+import { buildTracks } from './rails.js';
 import { APRON, FLARE, PARAPET, WALL_W, isFree, rise as riseOf, walkWidth } from '../world/walks.js';
 import { createBarriers, nearBarrier } from './barriers.js';
 import { ROOT } from '../world/build.js';
@@ -16,7 +17,7 @@ const KERB = KERB_M, SKIRT = 2.2, DECK = 1.3, PAD_SEG = 28; // kerb height, skir
 
 // @sec: shading
 const VS_HEAD = `
-  attribute vec4 aA; attribute vec4 aB; attribute vec2 aPad; attribute vec4 aSpot;
+  attribute vec4 aA; attribute vec4 aB; attribute vec2 aPad; attribute vec4 aSpot; uniform float uNear;
   varying vec4 vA; varying vec4 vB; varying vec2 vPad; varying vec2 vWet; varying vec3 vW;${weatherGLSL}`;
 const FS_HEAD = `
   varying vec4 vA; varying vec4 vB; varying vec2 vPad; varying vec2 vWet; varying vec3 vW;
@@ -53,7 +54,11 @@ const FS_PAINT = `
     col = mix(col, vec3(.78, .8, .82), white * wear); col = mix(col, vec3(.78, .55, .1), yellow * wear);
   }
   if (hw > 0.) col *= 1. - .22 * smoothstep(hw - .7, hw, abs(lat)) * smoothstep(0., 1.5, d);                          // gutter, not across a junction
-  if (hw < -3.5) col = vec3(.21, .155, .105) * (.82 + .34 * grain);                                                     // creosote timber guardrail posts
+  if (hw < -4.5) {                                                                                                      // Muni rails (render/rails.js): lat 0 to 1 across, from the outer edge of the rail to the inner edge of its groove, or across the steel with the cable's slot
+    float w = max(fwidth(lat), .001), dark = vA.w > .5 ? clamp((min(lat + w * .5, .64) - max(lat - w * .5, .36)) / w, 0., 1.) : clamp((lat + w * .5 - .6) / w, 0., 1.);
+    col = mix(mix(vec3(.37, .365, .36) * (.9 + .2 * grain), vec3(.045), dark), col * .8, .75 * smoothstep(.05, .5, px)); // far away they sink into the street, or they would sparkle
+  }
+  else if (hw < -3.5) col = vec3(.21, .155, .105) * (.82 + .34 * grain);                                                     // creosote timber guardrail posts
   else if (hw < -2.5) {
     float rib = sin(vA.x * 9.4248);                                                                                      // corrugated W-beam horizontal groove across beam height (-1..1)
     float shade = .84 + .24 * rib + .16 * grain;
@@ -79,7 +84,7 @@ function makeMaterial(THREE, uniforms, map, humps = false) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, map ? map.uniforms : {});
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + VS_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n  vA = aA; vB = aB; vPad = aPad; vWet = street(aSpot.xyz, false); vW = position;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z += projectionMatrix[3].z * aSpot.w * (.008 + .0003 * gl_Position.w) / max(gl_Position.w, 1.);'); // where streets lie over each other, the same one always wins
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z += projectionMatrix[3].z * aSpot.w * (.008 + .0003 * gl_Position.w) / max(gl_Position.w, uNear);'); // where streets lie over each other, the same one always wins
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + FS_HEAD).replace('#include <color_fragment>', FS_PAINT)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  if (vA.z < 0.' + (humps ? ' || cameraPosition.y > vW.y' : '') + ') normal = normalize(vNormal);') // kerbs, skirts and end caps are lit alike from both sides, and where a city has speed humps so is their far side, which peeks over the top
       .replace('#include <opaque_fragment>', map ? map.glsl.mix + FS_WET.replace('#include <opaque_fragment>', '  outgoingLight = mix(outgoingLight, mapped, uMap);\n  #include <opaque_fragment>') : FS_WET);
@@ -114,7 +119,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   const bStyle = world && world.biome && world.biome.under ? world.biome.under.style : '';
   const forestAmt = bStyle === 'redwood_forest' ? 1.0 : bStyle === 'coastal_moist' ? 0.5 : 0.0;
   let Q = QUALITY[quality] || QUALITY.med;
-  const uniforms = { uPaint: { value: 1 }, uRural: { value: rural ? 1 : 0 }, uForest: { value: forestAmt }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, weather = far ? far.weather : createStreetWeather({ THREE, graph: g }), mat = makeMaterial(THREE, { ...uniforms, ...weather.uniforms }, map, !!world.humps); let file = null;
+  const uniforms = { uNear: { value: world.rails ? 6 : 1 } /* m: nearer than this the shift between streets that lie over each other does not grow; with 1 a large triangle that begins at the camera is pulled over the rails that lie on it */, uPaint: { value: 1 }, uRural: { value: rural ? 1 : 0 }, uForest: { value: forestAmt }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, weather = far ? far.weather : createStreetWeather({ THREE, graph: g }), mat = makeMaterial(THREE, { ...uniforms, ...weather.uniforms }, map, !!world.humps); let file = null;
   const P = {}, tiles = [];
   const height = (x, z, tx, tz, hint) => { const r = road.at(x, z, tx, tz, hint); return Math.abs(r.y - hint) < 1.2 && r.found ? r : null; };
 
@@ -168,6 +173,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       for (let i = 0; i < PAD_SEG; i++) { const t = i / PAD_SEG * Math.PI * 2, r = rim(n, Math.cos(t), Math.sin(t)), dx = r * Math.cos(t), dz = r * Math.sin(t); M.vert(x + dx, (y + gx * dx + gz * dz) * VIEW_EX, z + dz, gx, gz, ZERO4, ZERO4, ZERO2, e, s, spot(dx, dz), 4); }
       for (let i = 0; i < PAD_SEG; i++) M.idx.push(c, c + 1 + (i + 1) % PAD_SEG, c + 1 + i);
     }
+    if (world.rails) buildTracks(M, world.rails.of(T.first, T.count), world, T.first, T.count, T.nodes);
     return M.mesh(THREE, mat);
   }
 
@@ -259,13 +265,13 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       }
     };
     /// How high the kerb is on a strip this wide: a crack between two roadways is paved over, a median has its kerb.
-    const rise = (w) => kerbH * riseOf(w);
-    /// One stretch of kerb face, sidewalk (or sloped rural dirt shoulder) and skirt between two cross-sections of [inner x z y, outer x z y, width].
+    const part = (c, outer = false) => (outer && c[9] !== undefined ? c[9] : c[8] === undefined ? riseOf(c[6]) : c[8]); // as walks.js has it, none where a track runs
+    /// One stretch of kerb face, sidewalk (or sloped rural dirt shoulder) and skirt between two cross-sections of [inner x z y, outer x z y, width, room for a guardrail, part of the kerb that is there, the same at the outer edge if it differs].
     /// marks: driveways here, as [s, how much the kerb is cut] from s0 to s1. Only the kerb and the apron behind it get corners there; the rest of the sidewalk stays in one piece.
     const strip = (c0, c1, e, s0, s1, flipSide, marks = null) => {
       const v = [], paved = c0[6] < 0.45 && c1[6] < 0.45, face = (i, j, n) => { if (!flipSide) M.idx.push(v[i], v[j], v[i + n], v[i + n], v[j], v[j + n]); else M.idx.push(v[i], v[i + n], v[j], v[j], v[i + n], v[j + n]); };
       for (const [c, s] of [[c0, s0], [c1, s1]]) {
-        const up = rise(c[6]) * VIEW_EX, yi = c[2] * VIEW_EX, yo = (c[5] + dropOut * c[6] / W) * VIEW_EX, f = marks ? Math.min(0.98, APRON / Math.max(0.1, c[6])) : 0;
+        const up = kerbH * part(c) * VIEW_EX, yi = c[2] * VIEW_EX, yo = (c[5] + dropOut * c[6] / W + kerbH * (part(c, true) - part(c))) * VIEW_EX, f = marks ? Math.min(0.98, APRON / Math.max(0.1, c[6])) : 0;
         A[1] = s; A[0] = f * c[6]; const T = paved ? ZERO4 : A; if (!marks) v.push(M.vert(c[0], yi - 0.05, c[1], 0, 0, T, ZERO4, ZERO2, e, s)); v.push(M.vert(c[0] + f * (c[3] - c[0]), yi + f * (yo - yi) + up, c[1] + f * (c[4] - c[1]), 0, 0, T, ZERO4, ZERO2, e, s));
         A[0] = c[6]; v.push(M.vert(c[3], yo + up, c[4], 0, 0, T, ZERO4, ZERO2, e, s));
         v.push(M.vert(c[3], yo + up, c[4], 0, 0, S, ZERO4, ZERO2, e, s), M.vert(c[3], yo - hem(c[3], c[4], c[5]) * VIEW_EX, c[4], 0, 0, S, ZERO4, ZERO2, e, s));
@@ -273,14 +279,14 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       for (const [a, b] of marks ? [[0, 1], [2, 3]] : [[0, 1], [1, 2], [3, 4]]) face(a, b, marks ? 4 : 5);
       if (!marks) return; v.length = 0;
       for (const [s, cut] of marks) {
-        const t = (s - s0) / (s1 - s0 || 1), c = c0.map((q, k) => (k < 7 ? q + t * (c1[k] - q) : 0)), r = riseOf(c[6]), yi = c[2] * VIEW_EX, yo = c[5] * VIEW_EX, f = Math.min(0.98, APRON / Math.max(0.1, c[6])), lip = walks.heightAt(0, r, cut) * VIEW_EX;
+        const t = (s - s0) / (s1 - s0 || 1), c = c0.map((q, k) => (k < 7 ? q + t * (c1[k] - q) : 0)), r = c0[8] === undefined ? riseOf(c[6]) : c0[8] + t * (c1[8] - c0[8]), yi = c[2] * VIEW_EX, yo = c[5] * VIEW_EX, f = Math.min(0.98, APRON / Math.max(0.1, c[6])), lip = walks.heightAt(0, r, cut) * VIEW_EX;
         A[1] = s; A[0] = 0; A[3] = cut; const T = paved ? ZERO4 : A; v.push(M.vert(c[0], yi - 0.05, c[1], 0, 0, T, ZERO4, ZERO2, e, s), M.vert(c[0], yi + lip, c[1], 0, 0, T, ZERO4, ZERO2, e, s)); A[0] = f * c[6]; v.push(M.vert(c[0] + f * (c[3] - c[0]), yi + f * (yo - yi) + r * kerbH * VIEW_EX, c[1] + f * (c[4] - c[1]), 0, 0, T, ZERO4, ZERO2, e, s)); A[3] = 0;
       }
       for (let k = 0; k < marks.length - 1; k++) { face(3 * k, 3 * k + 1, 3); face(3 * k + 1, 3 * k + 2, 3); }
     };
     /// Close the open end of a sidewalk.
     const cap = (c, e, s) => {
-      const up = rise(c[6]) * VIEW_EX, yi = c[2] * VIEW_EX, yo = (c[5] + dropOut * c[6] / W) * VIEW_EX, q = (x, y, z) => M.vert(x, y, z, 0, 0, S, ZERO4, ZERO2, e, s);
+      const up = kerbH * part(c) * VIEW_EX, yi = c[2] * VIEW_EX, yo = (c[5] + dropOut * c[6] / W + kerbH * (part(c, true) - part(c))) * VIEW_EX, q = (x, y, z) => M.vert(x, y, z, 0, 0, S, ZERO4, ZERO2, e, s);
       const a = q(c[0], yi - hem(c[0], c[1], c[2]) * VIEW_EX, c[1]), b = q(c[0], yi + up, c[1]), d = q(c[3], yo + up, c[4]), f = q(c[3], yo - hem(c[3], c[4], c[5]) * VIEW_EX, c[4]); M.idx.push(a, b, d, a, d, f);
     };
     for (let e = T.first; e < T.first + T.count; e++) {
@@ -294,6 +300,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         stations.push(sNext); bend.push(true);
       }
       if (stations[stations.length - 1] < len - 1e-3) { stations.push(len); bend.push(true); }
+      if (walks) for (const s of walks.bends(e)) { let i = stations.findIndex((q) => q > s - 0.01); if (i < 0) i = stations.length; if (Math.abs(stations[i] - s) < 0.01) bend[i] = true; else { stations.splice(i, 0, s); bend.splice(i, 0, true); } } // where the kerb goes down for a track
       const full = bridge ? Math.min(W, 0.8) : W;
       for (const side of [-1, 1]) {
         const line = []; for (let p = p0; p < p1; p++) { const q = Math.min(p, p1 - 2), L = g.ps[q + 1] - g.ps[q] || 1, lat = side * hw, y = g.py[p] + lat * g.pbank[p], r = height(g.px[p] + lat * road.mx[p], g.pz[p] + lat * road.mz[p], (g.px[q + 1] - g.px[q]) / L, (g.pz[q + 1] - g.pz[q]) / L, y); line.push(r ? r.y : y); } // the edge of the asphalt as buildRoad draws it
@@ -308,6 +315,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
           road.along(e, s, side * hw, P); const c = [P.x, P.z, P.y, 0, 0, 0, w], wide = w || full; road.along(e, s, side * (hw + wide), P); c[3] = P.x; c[4] = P.z; c[5] = P.y;
           if (!bridge) { const r = height(c[3], c[4], P.tx, P.tz, P.y); if (r) c[5] = r.y; c[2] = edgeY(s); } // twin roadways at different heights are blended into each other, the kerb goes along
           if (wantRails) { const f = (2 * w + 0.2) / wide; c[7] = w >= full * 0.85 || (w > 0.3 && road.twin(c[0] + (c[3] - c[0]) * f, c[1] + (c[4] - c[1]) * f, P.tx, P.tz, P.y)); } // room for a rail: also over a lower roadway
+          if (walks) c[8] = walks.raised(e, s, side, w);
           secs.push(c); ss.push(s);
           if (last) {
             const ok = last[6] > 0 && w > 0; openSeg.push(last[7] && c[7]);
@@ -374,7 +382,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         const p = O[i % K], a = O[(i + K - 1) % K] || p, b = O[(i + 1) % K] || p; if (!p) { if (on) cap(last, e, l); on = false; last = null; continue; }
         const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[1] - a[1]) / d, nz = (a[0] - b[0]) / d, ox = p[0] + nx * W, oz = p[1] + nz * W;
         if (road.twin(x + ox, z + oz, nz, -nx, y + gx * ox + gz * oz)) { if (on) cap(last, e, l); on = false; last = null; continue; } // the wall of the street beside it goes on here
-        const q = [x + p[0], z + p[1], y + gx * p[0] + gz * p[1], x + ox, z + oz, y + gx * ox + gz * oz, W, p[2]], h = height(q[3], q[4], 0, 0, q[5]); if (h) q[5] = h.y; let made = false;
+        const q = [x + p[0], z + p[1], y + gx * p[0] + gz * p[1], x + ox, z + oz, y + gx * ox + gz * oz, W, p[2]], h = height(q[3], q[4], 0, 0, q[5]); if (h) q[5] = h.y; if (walks) { q[8] = walks.corner(q[0], q[1]); q[9] = walks.corner(q[3], q[4]); } let made = false;
         if (last) {
           const mx = (last[0] + q[0]) / 2, mz = (last[1] + q[1]) / 2, ux = (last[3] + q[3]) / 2 - mx, uz = (last[4] + q[4]) / 2 - mz, at = (f) => free(mx + ux * f, mz + uz * f, q[2]), dl = Math.hypot(q[0] - last[0], q[1] - last[1]);
           if (at(0.12) && at(0.85) && at(0.5) && !(last[7] && q[7] && covered(last, q[2]) && covered(q, q[2]))) { if (!on) cap(last, e, l); strip(last, q, e, l, l + dl, true); made = true; }

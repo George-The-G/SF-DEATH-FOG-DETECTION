@@ -49,3 +49,5 @@ No open list of poles or of streets with buried lines was found. A street where 
 **Run it again** (in `spikes/pointcloud/poles/`, about 1.5 hours on 4 cores, 57 GB read, 10 GB kept): `node export.mjs <work>`, `rasters.py`, `collect.py <0-3> 4`, `tiles.py`, `trolley.py <osm_city.json>`, `everywhere.py <0-3> 4`, `merge.py`, `node pack.mjs <work>/network.json`. `POLES_WORK` names the work folder.
 
 **Reaction and decision.** George, 2026-12-25: may be tested on beta directly. On beta: `poles` in `app.js`, off with `?beta=1&feat=-poles`.
+
+**Next.** Since 2026-12-29 every wire names what holds it: [wires held](2026-12-29-wires-held.md).
