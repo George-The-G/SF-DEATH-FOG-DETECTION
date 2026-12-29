@@ -41,6 +41,12 @@ export const SETS = {
     'BUSHES_BYTES': 215302,
     'PHOTO': 'lasercity/photo.3031b6e858.webp',
     'PHOTO_BYTES': 145324,
+    'DRIVES': 'lasercity/driveways.ef1f8c5d19.bin',
+    'DRIVES_BYTES': 558212,
+    'STAIRS': 'lasercity/stairs.965076b3aa.bin',
+    'STAIRS_BYTES': 257224,
+    'HUMPS': 'lasercity/humps.83a4e41785.bin',
+    'HUMPS_BYTES': 18800,
     'patch': 'game/data/terrain_ggh.bin',
     'photoBox': [
       6080,

@@ -211,11 +211,11 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
     }
   }
 
-  const O = { found: false, past: 0, w: 0, y: 0, gx: 0, gz: 0, edge: -1, node: -1, s: 0, lat: 0, tx: 1, tz: 0, grade: 0, onRoad: false };
+  const O = { found: false, past: 0, side: 0, w: 0, y: 0, gx: 0, gz: 0, edge: -1, node: -1, s: 0, lat: 0, tx: 1, tz: 0, grade: 0, onRoad: false };
   /// Mixed street height at a point. w is 1 on the street and its sidewalk and falls to 0 over the next metres (fade).
   function at(x, z, hx, hz, yHint) {
     collect(x, z);
-    O.found = false; O.past = Infinity; O.w = 0; O.edge = -1; O.node = -1; O.onRoad = false; O.y = 0; O.gx = 0; O.gz = 0; O.s = 0; O.lat = 0; O.tx = 1; O.tz = 0; O.grade = 0;
+    O.found = false; O.past = Infinity; O.side = 0; O.w = 0; O.edge = -1; O.node = -1; O.onRoad = false; O.y = 0; O.gx = 0; O.gz = 0; O.s = 0; O.lat = 0; O.tx = 1; O.tz = 0; O.grade = 0;
     if (!n) return O;
     // which street is meant: nearest the middle, along the heading, on the level we are on
     const hl = Math.sqrt(hx * hx + hz * hz), have = hl > 1e-6, hint = yHint === yHint && yHint !== undefined && yHint !== null;
@@ -247,7 +247,7 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
     if (best >= 0) {
       let sg = 1; if (have && cTx[best] * hx + cTz[best] * hz < 0) sg = -1;
       const l = Math.sqrt(cTx[best] * cTx[best] + cTz[best] * cTz[best]) || 1;
-      O.edge = cE[best]; O.s = cS[best]; O.lat = cL[best] * sg; O.tx = cTx[best] * sg / l; O.tz = cTz[best] * sg / l;
+      O.edge = cE[best]; O.s = cS[best]; O.lat = cL[best] * sg; O.side = -cQ[best] <= O.past + 0.01 ? (cL[best] < 0 ? -1 : 1) : 0; /* which side of A to B; 0: beside a junction, not a street */ O.tx = cTx[best] * sg / l; O.tz = cTz[best] * sg / l;
     } else { // beyond the end of a dead-end street: the pad only
       const v = -1 - cE[lead], e = g.nodeEdge[g.nodeOff[v]], atA = edgeA[e] === v, p = atA ? polyOff[e] : polyOff[e + 1] - 2;
       let tx = px[p + 1] - px[p], tz = pz[p + 1] - pz[p]; const l = Math.sqrt(tx * tx + tz * tz) || 1; tx /= l; tz /= l;
@@ -256,6 +256,12 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
     }
     O.grade = O.gx * O.tx + O.gz * O.tz;
     return O;
+  }
+
+  /// Does another roadway lie here on another level (1 higher, -1 lower, 0 none), going about the same way as (tx, tz): the upper or lower one of two on a slope? What crosses, a bridge or a tunnel is none.
+  function twin(x, z, tx, tz, y) {
+    collect(x, z); for (let i = 0; i < n; i++) if (cE[i] >= 0 && cQ[i] >= 0 && !(g.edgeFlags[cE[i]] & 3) && Math.abs(cY[i] - y) >= LEVEL && Math.abs(cTx[i] * tx + cTz[i] * tz) > 0.7 * Math.sqrt(cTx[i] * cTx[i] + cTz[i] * cTz[i])) return cY[i] > y ? 1 : -1;
+    return 0;
   }
 
   /// Closest centre-line point within maxR.
@@ -291,5 +297,5 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
     out.y = py[a] + u * (py[b] - py[a]) + lat * (pbank[a] + u * (pbank[b] - pbank[a])); out.tx = dx / l; out.tz = dz / l; out.grade = (py[b] - py[a]) / L;
     return out;
   }
-  return { side, last: O, at, nearest, along, mx, mz, grid, pads };
+  return { side, last: O, at, twin, nearest, along, mx, mz, grid, pads };
 }

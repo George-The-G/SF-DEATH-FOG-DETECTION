@@ -63,6 +63,13 @@ test('on a sidewalk the board stands on the pavement, a kerb above the street, a
   assert.ok(Math.abs(at(5.5, 8) - street - drawY(6)) < 0.005, 'not on a bridge over it');
 });
 
+test('where sidewalks are ground, who rides up one and who is held at the height of the street both stand on it', { skip }, () => {
+  const groundAt = (x) => { const up = x > 5 ? 0.11 : 0; groundAt.o.lift = up; return 2 + up; }; groundAt.o = { kerb: 0 };
+  const ents = createEntities({ THREE, scene: new THREE.Scene(), groundAt }), mx = new THREE.Matrix4(), low = () => { let y = 1e9; for (const m of ents.group.children) if (m.isInstancedMesh && m.count && !m.material.transparent) for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, mx); y = Math.min(y, mx.elements[13]); } return y; };
+  const at = (x, y) => { for (let k = 0; k < 40; k++) { ents.begin(); ents.skater(body({ id: 1, x, y, state: STATE.STOPPED })); ents.end(1 / 60); } return low(); };
+  const street = at(4.5, 2), rides = at(5.5, 2.11), held = at(5.6, 2); for (const y of [rides, held]) assert.ok(Math.abs(y - street - drawY(0.11)) < 0.005, `${y - street}`);
+});
+
 test('someone who falls beside a kerb lies flat', { skip }, () => {
   const groundAt = (x, z) => { groundAt.o.kerb = z > 0.2 ? 0.11 : 0; return 0; }; groundAt.o = {}; const ents = createEntities({ THREE, scene: new THREE.Scene(), groundAt }), mx = new THREE.Matrix4(); let top = -9, low = 9;
   for (let k = 0; k <= 50; k++) { ents.begin(); ents.skater(body({ id: 1, x: k * 0.05 * (1 - k / 60), vx: 3, speed: 3, state: k > 5 ? STATE.BAIL : STATE.RIDE })); ents.end(1 / 60); }

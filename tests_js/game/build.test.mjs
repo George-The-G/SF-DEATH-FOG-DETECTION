@@ -61,6 +61,11 @@ for (const [id, kinds] of [['old-san-marcos', ['tower', 'wire']], ['tuna-canyon'
   if (id === 'old-san-marcos') { const T = data.power.towers; T[3][3] += 25; const [x] = T[5], [, , foot] = T[6]; T[5][0] = -50; T[6][2] += 20; const out = checkBuild(data).wrong.join('\n'); assert.match(out, /tower 5: it stands outside/); assert.match(out, /tower 6: its foot is/); T[5][0] = x; T[6][2] = foot; assert.deepEqual(checkBuild(data).wrong, []); }
 });
 
+test('a playground page gets every folder that the app loads its code from', async () => {
+  const text = (f) => readFile(new URL(`../../${f}`, import.meta.url), 'utf8'), list = /for \(const d of \[([^\]]+)\]\) cpSync/.exec(await text('tools/play/build.mjs'))[1], app = await text('site/v3/app.js');
+  for (const [, folder] of app.matchAll(/^import .* from '\.\/([\w-]+)\//gm)) assert.ok(list.includes(`'${folder}'`), `${folder} is missing in tools/play/build.mjs`);
+});
+
 test('fences keep the build rules on level ground, on slopes and over a hollow', () => {
   const grounds = [flat, (x, z) => -0.25 * x + 0.15 * z, (x) => 0.2 * Math.sin(x)];
   for (const kind of KINDS) for (const ground of grounds) for (const n of [2, 9]) for (const side of [-1, 1]) {
