@@ -8,7 +8,7 @@ how: Sidewalks are part of the ground you ride, in the same shape as they are dr
 good: Along a sidewalk you keep your speed, where it used to be as slow as grass. You drop off a curb without losing speed and roll up at any of 148,892 driveways and corner ramps in their real places. 1,450 public stairways climb the hills where the open map has them; you can roll down their steps, which rattles you to a steady speed.
 bad: Every sidewalk is 3 m wide, though the city's list says 3.7 m for the middle one. The curb is a step, so riding straight into one costs speed. Handrails on stairs are only drawn, he rolls through them, and short sets of steps in plazas are missing, because the hill's heights are too coarse for them. More triangles near the camera.
 score: Ridden and drawn sidewalk agree within 6 mm in 90 % of 7,301 places, against 110 mm before. Not timed on a phone yet.
-looks: George, 2026-12-29, on the stairs at Quintara and Fanning: looks fine but could be better, the flat zone is missing and the stairs are too narrow. Since then stairs are measured; he has not seen that yet.
+looks: George, 2026-12-29, on the measured stairs and the sidewalks: "Stairs are good and the fixes you had are good, carry on". Before that he had missed the flat zone at Quintara and Fanning and found the stairs too narrow.
 decision: George, 2026-12-29: sidewalk skating is notorious in San Francisco and should work smoothly; rules for sidewalks and driveways, so that the whole city can be skated, and stairs.
 ---
 
@@ -43,6 +43,8 @@ Handrails: the open map says for 1,131 of the 2,365 stairways whether there are 
 4. If the survey can't tell (houses, trees, walls), a part stays as the map has it. Where the game's hill differs from the survey by more than 1 m plus 0.15 of the height, only width and place are used. Where the shifted line would run into one of the game's houses, the map's line is taken.
 
 Quintara and Fanning now: 1.8 m and 1.6 m wide stairs, a level zone 13 m long and 2.8 m wide, then a 3.0 m wide stair with a 7 m landing and three short ones. The long landing needed a truer hill: away from streets it was still the 10 m grid, 1.5 m too high there. `photo.py --stairs <stairs_survey.py's file>` now fits the ground under stairways as well, to 0.3 m (`photo` and `ground`, Golden Gate Heights; 4 % more triangles in the ground file). 2,191 of 2,980 parts are measured; about 1,500 also get their heights from it. The middle step height of 245 stairways whose steps the map counts is 0.15 m. Weak: 43 of 1,544 flights are covered by the hill by more than 0.25 m (11 of 1,330 before), and at about 100 of 350 corners heights differ by more than 0.25 m, nearly all where the hill is still the 10 m one. 139 stairways that the survey sees rise by more than 1 m are missing, because the game's hill is flat there.
+
+His knees take up a driveway's ramp and a curb (`out.bump` of `world.surface`, `skater/street.js`): about 3 cm at 6 m/s, 0.4 to 1.3 cm at 3 m/s (40 driveways, 23 curbs). Of a stairway's slope they take 30 %; with all of it they were at their limit on one ride in twenty. 448 rides down stairways: 8 falls, 7 without it.
 
 Vulcan Stairway comes out with 268 steps; the open map counts 219.
 

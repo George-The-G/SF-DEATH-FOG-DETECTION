@@ -9,6 +9,7 @@ const HALF = 1.2, REACH = 0.45, GAP = 0.8;              // m: half the width whe
 const CELL = 32, EVERY = 0.5, LEAST = 2 * STEP_UP;      // m: look-up squares, how close the hill is looked at, the least height of a stairway
 const STEEP = 0.85, STILTS = 3, WALLED = 0.25;          // steeper on the whole, this far (m) above the ground anywhere, or more of it in houses: the hill, the houses and the map don't agree
 export const RAIL_UP = 0.9, RAIL_IN = 0.08;              // m: a handrail over the noses, and how far inside the edge it stands
+const PITCH = 1.2, GIVE = 0.3;                          // for his knees (out.bump, skater/street.js): how steep a stairway is over so many m each way, not step by step, which would hammer them; and how much of that they take up. A stairway is long, so most of it carries all of him
 const RAILED = 3;                                       // m from the first to the last step: a shorter flight has no rails; a longer one has them on both sides where the map does not say (3 in 4 of those it tells about have some)
 const UNEVEN = 0.8, OTHER = 1;                          // m: a landing is not levelled where the game's hill differs more from the survey under it; where hill and survey disagree by more than this (and 0.15 of its height) along a stairway, it lies on the hill
 const MEET = 0.8;                                        // m: a stairway that ends on another one takes its height, if that is no farther from the hill
@@ -116,7 +117,7 @@ export function createStairs(world, list) {
   world.surface = (x, z, hx = 0, hz = 0, out = {}, yHint = undefined) => {
     under(x, z, hx, hz, out, yHint); out.steps = false; if (out.onRoad) return out; const b = at(x, z, yHint); if (!b || b.y < out.y - 0.02) return out;
     const e = 0.4, f = b.f, len = (f.n - 1) * f.d, s0 = Math.max(0, b.s - e), s1 = Math.min(len, b.s + e), slope = (line(f, s1) - line(f, s0)) / (s1 - s0), i = Math.min(f.n - 1, Math.round(b.s / f.d)), l = Math.sqrt(1 + slope * slope);
-    out.y = b.y; out.nx = -f.tx[i] * slope / l; out.ny = 1 / l; out.nz = -f.tz[i] * slope / l; out.grade = slope * (f.tx[i] * out.tx + f.tz[i] * out.tz); out.paved = true; out.lift = 0; out.kerb = 0; out.steps = slope > 0.08; return out; // level on a landing: it rolls like a sidewalk
+    out.y = b.y; out.nx = -f.tx[i] * slope / l; out.ny = 1 / l; out.nz = -f.tz[i] * slope / l; out.grade = slope * (f.tx[i] * out.tx + f.tz[i] * out.tz); out.paved = true; out.lift = 0; out.kerb = 0; out.steps = slope > 0.08; if ('bump' in out) { const a = Math.max(0, b.s - PITCH), c = Math.min(len, b.s + PITCH); out.bump += GIVE * (line(f, c) - line(f, a)) / (2 * PITCH) * (f.tx[i] * hx + f.tz[i] * hz); } return out; // level on a landing: it rolls like a sidewalk
   };
   /** Where the handrails of a flight stand: metres right of its middle. They are only drawn, he rolls through them. */
   const railsOf = (f) => { const o = []; if (f.rails & 2) o.push(RAIL_IN - f.half); if (f.rails & 4) o.push(f.half - RAIL_IN); if (f.rails & 8) o.push(0); return o; };
