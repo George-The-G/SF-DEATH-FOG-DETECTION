@@ -76,6 +76,11 @@ def _fences(f: Path) -> tuple[str, str]:
     return _and("" if d.get("by_rule", True) else text, _many(own, "gate")), _and(text if d.get("by_rule", True) else "", _many(len(gate) - own, "gate"))
 
 
+def _surface(f: Path) -> tuple[str, str]:
+    m = {k: sum(b - a for q in _json(f)["streets"].values() for a, b, kind in q if kind == k) for k in ("dirt", "bad")}
+    return _and(f"{_len(m['dirt'])} of dirt" if m["dirt"] else "", f"{_len(m['bad'])} of bad pavement" if m["bad"] else ""), ""
+
+
 # @sec: the list
 @dataclass(frozen=True)
 class Step:
@@ -90,6 +95,7 @@ class Step:
     without: str  # what a place gets that lacks this source
     tell: Callable[[Path], tuple[str, str]]  # its file -> (from measurements, by rule), in words
     photos: bool = False  # does it need street photos?
+    laser: bool = True  # does it need the laser survey? One that does not also runs in a build without it
 
     def add(self) -> Callable:
         """The function that makes it."""
@@ -107,6 +113,7 @@ STEPS = (  # in the order they need each other
     Step("paint", "Lane paint", "paint:add_paint", "paint", "paint.json", LASER, "The lines usual for that kind of street", _paint),
     Step("edge", "Curbs, marker posts and turnouts", "edge:add_edge", "edge", "edge.json", f"{PHOTOS}, {LASER[0].lower()}{LASER[1:]}, the rule for marker posts", "No curbs, but posts and turnouts", _edge, photos=True),
     Step("fences", "Fences and gates", "fences:add_fences", "fences", "fences.json", f"{PHOTOS}, the open map's gates", "Likely ones by rule", _fences, photos=True),
+    Step("surface", "Dirt and bad pavement", "surface:add_surface", "surface", "surface.json", "The open map, and people who know the road", "Good pavement all the way", _surface, laser=False),
 )
 
 # San Francisco's own files (NAME_BYTES in site/v3/city/): the id of the step that does the same for every other place, or "base:" what the rest of the build does for it,
@@ -150,14 +157,14 @@ def row(step: Step, level: Path, named: dict, photos: int | None, said: list[str
 
 
 def write_report(level: Path, lidar_dir: Path, said: dict[str, list[str]] | None = None, skipped: str = "") -> dict:
-    """Write what the last build gave the level. said: what each step printed. skipped: why no step ran."""
-    if skipped:
-        rows = [{"id": s.id, "name": s.name, "source": s.source, "real": "", "rule": "", "missing": f"{skipped}. Instead: {s.without}"} for s in STEPS]
-    else:
-        cache = lidar_dir.parent / f"{_json(level / 'meta.json').get('id', level.name)}_photos.json"
-        photos = len(_json(cache)) if cache.exists() else None
-        named = {**_json(level / "meta.json"), **_json(level / "roads.json")}
-        rows = [row(s, level, named, photos, (said or {}).get(s.id, [])) for s in STEPS]
+    """Write what the last build gave the level. said: what each step printed. skipped: why the steps that need the laser survey did not run."""
+    cache = lidar_dir.parent / f"{_json(level / 'meta.json').get('id', level.name)}_photos.json"
+    photos = len(_json(cache)) if cache.exists() else None
+    named = {**_json(level / "meta.json"), **_json(level / "roads.json")}
+    rows = [
+        {"id": s.id, "name": s.name, "source": s.source, "real": "", "rule": "", "missing": f"{skipped}. Instead: {s.without}"} if skipped and s.laser else row(s, level, named, photos, (said or {}).get(s.id, []))
+        for s in STEPS
+    ]
     doc = {"v": 1, "steps": rows}
     p = level / REPORT
     p.parent.mkdir(exist_ok=True)
