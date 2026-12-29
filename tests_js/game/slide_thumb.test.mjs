@@ -79,6 +79,13 @@ test('four glove-down slides linked side to side: he swings over with his body f
   assert.ok(round <= 1, `${round} of 48 went round past square`); assert.ok(slides > 110, `${slides} of 192 slides`);
 });
 
+test('a short glove-down swipe out of plain riding slides nearly as often as a long one: the hand is there from the start', () => {
+  for (const [X, least] of [[50, 40], [60, 44], [70, 62]]) {
+    let slid = 0, n = 0; for (const o of WAYS) for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const ms of [80, 110, 135]) { n++; if (ride([[ms, X]], { ...o, board, until: 900 }).filter((q) => Math.abs(q.slip) > 20).length >= 10) slid++; }
+    assert.ok(slid >= least, `${X} px: ${slid} of ${n} slide`);
+  }
+});
+
 test('odd swirls of the thumb never spin him round and round: his ankles and hips go round with him only so fast while he lies over', () => {
   // [grade, m/s, side, way round, radius px, ms a loop, loops, where it starts, lifts after ms, then out to the edge], found among 24,000 made-up ones; the board went round 4 to 7.5 times in these
   const SWIRLS = [[0.10707601, 13.171065, 1, 1, 100.97101, 671.1163, 2.8622252, 3.42939, 1920.886, 0], [0.11615806, 13.38972, -1, -1, 89.707105, 558.34404, 2.0843665, 1.8047707, 1163.7936, 0], [0.11469823, 17.245464, -1, -1, 56.473532, 271.22372, 0.74234583, 0.9816039, 563.0299, 0],
