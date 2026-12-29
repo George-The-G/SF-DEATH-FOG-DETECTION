@@ -203,6 +203,7 @@ function cityHost() {
     friends: FRIENDS && (LINK ? LINK.code : true), // riding online with friends (game/open/crew.js); ?feat=-friends leaves it out.
     tidyMenus: MENUS, // a shorter pause menu, with the settings behind one button
     graphics: { get: () => $('tm-picture')?.value ?? null, set: (v) => { const s = $('tm-picture'); if (s) { s.value = v; s.dispatchEvent(new Event('change')); } } }, // the map's own choice (menus.js), so the two cannot differ
+    fastCam: featOn('fastcam', true), // on beta: the lower, wider follow cam, the blur and their sliders (game/render/feel.js); ?feat=-fastcam brings the view before back
     clipCam: shipped('clipcam'), // the Camera button and third person on the clip screen (game/render/lens.js CAM), and your own rides among the clips (game/core/reel.js); ?feat=-clipcam leaves it out.
     poles: shipped('poles'), // the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?feat=-poles shows the ones before.
     greens: shipped('greens'), // all measured trees as far as one can see them, in nine kinds (game/render/trees.js); ?feat=-greens shows the ones before.
@@ -1220,6 +1221,7 @@ function draw(ts) {
   if (BUSES && riding) BUSES.street(CL.world); else if (BUSES) BUSES.update(NEWPB && night ? { t: simEpoch(), speed: playing ? speed : 0 } : undefined); // buses follow the simulation clock (replay), public: wall clock
   if (MACRO) { if (night) MACRO.setTime(simEpoch() * 1000); MACRO.update(dist); }
   if (FOGV) fog.renderFrame(renderer, scene, camera, PERFON && PERF.aa ? aaRender : undefined); else if (PERFON && PERF.aa) aaRender(); else renderer.render(scene, camera);
+  if (riding) CL.over?.();
   if (PERFON) { lastRenderT = ts; if (dirty > 0) dirty--; }
 }
 
