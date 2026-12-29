@@ -23,9 +23,6 @@ const THUMB_CONTROLS = [
 const NEW_THUMB = { 'Low and tall': 'Thumb forward is low, back is tall. All the way forward is a tuck', Slide: 'Swipe to a side and stay out there. To end it, bring the thumb back to the middle before you lift it', Push: 'Swipe down at the side of the screen, and the foot on that side pushes: the back one, or the front one for a mongo push. A short swipe is a small push, a long one is a big one', Ollie: 'Throw the thumb up over the line and let go. Holding or moving it up there is only a deep tuck. The line lights up and names the trick when letting go would do it. Tuck just before to go higher', 180: 'Swipe to a side, curve round like drawing a U, and lift out there. In a slide you already hold, a quick stroke up or down and a lift does it', 'Catch, pendulum': 'Touch again to stop the board where it is' };
 const NEW_KEYS = CONTROLS.filter((r) => !/^(Boost|Grab)/.test(r[0])).map((r) => (r[0] === 'Push / brake' ? ['Push, then crouch / stand tall', ...r.slice(1)] : r)).concat([['Off the board, back on (open city, no faster than a run)', 'F', 'Right stick in', 'Walk / Skate']]);
 const newThumb = THUMB_CONTROLS.flatMap((r) => (NEW_THUMB[r[0]] ? [[r[0], NEW_THUMB[r[0]]], ...(r[0] === 'Low and tall' ? [['Pivot', 'Rolling slowly, lean hard with the thumb back. The nose comes up and the board swings round on its back wheels']] : []), ...(r[0] === '180' ? [['360', 'Start the same way and keep going round, a full circle'], ['270 check', 'Stop the circle at three quarters and stay there: he holds the slide until you lift'], ['Grab the board', 'Rest your other thumb on the screen, then slide. Move it up for the nose, down for the tail, to a side for the other edges']] : [])] : [r]));
-/* and with the realistic one (skater/player2.js): the thumb keeps turning him all through a slide */
-const REAL_THUMB = newThumb.flatMap((r) => (r[0] === 'Slide' ? [['Slide', 'Swipe to a side and stay out there: he holds it there as a check. Bring the thumb back to the middle to end it'], ['Turn the slide', 'In a slide, move the thumb further out to turn the board further and back to close it. Small moves near where the thumb rests do little'],
-  ['Pendulum', 'Keep going out past sideways: near the edge of the screen he rides backwards, still low if your thumb is forward. A little back turns him tighter, all the way back swings him round to regular. Lift instead and he stays in switch']] : r[0] === 'Catch, pendulum' ? [] : [r]));
 const STICK_CONTROLS = [
   ['Steer', 'Left stick. Up crouches, down stands tall and brakes'], ['Push', 'The Push button, one shove a tap'], ['Slide', 'Flick the right stick to a side and hold it there. The left stick forward gets low in it, back stands up'], ['Check, 180', 'Lean the left stick one way and pull the right one down to crouch, then throw both to the other side'],
   ['Ollie', 'Pull the right stick down, then flick it up'], ['Turn in the air', 'Keep hold after the flick and move to a side'], ['Kickflip', 'Flick up and to the right, and let go. To the left is a heelflip. Regular: the other way round'], ['Pop shove-it', 'Flick up, then snap flat to the right as you let go. To the left is a 360 flip'],
@@ -36,6 +33,11 @@ const BASICS = [
   ['Slide, to slow down', 'Swipe to a side and stay out there. Bring the thumb back to the middle before you lift it'], ['Ollie', 'Throw the thumb up over the line and let go'],
   ['Grab', 'Rest your other thumb on the screen, then slide. Still is Melon, up Nose, down Tail, left Indy, right Stalefish'],
   ['Walk', 'The Walk button, once you are slow enough'], ['Stuck', 'Tap the message at the top, or Pause, then Reset'],
+];
+/* the realistic skater (skater/player2.js): the thumb keeps turning him all through a slide */
+const IN_A_SLIDE = [
+  ['Turn the slide', 'In a slide, thumb further out turns the board further, back closes it. Small moves near where the thumb rests do little'],
+  ['Pendulum', 'Keep going out toward the edge of the screen and he rides backwards. All the way back swings him round again. Lift out there and he stays in switch'],
 ];
 /* the same for whoever is at the wheel: what it is, one thumb, keys, gamepad. bus: only there */
 const DRIVING = [
@@ -71,7 +73,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, onHold = null, audio = null, input = null, newSkater = false, tidy = false, onPractise = null, onRespawn = null, camera = null, graphics = null, fps = null, onSkater = null, canSkater = () => true } = {}) { // onHold: stop the game, to look at a result
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, onHold = null, audio = null, input = null, newSkater = false, real = false, tidy = false, onPractise = null, onRespawn = null, camera = null, graphics = null, fps = null, onSkater = null, canSkater = () => true } = {}) { // onHold: stop the game, to look at a result
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -111,7 +113,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   /* a flip and its swipe: a dot where the thumb goes down, an arrow where it lets go */
   const flipRow = (q) => { const i = stance() < 0 ? 1 : 0; return [q.name, `<span class="df-swipe"><svg viewBox="0 0 24 24" aria-hidden="true"><g${i ? ' transform="matrix(-1 0 0 1 24 0)"' : ''}><path d="${q.path}" marker-start="url(#df-dot)" marker-end="url(#df-tip)"/></g></svg>Above the line, swipe ${q.say[i]}, and let go</span>`]; };
   const MARKS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="df-dot" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="3" markerHeight="3"><circle cx="3" cy="3" r="3" fill="currentColor"/></marker><marker id="df-tip" viewBox="0 0 8 8" refX="5" refY="4" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="currentColor" stroke="none"/></marker></defs></svg>';
-  const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows((newSkater ? (real ? REAL_THUMB : newThumb) : TOUCH_CONTROLS[input.scheme()]).flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...(newSkater ? NEW_KEYS : CONTROLS).map((r) => (tidy && r[3] === '↻' ? [...r.slice(0, 3), 'In Pause'] : r))]));
+  const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows((newSkater ? newThumb : TOUCH_CONTROLS[input.scheme()]).flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...(newSkater ? NEW_KEYS : CONTROLS).map((r) => (tidy && r[3] === '↻' ? [...r.slice(0, 3), 'In Pause'] : r))]));
   const controlsTable = () => '<details class="df-help"><summary>How to play</summary>' + MARKS + '<table>' + controlRows() + '</table></details>';
 
   const focusables = () => [...el.querySelectorAll(tidy ? 'button, summary, a[href], input[type=range], [data-name]' : 'button, summary, a[href], [data-slide], [data-name]')];
@@ -180,7 +182,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const openHow = () => {
     if (padInUse(doc)) { openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${kindOf() === 'skater' ? rows(padHelp(stance())) : rows(DRIVING.filter((r) => !r[4] || r[4] === kindOf()).map((r) => [r[0], PAD_DRIVING[r[0]]]))}</table></div>`); return; }
     const short = newSkater && teaches(), tricksToo = short && !!el.querySelector('[data-a="tricks"], [data-custom="tricks"]');
-    openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${short ? rows(BASICS) : kindOf() !== 'skater' ? rows(DRIVING.filter((r) => !r[4] || (r[4] === kindOf() && !(input?.schemes?.() && input.scheme() !== 'thumb'))).map((r) => (input?.schemes?.() ? [r[0], input.scheme() === 'thumb' ? r[1] : DRIVING_STICK[r[0]] || r[1]] : [r[0], r[2], r[3]]))) : controlRows()}</table></div>` +
+    openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${short ? rows(real ? [...BASICS, ...IN_A_SLIDE] : BASICS) : kindOf() !== 'skater' ? rows(DRIVING.filter((r) => !r[4] || (r[4] === kindOf() && !(input?.schemes?.() && input.scheme() !== 'thumb'))).map((r) => (input?.schemes?.() ? [r[0], input.scheme() === 'thumb' ? r[1] : DRIVING_STICK[r[0]] || r[1]] : [r[0], r[2], r[3]]))) : controlRows()}</table></div>` +
       (short ? '<p class="df-tag">Flips, spins and slides are taught one at a time under Tricks, where you can practise each.</p>' : '') +
       (tricksToo ? '<div class="df-row"><button type="button" class="df-btn" data-a="how-tricks">Tricks</button></div>' : ''));
   };
