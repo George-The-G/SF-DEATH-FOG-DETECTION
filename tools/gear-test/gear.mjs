@@ -8,7 +8,7 @@ import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { measure, MEASURES } from './rides.mjs';
+import { measure, MEASURES } from '../../site/v3/game/open/rides.js';
 import { settings, BASES, baseOf } from './settings.mjs';
 import { judge, mean, usualEnds } from './judge.mjs';
 

@@ -161,7 +161,7 @@ test('the level tool finds places on the road, and a moved top or bottom drops w
 
 test('the map flies from one road to another: out, across and in, without a jump', async () => {
   const { flight } = await import('../../site/v3/overworld_fly.js'), a = { lat: 37.2, lon: -122, zoom: 13.5 }, b = { lat: 34.05, lon: -118.6, zoom: 13 };
-  const f = flight(a, b, 1200), way = Array.from({ length: 201 }, (_, i) => f.at(i / 200)); assert.deepEqual(way[0], a); assert.deepEqual(way[200], b); assert.ok(f.ms > 300 && f.ms <= 1800);
+  const f = flight(a, b, 1200), way = Array.from({ length: 201 }, (_, i) => f.at(i / 200)); assert.deepEqual(way[0], a); assert.deepEqual(way[200], b); assert.ok(f.ms > 300 && f.ms <= 2700);
   assert.ok(Math.min(...way.map((v) => v.zoom)) < 9, 'backs out so that both can be seen'); const y = (v) => Math.log(Math.tan(Math.PI / 4 + v.lat * Math.PI / 360));
   for (let i = 1; i < way.length; i++) { const p = way[i - 1], q = way[i]; assert.ok(Math.abs(p.zoom - q.zoom) < 0.25, `zoom at ${i}`); assert.ok(Math.hypot(p.lon - q.lon, (y(p) - y(q)) * 180 / Math.PI) / 360 * 256 * 2 ** p.zoom < 1200 * 0.1, `never more than a tenth of the picture at ${i}`); }
   const near = flight(a, { ...a, zoom: 10 }, 1200); assert.ok(Math.abs(near.at(0.5).zoom - 11.75) < 0.01 && Math.abs(near.at(0.5).lat - a.lat) < 1e-9); assert.equal(flight(a, a).ms, 0);
@@ -187,19 +187,17 @@ test('names of crowded places move aside, their lines lead back, and none covers
   assert.equal(placeLabels([pin('a', 40, 20)], { w: 90, h: 40 }).length, 0, 'no room, no name'); assert.equal(placeLabels([pin('a', 200, 500)], { w: 400, h: 700, blocks }).length, 0, 'not for a place under the list');
 });
 
-test('the chosen road: its lettering stays on the map, and its drawing grows into the road', async () => {
-  const { layout, shapeOf, grown } = await import('../../site/v3/overworld_callout.js'), map = { w: 390, top: 110, bottom: 385, wide: 210 };
+test('the chosen road: its lettering stays on the map', async () => {
+  const { layout, grown } = await import('../../site/v3/overworld_callout.js'), map = { w: 390, top: 110, bottom: 385, wide: 210 };
   for (const [x, y] of [[20, 150], [370, 370], [200, 260], [200, 130]]) {
-    const at = layout({ pin: { x, y }, ...map }); assert.ok(at.box.x0 >= 0 && at.box.x1 <= 390 && at.text.y0 >= 110 && at.text.y1 <= 385, `inside the map at ${x},${y}`);
-    assert.ok(y < at.text.y0 || y > at.text.y1, 'the lettering is clear of its place'); if (at.road) assert.ok(at.road.y >= 106 && at.road.y + at.road.h <= 389);
+    const at = layout({ pin: { x, y }, ...map }); assert.ok(at.text.x0 >= 0 && at.text.x1 <= 390 && at.text.y0 >= 110 && at.text.y1 <= 385, `inside the map at ${x},${y}`);
+    assert.ok(y < at.text.y0 || y > at.text.y1, 'the lettering is clear of its place');
   }
   assert.equal(layout({ pin: { x: 200, y: 340 }, ...map }).side, 'up'); assert.equal(layout({ pin: { x: 200, y: 140 }, ...map }).side, 'down', 'under the search bar it hangs below');
   assert.equal(layout({ pin: { x: 200, y: 260 }, ...map, side: 'down' }).side, 'down', 'stays where it was');
-  assert.equal(layout({ pin: { x: 200, y: 270 }, ...map, side: 'down' }).side, 'up', 'no room for the road below');
+  assert.equal(layout({ pin: { x: 200, y: 330 }, ...map, side: 'down' }).side, 'up', 'no room below');
   assert.equal(layout({ pin: { x: 200, y: 150 }, ...map, bottom: 190 }), null, 'too short a map');
-  assert.ok(layout({ pin: { x: 380, y: 340 }, ...map, w: 1280, left: 370 }).box.x0 >= 370, 'clear of the list');
-  const from = [[0, 0], [10, 5]], box = { x: 100, y: 100, w: 100, h: 80 }, real = [[0, 0], [300, 300]];
-  assert.deepEqual(shapeOf(from, box, real, 0), [[100, 115], [200, 165]], 'the small drawing keeps the road\'s shape'); assert.deepEqual(shapeOf(from, box, real, 1), real);
+  assert.ok(layout({ pin: { x: 380, y: 340 }, ...map, w: 1280, left: 370 }).text.x0 >= 370, 'clear of the list');
   assert.equal(grown(20), 0); assert.equal(grown(90), 1); assert.ok(grown(55) > 0.3 && grown(55) < 0.7);
 });
 

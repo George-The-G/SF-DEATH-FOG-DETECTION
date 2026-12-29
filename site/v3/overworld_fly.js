@@ -1,6 +1,6 @@
 /* How the map of the Overworld moves from one place to another: out, across and in again on one smooth path, so that one sees where it goes (van Wijk and Nuij, "Smooth and efficient zooming and panning", 2003).
    A view is { lat, lon, zoom }, the middle of the picture in Web Mercator. No DOM. */
-const RHO = 1.35, SPEED = 1.5, SHORTEST = 350, LONGEST = 1800; // how far it backs out on the way, path lengths a second, and ms at least and at most
+const RHO = 1.35, SPEED = 1.05, SHORTEST = 450, LONGEST = 2700; // how far it backs out on the way, path lengths a second, and ms at least and at most
 const X = (lon) => (lon + 180) / 360, Y = (lat) => (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2;
 const LAT = (y) => 180 / Math.PI * Math.atan(Math.sinh(Math.PI * (1 - 2 * y)));
 

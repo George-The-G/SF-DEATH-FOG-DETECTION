@@ -1,9 +1,9 @@
-/* What a row of measurements means. Two boards are compared ride by ride and the differences averaged; `steps` is that average over the least a rider would notice (MEASURES in rides.mjs). No file access. */
-import { MEASURES } from './rides.mjs';
+/* What a row of measurements means. Two boards are compared ride by ride and the differences averaged; `steps` is that average over the least a rider would notice (MEASURES in open/rides.js). No file access. */
+import { MEASURES } from '../../site/v3/game/open/rides.js';
 
 export const mean = (v) => { if (!Array.isArray(v)) return v; const a = v.filter(Number.isFinite); return a.length ? a.reduce((n, x) => n + x, 0) / a.length : NaN; };
 /** The average difference, over the rides that both have a number for. */
-export function change(a, b) { if (!Array.isArray(a)) return b - a; const d = a.map((v, i) => b[i] - v).filter(Number.isFinite); return d.length ? d.reduce((n, x) => n + x, 0) / d.length : NaN; }
+export function change(a, b) { if (!Array.isArray(a)) return b - a; /* a ride without a number is null in a saved file, and null is not 0 */ const d = a.map((v, i) => (Number.isFinite(v) && Number.isFinite(b[i]) ? b[i] - v : NaN)).filter(Number.isFinite); return d.length ? d.reduce((n, x) => n + x, 0) / d.length : NaN; }
 /** First and last of the levels people really use. */
 export const usualEnds = (row) => { const u = row.map((r, i) => (r.usual ? i : -1)).filter((i) => i >= 0); return [u[0], u.at(-1)]; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -39,10 +39,11 @@ export function judge(s) {
         { is: 'nothing' } or { is: 'little' }              the ride stays the same, bit for bit; or nobody would notice
         { way, measure, sign }                             more (1), less (-1) or no noticeable change (0) from low to high of what people use
         { measure, more, than, by }                        one choice against another, within half of what is noticed
-        { way, measure, at: { level: value, ... } }        these numbers, as rounded in the text: within 4 % or a quarter of what is noticed */
+        { way, measure, at: { level: value, ... } }        these numbers, as rounded in the text: within 4 % or a quarter of what is noticed
+      With `base`: 'none', 'single' or 'double' only that board counts, for what the others don't show. */
   function broken(c) {
     if (c.is) return (c.is === 'nothing' ? verdict === 'nothing' : verdict !== 'clear') ? '' : `says it changes ${c.is}, but the verdict is "${verdict}"`;
-    const bases = s.ways[c.way ?? first], q = MEASURES.find((m) => m.key === c.measure); if (!bases || !q) return `cannot be tested: ${JSON.stringify(c)}`; const rows = Object.values(bases);
+    const all = s.ways[c.way ?? first], bases = c.base && all ? { [c.base]: all[c.base] } : all, q = MEASURES.find((m) => m.key === c.measure); if (!bases || !Object.values(bases)[0] || !q) return `cannot be tested: ${JSON.stringify(c)}`; const rows = Object.values(bases);
     if (c.at) { for (const [v, want] of Object.entries(c.at)) { const i = rows[0].findIndex((r) => String(r.v) === v), got = i < 0 ? NaN : mean(rows.map((row) => mean(row[i].m[q.key]))); if (!(Math.abs(got - want) <= Math.max(0.04 * Math.abs(want), 0.25 * q.feel))) return `says ${want} ${q.unit} of "${q.name}" at ${v}, measured ${+got.toFixed(3)}`; } return ''; }
     if (c.by !== undefined) { const [a, b] = [c.than, c.more].map((v) => rows[0].findIndex((r) => r.v === v)), vs = rowOf(bases, q.key), got = vs[b] - vs[a]; return Math.abs(got - c.by) <= 0.5 * q.feel ? '' : `says ${c.by} ${q.unit} more of "${q.name}" with ${c.more} than ${c.than}, measured ${got.toFixed(2)}`; }
     const vs = rowOf(bases, q.key), [lo, hi] = usualEnds(rows[0]), n = (vs[hi] - vs[lo]) / q.feel;

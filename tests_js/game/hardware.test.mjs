@@ -4,10 +4,10 @@ import { PRESETS, mountBoard, bushingTorque, truckSteer, applySliders, duroModul
 
 test('mounted axle-to-axle wheelbase differs accurately from inner-bolt wheelbase', () => {
   const ryan = mountBoard(PRESETS.ryan_zm1);
-  // Inner bolt WB is 19.69" (~0.500 m); mounted ZM-1 55F/20R axles add front + rear overhang (~0.584 m = ~23")
+  // Inner bolt WB is 19.69" (~0.500 m); mounted ZM-1 55F/20R axles add front + rear overhang (~0.539 m = 21.2", as on trucks measured whole, tools/gear-lab/TRUCK.md)
   assert.ok(ryan.wheelbaseInner > 0.495 && ryan.wheelbaseInner < 0.505, `inner WB ${ryan.wheelbaseInner}`);
-  assert.ok(ryan.wheelbaseAxle > ryan.wheelbaseInner + 0.06, `axle WB ${ryan.wheelbaseAxle} should exceed inner WB`);
-  assert.ok(ryan.wheelbaseAxle < 0.62, `axle WB ${ryan.wheelbaseAxle} reasonable for 20" DH setup`);
+  assert.ok(ryan.wheelbaseAxle > ryan.wheelbaseInner + 0.03, `axle WB ${ryan.wheelbaseAxle} should exceed inner WB`);
+  assert.ok(ryan.wheelbaseAxle < 0.56, `axle WB ${ryan.wheelbaseAxle} reasonable for 20" DH setup`);
   // Front 55 deg carries ~79% of total steering curvature vs 20 deg rear
   assert.ok(ryan.frontSteerShare > 0.75 && ryan.frontSteerShare < 0.85, `front share ${ryan.frontSteerShare}`);
   // Rear track width (110mm hanger + 65mm patch) > front track width (100mm hanger + 65mm patch)
@@ -18,6 +18,12 @@ test('mounted axle-to-axle wheelbase differs accurately from inner-bolt wheelbas
   // Adrien Paynel 21.75" WB > Ryan 19.69" WB
   const adrien = mountBoard(PRESETS.adrien_ap1);
   assert.ok(adrien.wheelbaseAxle > ryan.wheelbaseAxle + 0.04);
+});
+
+test('the ready-made boards are real ones: trucks and holes as measured', () => {
+  const more = (k) => { const h = mountBoard(PRESETS[k]); return (h.wheelbaseAxle - h.wheelbaseInner) / 0.0254; }; // Nelson measured 0.9 in on a Caliber II, 1.9 on a Paris V2; tools/gear-lab/trucks.mjs
+  assert.ok(more('freeride') > 0.8 && more('freeride') < 1.5, `Caliber II: ${more('freeride').toFixed(2)} in`); assert.ok(more('cruiser') > 1.7 && more('cruiser') < 2.1, `Paris V3: ${more('cruiser').toFixed(2)} in`);
+  for (const [k, lo, hi] of [['freeride', 22, 25], ['cruiser', 24.5, 26]]) { const w = PRESETS[k].deck.wheelbaseInner / 0.0254; assert.ok(w >= lo && w <= hi, `${k}: holes ${w} in apart`); }
 });
 
 test('progressive bushing torque & asymmetric rebound damping behave physically', () => {

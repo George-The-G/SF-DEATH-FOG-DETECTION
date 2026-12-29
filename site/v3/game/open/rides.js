@@ -1,10 +1,10 @@
 /* The rides of the gear test: the same made-up rides for every board, in the game's own body (skater/player2.js), steered the way the game's thumb steers it. Nothing here comes from recordings.
      measure(setup) -> { name: value or [one value per ride] }   lists are compared ride by ride, so luck that hits both boards alike cancels out
    A setup is { build, lb, gear }: the workshop's board, the rider's weight, and his choices on the skater page (open/gear.js). No DOM, same input gives the same numbers. */
-import { createBody } from '../../site/v3/game/skater/player2.js';
-import { rideOf, wearOf, gearOf } from '../../site/v3/game/open/gear.js';
-import { newThumb } from '../../site/v3/game/ui/hand.js';
-import { BTN } from '../../site/v3/game/core/const.js';
+import { createBody } from '../skater/player2.js';
+import { rideOf, wearOf, gearOf } from './gear.js';
+import { newThumb } from '../ui/hand.js';
+import { BTN } from '../core/const.js';
 
 const DEG = 180 / Math.PI, MPH = 2.23694, turnBy = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 /** An endless straight street, `grade` m down for each m along it. */
@@ -83,6 +83,12 @@ function wobble(setup) {
 const RIDES = [top, coast, legs, carve('slow', 4, 0.5), carve('mid', 8, 0.5), carve('fast', 14, 0.5), grip, slides, wobble];
 /** Everything about one setup. */
 export const measure = (setup) => Object.assign({}, ...RIDES.map((f) => f(setup)));
+
+/** What the Board tab tells of a board while it is being changed: how far a held lean tips the deck, how hard a slide slows him and from which speed it wobbles. The same rides as above, so the two never disagree. -> { lean: deg, slow: g, wobble: mph, 100 when it doesn't below that } */
+export function quick(setup) {
+  const all = SWIPES.map((q) => slide(setup, q).slowG).filter((g) => !Number.isNaN(g));
+  return { lean: mean(carve('slow', 4, 0.5)(setup).slowLeanDeg), slow: all.length ? mean(all) : 0, wobble: wobble(setup).wobbleMph };
+}
 
 /** What is measured: [key, words, unit, the least difference a rider would notice]. The last number is our own judgement [ASSUMED]. */
 export const MEASURES = [
