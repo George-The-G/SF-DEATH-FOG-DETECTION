@@ -33,6 +33,7 @@ from tools.tracks import sources  # noqa: E402
 from tools.tracks.edge import STEP, _runs, fetch_photos, streets  # noqa: E402
 from tools.tracks.foliage import _read_roads_bin  # noqa: E402
 from tools.tracks.pavement import resample  # noqa: E402
+from tools.tracks.road_signs import _nodes  # noqa: E402
 
 OUT = {"wire": 2.8, "boards": 2.8, "chain": 2.8}  # m beyond the asphalt
 E_, SIDE, S, X, Z, TX, TZ, STEEP, COVER, WOOD, HOME, FLOOR, OFF, RISE = range(14)  # columns of fence_places.mjs; from RISE on the ground's height every 2 m
@@ -109,7 +110,7 @@ def _scene(level: Path) -> Callable[[float, float], np.ndarray]:
 
 def mapped_gates(level: Path, osm: dict, road: list[dict]) -> list[list]:
     """The gates OpenStreetMap has within GATE_REACH of the runs. osm: what fetch_track_osm() got. -> [["gate", street, side, from, to, metres beyond the asphalt, degrees from the street's way], ...]"""
-    P = {q["id"]: q for q in osm["elements"] if q["type"] == "node" and "lat" in q}
+    P = _nodes(osm)
     ways = [q["nodes"] for q in osm["elements"] if q["type"] == "way" and "highway" in q.get("tags", {})]
     paved = [(resample(xy, 1.0)[1], hw) for xy, hw in _read_roads_bin(level / "roads.bin")[0]]  # every street of the level, side streets too
     scene, out = _scene(level), []

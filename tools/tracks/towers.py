@@ -32,10 +32,11 @@ from scipy.spatial import cKDTree
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
-from tools.tracks.frames import fit, within  # noqa: E402
+from tools.tracks.foliage import _read_roads_bin  # noqa: E402
+from tools.tracks.frames import fit, off_streets, within  # noqa: E402
 
 AROUND = 1500.0  # m beyond the runs that are looked at
-HIGH, AIR = 12.0, 5.0  # m: least height of a wire above the ground, and of the open air under it
+HIGH, OVER, AIR = 12.0, 400.0, 5.0  # m: least and most height of a wire above the ground (over a canyon it hangs hundreds of metres up), and least open air under it
 
 SIDE, STEP, BAND, BIN = 120.0, 60.0, 1.5, 5.0  # m: a square, from square to square, width of a strip, and pieces of its length that hold a point or not
 FULL = 0.5  # of a strip's length has points on the wire
@@ -44,8 +45,9 @@ BENT = (1.2e-4, 1.5e-3)  # 1/m: y = a t^2 of a real span; flatter or rounder is 
 LEAST_M, ROUGH = 90.0, 0.13  # m: least length of a wire, and scatter round its curve; real wires stay under 0.12, chance rows of leaves lie over 0.15
 
 HOLE = 60.0  # m: a wire goes on across a hole this long
-MEET, PAST = 40.0, 90.0  # m: spans that end this near each other share a tower; so do two in a row that overlap by up to PAST
+MEET, PAST, FAR_PAST = 40.0, 90.0, 130.0  # m: spans that end this near each other share a tower; so do two in a row that overlap by up to PAST, or FAR_PAST where neither has met another
 SLOPE = 0.035  # wires of one span differ less than this in slope
+UNSEEN, OFF = 300.0, 4.0  # m: a span goes on across a part this long that nobody saw, if one curve fits both sides to this height
 BUNDLE = 32.0  # m: wires of one span are at most this far apart
 LINE_M, HANGS = 400.0, 12.0  # m: least length of a line, and how high its wires hang on their towers at least (middle value)
 ALONE_M, SURE, SKIP_M = 150.0, 0.08, 140.0  # m: a wire this long and this clean may be the only one of its span; the longest span filled in
@@ -72,7 +74,7 @@ def in_air(P: np.ndarray, ground: np.ndarray) -> np.ndarray:
     k, y, h = key[o], P[o, 2], h[o]
     gap = np.r_[np.inf, np.where(np.diff(k) == 0, np.diff(y), np.inf)]
     first = np.maximum.accumulate(np.where(gap > 1.5, np.arange(len(gap)), 0))  # the lowest point of the bunch each belongs to
-    ok = (gap[first] > AIR) & (h > HIGH) & (h < 120)
+    ok = (gap[first] > AIR) & (h > HIGH) & (h < OVER)
     q = np.column_stack([P[o][ok], h[ok]]).astype(float)
     return q[np.unique(np.round(q[:, :3] / [1, 1, 0.5]).astype(int), axis=0, return_index=True)[1]] if len(q) else q
 
@@ -295,6 +297,56 @@ def _spans(wires: list[dict]) -> list[tuple[list[int], np.ndarray]]:
     return out
 
 
+def _toward(w: dict, to: np.ndarray) -> dict:
+    """The same wire, told so that its way leads toward `to`."""
+    if w["v"] @ to >= 0:
+        return w
+    return {**w, "v": -w["v"], "lo": -w["hi"], "hi": -w["lo"], "P": w["P"] * [1, -1, 1]}
+
+
+def _joined(A: dict, B: dict) -> tuple[float, float, dict] | None:
+    """One wire of the two parts of it that were seen, if a single curve runs through both across the part nobody saw. At a tower the slope jumps, so there none does. -> (how far the curves miss each other in height, metres nobody saw, the wire)"""
+    d = B["c"] - A["c"]
+    A, B = _toward(A, d), _toward(B, d)
+    if A["v"] @ B["v"] < math.cos(math.radians(1.5)):
+        return None
+    m = float(d @ A["v"])  # from the middle of the one to that of the other
+    hole = m + B["lo"] - A["hi"]
+    if hole < HOLE or abs(float((d + B["lo"] * B["v"]) @ [-A["v"][1], A["v"][0]])) > 5:
+        return None
+    ka, kb = (float(np.polyval(np.polyder(w["P"]), w[end])) for w, end in ((A, "hi"), (B, "lo")))
+    if abs(kb - ka - (A["P"][0] + B["P"][0]) * hole) > SLOPE:
+        return None
+    miss = abs(float(np.polyval(B["P"], B["lo"]) - np.polyval(A["P"], A["hi"]) - (ka + kb) / 2 * hole))
+    if miss > OFF:
+        return None
+    a, b = np.linspace(A["lo"], A["hi"], 20), np.linspace(B["lo"], B["hi"], 20)
+    v = d + B["hi"] * B["v"] - A["lo"] * A["v"]  # from the one far end to the other
+    v = v / np.linalg.norm(v)
+    x = np.r_[a * float(A["v"] @ v), (d + b[:, None] * B["v"]) @ v]
+    P = np.polyfit(x, np.r_[np.polyval(A["P"], a), np.polyval(B["P"], b)], 2)
+    return miss, hole, {**A, "v": v, "lo": float(x.min()), "hi": float(x.max()), "P": P, "rough": max(A["rough"], B["rough"])}
+
+
+def join(wires: list[dict]) -> list[dict]:
+    """The wires, with those of a span made whole that goes on across a long part nobody saw. What was seen on only one side of it goes: the others say where it ends."""
+    of = {k: n for n, (g, _) in enumerate(_spans(wires)) for k in g} if len(wires) > 1 else {}
+    by: dict[tuple[int, int], list] = {}
+    for i, j in sorted(cKDTree([w["c"] for w in wires]).query_pairs(1200)) if of else ():
+        if i in of and j in of and of[i] != of[j] and (one := _joined(wires[i], wires[j])):
+            by.setdefault((min(of[i], of[j]), max(of[i], of[j])), []).append((*one, i, j))
+    whole, gone, used = [], set(), set()
+    for spans, some in sorted(by.items()):
+        if gone & set(spans) or min(q[1] for q in some) > UNSEEN:
+            continue
+        gone |= set(spans)
+        for _, _, w, i, j in sorted(some, key=lambda q: q[0]):  # those that fit best belong together
+            if not used & {i, j}:
+                whole.append(w)
+                used |= {i, j}
+    return [w for k, w in enumerate(wires) if of.get(k) not in gone] + whole
+
+
 def _missed(mid: dict, span: list[tuple[int, int]]) -> list[tuple[int, int]]:
     """Pairs of towers at the ends of two lines that look at each other across a short span nobody saw."""
     ways = {g: [mid[b if g == a else a] - mid[g] for a, b in span if g in (a, b)] for g in mid}
@@ -323,6 +375,7 @@ def _apart(held: list[tuple[float, float]]) -> list[tuple[float, float]]:
 def find_lines(wires: list[dict], ground: Callable[[float, float], float]) -> dict:
     """Towers where wires end together, and the spans between them. -> { v, towers: [[x, z, foot, top, way in degrees, half its width, lattice]], wires: [[tower, tower, across, y, across, y, sag, seen or filled in]] }"""
     none = {"v": 1, "towers": [], "wires": []}
+    wires = join(wires)
     if not wires:
         return none
     found = _spans(wires)
@@ -331,10 +384,16 @@ def find_lines(wires: list[dict], ground: Callable[[float, float], float]) -> di
     ends = np.concatenate([e for _, e in found])
     out = [(e[k] - e[1 - k]) / max(1e-6, np.linalg.norm(e[k] - e[1 - k])) for _, e in found for k in (0, 1)]
     pairs = sorted(cKDTree(ends).query_pairs(MEET))
-    for i, j in sorted(cKDTree(ends).query_pairs(PAST)):  # both were followed past the tower between them: they run into each other
-        d = ends[j] - ends[i]
-        if i // 2 != j // 2 and out[i] @ out[j] < -0.97 and d @ out[i] < 0 and abs(d @ [-out[i][1], out[i][0]]) < 12:
+    met = {k for i, j in pairs if i // 2 != j // 2 and out[i] @ out[j] < -0.5 for k in (i, j)}  # these know the next span at their tower already
+    bend_at = {}
+    for i, j in sorted(cKDTree(ends).query_pairs(FAR_PAST)):  # both were followed past the tower between them: they run into each other
+        d, u = ends[j] - ends[i], float(out[i] @ out[j])
+        if i // 2 == j // 2 or d @ out[i] >= 0 or abs(d @ [-out[i][1], out[i][0]]) >= 12:
+            continue
+        if u < -0.97 and np.linalg.norm(d) < PAST or u < -0.85 and not {i, j} & met:
             pairs.append((i, j))
+            if u > -0.97:  # the line turns here: its tower stands where the two ways cross
+                bend_at[i] = ends[i] + out[i] * float(np.linalg.solve(np.column_stack([out[i], -out[j]]), d)[0])
     group = _groups(len(ends), pairs)
     of = {i: g for g, some in enumerate(group) for i in some}
     span: dict[tuple[int, int], list[int]] = {}
@@ -342,7 +401,7 @@ def find_lines(wires: list[dict], ground: Callable[[float, float], float]) -> di
         a, b = of[2 * k], of[2 * k + 1]
         if a != b:
             span.setdefault((min(a, b), max(a, b)), []).extend(g)
-    mid = {g: ends[group[g]].mean(0) for ab in span for g in ab}
+    mid = {g: np.mean([bend_at[i] for i in group[g] if i in bend_at] or ends[group[g]], axis=0) for ab in span for g in ab}
 
     def hangs(g: int) -> float:
         """Height of the wires at a tower, middle value."""
@@ -441,6 +500,7 @@ def add_power(track_dir: Path, lidar_dir: Path, *, log: Callable[[str], None] = 
         return float(np.median(y[low.query((x, z), 9)[1]]))
 
     got = within(fit(find_lines(find_wires(in_air(P, floor)), ground), ground), *ground_box(json.loads((track_dir / "meta.json").read_text(encoding="utf-8"))))
+    got = off_streets(got, _read_roads_bin(track_dir / "roads.bin")[0])
     rj = track_dir / "roads.json"
     roads = json.loads(rj.read_text(encoding="utf-8"))
     had = roads.pop("power", None)

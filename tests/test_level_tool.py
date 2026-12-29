@@ -80,6 +80,17 @@ def test_a_longer_road_keeps_todays_run_and_its_id() -> None:
     assert level_api.another_road(spec, "hill-run", spec["route"][0]["waypoints"], True)["route"][0]["id"] == "hill-run", "the same road is the same run"
 
 
+def test_a_road_can_say_where_most_runs_end(tracks: Path, tmp_path: Path) -> None:
+    v = level_api.view(TID, tracks)
+    level_api.save(TID, {"checkpoint": [{"id": "in-a", "name": "Bend", "at": at(v, 0.5)}]}, tracks)
+    spec = levels.read_spec(levels.spec_path(TID, tracks))
+    spec["route"][0]["ends_at"] = "in-a"
+    levels.save_spots(TID, spec, tracks)
+    assert [(r["from"]["id"], r["to"]["id"]) for r in json.loads((tracks / TID / "routes.json").read_text(encoding="utf-8"))["runs"] if r.get("first")] == [("top", "in-a")]
+    level_api.save(TID, {"name": "Other"}, tracks)  # the tool's page does not know it, and leaves it as it is
+    assert levels.read_spec(levels.spec_path(TID, tracks))["route"][0]["ends_at"] == "in-a"
+
+
 def test_a_checkpoint_near_the_top_leaves_the_top_on_the_map(tracks: Path, tmp_path: Path) -> None:
     v = level_api.view(TID, tracks, tmp_path)
     level_api.save(TID, {"checkpoint": [{"id": "near", "name": "Near top", "at": at(v, 200 / v["line"][-1][3])}]}, tracks)

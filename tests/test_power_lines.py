@@ -15,8 +15,8 @@ except ImportError as e:  # the map packages are not installed everywhere the te
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.tracks.frames import fit, within  # noqa: E402
-from tools.tracks.towers import _apart, find_lines, find_wires, ground_box, in_air  # noqa: E402
+from tools.tracks.frames import fit, off_streets, within  # noqa: E402
+from tools.tracks.towers import _apart, find_lines, find_wires, ground_box, in_air, join  # noqa: E402
 
 
 def _line(rng: np.random.Generator, across=(-5.0, 0.0, 5.0)) -> np.ndarray:
@@ -95,3 +95,41 @@ def test_a_line_ends_at_its_last_tower_on_the_levels_ground():
     assert [t[0] for t in got["towers"]] == [200, 500, 800] and got["designs"] == [{"hold": "b"}] and {t[5] for t in got["towers"]} == {0}
     assert got["wires"] == [[0, 0, 1, 0, 5.0], [1, 0, 2, 0, 5.0]]
     assert within({**file, "towers": [[-9, 0, 0, 30, 0, 0], *towers[1:]], "wires": file["wires"][:1]}, lo, hi)["towers"] == []  # one tower alone is no line
+
+
+def test_a_tower_beside_a_street_stands_on_narrower_feet():
+    file = {"v": 2, "designs": [{"kind": "lattice"}, {"kind": "pole"}], "wires": [],
+            "towers": [[0, 7, 0, 33, 0.0, 0], [100, 7, 0, 33, 0.0, 1], [200, 30, 0, 33, 0.0, 0], [300, 1, 0, 33, 0.0, 0]]}
+    street = (np.array([[-50.0, 0.0], [350.0, 0.0]]), 3.0)
+    got = [t[6:] for t in off_streets(file, [street])["towers"]]
+    assert got == [[3.25], [], [], []]  # the pole and the far tower need nothing, and the last stands on the street itself
+    assert off_streets(file, [])["towers"] == file["towers"]
+
+
+def _hung(rng: np.random.Generator, spans, gone=()) -> np.ndarray:
+    """Three wires on towers 30 m over level ground at 100 m: spans (from, to) along x; gone: the part (from, to) no point shows."""
+    out = []
+    for a, b in spans:
+        for side in (-5.0, 0.0, 5.0):
+            x = np.sort(rng.uniform(a + 2, b - 2, int(b - a)))
+            x = x[~((x > gone[0]) & (x < gone[1]))] if gone else x
+            out.append(np.column_stack([x, np.full(len(x), side), 160 - 0.0004 * (x - a) * (b - x)]) + rng.normal(0, 0.04, (len(x), 3)))
+    return np.concatenate(out)
+
+
+def test_a_long_span_seen_at_both_ends_has_no_tower_in_the_middle():
+    p = _hung(np.random.default_rng(5), [(0, 700)], (250, 460))
+    got = find_lines(find_wires(_with_height(p), workers=1), lambda x, z: 100.0)
+    assert sorted(round(t[0] / 700) for t in got["towers"]) == [0, 1] and len(got["wires"]) == 3
+
+
+def test_a_tower_nobody_saw_wires_at_stays_a_tower():
+    p = _hung(np.random.default_rng(6), [(0, 350), (350, 700)], (290, 410))  # the slope jumps in the part not seen
+    wires = find_wires(_with_height(p), workers=1)
+    assert len(join(wires)) == len(wires)
+
+
+def test_a_wire_high_over_a_canyon_is_seen():
+    ground = np.column_stack([np.tile(np.arange(0.0, 60), 60), np.repeat(np.arange(0.0, 60), 60), np.zeros(3600)])
+    wire = np.column_stack([np.arange(0, 60, 0.5), np.full(120, 30.0), np.full(120, 210.0)])
+    assert len(in_air(np.concatenate([ground, wire]).astype("f4"), np.arange(3720) < 3600)) > 50

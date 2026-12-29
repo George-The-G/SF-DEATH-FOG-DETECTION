@@ -30,7 +30,7 @@ TOP, BOTTOM = "top", "bottom"
 SPOT_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 KEYS = {
     "track": ("online", "closed", "id", "name", "has_ocean"),
-    "route": ("id", "name", "color", "start_label", "end_label", "waypoints"),
+    "route": ("id", "name", "color", "start_label", "end_label", "ends_at", "waypoints"),  # ends_at: the checkpoint that is the bottom for most who ride it; the map offers the run from the top to there first
     "checkpoint": ("id", "name", "at", "route"),
     "run": ("id", "name", "start", "end", "route"),
     "surface": ("kind", "from", "to"),  # where the road is bad pavement or dirt, from someone who knows it (surface.py)
@@ -218,6 +218,7 @@ def make_runs(spec: dict, route: dict, to_scene, prefix: str = "") -> tuple[list
             raise ValueError(f"{name or rid} is the {'top' if at < SAME_M else 'bottom'} of the road itself")
         spots.append({"id": rid, "name": name or rid, "s": at})
     spots.sort(key=lambda q: q["s"])
+    road = next((r for r in spec.get("route") or [] if r["id"] == route["id"]), {})
     named = {}
     for r in spec.get("run") or []:
         key = (r.get("start", TOP), r.get("end", BOTTOM))
@@ -249,6 +250,7 @@ def make_runs(spec: dict, route: dict, to_scene, prefix: str = "") -> tuple[list
             runs.append({
                 "id": rid, "name": own.get("name") or f"{route['name']}: {title}", "of": route["id"],
                 "from": {"id": a["id"], "name": a["name"]}, "to": {"id": b["id"], "name": b["name"]},
+                **({"first": True} if a["id"] == TOP and b["id"] == road.get("ends_at") else {}),
                 "a": round(a["s"], 1), "b": round(b["s"], 1),
                 "length": d["length_m"], "drop": d["drop_m"], "drop_m": d["drop_m"], "climb_m": d["climb_m"], "pushed_m": d["pushed_m"],
             })

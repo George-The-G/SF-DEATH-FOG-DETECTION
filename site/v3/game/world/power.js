@@ -1,6 +1,6 @@
 /* The high-voltage lines round a level (power.json, measured by tools/tracks/towers.py, designs by tools/tracks/frames.py): their towers, built by the rules in build.js, and the wires
    between them. No DOM, no three.js. Drawn by render/power.js; nothing collides with them.
-     towers: [x, z, foot, top, way in degrees, design], designs: { kind, hold: [[across, above top], ...], peak }, wires: [tower, place, tower, place, sag], metres; place -1 is the tip */
+     towers: [x, z, foot, top, way in degrees, design, half its foot where a street leaves no room for a wider one], designs: { kind, hold: [[across, above top], ...], peak }, wires: [tower, place, tower, place, sag], metres; place -1 is the tip */
 
 import { sin, cos, PI } from '../core/dmath.js';
 import { thin } from './endzone.js';
@@ -13,12 +13,12 @@ const BASE = 6, BESIDE = 4, UNDER = 2.5; // m round a tower, beside a wire and b
 const STEEL = [0.42, 0.45, 0.47], DARK = [0.27, 0.29, 0.3], WOOD = [0.24, 0.18, 0.13], HANG = 1.4; // m a wire hangs below its arm
 
 /// One tower as an object of the build rules. Its holds are the places of its design, by number, and -1 the tip. ground(x, z, y): height of the ground there, looked for from y.
-export function tower([x, z, foot, top, deg], { kind, hold, peak }, ground) {
+export function tower([x, z, foot, top, deg, , room = 5], { kind, hold, peak }, ground) {
   const a = deg * PI / 180, lx = cos(a), lz = sin(a), at = (al, side, y) => [x + lx * al - lz * side, y, z + lz * al + lx * side], down = (al, side) => { const p = at(al, side, 0); const f = at(al, side, Math.min(foot, ground(p[0], p[2], foot)) - ROOT); feet.push(f); return f; }, feet = [];
   const parts = [], bar = (p, q, w, c, w2 = w) => parts.push({ a: p, b: q, w, w2, c }), holds = {}, levels = [...new Set(hold.map(([, up]) => up).filter((up) => up <= 0))].sort((p, q) => q - p), arm = top + HANG, tip = Math.max(arm + (peak || 0.3), ...hold.map(([, up]) => top + up)); // a place above the arms is the tip of a single pole
   hold.forEach(([side, up], k) => { holds[k] = at(0, side, top + up); });
   if (kind === 'lattice') {
-    const H = tip - foot, wide = Math.min(5, 1.6 + H * 0.1), low = arm + levels.at(-1), neck = Math.min(0.8, 0.45 * Math.max(...hold.map(([s]) => Math.abs(s)))), waist = Math.max(foot + H * 0.3, Math.min(foot + H * 0.6, low - 1.5));
+    const H = tip - foot, wide = Math.min(room, 5, 1.6 + H * 0.1), low = arm + levels.at(-1), neck = Math.min(0.8, 0.45 * Math.max(...hold.map(([s]) => Math.abs(s)))), waist = Math.max(foot + H * 0.3, Math.min(foot + H * 0.6, low - 1.5));
     const half = (y) => (y < waist ? wide + (neck - wide) * (y - foot) / (waist - foot) : y < arm ? neck : neck * Math.max(0, (tip - y) / (tip - arm))), corner = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     const legs = corner.map(([m, n]) => [down(m * wide, n * wide), at(m * neck, n * neck, waist), at(m * neck, n * neck, arm), at(0, 0, tip)]);
     for (const [p, q, r, s] of legs) { bar(p, q, 0.26, STEEL, 0.2); bar(q, r, 0.2, STEEL, 0.16); bar(r, s, 0.16, STEEL, 0.1); }

@@ -59,7 +59,7 @@
    "pushed_m": 0.0
   }
  ],
- "seconds": 4.4,
+ "seconds": 20.6,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 1024,
@@ -155,7 +155,7 @@
    {
     "name": "flaccid cryptantha",
     "scientific": "Cryptantha flaccida",
-    "count": 145
+    "count": 146
    }
   ]
  },
@@ -166,7 +166,7 @@
   "gutter": 8,
   "cols": 10,
   "rows": 9,
-  "bytes": 130632,
+  "bytes": 130640,
   "brush": [
    1.074,
    0.959,

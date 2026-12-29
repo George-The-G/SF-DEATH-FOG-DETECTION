@@ -55,7 +55,7 @@
    "pushed_m": 0.0
   }
  ],
- "seconds": 3.0,
+ "seconds": 39.9,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 1024,
@@ -163,7 +163,7 @@
   "gutter": 8,
   "cols": 17,
   "rows": 17,
-  "bytes": 286982,
+  "bytes": 286980,
   "brush": [
    1.037,
    1.07,

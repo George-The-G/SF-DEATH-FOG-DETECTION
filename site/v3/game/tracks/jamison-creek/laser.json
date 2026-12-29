@@ -9,9 +9,9 @@
  },
  "trees": {
   "file": "trees.bin",
-  "bytes": 311840,
-  "gz_bytes": 161689,
-  "count": 62328,
+  "bytes": 311820,
+  "gz_bytes": 161669,
+  "count": 62324,
   "squares": 16
  },
  "tree_kinds": {
@@ -22,24 +22,30 @@
   "column": 706,
   "oak": 21634,
   "foothill_pine": 1058,
-  "chaparral": 933,
+  "chaparral": 929,
   "redwood": 30056
  },
  "city": {
   "file": "city.bin",
-  "bytes": 385,
-  "gz_bytes": 308,
-  "buildings": 8,
-  "solids": 0,
+  "bytes": 521,
+  "gz_bytes": 422,
+  "buildings": 10,
+  "solids": 4,
   "squares": 5
  },
- "seconds": 9.5,
+ "seconds": 9.8,
  "stand": {
   "file": "stand.bin",
-  "bytes": 872602,
-  "gz_bytes": 505285,
-  "count": 62327,
+  "bytes": 872546,
+  "gz_bytes": 505261,
+  "count": 62323,
   "woods": 62161,
   "parametric": true
+ },
+ "roofs": {
+  "file": "roofs.bin",
+  "bytes": 88,
+  "gz_bytes": 83,
+  "count": 10
  }
 }
