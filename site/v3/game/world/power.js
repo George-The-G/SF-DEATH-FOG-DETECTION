@@ -4,6 +4,7 @@
 
 import { sin, cos, PI } from '../core/dmath.js';
 import { thin } from './endzone.js';
+import { ROOT } from './build.js';
 
 const PIECE = 14; // m of wire taken as one straight piece
 const ROUND = 20, SLIM = 8; // m round a tower in which a tree at least half as high as the tower, and more than SLIM times as high as its crown's radius, is a false one
@@ -13,7 +14,7 @@ const STEEL = [0.42, 0.45, 0.47], DARK = [0.27, 0.29, 0.3], WOOD = [0.24, 0.18, 
 
 /// One tower as an object of the build rules. Its holds are the places of its design, by number, and -1 the tip. ground(x, z, y): height of the ground there, looked for from y.
 export function tower([x, z, foot, top, deg], { kind, hold, peak }, ground) {
-  const a = deg * PI / 180, lx = cos(a), lz = sin(a), at = (al, side, y) => [x + lx * al - lz * side, y, z + lz * al + lx * side], down = (al, side) => { const p = at(al, side, 0); return at(al, side, Math.min(foot, ground(p[0], p[2], foot)) - 0.4); };
+  const a = deg * PI / 180, lx = cos(a), lz = sin(a), at = (al, side, y) => [x + lx * al - lz * side, y, z + lz * al + lx * side], down = (al, side) => { const p = at(al, side, 0); const f = at(al, side, Math.min(foot, ground(p[0], p[2], foot)) - ROOT); feet.push(f); return f; }, feet = [];
   const parts = [], bar = (p, q, w, c, w2 = w) => parts.push({ a: p, b: q, w, w2, c }), holds = {}, levels = [...new Set(hold.map(([, up]) => up).filter((up) => up <= 0))].sort((p, q) => q - p), arm = top + HANG, tip = Math.max(arm + (peak || 0.3), ...hold.map(([, up]) => top + up)); // a place above the arms is the tip of a single pole
   hold.forEach(([side, up], k) => { holds[k] = at(0, side, top + up); });
   if (kind === 'lattice') {
@@ -38,7 +39,7 @@ export function tower([x, z, foot, top, deg], { kind, hold, peak }, ground) {
   }
   hold.forEach(([side, up], k) => up <= 0 && bar(at(0, side, arm + up), holds[k], 0.14, DARK)); // the insulators
   if (peak) holds[-1] = at(0, 0, tip);
-  return { parts, holds };
+  return { parts, holds, feet };
 }
 
 /// All towers of a level, as objects of the build rules, and its wires as links between their holds.

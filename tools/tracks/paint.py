@@ -9,7 +9,7 @@ scale for the center line (tried: it made 2.9 km of Mount Hamilton's double line
     python tools/tracks/paint.py site/v3/game/tracks/<id> [--out FOLDER]
 
 Writes paint.json and names it in roads.json ("paint"): {street: [[from, to, center, edges], ...]}, metres along the street; center 0 none, 1 dashed,
-2 double; edges 0 or 1. Drawn by site/v3/game/render/roads.js, where streets that are not in it keep the lines their class has.
+2 double; edges 0 or 1; both -1 where no run goes, which keeps the lines of the street's class. Drawn by site/v3/game/render/roads.js, where streets that are not in it keep the lines their class has.
 """
 from __future__ import annotations
 
@@ -133,9 +133,10 @@ def add_paint(level: Path, lidar_dir: Path, *, out: Path | None = None, log: Cal
         a = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
         t = np.linspace(0, a[-1], max(2, int(a[-1] / ALONG_M) + 1))
         d, k = tree.query(np.column_stack([np.interp(t, a, p[:, c]) for c in (0, 1)]))
-        if (d < 2).mean() < 0.8:
+        on = d < 2
+        if on.sum() * ALONG_M < SHORT_M and on.mean() < 0.8:  # only crosses a run
             continue
-        v = what[k]
+        v = np.where(on[:, None], what[k], -1)  # a run may cover only a part of a street
         cut = np.r_[0, np.flatnonzero((np.diff(v, axis=0) != 0).any(1)) + 1, len(v)]
         found[str(n)] = [[round(float(t[i]), 1), round(float(t[min(j, len(t) - 1)]), 1), *map(int, v[i])] for i, j in zip(cut, cut[1:])]
     to = out or level
@@ -144,7 +145,7 @@ def add_paint(level: Path, lidar_dir: Path, *, out: Path | None = None, log: Cal
     head["paint"] = "paint.json"
     (to / "roads.json").write_text(json.dumps(head, separators=(",", ":")), encoding="utf-8")
     parts = [p for l in found.values() for p in l]
-    total = lambda ok: sum(b - a for a, b, c, e in parts if ok(c, e))  # noqa: E731
+    total = lambda ok: sum(b - a for a, b, c, e in parts if c >= 0 and ok(c, e))  # noqa: E731
     log(f"paint: {total(lambda c, e: True):.0f} m of road, center double {total(lambda c, e: c == 2):.0f} m, dashed {total(lambda c, e: c == 1):.0f} m, none {total(lambda c, e: c == 0):.0f} m; edge lines on {total(lambda c, e: e == 1):.0f} m")
     return found
 

@@ -396,7 +396,7 @@ function drawMap() {
       drawPin(px, py, col, lbl, 7.5, true);
     }
   }
-  const own = state.tab === 'tracks' && state.tracks.find((t) => t.id === state.selectedId); drawLabels(own ? roadPx(own, w, h) : []);
+  const own = state.tab === 'tracks' && state.tracks.find((t) => t.id === state.selectedId); drawLabels(own ? roadPx(own, w, h) : []); shown = { lat: state.lat, lon: state.lon, zoom: state.zoom, w, h, f: free() };
 }
 /** The chosen road in the picture, a point every few pixels: names keep off it. */
 function roadPx(t, w, h) {
@@ -480,21 +480,24 @@ const needStage = () => (stageOnce ||= import('./overworld_flyover.js').then((m)
 /** The flat view with the place of v in the middle of what one sees, and the other way round. */
 const viewUnder = (v) => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2; return { zoom: v.zoom, lon: clamp(x2lon(lon2x(v.lon, v.zoom) - dx, v.zoom), -179.9, 179.9), lat: clamp(y2lat(lat2y(v.lat, v.zoom) - dy, v.zoom), -84, 84) }; };
 const viewSeen = () => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2, z = state.zoom; return { zoom: z, lat: y2lat(lat2y(state.lat, z) + dy, z), lon: x2lon(lon2x(state.lon, z) + dx, z) }; };
+const LOADING = 'Loading the road…';
+/** Somewhere else to go to, or a hand on the map: a road that is still loading no longer opens by itself. -> the number of this visit. */
+function newVisit() { if ($('ow-coords').textContent === LOADING) $('ow-coords').textContent = 'Pick a road'; return ++visit; }
 async function goTo(t, how) {
   /* there: the map has arrived; here: the ground is loaded */
-  const mine = ++visit; let there = false, here = false; const ready = needStage().then((s) => mine === visit && s); showMap();
+  const mine = newVisit(); let there = false, here = false; const ready = needStage().then((s) => mine === visit && s); showMap();
   const arrived = new Promise((done) => { if (stage?.on && stage.id === t.id) { done(); return; } if (how === 'cut') { if (stage?.on) stage.hide(); halt(); Object.assign(state, viewOf(pointsOf(t))); queueDraw(); done(); } else fitPoints(pointsOf(t), done); });
   const loaded = ready.then(async (s) => { if (!s) return false; if (s.on) await arrived; return mine === visit && s.load(t); }); // what one still sees is not taken away
   arrived.then(() => { there = true; if (mine === visit) sayAt(); }); loaded.then(() => { here = true; sayAt(); });
-  const sayAt = () => { if (mine === visit && !state.level) $('ow-coords').textContent = there && !here ? 'Loading the road…' : 'Pick a road'; };
+  const sayAt = () => { if (mine === visit && !state.level) $('ow-coords').textContent = there && !here ? LOADING : 'Pick a road'; };
   await arrived; const move = move3d.id; if (!await loaded || mine !== visit || state.tab !== 'tracks' || move !== move3d.id) return;
   stage.choose(primaryRoute(t)); if (stage.on) { if (glides()) stage.again(); else stage.whole(true); } else { halt(); stage.enter(viewSeen(), !glides() ? 'cut' : how); } show3d();
 }
 const move3d = { id: 0 }; // counts what a hand does to the map: whoever takes hold of it while a road loads keeps it flat
-/** Back to the flat map, then on from there. */
-function leave3d(then = null) { stage.leave(!glides(), (v) => { Object.assign(state, viewUnder(v)); show3d(); queueDraw(); then?.(); }); }
+/** Back to the flat map, then on from there, unless a hand took hold of the map meanwhile. */
+function leave3d(then = null) { const hand = move3d.id; stage.leave(!glides(), (v) => { Object.assign(state, viewUnder(v)); show3d(); queueDraw(); if (hand === move3d.id) then?.(); }); }
 /** All roads, from above. */
-function allRoads() { visit++; const near = nearCity(); flyTo(viewOf([...SF_ENTRY.areaBounds, ...near.flatMap((t) => [t.start_ll, t.end_ll]).filter(Boolean)])); }
+function allRoads() { newVisit(); const near = nearCity(); flyTo(viewOf([...SF_ENTRY.areaBounds, ...near.flatMap((t) => [t.start_ll, t.end_ll]).filter(Boolean)])); }
 function show3d() { const on = !!stage?.on; $('ow-in3d').hidden = !on; $('ow-wrap').classList.toggle('in3d', on); }
 $('ow-again').onclick = () => { if (stage?.on) stage.again(); };
 $('ow-all').onclick = allRoads;
@@ -502,7 +505,7 @@ $('ow-all').onclick = allRoads;
 function intoRoad() {
   if (state.tab !== 'tracks' || stage?.on) return; const w = canvas.clientWidth, h = canvas.clientHeight, f = free(), mid = [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]; let best = null, bd = Math.min(f.x1 - f.x0, f.y1 - f.y0) * 0.5;
   for (const t of state.tracks) { const pts = t.id === 'sf' ? null : pointsOf(t); if (!(pts?.length > 1) || state.zoom < viewOf(pts).zoom - 0.1) continue; const d = pointToPolylineDist(...mid, pts.map(([la, lo]) => worldToScreen(la, lo, w, h))); if (d < bd) { bd = d; best = t; } }
-  if (!best) return; state.selectedId = best.id; renderTrackList(); const mine = ++visit, hand = move3d.id;
+  if (!best) return; state.selectedId = best.id; renderTrackList(); const mine = newVisit(), hand = move3d.id;
   needStage().then((s) => mine === visit && s && s.load(best)).then((ok) => { if (!ok || mine !== visit || hand !== move3d.id || state.tab !== 'tracks') return; stage.choose(primaryRoute(best)); stage.enter(viewSeen(), glides() ? 'tip' : 'cut'); show3d(); });
 }
 
@@ -813,7 +816,8 @@ function setTab(tab) {
   $('pane-drop').hidden = tab !== 'drop'; $('pane-level').hidden = tab !== 'level'; $('ow-panel').classList.toggle('wide', tab === 'level');
   if (tab !== 'level' && state.level) { state.level.close(); state.level = null; }
   canvas.classList.toggle('picking', tab === 'drop');
-  if (tab === 'tracks') renderTrackList(); else if (stage?.on) { const v = viewUnder(stage.seen()); visit++; stage.hide(); Object.assign(state, v); show3d(); }
+  if (tab !== 'tracks') newVisit();
+  if (tab === 'tracks') renderTrackList(); else if (stage?.on) { const v = viewUnder(stage.seen()); stage.hide(); Object.assign(state, v); show3d(); }
   queueDraw();
 }
 
@@ -822,7 +826,7 @@ $('tab-drop').onclick = () => { $('btn-batch').hidden = !state.localApi; $('btn-
 /** The buttons zoom around the middle of the map one can see. */
 const zoomStep = (d) => { if (stage?.on) { zoom3d(d * 0.7); return; } const f = free(); move3d.id++; zoomBy(d, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, d > 0 ? intoRoad : null); };
 /** In 3D: further out than the road goes back to the flat map, and far enough into San Francisco is the city itself. */
-function zoom3d(d) { if (stage.leaving) return; move3d.id++; visit++; const past = stage.zoom(d); if (past === 'out') leave3d(); else if (past === 'in') toCity(); }
+function zoom3d(d) { if (stage.leaving) return; move3d.id++; newVisit(); const past = stage.zoom(d); if (past === 'out') leave3d(); else if (past === 'in') toCity(); }
 $('z-in').onclick = () => zoomStep(1);
 $('z-out').onclick = () => zoomStep(-1);
 $('btn-swap').onclick = () => { [state.start, state.end] = [state.end, state.start]; previewDrop(); };
@@ -855,7 +859,7 @@ document.querySelectorAll('[data-layer]').forEach((b) => {
 document.querySelectorAll('[data-jump]').forEach((b) => {
   b.onclick = () => {
     const [la, lo, z] = b.dataset.jump.split(',').map(Number);
-    flyTo({ lat: la, lon: lo, zoom: z });
+    newVisit(); flyTo({ lat: la, lon: lo, zoom: z });
   };
 });
 
@@ -868,7 +872,7 @@ $('ow-search-form').onsubmit = async (e) => {
     if (!r.ok) return;
     const [hit] = await r.json();
     if (hit) {
-      flyTo({ lat: Number(hit.lat), lon: Number(hit.lon), zoom: 12.5 });
+      newVisit(); flyTo({ lat: Number(hit.lat), lon: Number(hit.lon), zoom: 12.5 });
       $('ow-coords').textContent = hit.display_name.split(',').slice(0, 2).join(',');
     }
   } catch { /* ignore */ }
@@ -945,7 +949,7 @@ function toCity() {
   if (back) history.back(); else location.href = SF_PAGE;
 }
 addEventListener('pageshow', (e) => { leaving = false; if (OUTLOOK && e.persisted) renderTrackList(); }); // the weather may have been changed on the road
-onNewer(() => { if (leaving) return; history.replaceState(history.state, '', `#${state.selectedId}`); location.reload(); }); // back on a map that was left open: today's roads and names
+onNewer(() => { if (leaving) return; history.replaceState(history.state, '', `${location.pathname}${location.search}${stage?.on ? `#${state.selectedId}` : ''}`); location.reload(); }); // back on a map that was left open: today's roads and names
 $('ow-back').onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); toCity(); };
 
 /* two fingers zoom, about the point between them */
@@ -955,7 +959,8 @@ const lift = (e) => { fingers.delete(e.pointerId); if (!pinch) return false; if 
 canvas.addEventListener('pointercancel', (e) => { lift(e); drag = dragPin = null; });
 
 canvas.addEventListener('pointerdown', (e) => {
-  halt(); move3d.id++; canvas.setPointerCapture(e.pointerId);
+  /* a finger that stops the map does not choose the road under it */
+  const caught = move.until > 0 || !!stage?.leaving; halt(); move3d.id++; canvas.setPointerCapture(e.pointerId);
   if (e.pointerType === 'touch') fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (fingers.size === 2) { drag = dragPin = null; pinch = { ...pair(), zoomedIn: false }; }
   if (pinch) return;
@@ -967,7 +972,7 @@ canvas.addEventListener('pointerdown', (e) => {
     queueDraw();
     return;
   }
-  drag = { x: e.clientX, y: e.clientY, lat: state.lat, lon: state.lon, moved: false };
+  drag = { x: e.clientX, y: e.clientY, lat: state.lat, lon: state.lon, moved: false, caught };
   canvas.classList.add('panning');
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -1000,7 +1005,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
   if (stage?.on) {
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <= 4) return; if (stage.leaving) return;
-    if (!drag.moved) { drag.moved = true; visit++; } else if (e.shiftKey || e.buttons & 2) stage.push(e.clientX - drag.x, e.clientY - drag.y); else stage.turn(e.clientX - drag.x, e.clientY - drag.y);
+    if (!drag.moved) { drag.moved = true; newVisit(); } else if (e.shiftKey || e.buttons & 2) stage.push(e.clientX - drag.x, e.clientY - drag.y); else stage.turn(e.clientX - drag.x, e.clientY - drag.y);
     drag.x = e.clientX; drag.y = e.clientY; return;
   }
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -1021,7 +1026,7 @@ canvas.addEventListener('pointerup', (e) => {
     return;
   }
   if (!drag) return;
-  const moved = drag.moved;
+  const moved = drag.moved || drag.caught;
   drag = null;
   if (moved) return;
   const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -1050,7 +1055,14 @@ canvas.addEventListener('wheel', (e) => {
   move3d.id++; zoomBy(d, x, y, d > 0 ? () => { intoCity(x, y); intoRoad(); } : null);
 }, { passive: false });
 
-window.addEventListener('resize', () => { if (split !== null) setSplit(split); queueDraw(); });
+let shown = null, turn = null, lying = innerWidth > innerHeight; // the flat view as it was last drawn: { lat, lon, zoom, w, h, f: free() }; turn: the view before the last turn, and what was made of it
+/** A phone that is turned shows the same land as before. */
+function turned() {
+  if (lying === innerWidth > innerHeight) return; lying = !lying; if (!shown || stage?.on) return;
+  halt(); const { zoom: z, w, h, f } = shown, cx = lon2x(shown.lon, z), cy = lat2y(shown.lat, z), at = (x, y) => [y2lat(cy + y - h / 2, z), x2lon(cx + x - w / 2, z)], v = viewOf([at(f.x0, f.y0), at(f.x1, f.y1)]);
+  before = null; const was = { lat: shown.lat, lon: shown.lon, zoom: z }, to = turn && ['lat', 'lon', 'zoom'].every((k) => Math.abs(turn.to[k] - shown[k]) < 1e-6) ? turn.was : { ...v, zoom: Math.min(z + 1, v.zoom) }; Object.assign(state, to); turn = { was, to }; // turned back untouched: just as it was
+}
+window.addEventListener('resize', () => { turned(); if (split !== null) setSplit(split); queueDraw(); });
 
 // @sec: the line between the map and the list
 /* On a phone the list is below the map and the line goes up and down; elsewhere the list is beside it and the line goes left and right. split = the share of the window that the list has, null as it comes. */
@@ -1068,19 +1080,21 @@ function setSplit(share) {
 function follow() { const f = free(), at = [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]; if (before && !stage?.on && !move.until) { const z = state.zoom; state.lon = clamp(x2lon(lon2x(state.lon, z) - (at[0] - before[0]), z), -179.9, 179.9); state.lat = clamp(y2lat(lat2y(state.lat, z) - (at[1] - before[1]), z), -84, 84); } before = at; drawMap(); }
 /** Someone wants to go somewhere: a list that covers the map makes room for it. */
 function showMap() { if ($('ow-wrap').classList.contains('list-full')) setSplit(null); }
-let pull = null;
+let pull = null, pulled = -1e9; // pulled: when the last pull ended
 grip.addEventListener('pointerdown', (e) => { grip.setPointerCapture(e.pointerId); const { now, all } = room(); before = null; follow(); pull = { from: phone() ? -e.clientY : e.clientX, now, all, at: performance.now(), last: phone() ? -e.clientY : e.clientX, speed: 0, moved: false }; });
 grip.addEventListener('pointermove', (e) => {
   if (!pull) return; const p = phone() ? -e.clientY : e.clientX, t = performance.now(); if (Math.abs(p - pull.from) > 4) pull.moved = true; if (!pull.moved) return;
   pull.speed = 0.6 * pull.speed + 0.4 * (p - pull.last) / Math.max(1, t - pull.at); pull.last = p; pull.at = t; setSplit((pull.now + p - pull.from) / pull.all);
 });
 const letGo = () => {
-  if (!pull) return; const p = pull; pull = null; if (!p.moved) { gripTap(); return; } const quick = performance.now() - p.at < 80 && Math.abs(p.speed) > 0.7 ? Math.sign(p.speed) : 0; // a flick goes all the way
+  if (!pull) return; const p = pull; pull = null; if (!p.moved) return; pulled = performance.now(); const quick = performance.now() - p.at < 80 && Math.abs(p.speed) > 0.7 ? Math.sign(p.speed) : 0; // a flick goes all the way
   if (quick) setSplit(quick > 0 ? 1 : 0); else if (split < 0.24 && phone()) setSplit(0); else if (split > 0.86) setSplit(1);
 };
 grip.addEventListener('pointerup', letGo); grip.addEventListener('pointercancel', () => { pull = null; });
 /** A tap on it goes to the map alone, and from either end back to both. */
 const gripTap = () => { before = null; follow(); setSplit(split !== null && ($('ow-wrap').classList.contains('peek') || $('ow-wrap').classList.contains('list-full')) ? null : 0); };
+grip.addEventListener('click', () => gripTap()); // not at pointerup: the click after it would land on what the list then shows there
+addEventListener('click', (e) => { if (performance.now() - pulled < 80) { e.preventDefault(); e.stopPropagation(); } }, true); // nor does the end of a pull press anything
 grip.addEventListener('keydown', (e) => {
   const more = phone() ? 'ArrowUp' : 'ArrowRight', less = phone() ? 'ArrowDown' : 'ArrowLeft', { now, all } = room(), to = { [more]: now / all + 0.08, [less]: now / all - 0.08, Home: 0, End: 1 }[e.key];
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); gripTap(); } else if (to !== undefined) { e.preventDefault(); before = null; follow(); setSplit(clamp(to, 0, 1)); }
