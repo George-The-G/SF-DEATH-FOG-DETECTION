@@ -40,6 +40,7 @@ if str(REPO_ROOT) not in sys.path:
 from microclimate.paths import data_dir  # noqa: E402
 from tools.tracks.biome import build_biome  # noqa: E402
 from tools.tracks.build_track import build_track, compute_frame, load_track_spec  # noqa: E402
+from tools.tracks.features import write_report  # noqa: E402
 from tools.tracks.foliage import synthesize_foliage  # noqa: E402
 from tools.tracks.levels import descent_faults  # noqa: E402
 from tools.tracks.lidar import GROUND_CELL, WOODS_SPACING, compress_track_lidar, fetch_corridor_lidar  # noqa: E402
@@ -162,6 +163,7 @@ def main(argv: list[str] | None = None) -> int:
                 build_biome(spec_path, track_dir=track_dir, fetch_only=False)
                 synthesize_foliage(spec_path, track_dir=track_dir, offline=True, force=True)
                 clear(track_dir)
+                write_report(track_dir, lidar_dir, skipped="Built without the laser survey")
                 if (track_dir / "stand.bin").exists():
                     _clear_road(track_dir)
                 print(f"[{tid}] COMPLETE ({mode_tag}) in {time.time() - t0:.1f}s -> {track_dir}", flush=True)
