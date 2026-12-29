@@ -22,7 +22,7 @@ It names the playgrounds that cover what your branch changed.
 | [Generated roads](https://claude.ai/artifact/7bkpficCNm1ybGjSzK6jj3) (`roads`) | Levels made from any road: the road's shape, the ground, plants, walls and wires beside it |  |
 | [Skating physics and slides](https://claude.ai/artifact/VfTeWh4dZZ9CESBRi7zzJt) (`skating`) | How slides, grip, balance and the thumb feel | Shows the live page's skater (slide.js), not beta's realistic one (sim2.js). Keep George's saved attempts: they are in the page's database (collection `attempts`), which a new version leaves alone. |
 | [Pushing and tricks](https://claude.ai/artifact/KrBNCdCNdLzwH3oAuPtpHE) (`tricks`) | Pushes, ollies, flips, grabs, manuals and falls | Rides on the live page's physics (slide.js), not on beta's (sim2.js). |
-| [Camera and sense of speed](https://claude.ai/artifact/QubaJuDGHDt8mhBsQgvY4k) (`camera`) | The follow camera, blur, wind and shake at speed | Waiting: tools/play/ride.mjs comes with PR 305. |
+| [Camera and sense of speed](https://claude.ai/artifact/QubaJuDGHDt8mhBsQgvY4k) (`camera`) | The follow camera, blur, wind and shake at speed |  |
 | [Skater animations](https://claude.ai/artifact/Frp8ryWSqNHxbMe6ArVHzy) (`animations`) | Poses, movements and walking of the skaters, and the realistic skater (Physics Lab) | Moves, Clips and Poses show the figure of the other skaters. The player's own skater is in its Physics Lab. |
 <!-- /playgrounds -->
 
@@ -76,6 +76,10 @@ Settings > Performance > Run benchmark flies the same way in the same recorded w
 
 ## The saved weather
 A published page can't ask for the forecast, so `playground.mjs build clouds` and `build city` take the weather published now along and stop the clock there (`tools/play/snapshot.mjs`, `tools/play/build.mjs`; the snapshot is kept in `playground_pages/weather` and used again; delete it for newer weather). Variants that are data files can come along without being in git: `build city -- --with a,b`.
+
+## A level to ride, without a release
+    node tools/play/ride.mjs <out dir> <level id>
+A private page with one level as beta would have it, for trying how riding feels, with a button for the camera before and one that copies the camera sliders as a line of text, to send in as new defaults (`site/v3/game/render/feel.js`: the follow cam at speed, the blur over the picture and their sliders; `render/bend.js`: how sharp the bend ahead is, for Look ahead; beta switch `fastcam`).
 
 ## Clouds: things to know
 - `clouds/switch.js` holds two cloud controllers behind the one the app has. A side made later is told everything the app said before.
