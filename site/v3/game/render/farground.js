@@ -8,10 +8,25 @@ export const BAND = 140;             // m, over which the fine ground around the
 export const SEAT = `uniform vec4 uRing;
 float seat(vec2 p, float low) { vec2 rim = min(p - uRing.xy, uRing.zw - p); return low * (1. - smoothstep(0., ${BAND.toFixed(1)}, min(rim.x, rim.y))); }
 `;
+/// Makes a material stand on whatever ground is drawn. Its mesh needs aStand: [how much lower the far ground is here (world.farGround.low), how much deeper what lies under 0 of an instance goes], drawn metres.
+export function standing(mat, ground) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uRing = ground.ring;
+    sh.vertexShader = `${SEAT}attribute vec2 aStand;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+      if (position.y < 0.) transformed.y -= aStand.y; transformed.y += seat(instanceMatrix[3].xz, aStand.x);
+      #else
+      transformed.y += seat(position.xz, aStand.x);
+      #endif`);
+  };
+  return mat;
+}
+/// The lowest ground that is drawn at a place, near or far: how deep a foot has to go. at: the ground of the level, far: what farGround() gave. True metres, NaN off the level.
+export const footOf = (at, far) => (x, z) => { const y = at(x, z), f = far.height(x, z); return y < f ? y : Number.isFinite(y) ? f : NaN; };
 const ROAD = 15, MOST = 1025;        // m; points along one side of the grid at most, or the step doubles
 
 /** The mesh over a terrain grid t ({ x0, z0, cell, nx, nz }) with heights at(x, z). graph: the streets. Its last points lie exactly on the grid's edge.
-    { position (true metres), index, step, surface(x, z, out): out[0..2] = the three corners it lies between, out[3..5] = how much of each } */
+    { position (true metres), index, step, height(x, z), surface(x, z, out): out[0..2] = the three corners it lies between, out[3..5] = how much of each } */
 export function farGround(t, at, { graph = null, off = OFF, offRoad = OFF_ROAD } = {}) {
   const w = (t.nx - 1) * t.cell, d = (t.nz - 1) * t.cell; let step = t.cell; while (Math.max(w, d) / step + 1 > MOST) step *= 2;
   const ex = Math.ceil(w / step), ez = Math.ceil(d / step), xAt = (i) => Math.min(t.x0 + i * step, t.x0 + w), zAt = (j) => Math.min(t.z0 + j * step, t.z0 + d);
@@ -72,5 +87,6 @@ export function farGround(t, at, { graph = null, off = OFF, offRoad = OFF_ROAD }
     const x = graph.px[p], z = graph.pz[p]; if (x < t.x0 || z < t.z0 || x > t.x0 + w || z > t.z0 + d) continue; surface(x, z, o);
     const over = o[3] * pos[o[0] * 3 + 1] + o[4] * pos[o[1] * 3 + 1] + o[5] * pos[o[2] * 3 + 1] - graph.py[p]; if (over > 0) for (let q = 0; q < 3; q++) pos[o[q] * 3 + 1] -= over * o[3 + q] / (o[3] * o[3] + o[4] * o[4] + o[5] * o[5]);
   }
-  return { position: Float32Array.from(pos), index: Uint32Array.from(index), step, surface };
+  const position = Float32Array.from(pos), h = new Float32Array(6);
+  return { position, index: Uint32Array.from(index), step, surface, /** true metres */ height(x, z) { surface(x, z, h); return h[3] * position[h[0] * 3 + 1] + h[4] * position[h[1] * 3 + 1] + h[5] * position[h[2] * 3 + 1]; } };
 }

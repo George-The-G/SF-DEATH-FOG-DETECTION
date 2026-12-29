@@ -1,4 +1,5 @@
 """What edges a level's road: asphalt curbs, marker posts and gravel turnouts, written to edge.json of a finished level.
+A step of every build (roadside.py); alone:
 
     python tools/tracks/edge.py <level folder> [--lidar <folder with road_points.npz>] [--photos <cache.json>]
 
@@ -40,6 +41,7 @@ from tools.tracks.pavement import _bridge, _normals, fit_planes, resample  # noq
 
 STEP = 2.0  # m along the road between the places looked at
 JOINT = 8.0  # m round a junction that stay free
+ALONG = 60.0  # m a run goes along a street at least, or it only crosses it
 
 # curbs
 API = "https://graph.mapillary.com"
@@ -63,7 +65,7 @@ ROUGH = 0.12  # m between neighbouring cells: more is a bank or a ditch
 
 # @sec: the road
 def streets(track_dir: Path) -> list[dict]:
-    """The streets the runs go down, as places every STEP metres: { e, s, p, r (to the right), hw, free (away from junctions) }."""
+    """The streets the runs go down, as places every STEP metres: { e, s, p, r (to the right), hw, near (on a run), free (on a run and away from junctions) }."""
     edges, nodes = _read_roads_bin(track_dir / "roads.bin")
     runs = json.loads((track_dir / "routes.json").read_text(encoding="utf-8"))["routes"]
     tree = cKDTree(np.array([[q[0], q[2]] for r in runs for q in r["poly"]]))
@@ -72,12 +74,15 @@ def streets(track_dir: Path) -> list[dict]:
     out = []
     for e, (xy, hw) in enumerate(edges):
         s, p = resample(xy, STEP)
-        if len(p) < 6 or np.mean(tree.query(p)[0] < 3.0) < 0.6:
+        near = np.zeros(len(p), bool)  # a run may use only a part of a street, and keeps to one side of a wide one
+        for a, b in _runs(tree.query(p)[0] < hw + 2, 30.0, ALONG):
+            near[a:b + 1] = True
+        if not near.any():
             continue
-        free = np.ones(len(p), bool)
+        free = near.copy()
         for x, z, r in joints:
             free &= np.hypot(p[:, 0] - x, p[:, 1] - z) > r + JOINT
-        out.append({"e": e, "s": s, "p": p, "r": _normals(p), "hw": hw, "free": free})
+        out.append({"e": e, "s": s, "p": p, "r": _normals(p), "hw": hw, "near": near, "free": free})
     return out
 
 
@@ -121,9 +126,11 @@ def fetch_photos(track_dir: Path, cache: Path, log: Callable[[str], None] = prin
     """What Mapillary recognized as curb in photos along the runs, kept in cache. -> [{ x, z, look (degrees from north), round, seen (shapes in all), curbs }]"""
     if cache.exists():
         return json.loads(cache.read_text(encoding="utf-8"))
+    import mapbox_vector_tile  # noqa: F401  before anything is asked: a cache made without it would have no shapes
+
     m = json.loads((track_dir / "meta.json").read_text(encoding="utf-8"))
     away, back = Transformer.from_crs(m["crs"], 4326, always_xy=True), Transformer.from_crs(4326, m["crs"], always_xy=True)
-    places = [(st["p"][i], st["r"][i]) for st in streets(track_dir) for i in range(0, len(st["p"]), int(PHOTO_EVERY / STEP))]
+    places = [(st["p"][i], st["r"][i]) for st in streets(track_dir) for i in range(0, len(st["p"]), int(PHOTO_EVERY / STEP)) if st["near"][i]]
 
     def look(place: tuple[np.ndarray, np.ndarray]) -> list[dict]:
         p, r = place
@@ -153,7 +160,6 @@ def fetch_photos(track_dir: Path, cache: Path, log: Callable[[str], None] = prin
         photos = [q for some in pool.map(look, places) for q in some]
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(photos), encoding="utf-8")
-    subprocess.run(["node", str(REPO_ROOT / "tools" / "tracks" / "check_build.mjs"), str(track_dir)], check=True)  # the build rules: no floating post, no broken curb
     log(f"road edge: {len(photos)} recognized photos at {len(places)} places")
     return photos
 
@@ -263,32 +269,37 @@ def build_edge(track_dir: Path, pts: np.ndarray | None, photos: list[dict], log:
     if roads.get("edge") != "edge.json":
         roads["edge"] = "edge.json"
         rj.write_text(json.dumps(roads, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    subprocess.run(["node", str(REPO_ROOT / "tools" / "tracks" / "check_build.mjs"), str(track_dir)], check=True)  # the build rules: no floating post, no broken curb
     log(f"road edge: {len(got['curbs'])} curbs, {sum(c[3] - c[2] for c in got['curbs']):.0f} m; {len(got['posts'])} marker posts; {len(out)} turnouts, {sum((len(t[3]) - 1) * t[4] for t in out):.0f} m")
     return got
+
+
+def add_edge(track_dir: Path, lidar_dir: Path, *, photos: Path | None = None, log: Callable[[str], None] = print) -> dict:
+    """The step of roadside.py. What a source is missing for is left out and said: turnouts without the survey, curbs without Mapillary."""
+    tid = json.loads((track_dir / "meta.json").read_text(encoding="utf-8")).get("id", track_dir.resolve().name)
+    pts, cache = None, lidar_dir / "road_points.npz"
+    if cache.exists():
+        with np.load(cache) as z:
+            pts = z["pts"].astype(np.float64)
+    else:
+        log(f"road edge: no {cache.name} for {tid}, so no turnouts")
+    try:
+        seen = fetch_photos(track_dir, photos or lidar_dir.parent / f"{tid}_photos.json", log)
+    except (RuntimeError, ImportError) as err:
+        log(f"road edge: {err}; no curbs")
+        seen = []
+    return build_edge(track_dir, pts, seen, log)
 
 
 def main() -> int:
     """Command line."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("level", type=Path)
-    raw = Path(os.environ.get("DEATHFOG_DATA", REPO_ROOT / "data")) / "raw" / "tracks"
     ap.add_argument("--lidar", type=Path)
     ap.add_argument("--photos", type=Path)
     a = ap.parse_args()
-    tid = a.level.resolve().name
-    cache = (a.lidar or raw / f"{tid}_lidar") / "road_points.npz"
-    pts = None
-    if cache.exists():
-        with np.load(cache) as z:
-            pts = z["pts"].astype(np.float64)
-    else:
-        print(f"road edge: no {cache.name} for {tid}, so no turnouts")
-    try:
-        photos = fetch_photos(a.level, a.photos or raw / f"{tid}_photos.json")
-    except RuntimeError as err:
-        print(f"road edge: {err}; no curbs")
-        photos = []
-    build_edge(a.level, pts, photos)
+    raw = Path(os.environ.get("DEATHFOG_DATA", REPO_ROOT / "data")) / "raw" / "tracks"
+    add_edge(a.level, a.lidar or raw / f"{a.level.resolve().name}_lidar", photos=a.photos)
     return 0
 
 

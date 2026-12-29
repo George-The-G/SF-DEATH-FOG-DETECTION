@@ -4,6 +4,7 @@
 import { VIEW_EX } from './scale.js';
 import { SIDEWALK_M } from '../world/roads.js';
 import { createBarriers, nearBarrier } from './barriers.js';
+import { ROOT } from '../world/build.js';
 import { createBrush, readBrush } from './brush.js';
 import { createStreetWeather, weatherGLSL } from './streetweather.js';
 
@@ -122,7 +123,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     let x0 = tx * 500, x1 = x0 + 500, z0 = tz * 500, z1 = z0 + 500; for (let p = g.polyOff[first]; p < g.polyOff[first + count]; p++) { x0 = Math.min(x0, g.px[p]); x1 = Math.max(x1, g.px[p]); z0 = Math.min(z0, g.pz[p]); z1 = Math.max(z1, g.pz[p]); }
     T.x = (x0 + x1) / 2; T.z = (z0 + z1) / 2; T.w = (x1 - x0) / 2; T.d = (z1 - z0) / 2;
   });
-  const walls = world.barriers && world.barriers.length ? createBarriers({ THREE, list: world.barriers, at: world.terrain && world.terrain.at }) : null, walled = walls ? nearBarrier(world.barriers) : null; if (walls) group.add(walls.mesh);
+  const walls = world.barriers && world.barriers.length ? createBarriers({ THREE, list: world.barriers, at: world.foot || (world.terrain && world.terrain.at) }) : null, walled = walls ? nearBarrier(world.barriers) : null; if (walls) group.add(walls.mesh);
   let brush = null, bushes = null, gone = false; if (world.brush) readBrush(world.brush).then((data) => { if (gone) return; bushes = data; });
   const armCode = (n, e) => { for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) if (g.nodeEdge[k] === e) return g.nodeArm[k]; return 0; };
 
@@ -161,12 +162,12 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   function buildWalk(T) {
     const M = builder(weather.at), A = [0, 0, -1, 0], S = [0, 0, -2, 0], RAIL = [0, 0, -3, 0], POST = [0, 0, -4, 0], W = rural ? Math.min(1.85, road.side) : SIDEWALK_M; // no wider than the ground beside it leaves free
     const kerbH = rural ? -0.02 : KERB, dropOut = rural ? -0.20 : 0;
-    const gndAt = (x, z) => (world.terrain && world.terrain.at ? world.terrain.at(x, z) : NaN);
+    const gndAt = (x, z) => (world.terrain && world.terrain.at ? world.terrain.at(x, z) : NaN), footAt = world.foot || gndAt; // the ground itself; the lowest that is drawn there, near or far
     /// How deep the skirt goes at a place (m). In a level down to the ground, however far that is: in a hairpin the lower road takes the ground away from under the upper one, whose underside would show.
-    let deck = false; const hem = (x, z, y) => { const gap = rural && !deck ? y - gndAt(x, z) + 0.4 : 0; return gap > SKIRT ? Math.min(gap, 18) : SKIRT; };
+    let deck = false; const hem = (x, z, y) => { const gap = rural && !deck ? y - footAt(x, z) + 0.4 : 0; return gap > SKIRT ? Math.min(gap, 18) : SKIRT; };
     /// Emit a solid 3D timber guardrail post (4-sided box + top cap) rooted into the shoulder behind the W-beam.
     const emitPost = (x, yBase, z, tx, tz, ox, oz, e, s) => {
-      const r = 0.075, y0 = yBase - 0.42, y1 = yBase + 0.84;
+      const r = 0.075, low = (footAt(x, z) - ROOT) * VIEW_EX, y0 = low < yBase - 0.42 ? low : yBase - 0.42, y1 = yBase + 0.84;
       const dx = tx * r, dz = tz * r, rx = ox * r, rz = oz * r;
       const c = [
         [x - dx - rx, z - dz - rz], [x + dx - rx, z + dz - rz],
