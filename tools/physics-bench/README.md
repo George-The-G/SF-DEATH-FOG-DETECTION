@@ -60,7 +60,7 @@ Where this comes from: simulation validation in vehicle engineering asks for agr
 Verdicts: `good` beats the guess and is within the rider's own spread. `fair` beats the guess only. `no better than a guess` means this test can't show that the physics
 is right, not that it is wrong. `leans one way` and `poor` are the ones to work on; `may lean one way` is not certain yet. In `compare`, `can not be told` names the unknown that would turn the answer round.
 
-## Results, 29 December 2026 (physics af7f26e484, 14 runs of two riders)
+## Results, 29 December 2026 (physics b17673ce1a, 14 runs of two riders)
 
 | Test | Off by | Himself | A guess | Leans | Can judge | Verdict |
 |---|---|---|---|---|---|---|
