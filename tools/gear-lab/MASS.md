@@ -1,0 +1,75 @@
+# What the board weighs, and weights under the deck
+
+`mass.mjs` lists every part of a build with its weight and its place: deck with grip tape, baseplates, kingpins with bushings, hangers, axles, wheels, bearings, bolts, risers, and any weight a rider bolts under the deck. From that list come the numbers that say how hard the board is to swing round, where it pivots when a foot shoves it, and what its own weight does when the deck leans.
+
+```
+node tools/gear-lab/mass_lab.mjs parts                         every part: kg and place
+node tools/gear-lab/mass_lab.mjs board                         the bare board's numbers
+node tools/gear-lab/mass_lab.mjs weight 3 --behind 4 --below 30   with and without a 3 lb weight
+node tools/gear-lab/mass_lab.mjs sweep behind -2,4,10,16,20    the weight moved from nose to tail
+node tools/gear-lab/mass_lab.mjs sweep below 5,15,30,45,60     hung lower
+node tools/gear-lab/mass_lab.mjs table --out t.json            for the game: kg, middle and turning numbers over weight, place and depth
+```
+
+`--board single` or `double` takes the tuning page's other starts, `--build file.json` a board saved from the page, `--rider 165` another rider.
+
+`behind` counts inches from the front truck's closest bolts back toward the tail, as the page counts the front foot. `below` is mm from the deck's underside to the middle of the weight.
+
+## What the numbers mean
+
+| Number | Meaning |
+|---|---|
+| % front | Share of the board's own weight on the front wheels |
+| mm over | How far the weight of what leans with the deck sits above the line the deck leans about. That line runs through both trucks, where each pivot line crosses the upright through its axle, a few mm above the axles |
+| Nm/rad | The board's own weight tipping the deck further, per radian of lean. Below 0 it would right the deck. In a turn the same number, over g, leans the deck out of the turn per m/s2 |
+| kg m2 | How hard the board is to swing round, with the rider's feet and shoes on it |
+| deg/s2 | The swing it picks up when both feet push 100 N opposite ways and the wheels have let go |
+| Nm s | What a swing of 180 degrees a second carries: the feet or the wheels have to take this out to stop it |
+| shove | Where the board pivots when the back foot shoves the tail out, in mm ahead of the front foot. Ahead of that point the board goes with the shove, behind it against |
+| knock | The point that stays still when the back wheels catch, in mm ahead of the front foot. A foot standing there feels nothing of it |
+| % front, light | Share of the load on the front wheels while only a fifth of the rider's weight is on the board |
+| Hz | Sideways stutter of the bare board on its wheels. Faster than that, a heavier board is shaken less by the same stutter, in proportion to its weight |
+
+## What it finds
+
+The page's race board (30.75 in, 4.1 kg) under a 200 lb rider, with a 3 lb plate 4 in behind the front truck's bolts. Rocket sells such a plate, [to go behind the front truck](https://hopkin.com.au/products/rocket-gravity-plate); it is taken as steel here:
+
+| | Bare | With the plate |
+|---|---|---|
+| Board | 4.08 kg | 5.44 kg |
+| Own weight on the front wheels | 49 % | 55 % |
+| Hard to swing, feet on | 0.468 kg m2 | 0.498 (6 % more) |
+| Pivot of a back-foot shove, ahead of the front foot | 82 mm | 51 mm |
+| Still point when the back wheels catch, ahead of the front foot | 18 mm | 4 mm |
+| Sideways stutter | 103 Hz | 89 Hz, and a quarter less shake |
+| Top speed down a hill | | 0.7 % more |
+
+- **Along the board matters most.** At the nose the same plate makes the board 24 % harder to swing, in the middle not at all. Behind the front truck it moves the still point of a back-wheel catch to under the front foot: the board then turns about that foot, and the foot feels little of the catch.
+- **Height matters little by itself.** Tight under the deck the plate sits above the line the deck leans about and tips it; with its middle more than 30 mm below the deck it sits below that line and rights it. Either way it changes the board's own 1 Nm per radian by a few tenths, against about 40 Nm per radian from the rider's own weight standing above that line. Riders mount weights low; this model agrees with the direction and finds the size small.
+- **The swing in a drift is mostly the rider's.** With feet and shoes on it the board carries 1.5 Nm s at 180 degrees a second, and the plate adds 6 %. Grip tape can pass well over 100 Nm (the deck model), so the feet can stop that in a few hundredths of a second.
+- **The plain heft is the largest change**: a third more board, so a quarter less shake from the road and from sliding wheels, and more of the load stays on the wheels while the rider is light.
+- **Wheels.** One 76 mm wheel takes 2.3 kg cm2 to spin. Spinning all four up makes the board pick up speed as if it were 0.6 kg heavier. At 10 m/s they carry 0.24 Nm s, which is nothing against the rider.
+
+## Where the weights come from
+
+| Input | Source |
+|---|---|
+| Deck | The plies of the deck model times its true curved area. Agrees with that model's own count within 0.1 % |
+| Wheels | Urethane ring times density, plus a core. Three Orangatang wheels on the maker's scale come out within a tenth (Stimulus 160 g, Kegel 230 g, Caguama 270 g) |
+| Urethane, steel, a 608 bearing, a 3/8 in kingpin, the body's foot | Literature |
+| Truck | **Guess**: a 165 mm truck is taken as 0.46 kg, as the live game has it, split into baseplate 0.14, hanger 0.9 kg per m of width, axle and kingpin by size. No maker's weight found |
+| Wheel core 30 g, how much of the ring is urethane (0.9), grip tape 0.75 kg/m2, shoe 0.45 kg | **Guess** |
+| An added weight | A steel block 100 by 80 mm unless told otherwise |
+
+A kitchen scale replaces every guess: `partsOf(build, { weighed: { deck, truck: [front, rear], wheel } })`. See [MEASURE.md](MEASURE.md), number 12.
+
+## What it leaves out
+
+- The rider above his ankles. He weighs twenty times the board, and how he holds it decides most of a drift. That comes with the whole-board bench, which rides the wheel, truck, bushing and deck models together in time; these numbers are its mass inputs.
+- The hangers steering under the deck while it swings.
+- Nothing here is checked against a ride. The findings are plain mechanics from guessed part weights.
+
+## For the tuning page and the game
+
+- A weight needs three numbers: how heavy (lb), how far behind the front bolts (in), how far below the deck (mm). Several weights are a list.
+- The live game has the board's weight, its swing (`Iz`) and its lean (`Iroll`) in `mountBoard`, from rougher sums. `handling()` gives all three (`kg`, `spin`, `roll`) for any build.
