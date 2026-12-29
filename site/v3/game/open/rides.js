@@ -93,9 +93,9 @@ export function quick(setup) {
 /** What is measured: [key, words, unit, the least difference a rider would notice]. The last number is our own judgement [ASSUMED]. */
 export const MEASURES = [
   ['topMph', 'Top speed in a tuck, 8 % hill', 'mph', 0.5], ['to30s', 'To 30 mph on that hill', 's', 0.4], ['rollOutM', 'Rolls out on the flat', 'm', 4], ['pushMph', 'After 4 s of pushing', 'mph', 0.5], ['pushTopMph', 'Fastest by pushing', 'mph', 1], ['ollieCm', 'Ollie height', 'cm', 2],
-  ['slowRadiusM', 'Turn at 9 mph, half lean', 'm', 0.3], ['slowLeanDeg', 'Deck lean there', 'deg', 0.7], ['slowInMs', 'Time into that turn', 'ms', 40], ['slowUprightMs', 'Upright again after it', 'ms', 80],
-  ['midRadiusM', 'Turn at 18 mph, half lean', 'm', 1], ['midLeanDeg', 'Deck lean there', 'deg', 0.7], ['midInMs', 'Time into that turn', 'ms', 40], ['midUprightMs', 'Upright again after it', 'ms', 80], ['midOverPct', 'Swings past the middle after it', '%', 8],
-  ['fastRadiusM', 'Turn at 31 mph, half lean', 'm', 3], ['fastLeanDeg', 'Deck lean there', 'deg', 0.7], ['fastInMs', 'Time into that turn', 'ms', 40], ['fastUprightMs', 'Upright again after it', 'ms', 80],
+  ['slowRadiusM', 'Turn begun at 9 mph, half lean', 'm', 0.3], ['slowLeanDeg', 'Deck lean there', 'deg', 0.7], ['slowInMs', 'Time into that turn', 'ms', 40], ['slowUprightMs', 'Upright again after it', 'ms', 80],
+  ['midRadiusM', 'Turn begun at 18 mph, half lean', 'm', 1], ['midLeanDeg', 'Deck lean there', 'deg', 0.7], ['midInMs', 'Time into that turn', 'ms', 40], ['midUprightMs', 'Upright again after it', 'ms', 80], ['midOverPct', 'Swings past the middle after it', '%', 8],
+  ['fastRadiusM', 'Turn begun at 31 mph, half lean', 'm', 3], ['fastLeanDeg', 'Deck lean there', 'deg', 0.7], ['fastInMs', 'Time into that turn', 'ms', 40], ['fastUprightMs', 'Upright again after it', 'ms', 80],
   ['gripG', 'Hardest turn at full lean', 'g', 0.04], ['carveSlidPct', 'Full lean turns that break into a slide', '%', 15],
   ['slid', 'Swipes that become a slide', '%', 8], ['startMs', 'Swipe to slide', 'ms', 25], ['peakDeg', 'Widest slide angle', 'deg', 4], ['holdDeg', 'Slide angle held', 'deg', 3], ['slowG', 'Slows him in a slide', 'g', 0.03], ['backMs', 'Straight again after letting go', 'ms', 60], ['lostPct', 'Slides far off balance', '%', 10],
   ['wobble45Pct', 'Wobble left after 3 s at 45 mph', '%', 10], ['wobbleMph', 'Wobbles by itself from', 'mph', 5],
