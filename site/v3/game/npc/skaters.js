@@ -260,7 +260,7 @@ export function createNpc({ graph, session, world, traffic, routes = null, crowd
     /// Skater i between its last two steps, shaped like a body.s. A slot with nobody to draw is hidden and far off the map.
     view(i, alpha, out) {
       const s = st[i], seen = visible(i);
-      out.id = WHO + i; out.hidden = !seen; out.x = seen ? lerp(x0[i], x[i], alpha) : AWAY; out.y = lerp(y0[i], y[i], alpha); out.z = seen ? lerp(z0[i], z[i], alpha) : AWAY;
+      out.id = WHO + i; out.hidden = !seen; out.x = seen ? lerp(x0[i], x[i], alpha) : AWAY; out.y = lerp(y0[i], y[i], alpha); out.z = seen ? lerp(z0[i], z[i], alpha) : AWAY; if (seen && world && world.humps) out.y += world.humps.over(out.x, out.z, out.y);
       out.h = wrap(h0[i] + wrap(h[i] - h0[i]) * alpha); out.slide = lerp(slide0[i], slide[i], alpha); out.yaw = wrap(out.h + out.slide);
       out.speed = v[i]; out.vx = (x[i] - x0[i]) / DT; out.vz = (z[i] - z0[i]) / DT; out.air = 0; out.kind = undefined;
       out.state = s === NPC.OUT || s === NPC.WAIT ? STATE.STOPPED : drift[i] ? STATE.SLIDE : STATE.RIDE;
