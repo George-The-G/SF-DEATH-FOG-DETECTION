@@ -140,8 +140,8 @@ export function createNetwork(g) {
     for (const r of best) main[r] = 1;
   }
 
-  // @sec: curves through a box, made when first needed. The cache only saves time and never changes a result.
-  const curves = new Map(), nLanes = laneOff[nRoads];
+  // @sec: curves through a box, made when first needed. The cache only saves time and never changes a result, so it starts anew when it is full: working out where cars wait asks for over 20,000 curves once, 25 MB that the online server does not have.
+  const curves = new Map(), MOST = 3000, nLanes = laneOff[nRoads];
   const laneRoad = new Int32Array(nLanes); for (let r = 0; r < nRoads; r++) for (let l = laneOff[r]; l < laneOff[r + 1]; l++) laneRoad[l] = r;
   function bezier(a, ax, az, b, bx, bz, k0, k1) { // from a leaving along (ax, az) to b arriving along (bx, bz)
     const n = Math.max(4, Math.ceil(hypot(b.x - a.x, b.z - a.z) / STEP)), x = new Float64Array(n + 1), z = new Float64Array(n + 1), h = new Float64Array(n + 1), s = new Float64Array(n + 1);
@@ -162,7 +162,7 @@ export function createNetwork(g) {
   function curve(a, b) {
     const key = a * nLanes + b; let c = curves.get(key); if (c) return c;
     const r = laneRoad[a], q = laneRoad[b], A = lanePose(r, a - laneOff[r], roadLen[r], {}), B = lanePose(q, b - laneOff[q], 0, {}), d = hypot(A.x - B.x, A.z - B.z), dot = A.tx * B.tx + A.tz * B.tz, k = d * (dot > 0 ? 0.36 : 0.36 - 0.3 * dot);
-    c = bezier(A, A.tx, A.tz, B, B.tx, B.tz, k, k); c.id = key; curves.set(key, c); return c;
+    c = bezier(A, A.tx, A.tz, B, B.tx, B.tz, k, k); c.id = key; if (curves.size >= MOST) curves.clear(); curves.set(key, c); return c;
   }
   /// Do two curves come close enough for cars on them to touch?
   function crosses(a, b, wide) {
