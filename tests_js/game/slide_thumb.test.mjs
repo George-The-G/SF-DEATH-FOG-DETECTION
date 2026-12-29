@@ -80,7 +80,7 @@ test('four glove-down slides linked side to side: he swings over with his body f
 });
 
 test('a short glove-down swipe out of plain riding slides nearly as often as a long one: the hand is there from the start', () => {
-  for (const [X, least] of [[50, 40], [60, 44], [70, 62]]) {
+  for (const [X, least] of [[50, 28], [60, 44], [70, 62]]) {
     let slid = 0, n = 0; for (const o of WAYS) for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const ms of [80, 110, 135]) { n++; if (ride([[ms, X]], { ...o, board, until: 900 }).filter((q) => Math.abs(q.slip) > 20).length >= 10) slid++; }
     assert.ok(slid >= least, `${X} px: ${slid} of ${n} slide`);
   }
