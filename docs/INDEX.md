@@ -35,6 +35,7 @@ Last verified: 2026-11-18
 - [`runbooks/RELEASE.md`](runbooks/RELEASE.md) — **Beta and the live page:** put work on beta with one command; publish, check, undo live, with buttons or `tools/release.py`.
 - [`runbooks/LEVELS.md`](runbooks/LEVELS.md) — **New levels from real roads:** build several at once on the Overworld page, choose online play, put them on beta.
 - [`architecture/branches_and_deploy.md`](architecture/branches_and_deploy.md) — How `main`, `v3-dev`, `data`, and `live-archive` interact in GitHub Actions.
+- [`architecture/webgpu.md`](architecture/webgpu.md) — The WebGPU port behind `gpu=1`: how the game's shaders get there, what it shares to be fast, how to compare pictures and time it.
 - [`fog_pipeline.html`](fog_pipeline.html) — Self-contained visual atlas of the fog pipeline (deployed at `/v3/pipeline.html`).
 - [`pipeline_doc/README.md`](pipeline_doc/README.md) — Generator scripts (`build.py`, `gen.py`, `shot.py`, `probe.py`, `facts.json`) for the pipeline atlas.
 
