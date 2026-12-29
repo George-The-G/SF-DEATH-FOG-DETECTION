@@ -23,7 +23,7 @@ import { createMessage, driveHint, OFF, STUCK, FREED, SAVED } from './ui/message
 import { createRideLog, physicsId } from './core/ride.js';
 import { WHEELS, STEER } from './open/me.js';
 import { wornOf, rideOf, FRESH } from './open/gear.js';
-import { createPartner } from './partner/index.js';
+import { createPartner, wayAt } from './partner/index.js';
 import { createFileSaver } from './ui/savefile.js';
 import { createReel } from './core/clip.js';
 import { createRideReel } from './core/reel.js';
@@ -269,9 +269,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     keepAll(); let i = cleanInput(readInput()); const me = game.mode.body.s; if (stranded(still, me, i, () => saved(me))) i = { ...i, btn: i.btn | BTN.RESPAWN }; gas = i.thr; log.rec.push(i); rides.push(i); game.step(i); partner?.step(me, together()); filmed(matchUp?.camera.filming ? reel.tick(game, aboutTake, matchUp.camera) : reel.tick(game, aboutTake)); own1?.tick(game, (game.mode.body.kind || 'skater') === 'skater' && !game.mode.ride, () => streetOf(game.mode.body.s));
   };
   /* somebody to come down a level's road with, by himself in the background. Only a picture here, and not online: the others wouldn't see him */
-  const way = trackDir && setup.company && F.sim2 ? routes.find((r) => !r.of) : null, near = {}, partner = way ? own(createPartner({ body: F.createPlayerBody(world, 'skater'), base, dir: trackDir, blend: { keep, mix: between },
-    road: { id: way.id, length: way.length, near: (x, z) => (way.project(x, z, 0, way.length, near).d < 12 ? near.s : null) } })) : null, his = {};
-  const together = () => { const g = game.mode; return hilltop.value.company === 'rider' && (g.body.kind || 'skater') === 'skater' && !g.ride && !g.aboard && !g.body.s.afoot && !goingUp() && !game.parts.net.online; };
+  const ways = trackDir && setup.company && F.sim2 ? routes.filter((r) => !r.of) : [], partner = ways.length ? own(createPartner({ body: F.createPlayerBody(world, 'skater'), base, dir: trackDir, blend: { keep, mix: between }, roadAt: (x, z) => wayAt(ways, x, z, run && (run.of || run.id)) })) : null, his = {};
+  const together = () => { const g = game.mode; return hilltop.value.company === 'rider' && (roaming() || choice.modeId === 'run') && !choice.crew && (g.body.kind || 'skater') === 'skater' && !g.ride && !g.aboard && !g.body.s.afoot && !goingUp() && !game.parts.net.online; };
   const ticker = createTicker(tick);
 
   // @sec: clips. Both ways of filming (modes/follow.js on a board, modes/film.js in the car) are kept as they happen, and so is your own ride (core/reel.js). All are watched and shared from here

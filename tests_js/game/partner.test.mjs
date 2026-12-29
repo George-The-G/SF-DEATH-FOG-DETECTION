@@ -10,8 +10,9 @@ import { createInstinct } from '../../site/v3/game/partner/instinct.js';
 import { INSTINCT } from '../../site/v3/game/partner/instinct_weights.js';
 import { createLead, LEAD } from '../../site/v3/game/partner/lead.js';
 import { GEAR } from '../../site/v3/game/partner/gear.js';
-import { createPartner, START } from '../../site/v3/game/partner/index.js';
-import { hilltopOf } from '../../site/v3/game/open/hilltop.js';
+import { createPartner, wayAt, START } from '../../site/v3/game/partner/index.js';
+import { makeRoute } from '../../site/v3/game/core/routes.js';
+import { createHilltop, hilltopOf } from '../../site/v3/game/open/hilltop.js';
 
 const base = new URL('../../site/v3/', import.meta.url).href, read = async (u) => { const b = readFileSync(fileURLToPath(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 const { graph, routes } = await loadStreets({ base, dataDir: 'game/tracks/tuna-canyon/', read }), course = courseOf(graph, routes[0].poly);
@@ -41,13 +42,28 @@ test('a miss is taken back while nobody has seen it, and let be when it is too l
 test('on the page he waits until the player rolls, follows what the background sent, and starts again where the player is put', () => {
   const sent = [], w = { postMessage: (m) => sent.push(m), terminate() {} }, sim = { s: { x: 0, z: 0, h: 0, speed: 0 }, load(r) { sim.s.x = r[0]; }, stepIntent() {} };
   const body = { s: { x: 0 }, sim, place() {}, step() { sim.stepIntent(); body.s.x = sim.s.x; } }, me = { x: 0, z: 0, speed: 0 };
-  const p = createPartner({ body, base: 'b/', dir: 'd/', road: { id: 'r', length: 3000, near: (x) => (x < 5000 ? x : null) }, blend: { keep() {}, mix: (s) => s }, make: () => w });
+  const p = createPartner({ body, base: 'b/', dir: 'd/', roadAt: (x) => (x < 5000 ? { id: 'r', s: x, length: 3000 } : null), blend: { keep() {}, mix: (s) => s }, make: () => w });
   p.step(me, false); assert.equal(sent.length, 0, 'nothing is worked out for nobody'); p.step(me, true); assert.equal(sent[0].route, 'r'); assert.equal(sent[0].ahead, START.ahead); assert.equal(p.look(0), null);
   const rows = Float64Array.from({ length: 40 }, (_, i) => i + 1); w.onmessage({ data: { go: 1, from: 1, n: 40, width: 1, rows, over: true } }); assert.equal(p.look(0).x, 1);
   for (let i = 0; i < 5; i++) p.step(me, true); assert.equal(body.s.x, 1); me.speed = 3; for (let i = 0; i < 9; i++) p.step(me, true); assert.equal(body.s.x, 10);
   for (let i = 0; i < 10; i++) p.step(me, true); assert.deepEqual(sent.at(-1), { go: 1, shown: 15 }); for (let i = 0; i < 40; i++) p.step(me, true); assert.equal(p.look(0), null, 'at the end he is gone');
   me.x = 500; p.step(me, true); assert.equal(sent.at(-1).x, 500); w.onmessage({ data: { go: 1, from: 1, n: 40, width: 1, rows, over: true } }); assert.equal(p.look(0), null, 'an old ride is not mixed in');
+  w.onmessage({ data: { go: 2, from: 1, n: 40, width: 1, rows, over: false } }); assert.equal(p.look(0).x, 1); w.onmessage({ data: { go: 2, fail: 'broke' } }); assert.equal(p.look(0), null, 'one who cannot ride on is taken away'); assert.equal(p.stats.fail, 'broke');
   me.x = 9000; p.step(me, true); assert.equal(sent.at(-1).x, 500, 'off the road there is nobody');
 });
 
 test('the choice is kept with the others at the top of a road', () => { assert.equal(hilltopOf(null).company, 'none'); assert.equal(hilltopOf({ company: 'rider' }).company, 'rider'); assert.equal(hilltopOf({ company: 'toString' }).company, 'none'); });
+
+test('every run of every level has him at its start, on that very run', async () => {
+  for (const { id } of JSON.parse(readFileSync(new URL('game/tracks/catalog.json', base))).tracks) {
+    const runs = (await loadStreets({ base, dataDir: `game/tracks/${id}/`, read })).routes.map(makeRoute), whole = runs.filter((r) => !r.of);
+    for (const r of runs) { const w = wayAt(whole, r.start.x, r.start.z, r.of || r.id); assert.ok(w && w.length - w.s > 200, `${r.id}: nobody comes`); assert.equal(w.id, r.of || r.id); assert.ok(Math.abs(w.s - (r.a || 0)) < 15, `${r.id}: at ${w.s} m`); }
+    for (const r of whole) assert.ok(wayAt(whole, r.start.x, r.start.z), `${r.id}: also when another run was begun last`);
+  }
+});
+
+test('the panel at the top offers him only where he can come, and picking somebody stays in that row', () => {
+  let panel, at; const menu = { showPanel: (p, f) => { panel = p; at = f; }, hide() {} }, open = (company) => { const h = createHilltop({ menu, go: { parts: () => null, hold() {}, resume() {}, company: () => company } }); h.open({ head: 'Top' }); return h; }, row = () => panel.sections.find((q) => q.kind === 'hilltop-company');
+  open(false); assert.equal(row(), undefined); const h = open(true); assert.equal(row().sel, 'none'); panel.onPick('hilltop-company', 'rider'); assert.equal(h.value.company, 'rider'); assert.equal(row().sel, 'rider');
+  panel.onPick('hilltop-company', 'none'); assert.equal(at, '[data-pick="hilltop-company"][data-id="none"]'); assert.equal(h.value.crowd, 'medium');
+});

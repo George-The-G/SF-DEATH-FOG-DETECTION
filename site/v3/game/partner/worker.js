@@ -30,7 +30,7 @@ async function ride() {
       const t = o.lead.take(o.shown + FIRM); if (t.n) postMessage({ go: o.go, from: t.from, n: t.n, width: o.lead.width, rows: t.rows, over: o.lead.over && t.from + t.n > o.lead.made }, [t.rows.buffer]);
       if (!more) break; await breathe();
     }
-  } finally { busy = false; }
+  } catch (e) { if (on) { postMessage({ go: on.go, fail: String(e && e.message || e) }); on = null; } } finally { busy = false; }
 }
 
 onmessage = async ({ data: m }) => {

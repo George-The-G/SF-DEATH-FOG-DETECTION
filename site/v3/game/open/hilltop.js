@@ -38,9 +38,9 @@ export function createHilltop({ storage = null, menu, go, outlook = null }) {
     open({ head, sections = [], onPick = () => {} }) {
       const done = () => { menu.hide(); go.resume(); apply(); };
       const show = (focus) => menu.showPanel({ head, buttons: [{ id: 'go', label: 'Drop in', primary: true }], onButton: done, onBack: done,
-        sections: [...sections, { title: go.shared?.() ? 'Uphill traffic, for everyone here' : 'Uphill traffic', slide: { id: 'traffic', lo: 'Off', hi: String(MOST), min: 0, max: MOST, step: 5, value: api.cars, words: trafficWords } }, { title: 'Crowd', kind: 'hilltop-crowd', sel: value.crowd, cards: CROWDS.map(([id, name, blurb]) => ({ id, name, blurb })) }, ...(outlook ? outlook.sections(!!go.shared?.()) : [])],
+        sections: [...sections, { title: go.shared?.() ? 'Uphill traffic, for everyone here' : 'Uphill traffic', slide: { id: 'traffic', lo: 'Off', hi: String(MOST), min: 0, max: MOST, step: 5, value: api.cars, words: trafficWords } }, { title: 'Crowd', kind: 'hilltop-crowd', sel: value.crowd, cards: CROWDS.map(([id, name, blurb]) => ({ id, name, blurb })) }, ...(go.company?.() ? [{ title: 'Skate with', kind: 'hilltop-company', sel: value.company, cards: COMPANY.map(([id, name, blurb]) => ({ id, name, blurb })) }] : []), ...(outlook ? outlook.sections(!!go.shared?.()) : [])],
         onSlide: (_, v) => { slid = true; api.set({ traffic: v }); },
-        onPick: (kind, id) => { if (kind === 'hilltop-crowd') { api.set({ crowd: id }); show(`[data-pick="${kind}"][data-id="${id}"]`); } else if (outlook?.picked(kind, id)) show(`[data-pick="${kind}"][data-id="${id}"]`); else { done(); onPick(kind, id); } } }, focus);
+        onPick: (kind, id) => { if (kind === 'hilltop-crowd') { api.set({ crowd: id }); show(`[data-pick="${kind}"][data-id="${id}"]`); } else if (kind === 'hilltop-company') { api.set({ company: id }); show(`[data-pick="${kind}"][data-id="${id}"]`); } else if (outlook?.picked(kind, id)) show(`[data-pick="${kind}"][data-id="${id}"]`); else { done(); onPick(kind, id); } } }, focus);
       go.hold(); show();
     },
   };

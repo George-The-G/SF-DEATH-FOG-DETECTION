@@ -124,7 +124,7 @@ export function createRide(course, sim, wish) {
 
   const n1 = sim.save().length, n2 = KEYS.length, W = Object.keys(wish);
   return {
-    s, opt, place, step, show, loosen, refresh, heels: () => onHeels(s, opt.stance),
+    s, opt, place, step, show, loosen, refresh, /** After the simulation was put somewhere from outside (tools/play/watch.mjs). */ read: give, heels: () => onHeels(s, opt.stance),
     asked, bind(m) { moves = m; },
     shove: (hard, v, back) => legPush(hard, v, back, sim.bio.cfg.mass, clamp(sim.bio.cfg.strength, 0.5, 1.6), opt.top),
     save() { const out = new Float64Array(n1 + n2 + W.length); sim.save(out.subarray(0, n1)); keep.save(out.subarray(n1, n1 + n2)); W.forEach((k, i) => { out[n1 + n2 + i] = wish[k]; }); return out; },
