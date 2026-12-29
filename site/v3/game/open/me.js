@@ -3,6 +3,7 @@
    No DOM. Storage may be missing, blocked or damaged; then you simply start fresh. */
 import { earned } from '../ui/goals.js';
 import { JACKETS, DECKS, gearOf, allowed, wearOf, rideOf, styleOf, lookOf, setupOf, DRAWN, BOARDS } from './gear.js';
+import { FEEL, FEEL_KEYS, feelOf, LIKED } from '../render/feel.js';
 export { JACKETS, DECKS };
 
 const KEY = 'deathfog.me', RANK_STARS = { S: 5, A: 4, B: 3, C: 2, D: 1 };
@@ -21,11 +22,12 @@ export const VIEW_KEYS = ['tilt', 'lens', 'reach'];
 const num = (v, or = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : or), count = (v) => Math.max(0, num(v));
 const known = (list, id) => (list.some((q) => q[0] === id) ? id : list[0][0]);
 
-/// away: on a road outside San Francisco, so the place in the city is neither used nor changed. storage: localStorage or null. levels: the ids of the runs. modes: the ids of everything with a rank. real: he rides the realistic boards, so the one chosen is drawn; his own stays as he left it.
-export function createMe({ storage = null, levels = [], modes = [], away = false, real = false }) {
+/// away: on a road outside San Francisco, so the place in the city is neither used nor changed. storage: localStorage or null. levels: the ids of the runs. modes: the ids of everything with a rank. real: he rides the realistic boards, so the one chosen is drawn; his own stays as he left it. fast: with the fast follow cam of render/feel.js, which has a riding camera of its own to start from.
+export function createMe({ storage = null, levels = [], modes = [], away = false, real = false, fast = false }) {
   const read = (k) => { try { return JSON.parse(storage.getItem(k)); } catch { return null; } };
   const o = read(KEY) || {}, at = o.at && [o.at.x, o.at.z, o.at.h].every(Number.isFinite) ? { x: o.at.x, z: o.at.z, h: o.at.h } : null;
-  const me = { v: 1, view: Object.fromEntries(VIEW_KEYS.map((k) => [k, Math.min(1, Math.max(-1, num(o.view?.[k])))])), look: { jacket: known(JACKETS, o.look?.jacket), deck: known(DECKS, o.look?.deck), stance: known(STANCES, o.look?.stance), wheels: Math.min(1, count(o.look?.wheels ?? WHEELS)) }, board: { steer: Math.min(STEER[1], Math.max(STEER[0], num(o.board?.steer, BOARD.steer))) }, gear: gearOf(o.gear), metres: count(o.metres), drifts: count(o.drifts), bestCombo: count(o.bestCombo), rides: count(o.rides), finished: count(o.finished), at };
+  const viewOf = (v, or = {}) => Object.fromEntries(VIEW_KEYS.map((k) => [k, Math.min(1, Math.max(-1, num(v?.[k], or[k] || 0)))])), moved = VIEW_KEYS.some((k) => num(o.view?.[k])), start = fast || o.fastView ? viewOf(o.fastView || (moved ? o.view : LIKED), LIKED) : undefined; // who had set the camera before keeps it
+  const me = { v: 1, feel: feelOf(o.feel), view: viewOf(o.view), fastView: start, look: { jacket: known(JACKETS, o.look?.jacket), deck: known(DECKS, o.look?.deck), stance: known(STANCES, o.look?.stance), wheels: Math.min(1, count(o.look?.wheels ?? WHEELS)) }, board: { steer: Math.min(STEER[1], Math.max(STEER[0], num(o.board?.steer, BOARD.steer))) }, gear: gearOf(o.gear), metres: count(o.metres), drifts: count(o.drifts), bestCombo: count(o.bestCombo), rides: count(o.rides), finished: count(o.finished), at };
   const seen = () => (real && DRAWN[me.gear.setup] ? { ...me.gear, board: DRAWN[me.gear.setup] } : me.gear);
   let wears = null, moves = null; // worked out when first asked for, and again after a change: the drawing asks every frame
   const api = {
@@ -48,9 +50,13 @@ export function createMe({ storage = null, levels = [], modes = [], away = false
     get wheels() { return me.look.wheels; },
     setWheels(v) { me.look.wheels = Math.min(1, count(v)); api.save(); },
     /// The riding camera, { tilt, lens, reach }.
-    get view() { return me.view; },
-    setView(k, v) { if (VIEW_KEYS.includes(k)) { me.view[k] = Math.min(1, Math.max(-1, num(v))); api.save(); } },
-    resetView() { for (const k of VIEW_KEYS) me.view[k] = 0; api.save(); },
+    get view() { return fast ? me.fastView : me.view; },
+    setView(k, v) { if (VIEW_KEYS.includes(k)) { api.view[k] = Math.min(1, Math.max(-1, num(v))); api.save(); } },
+    resetView() { for (const k of VIEW_KEYS) api.view[k] = fast ? LIKED[k] : 0; api.save(); },
+    /// How fast it looks, the sliders of render/feel.js.
+    get feel() { return me.feel; },
+    setFeel(k, v) { if (FEEL_KEYS.includes(k)) { me.feel = feelOf({ ...me.feel, [k]: v }); api.save(); } },
+    resetFeel() { me.feel = { ...FEEL }; api.save(); },
     /// The board being ridden, { steer }.
     get board() { return me.board; },
     setBoard(b) { if (b.steer !== undefined) me.board.steer = Math.min(STEER[1], Math.max(STEER[0], num(b.steer, BOARD.steer))); api.save(); },
