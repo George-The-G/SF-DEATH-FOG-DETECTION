@@ -21,6 +21,7 @@ function build(id) {
   const p = find(id), live = opt('live'), out = resolve(opt('out', join(PAGES, id))); if (p.waits) stop(`${id} can't be built yet: ${p.waits}`);
   if (p.build.needs && !more.length) stop(`${id} needs to know what to show: build ${id} -- ${p.build.needs}`);
   if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, 'playground.json'))) stop(`${out} is not empty and is not an earlier build`);
+  const was = live ? JSON.parse(readFileSync(live, 'utf8')) : null; if (was && was.id !== id) stop(`${live} is of the playground "${was.id}"`); // before the folder is emptied: it may be in there
   rmSync(out, { recursive: true, force: true });
   if (p.build.page) {
     for (const [as, { from, text }] of collect(p.build)) { const to = join(out, as); mkdirSync(dirname(to), { recursive: true }); if (text === undefined) cpSync(from, to); else writeFileSync(to, text); }
@@ -31,7 +32,6 @@ function build(id) {
   const files = sums(out), stamp = createHash('sha256').update(JSON.stringify(files)).digest('hex').slice(0, 8);
   for (const f of Object.keys(files).filter((f) => !f.includes('/') && f.endsWith('.js'))) { const t = readFileSync(join(out, f), 'utf8'); if (t.includes("const BUILD = 'dev'")) { writeFileSync(join(out, f), t.replace("const BUILD = 'dev'", `const BUILD = '${stamp}'`)); files[f] = stamp; } } // which build an attempt was ridden on
   writeFileSync(join(out, 'playground.json'), JSON.stringify({ id, commit: git('rev-parse', '--short', 'HEAD')[0], files }));
-  const was = live ? JSON.parse(readFileSync(live, 'utf8')) : null; if (was && was.id !== id) stop(`${live} is of the playground "${was.id}"`);
   const send = Object.keys(files).filter((f) => !was || was.files[f] !== files[f]), gone = was ? Object.keys(was.files).filter((f) => !(f in files)) : [], bytes = Object.keys(files).reduce((n, f) => n + statSync(join(out, f)).size, 0);
   console.log(JSON.stringify({ playground: p.name, link: p.link || `none yet: publish it as a new page, then run: link ${id} <address>`, ...(p.note ? { note: p.note } : {}), folder: out, all: Object.keys(files).length, megabytes: +(bytes / 1e6).toFixed(1),
     how: !p.link ? 'new page' : was ? 'patch: only these files' : 'replace: all files. Next time, read playground.json from the page first and pass it as --live', files: (send.length || gone.length ? [...send, 'playground.json'] : []).map((f) => ({ as: f, path: join(out, f) })), remove: gone }));
@@ -42,11 +42,12 @@ function create(id) {
   if (!/^[a-z][a-z0-9-]*$/.test(id || '') || !name || !covers || !paths.length) stop('usage: new <id> --name "..." --covers "..." --paths site/v3/...,site/v3/...'); if (existsSync(join(ROOT, dir)) || list.some((p) => p.id === id)) stop(`${id} is there already`);
   const next = [...list, { id, name, link: '', covers, paths, build: { page: `${dir}/index.html` } }]; mkdirSync(join(ROOT, dir), { recursive: true });
   const esc = (t) => t.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
-  for (const f of ['index.html', 'page.js']) writeFileSync(join(ROOT, dir, f), readFileSync(join(ROOT, 'spikes/playgrounds/template', f), 'utf8').replaceAll('{{name}}', f.endsWith('.js') ? JSON.stringify(name).slice(1, -1).replaceAll("'", "\\'") : esc(name)).replaceAll('{{covers}}', esc(covers)));
-  save(next); console.log(`${dir}/page.js is a working playground with two made-up variants. Put yours in, look at it with: python tools/preview.py --root (or build ${id}), then publish and run: link ${id} <address>`);
+  for (const f of ['index.html', 'page.js']) writeFileSync(join(ROOT, dir, f), readFileSync(join(ROOT, 'spikes/playgrounds/template', f), 'utf8').replaceAll('{{name}}', () => (f.endsWith('.js') ? JSON.stringify(name).slice(1, -1).replaceAll("'", "\\'") : esc(name))).replaceAll('{{covers}}', () => esc(covers)));
+  save(next); console.log(`${dir}/page.js is a working playground with two made-up variants. Put yours in, look at it with: python tools/preview.py --serve --root . and open /${dir}/index.html there (or build ${id}), then publish and run: link ${id} <address>`);
 }
 
 if (cmd === 'for') {
+  if (!args.length) try { git('rev-parse', '-q', '--verify', TRUNK); } catch (e) { try { git('fetch', '-q', 'origin', `+refs/heads/${TRUNK.slice(7)}:refs/remotes/${TRUNK}`); } catch (e2) { stop(`${TRUNK} is not here and could not be fetched: name the files instead, for <file ...>`); } }
   const files = args.length ? args : [...new Set([...git('diff', '--name-only', `${git('merge-base', TRUNK, 'HEAD')[0]}`), ...git('ls-files', '--others', '--exclude-standard')])], hits = covering(files);
   if (!hits.length) console.log('No playground covers these changes: straight to beta after the review.');
   else { for (const p of hits) console.log(`${p.name} (${p.id}): ${p.hit.slice(0, 4).join(', ')}${p.hit.length > 4 ? ` and ${p.hit.length - 4} more` : ''}\n  ${p.link || 'no page yet'}`); console.log('A big change (it alters how the feature looks, feels or works)? Ask George once: "Preview it in the playground, or straight to beta?" Small changes and fixes: straight to beta after the review.'); }

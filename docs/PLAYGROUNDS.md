@@ -26,7 +26,7 @@ It names the playgrounds that cover what your branch changed.
 | [Skater animations](https://claude.ai/artifact/Frp8ryWSqNHxbMe6ArVHzy) (`animations`) | Poses, movements and walking of the skaters, and the realistic skater (Physics Lab) | Moves, Clips and Poses show the figure of the other skaters. The player's own skater is in its Physics Lab. |
 <!-- /playgrounds -->
 
-The list itself is [`tools/play/playgrounds.json`](../tools/play/playgrounds.json): one entry a playground, with the files it covers and how its page is built. Change it there; `playground.mjs list` checks it and writes this table.
+The list itself is [`tools/play/playgrounds.json`](../tools/play/playgrounds.json): one entry a playground, with the files it covers and how its page is built. Change it there; `playground.mjs list` checks it and writes this table. Tests, by hand after any change to a playground: `PLAYGROUNDS=1 node --test tests_js/test_playgrounds.mjs`.
 
 ## Show George a change
 
@@ -40,7 +40,7 @@ It collects the page in `playground_pages/<id>/` and prints which files to publi
 
     node tools/play/playground.mjs new <id> --name "Rain" --covers "How rain looks" --paths site/v3/rain.js
 
-That makes `spikes/playgrounds/<id>/`, a page that already works, and its entry in the list. In `page.js`, replace the two made-up variants with yours: a name, a sentence, settings, and `make()`, which calls the app's own code. The panel, the A/B line, the sliders, the views and the camera come along (`site/v3/play/stage.js`). Look at it with `python tools/preview.py --root`, build it, publish it, then `playground.mjs link <id> <address>`.
+That makes `spikes/playgrounds/<id>/`, a page that already works, and its entry in the list. In `page.js`, replace the two made-up variants with yours: a name, a sentence, settings, and `make()`, which calls the app's own code. The panel, the A/B line, the sliders, the views and the camera come along (`site/v3/play/stage.js`). Look at it with `python tools/preview.py --serve --root .` at `/spikes/playgrounds/<id>/index.html` of the address that prints, build it, publish it, then `playground.mjs link <id> <address>`.
 
 A feature that only shows on the whole map or on a level belongs in the app's own panel instead: `play/<name>.js`, added to `GROUNDS` in `play.js`.
 

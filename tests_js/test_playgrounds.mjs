@@ -1,5 +1,5 @@
 // The playgrounds: their list, the pages collected from it, the starter for a new one, the shared camera and the rides to watch.
-// Runs only in GitHub's check of a pull request that is not a release (into v3-dev), and by hand with PLAYGROUNDS=1: a fault in a playground must never hold back beta or the live page.
+// Run by hand: PLAYGROUNDS=1 node --test tests_js/test_playgrounds.mjs. Skipped otherwise, because a fault in a playground must never hold back beta or the live page.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { pack } from '../tools/play/watch.mjs';
 import { unpack, rideAddress } from '../site/v3/play/ride.js';
 import { MAP, mapCamera } from '../site/v3/play/camera.js';
 
-const skip = !process.env.PLAYGROUNDS && [undefined, '', 'v3-dev'].includes(process.env.GITHUB_BASE_REF), read = (f) => readFileSync(join(ROOT, f), 'utf8');
+const skip = !process.env.PLAYGROUNDS, read = (f) => readFileSync(join(ROOT, f), 'utf8');
 
 test('the list is sound and its table in the guide is current', { skip }, () => {
   assert.deepEqual(faults(), []);

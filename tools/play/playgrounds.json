@@ -23,7 +23,7 @@
   "name": "Generated roads",
   "link": "https://claude.ai/artifact/7bkpficCNm1ybGjSzK6jj3",
   "covers": "Levels made from any road: the road's shape, the ground, plants, walls and wires beside it",
-  "paths": ["tools/tracks/","site/v3/game/tracks/","site/v3/game/render/roads.js","site/v3/game/render/brush.js","site/v3/game/render/barriers.js","site/v3/game/render/power.js","site/v3/game/world/power.js","site/v3/game/world/edge.js","site/v3/play/road.js","site/v3/play/level.js"],
+  "paths": ["tools/tracks/","site/v3/game/tracks/","site/v3/game/render/roads.js","site/v3/game/render/brush.js","site/v3/game/render/barriers.js","site/v3/game/render/trees.js","site/v3/game/render/edge.js","site/v3/game/render/farground.js","site/v3/game/world/build.js","site/v3/game/world/near.js","site/v3/game/world/terrain.js","site/v3/game/render/power.js","site/v3/game/world/power.js","site/v3/game/world/edge.js","site/v3/play/road.js","site/v3/play/level.js"],
   "open": "game.html?track=<level id>&route=<road id>&beta=1&play=world",
   "build": {"run":"tools/play/road.mjs {out}","needs":"<level id> [\"On beta now\"=<folder of the older build>] [--ride <file>]"}
  },
@@ -32,7 +32,7 @@
   "name": "Skating physics and slides",
   "link": "https://claude.ai/artifact/VfTeWh4dZZ9CESBRi7zzJt",
   "covers": "How slides, grip, balance and the thumb feel",
-  "paths": ["site/v3/game/skater/slide.js","site/v3/game/skater/setups.js","site/v3/game/ui/thumb.js","spikes/active_rider/"],
+  "paths": ["site/v3/game/skater/slide.js","site/v3/game/skater/slide_sense.js","site/v3/game/skater/slide_weights","site/v3/game/skater/setups.js","site/v3/game/ui/thumb.js","spikes/active_rider/"],
   "build": {"page":"spikes/active_rider/index.html"},
   "note": "Shows the live page's skater (slide.js), not beta's realistic one (sim2.js). Keep George's saved attempts: they are in the page's database (collection `attempts`), which a new version leaves alone."
  },
@@ -59,7 +59,7 @@
   "name": "Skater animations",
   "link": "https://claude.ai/artifact/Frp8ryWSqNHxbMe6ArVHzy",
   "covers": "Poses, movements and walking of the skaters, and the realistic skater (Physics Lab)",
-  "paths": ["site/v3/game/skater/sim2.js","site/v3/game/skater/ride2.js","site/v3/game/skater/biomech.js","site/v3/game/skater/player2.js","site/v3/game/render/rig.js","site/v3/game/render/frames.js","site/v3/game/render/moves.js","site/v3/game/render/walk.js","site/v3/game/render/human.js","site/v3/game/render/pose.js","site/v3/animations"],
+  "paths": ["site/v3/game/skater/sim2.js","site/v3/game/skater/board_sim.js","site/v3/game/skater/hardware.js","site/v3/game/render/entities.js","site/v3/game/render/ragdoll.js","site/v3/game/render/onfoot.js","site/v3/game/skater/ride2.js","site/v3/game/skater/biomech.js","site/v3/game/skater/player2.js","site/v3/game/render/rig.js","site/v3/game/render/frames.js","site/v3/game/render/moves.js","site/v3/game/render/walk.js","site/v3/game/render/human.js","site/v3/game/render/pose.js","site/v3/animations"],
   "open": "animations.html",
   "build": {"page":"site/v3/animations.html","files":["play/notes.json"]},
   "note": "Moves, Clips and Poses show the figure of the other skaters. The player's own skater is in its Physics Lab."

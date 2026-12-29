@@ -46,6 +46,7 @@ if (!isMainThread) { const r = await rideOnce(workerData); parentPort.postMessag
 else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [track, ...rest] = process.argv.slice(2), opt = (k, d) => { const i = rest.indexOf(`--${k}`); return i < 0 ? d : rest[i + 1]; };
   if (!/^[a-z0-9-]+$/.test(track || '') || !existsSync(new URL(`game/tracks/${track}/meta.json`, V3))) { console.error('usage: node tools/play/watch.mjs <level id> [--route id] [--from m --to m] [--seeds n] [--name text] [--out file]'); process.exit(2); }
+  const roads = JSON.parse(readFileSync(new URL(`game/tracks/${track}/routes.json`, V3))).routes.map((r) => r.id); if (opt('route') && !roads.includes(opt('route'))) { console.error(`${track} has no road "${opt('route')}". It has: ${roads.join(', ')}`); process.exit(2); }
   const route = opt('route', ''), from = +opt('from', 20), to = +opt('to', 0), name = opt('name', 'Computer rider'), seeds = +opt('seeds', Math.min(4, availableParallelism()));
   const rides = await Promise.all(Array.from({ length: seeds }, (_, i) => new Promise((ok, no) => { const w = new Worker(new URL(import.meta.url), { workerData: { track, route, from, to, seed: i + 1 } }); w.once('message', ok); w.once('error', no); })));
   const bad = (r) => (r.arrived ? 0 : 1e6 - r.at) + r.pastBalance * 10 + r.offRoadSeconds, best = rides.sort((a, b) => bad(a) - bad(b))[0], { rows, wide, ...how } = best;
