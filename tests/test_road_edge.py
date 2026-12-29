@@ -19,7 +19,7 @@ except ImportError as e:  # the map packages are not installed everywhere the te
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tools.tracks.edge import _runs, curbs, posts, streets, turnouts  # noqa: E402
+from tools.tracks.edge import _runs, curbs, on_patch, posts, streets, turnouts  # noqa: E402
 from tools.tracks.pavement import _normals, resample  # noqa: E402
 
 LEVELS = ROOT / "site" / "v3" / "game" / "tracks"
@@ -69,6 +69,12 @@ def test_curb_needs_most_photos():
     assert len(got) == 1 and got[0][1] == 1 and got[0][2] < 50 and got[0][3] > 115
     assert curbs([EAST], [photo(x, x % 16 == 0) for x in range(40, 120, 4)]) == []
     assert curbs([EAST], []) == []
+
+
+def test_no_curb_stands_on_the_asphalt_where_streets_meet():
+    street = {**EAST, "patches": [(0.0, 0.0, 4.6)]}  # wider than the street, whose half is 3.7
+    assert on_patch(street, 1).nonzero()[0].tolist() == on_patch(street, -1).nonzero()[0].tolist() == [0, 1]
+    assert not on_patch(EAST, 1).any()
 
 
 def test_runs_close_holes_and_drop_short_ones():
