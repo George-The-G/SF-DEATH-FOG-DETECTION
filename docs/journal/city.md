@@ -24,7 +24,7 @@ On George's iPhone (2026-12-24) the laser city runs at 59 to 60 frames a second,
 
 How the streets show the weather: [street weather](city/2026-12-26-street-weather.md).
 
-Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](city/boxes.md), [shapes (More shapes)](city/shapes.md), [roads (Joined freeways)](city/roads.md), [widths (Real street widths)](city/widths.md), [photo (Level generator's steps)](city/photo.md), [smooth (Round bends)](city/smooth.md), [heights (Street heights from closer laser points)](city/heights.md), [ground (Finer ground beside the streets)](city/ground.md), [walks (Sidewalks to skate on)](city/walks.md).
+Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](city/boxes.md), [shapes (More shapes)](city/shapes.md), [roads (Joined freeways)](city/roads.md), [widths (Real street widths)](city/widths.md), [photo (Level generator's steps)](city/photo.md), [smooth (Round bends)](city/smooth.md), [heights (Street heights from closer laser points)](city/heights.md), [ground (Finer ground beside the streets)](city/ground.md), [walks (Sidewalks to skate on)](city/walks.md), [rails (Muni rails and cable car slots)](city/rails.md).
 
 ## Buildings and landmarks
 | Method | State (numbers: RESEARCH.md #) |
@@ -53,6 +53,7 @@ Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](cit
 | All 295,000 trees at every height, detail by size on the screen, woods keep their density when thinned out; nine kinds, street trees from the city's list, undergrowth | beta, 2026-12-26 ([trees](city/2026-12-25-trees.md)) |
 | Join touching ribbons into one road surface | sidewalks, medians and junction edges since 2026-12-29, one rule for the city and all levels ([seams](city/2026-12-29-street-seams.md)); not judged yet |
 | Sidewalks one can ride on, driveways and corner ramps from the city's curb list, one shape for riding and drawing | in the playground since 2026-12-29, the whole city; not judged yet ([sidewalks](city/walks.md)) |
+| Muni rails and cable car slots from route lines and the brightness of laser points | in the playground since 2026-12-29, the whole city; not judged yet ([rails](city/rails.md)) |
 | Real widths from the city's curb lines | for beta since 2026-12-27, Potrero Hill only, with cars parked on the road: 54 % of its measured streets were over 2 m off ([real street widths](city/widths.md)) |
 | The level generator's steps in the city: roof and ground color from the aerial photo, true cliffs, measured bushes | in the playground since 2026-12-29, Golden Gate Heights only; not judged yet ([level generator's steps](city/photo.md)) |
 | Generated levels: line, height and camber of the road measured on its asphalt in the full laser survey | HWY 35 and Metcalf rebuilt 2026-12-28, HWY 35 liked by George; Mount Hamilton, Jamison Creek, Old San Marcos and Tuna Canyon rebuilt the same way, waiting for George ([measured roads](city/2026-12-28-measured-roads.md)) |
