@@ -6,7 +6,7 @@
      - Continuous Pose Intent (`stepIntent(intent, env)`): { leanTarget, heightTarget, foreAftTarget, twistTarget, gloveIntent, grabIntent, kickUrgency, push }
      - Standard game input (`step(input, env)`): { steer (-127..127), thr (-127..127), btn } mapped smoothly to Pose Intent
    Outputs both r4wrun-matching board telemetry (`telemetry()`) and `render/pose.js` + `render/entities.js` compatible state (`show(out)`). */
-import { PI, clamp, wrap } from '../core/dmath.js';
+import { PI, clamp, wrap, sin, cos } from '../core/dmath.js';
 import { BTN, STATE } from '../core/const.js';
 import { HASH0, hashNum } from '../core/hash.js';
 import { PRESETS, applySliders } from './hardware.js';
@@ -165,6 +165,7 @@ export function createSim2(course, opts = {}) {
       psiUpper: r.psiUpper,
       arms: ARMS.on ? [r.el0, r.f0, r.b0, r.el1, r.f1, r.b1] : null, // the joints of his arms, the leading one first (arms.js)
       wUpper: r.wUpper,
+      pushUp: (r.legForceN + r.gloveLoad) / bio.cfg.mass, pushLat: bs.latA, pushLon: (bs.fxBoard * cos(bs.psi - bs.h) - bs.fyBoard * sin(bs.psi - bs.h)) / bio.cfg.mass, // m/s2, what holds him up and turns and brakes him: up, across his path, along it
       armSpread: r.armSpread,
       gloveLoad: r.gloveLoad,
       gloveSide: r.gloveSide,

@@ -702,7 +702,7 @@ export function createBiomech(opts = {}) {
     const YAW_SUB = 4, dtYaw = DT / YAW_SUB, gamma = slide + s.psiUpper, cg = cos(gamma), sg = sin(gamma), iChest = iUpper - RIDER_BODY.iUpperArms * s.armSpread * massScale, fold = 1.2 * clamp((0.7 - s.hCom) / 0.24, 0, 1) * (1 - 0.6 * clamp(absSlide * 1.5, 0, 1));
     if (ARMS.on) { // where he wants his arms, with how far he is off his balance seen from his chest
       const eLat = thetaDes - s.thetaLat - ARMS.save[2] * s.thetaLatV, eLon = lonDes - s.thetaLon - ARMS.save[2] * s.thetaLonV;
-      wantArms(armTarget, { spread: s.armSpread, low: clamp((0.78 - s.hCom) / 0.26, 0, 1), slid: clamp(absSlide * 1.5, 0, 1), turn: clamp((s.chestSeen / RIDER_BODY.maxWaistYaw) * toes, -1, 1), road: gamma * toes, out: (eLon * sg - eLat * cg) * toes, on: eLon * cg + eLat * sg });
+      wantArms(armTarget, { spread: s.armSpread, low: clamp((0.78 - s.hCom) / 0.26, 0, 1), slid: clamp(absSlide * 1.5, 0, 1), turn: clamp((s.chestSeen / RIDER_BODY.maxWaistYaw) * toes, -1, 1), road: gamma * toes, out: (eLon * sg - eLat * cg) * toes, on: eLon * cg + eLat * sg, hand: clamp(s.gloveLoad / 65, 0, 1), heels: clamp((-(s.thetaLat * cos(slide) - s.thetaLon * sin(slide)) * toes - 0.1) / 0.3, 0, 1) });
     }
     const outWas = s.swingOut, onWas = s.swingOn;
     let tauWaist = 0, footYawT = 0;
@@ -715,7 +715,7 @@ export function createBiomech(opts = {}) {
       const hipRel = s.wPelvis - bs.r;
       const hip = clamp(46 * (1 - 0.75 * drift * (1 - CHECK.hips * check)) * (psiPelvisDes - s.psiPelvis) - (10 + TURN.hips * drift) * hipRel - feetPush, -legsMax, legsMax)
         + jointEnd(s.psiPelvis, hipRel, RIDER_BODY.maxPelvisYaw);
-      s.wUpper = clamp(ARMS.on ? toes * stepArms(s, dtYaw, iChest, toes * s.wUpper, toes * (waist + gloveTurn), fold, azActual, m, str, cfg.skill, armTarget) : s.wUpper + ((waist + gloveTurn) / iUpper) * dtYaw, -14, 14);
+      s.wUpper = clamp(ARMS.on ? toes * stepArms(s, dtYaw, iChest, toes * s.wUpper, toes * (waist + gloveTurn), fold, azActual, m, str, cfg.skill, armTarget, toes * waist) : s.wUpper + ((waist + gloveTurn) / iUpper) * dtYaw, -14, 14);
       s.wPelvis = clamp(s.wPelvis + ((hip - waist + footTurn) / iPelvis) * dtYaw, -14, 14);
       s.psiPelvis += (s.wPelvis - bs.r) * dtYaw;
       s.psiUpper += (s.wUpper - bs.r) * dtYaw;

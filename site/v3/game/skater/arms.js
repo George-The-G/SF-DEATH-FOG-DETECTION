@@ -10,8 +10,9 @@ export const ARMS = {
   upper: 0.29, fore: 0.28, shoulder: 0.19, // m, as BONE in render/rig.js
   share: [0.027, 0.022], at: [0.5, 0.6],   // of his weight: upper arm, forearm with the hand; where along the bone (body segment tables)
   most: [55, 45, 40],  // Nm a shoulder can lift and swing with and an elbow can bend with, strength 1 [ASSUMED]
-  quick: [7, 6], damp: 0.8, // rad/s he brings an arm to where he wants it, no skill, and how much more with full skill [ASSUMED]
-  save: [2.4, 1, 0.3], // rad an arm swings for each rad he is off his balance, the most, and how much of the speed (s) counts [ASSUMED]
+  quick: [10, 6], damp: 0.9, // rad/s he brings an arm to where he wants it, no skill, and how much more with full skill [ASSUMED]
+  save: [2.2, 0.7, 0.15, 0.07], // rad an arm swings for each rad he is off his balance, the most, how much of the speed (s) counts, and rad he leaves to his feet [ASSUMED]
+  expects: [0.6, 0.35], // share of what his own body does to his arms that his muscles make up for beforehand: no skill, and how much more with full skill [ASSUMED]
   press: 260,          // N he can rest on one hand with, strength 1 [ASSUMED]
   down: 0.62,          // m from his middle up to his shoulders
 };
@@ -32,7 +33,7 @@ export const freshArms = () => Object.fromEntries([...KEYS.map((k, i) => [k, [0.
 /** The other end of the board leads now: the arm that was behind is the one in front. */
 export function swapArms(s) { for (const L of [KEYS, RATES]) for (let i = 0; i < 3; i++) { const a = s[L[i]]; s[L[i]] = s[L[i + 3]]; s[L[i + 3]] = a; } s.swingOut = -s.swingOut; }
 
-const g = new Float64Array(6), P = new Float64Array(12), P1 = new Float64Array(12), JJ = new Float64Array(12 * 3), JK = new Float64Array(12 * 3), A = new Float64Array(N * N), y = new Float64Array(N), want = new Float64Array(6), qq = new Float64Array(6), vv = new Float64Array(6), h0 = new Float64Array(3), acc = new Float64Array(3);
+const g = new Float64Array(6), P = new Float64Array(12), P1 = new Float64Array(12), JJ = new Float64Array(12 * 3), JK = new Float64Array(12 * 3), A = new Float64Array(N * N), y = new Float64Array(N), want = new Float64Array(6), qq = new Float64Array(6), vv = new Float64Array(6), h0 = new Float64Array(3), aim = new Float64Array(6), pull = new Float64Array(6), acc = new Float64Array(3);
 /** Positions of the four weights from the middle of the chest, for joints q. */
 function weights(o, q) {
   for (let s = 0; s < 2; s++) {
@@ -49,21 +50,24 @@ function slopes(J, q) {
   }
 }
 
-/** The pose his arms are to have. spread 0..1; low: 0 standing to 1 a tuck; slid 0..1; turn: + chest toward the tail; road: where the road is from his chest, rad, + toward his toes;
-    out, on: how far he is off his balance toward the shoulder in front and toward his chest's side (rad, + he should be further that way). */
-export function wantArms(o, { spread, low, slid, turn, road, out, on, still }) {
-  const free = still ? 0 : 1, rise = 24 + 60 * Math.min(1, spread * 1.15) - 14 * low * (1 - slid), pull = turn > 0 ? Math.sqrt(turn) : 0, thrown = turn < 0 ? -turn : 0, save = (x) => clamp(x * ARMS.save[0], -ARMS.save[1], ARMS.save[1]) * free;
-  const point = clamp(-road + 90 * R, -20 * R, 95 * R), easy = (30 - 78 * low * (1 - slid)) * R; // in a tuck they lie back along him
-  o[0] = rise * R + save(out); o[3] = rise * R - save(out);
-  o[1] = easy + (point - easy) * 0.6 * slid + save(on); o[4] = easy - 14 * R * slid + (70 * thrown - 52 * pull) * R * slid + save(on);
-  o[2] = 62 * R * (0.85 - 0.5 * spread); o[5] = 62 * R * (1.15 - 0.4 * spread);
+/** The pose his arms are to have, the same as render/pose.js would draw. spread 0..1; low: 0 standing to 1 a tuck; slid 0..1; turn: + chest toward the tail; road: where the road is from his chest, rad, + toward his toes;
+    out, on: how far he is off his balance toward the shoulder in front and toward his chest's side (rad, + he should be further that way); hand: 0..1 his glove is down; heels: 0..1 he hangs over his heels. */
+export function wantArms(o, { spread, low, slid, turn, road, out, on, still, hand = 0, heels = 0 }) {
+  const slim = clamp(1 - spread * 1.15, 0, 1) * clamp((low - 0.2) / 0.55, 0, 1), wide = Math.min(1.1, spread * 1.15) * (1 - 0.5 * slim), tall = slid * clamp((0.7 - low) / 0.4, 0, 1), back = heels * tall, free = still ? 0 : 1 - 0.6 * hand; // resting on a hand he needs the other one less
+  // small slips are his feet's business: only what is left over is worth an arm
+  const save = (x) => { const over = x - clamp(x, -ARMS.save[3], ARMS.save[3]); return clamp(over * ARMS.save[0], -ARMS.save[1], ARMS.save[1]) * free; };
+  const pull = turn > 0 ? Math.sqrt(turn) : 0, thrown = turn < 0 ? -turn : 0, base = 24 * (1 - 0.6 * slim) + 60 * wide * (1 - 0.45 * hand), up = (e, high) => e + (Math.max(e, high) - e) * tall, easy = 30 - 22 * spread - 52 * low * (1 - slid), point = clamp(-road / R + 90, -20, 95), bent = 62 * (1 - 0.45 * slim) * (1 - 0.35 * tall);
+  o[0] = up(base, 80 - 14 * back) * R + save(out); o[3] = up(base - 22 * thrown * slid, 80 + 8 * back) * R - save(out);
+  o[1] = (easy + (point - easy) * 0.6 * slid + 24 * back) * R + save(on); o[4] = (easy - 14 * slid * (1 - Math.min(1, 2 * thrown)) - 30 * hand * heels + (70 * thrown - 60 * pull) * slid + 30 * back) * R + save(on);
+  if (tall > 0) o[4] += (Math.max(o[4], -25 * R) - o[4]) * tall; // held out wide it goes back only so far
+  o[2] = bent * (0.85 - 0.6 * wide) * R; o[5] = bent * (1.15 - 0.3 * wide) * R;
   for (let i = 0; i < 6; i++) o[i] = clamp(o[i], LOW[i % 3], HIGH[i % 3]);
   return o;
 }
 
 /** One small step of dt. s: the state (freshArms). chest: his chest's own inertia (kg m2), its turning rate (rad/s, + toward his toes) and the turning push on it (Nm).
-    fold: rad he is bent forward; up: m/s2 his chest is thrown up; m: his weight, kg; str, skill. Returns the chest's turning rate after it. */
-export function stepArms(s, dt, chest, rate, push, fold, up, m, str, skill, target) {
+    fold: rad he is bent forward; up: m/s2 his chest is thrown up; m: his weight, kg; str, skill. own: the part of that push he makes himself, and so knows beforehand. Returns the chest's turning rate after it. */
+export function stepArms(s, dt, chest, rate, push, fold, up, m, str, skill, target, own = 0) {
   for (let i = 0; i < 6; i++) { qq[i] = s[KEYS[i]]; vv[i] = s[RATES[i]]; }
   const a1 = -cos(fold), a2 = sin(fold); // the upright he turns about, seen from his chest, turned so that + is toward his toes
   slopes(JJ, qq); for (let i = 0; i < 6; i++) qq[i] += vv[i] * H; slopes(JK, qq); for (let i = 0; i < 6; i++) qq[i] -= vv[i] * H; weights(P, qq);
@@ -83,11 +87,14 @@ export function stepArms(s, dt, chest, rate, push, fold, up, m, str, skill, targ
     }
     h0[0] += mass * ((u + ARMS.down) * v2 - z * v1); h0[2] += mass * ((u + ARMS.down) * v0 - x * v1); // the swing both arms have about his middle
   }
+  // What his muscles do: they take each joint to where he wants it, reckoning with the weight of the whole arm and, as far as he sees it coming, with what his chest is about to do and with the swing he is in.
+  const know = ARMS.expects[0] + ARMS.expects[1] * skill, soon = (know * own) / A[0];
+  for (let i = 0; i < 6; i++) { A[(1 + i) * N + 1 + i] += 0.004; aim[i] = wn * wn * (target[i] - qq[i]) - 2 * ARMS.damp * wn * vv[i]; } // 0.004: the bone's own thickness, so an arm hanging straight down can still be turned
   for (let i = 0; i < 6; i++) {
-    const K = 1 + i, k = i % 3, own = A[K * N + K] + 0.004, most = ARMS.most[k] * str; A[K * N + K] = own; // 0.004: the bone's own thickness, so an arm hanging straight down can still be turned
-    const over = qq[i] - clamp(qq[i], LOW[k], HIGH[k]);
-    y[K] += clamp(own * (wn * wn * (target[i] - qq[i]) - 2 * ARMS.damp * wn * vv[i]), -most, most) - 200 * over - (over ? 4 * vv[i] : 0);
+    const K = 1 + i, k = i % 3, most = ARMS.most[k] * str, over = qq[i] - clamp(qq[i], LOW[k], HIGH[k]); let need = A[K * N] * soon - know * y[K]; for (let l = 0; l < 6; l++) need += A[K * N + 1 + l] * aim[l];
+    pull[i] = clamp(need, -most, most) - 200 * over - (over ? 4 * vv[i] : 0);
   }
+  for (let i = 0; i < 6; i++) y[1 + i] += pull[i];
   for (let a = 0; a < N; a++) for (let c = a + 1; c < N; c++) { const f = A[c * N + a] / A[a * N + a]; if (f) { for (let i = a; i < N; i++) A[c * N + i] -= f * A[a * N + i]; y[c] -= f * y[a]; } }
   for (let a = N - 1; a >= 0; a--) { let t = y[a]; for (let i = a + 1; i < N; i++) t -= A[a * N + i] * y[i]; y[a] = t / A[a * N + a]; }
   for (let i = 0; i < 6; i++) { const v = clamp(vv[i] + y[1 + i] * dt, -16, 16); s[RATES[i]] = v; s[KEYS[i]] = clamp(qq[i] + v * dt, LOW[i % 3] - 0.2, HIGH[i % 3] + 0.2); }
