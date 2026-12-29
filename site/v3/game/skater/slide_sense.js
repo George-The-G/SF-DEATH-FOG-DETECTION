@@ -10,8 +10,8 @@ const squash = (x) => x / (1 + (x < 0 ? -x : x));
 
 /** The slide the player asks for: side 0 none, 1 right, -1 left; since in ticks; last the side it was mirrored to;
     kick how hard the thumb swiped (0..1) and left how many ticks of that kick his legs still have.
-    round: he brings the board all the way round, to this side, and rides on with the other end in front; 0 he doesn't. more: and then once more, a full circle. */
-export const freshWish = () => ({ side: 0, since: 60, last: 1, kick: 0, left: 0, round: 0, end: 0, more: 0 });
+    round: he brings the board all the way round, to this side, and rides on with the other end in front; 0 he doesn't. more: and then once more, a full circle. led: his shoulders bring it round (`turn`): 1 on into the 180, 2 swinging back, 3 too far round to turn back. */
+export const freshWish = () => ({ side: 0, since: 60, last: 1, kick: 0, left: 0, round: 0, end: 0, more: 0, led: 0 });
 export const KICK = 6; // ticks one kick lasts at speed, a tenth of a second [ASSUMED]. Short enough that it matters what the wheels carry at that moment: leaning into a turn, or light as he swings over from the other side, he needs up to half as much
 // The slower he rolls the longer he has to push until the wheels let go: from SLOW[1] m/s down, SLOW[2] ticks at SLOW[0]. The same from a deep crouch, his middle LOW[1] to LOW[0] m
 // above the board: with no room left to drop he can't jab, he shoves [ASSUMED]
@@ -23,6 +23,9 @@ const CROSS = 0.42;
 // Bringing the board all the way round: ticks he keeps at it at most, the slide it can start from (rad), his lean while it comes round, how far his
 // shoulders lead, and how straight the board has to be again before he just rides on (rad) [ASSUMED]
 const ROUND = { ticks: 90, from: 0.35, lean: 0.5, twist: 1, done: 0.2 };
+// Carrying a slide on into a 180: how fast his shoulders must still go round (rad/s), how far round he means the board to be and how far it is (rad). Turned back,
+// it swings back like a pendulum until it is within `back` rad of square on the far side; further round the wheels take it on whatever he does [ASSUMED]
+const OVER = { on: 0.8, at: 1.4, slide: 1, back: 0.9 };
 const BACK = 0.3; // rad, how far the board has come back from one slide when he swings over for the next [ASSUMED]
 const LOOSE = [0.16, 0.12]; // rad, slide from which he has a say in how he stands over it, and over how much more he gets all of it [ASSUMED]
 const ACROSS = 0.6; // rad: with the board this far across he leans as far back into the hill as the braking asks, or further. Standing up early threw him downhill as he went from one wide slide into the next
@@ -54,11 +57,22 @@ export function sense(intent, w, r, b, p = WEIGHTS) {
   if (w.side) w.last = w.side; else if (Math.abs(b.slide) > 0.25) w.last = b.slide > 0 ? 1 : -1; else if (Math.abs(lean) > 0.1) w.last = lean > 0 ? 1 : -1;
   // In a plain carve the thumb goes straight to the body.
   if (!w.side && Math.abs(b.slide) <= 0.2 && !(w.since < 60 && Math.abs(r.balanceErr) > 0.3)) return intent;
+  const turn = intent.turn || 0;
+  // His shoulders still going with the slide as the board comes square, he goes on round into a 180 at that pace. Turning them back before it is square catches it.
+  if (w.side && !w.round && !w.left && turn * w.side > OVER.on && r.hold * w.side > OVER.at && b.slide * w.side > OVER.slide) { goRound(w, w.side, b.slide, b.fakie); w.led = 1; }
+  if (w.led && w.round) { // led: 1 he turns on, 2 he swings back, 3 too far round to turn back
+    const end = b.fakie ? 1 : -1, past = end !== w.end, against = turn * w.round < -OVER.on;
+    if (w.led === 2 && past) { w.side = w.last = -w.round; w.round = 0; w.since = 60; r.hold = b.slide; r.holding = 1; } // back over square: it is his slide again
+    else if (w.led === 2 && (against || b.slide * w.round < OVER.back)) { w.led = b.slide * w.round < OVER.back ? 3 : 1; w.side = w.last = w.round = -w.round; w.end = -end; }
+    else if (w.led === 1 && against && !past) { w.round = 0; w.since = 60; }
+    else if (w.led === 1 && against && -b.slide * w.round > OVER.back) { w.led = 2; w.side = w.last = w.round = -w.round; w.end = end; w.since = 0; }
+  }
+  if (!w.round) w.led = 0;
   if (w.round) { // half of the way with the end that led, the other half with the other one in front
     const past = (b.fakie ? 1 : -1) !== w.end, way = w.round, lean = ROUND.lean * (past ? -0.5 : clamp(1.4 - way * b.slide, 0, 1)), go = w.left > 0 && !past ? clamp((way * r.thetaLat - READY[0]) / READY[1], 0, 1) : 0; // drawn quickly it comes before he has slid: his body crosses first then too
     if (past && way * b.slide > -ROUND.done) { if (w.more) { w.more = 0; w.since = 0; w.end = b.fakie ? 1 : -1; } else { endWish(w); w.last = -way; } }
     w.left = Math.max(0, w.left - go * pace(b.speed, r.hCom));
-    return { ...intent, looks: 1, wish: way, round: way, more: w.more, turnTo: past ? (w.more ? way * 1.5 : way * 0.01) : way * 2.6, leanTarget: lean * way, twistTarget: ROUND.twist * way, kickUrgency: go * w.kick, slideTarget: 0 };
+    return { ...intent, looks: 1, wish: way, round: way, more: w.more, turnTo: past ? (w.more ? way * 1.5 : way * 0.01) : way * 2.6, leanTarget: lean * way, twistTarget: ROUND.twist * way, kickUrgency: go * w.kick, slideTarget: 0, led: w.led };
   }
   // From one slide straight into the next: first he lets the old one go, as if the thumb had come back to the middle, then he swings over.
   const first = w.side && w.left === KICK && w.side * b.slide < -BACK, d = first ? -w.side : w.last, rate = b.r - b.latA / Math.max(3, b.speed);
