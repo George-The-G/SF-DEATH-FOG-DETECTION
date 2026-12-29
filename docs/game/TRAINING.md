@@ -30,7 +30,7 @@ Where to write, seconds, where to start (`-` for nothing), seed. It writes `out.
 
 Measured 2026-12-29 on one machine with 4 cores and Node 22, on private copies of the trainer:
 
-- **As it stands it can't be repeated.** It stops by the clock, and the learning rate and balance weight follow the clock. Same start, seed 85, 40 seconds: 18 rounds once, 17 the next time, different weights. So the weights now in the game can't be made again exactly.
+- **As it stands it can't be repeated.** It stops by the clock, and the learning rate follows the clock (the balance weight too when it starts from nothing). Same start, seed 85, 40 seconds: 18 rounds once, 17 the next time, different weights. So the weights now in the game can't be made again exactly.
 - **With a fixed number of rounds** the same seed gives the identical file. A single ride does not depend on the rides before it (80 slides in both orders, all equal).
 - **With another number of cores** the file differs, because results are summed grouped by core. Sorted by seed before the ranking and the sum, 2, 3 and 4 cores give the identical file (8 rounds).
 - **Any small change gives another skater.** One weight changed by 1e-9: other weights after 12 rounds, about as good.
