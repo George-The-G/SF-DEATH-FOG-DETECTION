@@ -111,7 +111,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
   const STANDS = { deck: (b) => `${n1(b.wb, 2)} in`, trucks: (b) => `${n1(b.front.angle, 0)}/${n1(b.rear.angle, 0)}°`, bushings: (b) => `${b.front.bs.duro}A`, wheels: (b) => `${n1(b.wheels.dia)} mm`, ride: () => 'Try it' };
   function fresh(but) {
     if (!root || view !== 'bench' || !garage.bench) return; const put = (q, html) => { const e = root.querySelector(q); if (e) e.innerHTML = html; };
-    put('[data-sums]', sums()); put('[data-notes]', warned()); if (part !== 'ride') put('[data-strip]', strip()); for (const o of root.querySelectorAll('[data-does]')) o.innerHTML = large(o.dataset.does); for (const o of root.querySelectorAll('[data-stands]')) o.textContent = STANDS[o.dataset.stands](B());
+    put('[data-sums]', sums()); put('[data-notes]', warned()); put('h2', esc(garage.bench.build.name || 'New board')); if (part !== 'ride') put('[data-strip]', strip()); for (const o of root.querySelectorAll('[data-does]')) o.innerHTML = large(o.dataset.does); for (const o of root.querySelectorAll('[data-stands]')) o.textContent = STANDS[o.dataset.stands](B());
     const lb = root.querySelector('input[data-b="lb"][data-at=""]'); if (lb && lb !== but) lb.value = garage.lb;
     for (const o of root.querySelectorAll('[data-out]')) { const [path, key] = o.dataset.out.split('|'), f = field(path, key); o.textContent = value(path, f); const i = root.querySelector(`input[data-b="${key}"][data-at="${path}"]`); if (i) { i.setAttribute('aria-valuetext', value(path, f)); if (f.max !== undefined) { i.min = f.min; i.max = f.max; } if (i !== but) i.value = get(path, key); } }
     for (const o of root.querySelectorAll('[data-sum]')) o.textContent = MORE[o.dataset.sum][2](B(), end);
