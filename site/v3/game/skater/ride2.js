@@ -112,7 +112,7 @@ export function createRide(course, sim, wish) {
     s.steer0 += (steer - s.steer0) * 0.35;
     readWish(wish, it, bs.speed); if (keys && !(whole.btn & BTN.SLIDE)) endWish(wish); // a thumb starts a slide with a swipe; on the keys it lasts as long as the key is held
     const vx = bs.vx, vz = bs.vz;
-    sim.stepIntent(sense(it, wish, sim.bio.s, bs), env); if (foot && !bs.speed && (vx || vz)) { bs.vx = vx; bs.vz = vz; bs.speed = Math.sqrt(vx * vx + vz * vz); } give(); // the simulation stops a board that creeps; not one that a leg has just begun to shove
+    sim.stepIntent(sense(it, wish, sim.bio.s, bs), env); bs.round = wish.angle; if (foot && !bs.speed && (vx || vz)) { bs.vx = vx; bs.vz = vz; bs.speed = Math.sqrt(vx * vx + vz * vz); } give(); // the simulation stops a board that creeps; not one that a leg has just begun to shove
     const vy = (bs.y - y0) / DT;
     /* A bump lifts the board, not him: his body goes on as it went and his knees take it up. What reaches him is what his legs then push. The street's own bends are long, and lift him with it. */
     const back = DT / 4, x = bs.x - bs.vx * back, z = bs.z - bs.vz * back, c = cos(bs.psi), n = sin(bs.psi), { lf, lr } = sim.hw, laid = (l) => course.look(x + l * c, z + l * n, bs.h).bump || 0; // where the wheels were when the board's height was read: it is the mean of theirs
@@ -123,10 +123,10 @@ export function createRide(course, sim, wish) {
   /** The wheels carry nobody: his lean and twist go, and so does what the wheels remember. */
   function loosen() {
     const b = sim.bio.s, f = RIDE.fade; for (const k of ['thetaLat', 'thetaLatV', 'thetaLon', 'thetaLonV', 'lonErr', 'tipLon', 'tipLat', 'yOut', 'yOutV', 'psiPelvis', 'wPelvis', 'psiUpper', 'wUpper', 'armSide', 'armSideV', 'balFelt', 'balanceErr', 'risk', 'leanFilt', 'kickPulse', 'unweight', 'latDes', 'xComV', 'footRollTorque', 'footRollTorqueF', 'footRollTorqueR', 'footYawTorque', 'swingA', 'swingAV', 'swingS', 'swingSV', 'xCom']) b[k] *= f; b.share += (0.5 - b.share) * (1 - f);
-    b.gloveLoad = 0; for (const k of ['phiF', 'phiFV', 'phiR', 'phiRV', 'tilt', 'deltaF', 'deltaR', 'latA', 'lonA', 'eFL', 'eFR', 'eRL', 'eRR', 'mFL', 'mFR', 'mRL', 'mRR', 'fxBoard', 'fyBoard', 'tauYaw', 'uFL', 'uFR', 'uRL', 'uRR']) bs[k] *= f; endWish(wish); s.steer0 *= f; s.lift = s.rise = s.riseV = s.loose = 0;
+    b.gloveLoad = 0; for (const k of ['phiF', 'phiFV', 'phiR', 'phiRV', 'tilt', 'deltaF', 'deltaR', 'latA', 'lonA', 'eFL', 'eFR', 'eRL', 'eRR', 'mFL', 'mFR', 'mRL', 'mRR', 'fxBoard', 'fyBoard', 'tauYaw', 'uFL', 'uFR', 'uRL', 'uRR']) bs[k] *= f; endWish(wish); wish.far = wish.angle = bs.round = 0; s.steer0 *= f; s.lift = s.rise = s.riseV = s.loose = 0;
   }
 
-  function show(out) { const own = s.own; take(); s.own = own; out.on = s.on; sim.show(out); out.light = s.light; out.push = s.push; /* to the right of the nose, as slide.js has it */ out.slideV = s.r; return out; }
+  function show(out) { const own = s.own; take(); s.own = own; out.on = s.on; sim.show(out); out.light = s.light; out.push = s.push; out.round = bs.round; /* to the right of the nose, as slide.js has it */ out.slideV = s.r; return out; }
 
   const n1 = sim.save().length, n2 = KEYS.length, W = Object.keys(wish);
   return {
