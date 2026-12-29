@@ -10,8 +10,8 @@ import { el, button, card, style, gpuTimer, browser, copy, r1, spread, sum, sett
 import { createRidePath } from './bench_path.js';
 import { createFileSaver } from '../game/ui/savefile.js';
 
-export const RIDE_BENCH = 1, HOUR = Date.UTC(2026, 9, 1, 22) /* three in the afternoon in California */, SEED = 20261224;
-const EVERY = 300 /* m between two stops */, STOPS = [6, 24], SETTLE = 36, LEAP = 3 /* ticks a picture while settling: things that fade in need seconds */, WARM = 2, TIMED = 8, ROUNDS = 2, BIN = 100 /* m */;
+export const RIDE_BENCH = 2, HOUR = Date.UTC(2026, 9, 1, 22) /* three in the afternoon in California */, SEED = 20261224;
+const EVERY = 300 /* m between two stops */, STOPS = [6, 24], SETTLE = 36, LEAP = 3 /* ticks a picture while settling: things that fade in need seconds */, WARM = 2, TIMED = 4, ROUNDS = 4, AWAKE = [300, 1200, 60] /* ms of steady drawing before a stop is timed: at least, at most, at least before its later rounds */, BIN = 100 /* m */;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 // @sec: parts of the picture
@@ -78,6 +78,8 @@ export async function measure(host, opt = {}) {
   const wait = () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }, half = Math.SQRT1_2; // reading one pixel back waits for the graphics chip
   const shot = (row = {}, step = STEP) => { host.clock.now += step; info.reset(); const p0 = fog?.passes || 0, t0 = real(); host.draw(host.clock.now); row.cpu = r1(real() - t0); row.game = r1(ride.took()); row.calls = info.render.calls; row.triangles = info.render.triangles; row.clouds = (fog?.passes || 0) - p0; return row; };
   const settleAt = async (m) => { const t1 = SETTLE * LEAP / 60; ride.put(Math.max(0, m - ride.path.at(ride.path.time(m)).speed * t1)); for (let i = 0; i < SETTLE; i++) { if (i % 6 === 0) await host.next(); shot({}, STEP * LEAP); } if (!opt.count) wait(); };
+  // A phone's chip runs slowly while little is asked of it, up to three times slower: it is kept drawing until its times stop falling.
+  const wake = (least) => { const t0 = real(); let last = Infinity; for (;;) { const t = real(); for (let i = 0; i < 6; i++) { shot(); wait(); } const took = real() - t, all = real() - t0; if (all > AWAKE[1] || (all > least && took > last * .95)) return; last = took; } };
   const VARIANTS = ['nothing', ...PARTS.map((p) => p[0]), ...(fog ? ['clouds'] : []), 'half the pixels'], choose = (w) => { hide(PARTS.some((p) => p[0] === w) ? w : ''); fog?.setVisible(w !== 'clouds'); host.scale(w === 'half the pixels' ? half : 1); };
   info.autoReset = false; const DRAWS = ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']; if (opt.count) for (const k of DRAWS) gl[k] = () => {}; // nothing is painted: only what would be is counted
   const out = { id: host.id, name: host.name, place: host.place, metres: Math.round(ride.path.length), seconds: Math.round(ride.path.seconds), load: { ...host.load, network: network() }, stops: [] };
@@ -97,7 +99,7 @@ export async function measure(host, opt = {}) {
     for (const [n, m] of at.entries()) {
       opt.say?.(`${host.name}, stop ${n + 1} of ${at.length}`); await settleAt(m); const got = VARIANTS.map((w) => ({ w, times: [], cpu: [], game: [], row: null }));
       for (let k = 0; k < (opt.count ? 1 : ROUNDS); k++) for (const g of k % 2 ? [...got].reverse() : got) { // there and back again, so that a chip that slows down does so for all alike
-        await host.next(); choose(g.w); ride.put(m, false); if (opt.count) { g.row = shot(); continue; }
+        await host.next(); choose(g.w); ride.put(m, false); if (!opt.count && g === (k % 2 ? got[got.length - 1] : got[0])) { wake(k ? AWAKE[2] : AWAKE[0]); ride.put(m, false); } if (opt.count) { g.row = shot(); continue; }
         for (let i = 0; i < WARM; i++) { shot(); wait(); } const t0 = real(), rows = []; for (let i = 0; i < TIMED; i++) { rows.push(shot()); wait(); } g.times.push((real() - t0) / TIMED); // all at once: Safari's clock only knows whole ms
         g.row = rows[TIMED - 1]; g.cpu.push(...rows.map((r) => r.cpu)); g.game.push(...rows.map((r) => r.game));
       }

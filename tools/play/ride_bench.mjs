@@ -36,6 +36,12 @@ export function check(runs) {
   }
   return off.length ? { off: median(off), worst: Math.max(...off), plain: median(plain), per } : null;
 }
+/** The same for a gain: what leaving a part out saves on a run, estimated from the other runs. This is the question a change asks. ms, the middle over the run's places; only parts that are really there. */
+export function gains(runs, parts = ['plants', 'buildings', 'road', 'people', 'ground']) {
+  return runs.flatMap((run) => { const rest = runs.filter((r) => r !== run).flatMap(samplesOf); if (!rest.length) return []; const w = fit(rest);
+    return parts.flatMap((part) => { const at = run.stops.filter((s) => s.ms > 0 && s.without[part]?.ms > 0 && s.triangles - s.without[part].triangles > 50000); if (!at.length) return [];
+      return [{ name: run.name, part, measured: median(at.map((s) => s.ms - s.without[part].ms)), estimated: median(at.map((s) => w[1] * (s.triangles - s.without[part].triangles) / 1e6 + w[2] * (s.calls - s.without[part].calls) / 100)) }]; }); });
+}
 
 // @sec: tables
 const read = (f) => JSON.parse(readFileSync(f, 'utf8')), pc = (v) => `${Math.round(v * 100)}%`, line = (...c) => console.log(c.map((t, i) => String(t ?? '-').slice(0, i ? 60 : 38).padEnd(i ? 13 : 40)).join(''));
@@ -44,6 +50,7 @@ function same(...R) { if (new Set(R.map((r) => r.bench)).size > 1) throw new Err
 function estimate(device, counts, before) {
   const D = read(device), w = fit(D.runs.flatMap(samplesOf)), c = check(D.runs); console.log(`Prices on ${D.device.browser}, ${D.device.system}, ${D.device.gpu} (ms):`); TERMS.forEach((t, i) => console.log(`  ${t}: ${w[i].toFixed(2)}`));
   if (c) { console.log(`\nChecked by estimating each run from the others: usually ${pc(c.off)} off, at worst ${pc(c.worst)}. Saying the usual time of the others would be ${pc(c.plain)} off.${c.off > .8 * c.plain ? ' So the counts tell next to nothing here: measure on the device.' : ''}`); line('run', 'measured ms', 'estimated ms', 'off'); for (const p of c.per) line(p.name, p.measured.toFixed(1), p.estimated.toFixed(1), pc(p.off)); }
+  const g = gains(D.runs); if (g.length) { console.log('\nThe same for a gain: ms saved by leaving a part out.'); line('run, part', 'measured', 'estimated'); for (const e of g) line(`${e.name.slice(0, 26)}, ${e.part}`, e.measured.toFixed(1), e.estimated.toFixed(1)); console.log(`usually ${median(g.map((e) => Math.abs(e.measured - e.estimated))).toFixed(1)} ms off`); }
   if (!counts) return; const C = read(counts), B = before ? read(before) : null; same(D, C, ...(B ? [B] : [])); const ms = (run) => run.stops.map((s) => price(w, row(s, pixels(s.size), true)));
   const there = pixels(D.runs[0].stops[0].size), here = pixels(C.runs[0].stops[0].size); if (Math.abs(there / here - 1) > .02) console.log(`\nThe counts are for ${C.runs[0].stops[0].size}, the device draws ${D.runs[0].stops[0].size}: use --size so that they agree.`);
   console.log(''); line('estimate', ...(B ? ['before ms'] : []), 'ms', 'fps', 'slowest fps', ...(B ? ['change'] : []));

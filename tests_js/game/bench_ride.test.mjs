@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { allRuns, binsOf, brief, pageOf, partOf, slowest, stopsOf } from '../../site/v3/play/bench_ride.js';
 import { createRidePath, RIDE } from '../../site/v3/play/bench_path.js';
 import { DAYS, forecast } from '../../site/v3/play/days.js';
-import { check, fit, price, samplesOf } from '../../tools/play/ride_bench.mjs';
+import { check, gains, fit, price, samplesOf } from '../../tools/play/ride_bench.mjs';
 
 const V3 = new URL('../../site/v3/', import.meta.url), json = (p) => JSON.parse(readFileSync(new URL(p, V3)));
 const line = (len, turn = 0) => ({ length: len, at(m, o) { if (!turn || m < 400) { o.x = m; o.z = 0; } else { const a = (m - 400) / turn; o.x = 400 + Math.sin(a) * turn; o.z = (1 - Math.cos(a)) * turn; } return o; } });
@@ -33,7 +33,7 @@ test('stops and stretches', () => {
 const stop = (m, tri, calls, w) => { const at = (t, c, px, cl) => price(w, [1, t / 1e6, c / 100, px, cl ? px : 0]); return { m, ms: at(tri, calls, .5, 1), swing: .1, cpu: 3, game: 1, calls, triangles: tri, size: '500x1000', without: { plants: { ms: at(tri * .4, calls * .5, .5, 1), calls: calls * .5, triangles: tri * .4 }, clouds: { ms: at(tri, calls, .5, 0), calls, triangles: tri }, 'half the pixels': { ms: at(tri, calls, .25, 1), calls, triangles: tri } } }; };
 const RUNS = (w) => [3, 5, 8].map((k, i) => ({ id: `r${i}`, name: `Run ${i}`, metres: 1000, seconds: 80, load: { readyMs: 900, network: { MB: 3, fromCache: 0, files: 9 } }, memory: { shapesMB: 1, picturesMB: 1 }, stops: [1, 2, 3, 4].map((n) => stop(n * 200, 2e5 * k + 1e5 * n, 40 * k + 30 * ((n * 7) % 5), w)) }));
 test('the estimate finds the prices a device has, and never a negative one', () => {
-  const w = [2, 6, 1.5, 4, 3], runs = RUNS(w), got = fit(runs.flatMap(samplesOf)); got.forEach((v, i) => assert.ok(Math.abs(v - w[i]) < .05, `${i}: ${v}`)); const c = check(runs); assert.ok(c.off < .01 && c.plain > .1);
+  const w = [2, 6, 1.5, 4, 3], runs = RUNS(w), got = fit(runs.flatMap(samplesOf)); got.forEach((v, i) => assert.ok(Math.abs(v - w[i]) < .05, `${i}: ${v}`)); const c = check(runs); assert.ok(c.off < .01 && c.plain > .1); const g = gains(runs); assert.ok(g.length && g.every((e) => Math.abs(e.measured - e.estimated) < .1));
   assert.ok(fit([{ x: [1, 1, 0, 0, 0], ms: 5 }, { x: [1, 2, 0, 0, 0], ms: 3 }]).every((v) => v >= 0)); assert.equal(check(runs.slice(0, 1)), null);
 });
 test('the slowest place names what costs most there; the copied text has every run', () => {
