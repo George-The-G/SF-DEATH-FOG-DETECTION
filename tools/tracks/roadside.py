@@ -4,8 +4,7 @@ The last part of a build (build_all.py); it can also be run alone on a level tha
 
     python tools/tracks/roadside.py site/v3/game/tracks/<id>
 
-The same steps with the same numbers on every road. The color of the ground comes from each road's own aerial photo. The look of the brush was measured in dry California
-hills, so other kinds of land go without it until it is measured there too: the level's own biome (meta.json, from LANDFIRE) decides.
+The same steps with the same numbers on every road and on every kind of land. The color of the ground and the hue of the bushes come from each road's own aerial photo.
 """
 from __future__ import annotations
 
@@ -28,7 +27,6 @@ from tools.tracks.towers import add_power  # noqa: E402
 
 FILES = {"near": "terrain_near.bin", "barriers": "barriers.json", "brush": "brush.bin", "power": "power.json", "overhead": "overhead.json", "paint": "paint.json", "edge": "edge.json"}  # as roads.json names them
 COLOR = "near_color.webp"
-MEASURED = ("california_dry",)  # land whose brush is known
 POINTS = ("near_points.npz", "near_all.npz", "wide_all.npz")  # what the steps keep of the survey
 
 
@@ -51,9 +49,7 @@ def add_roadside(level: Path, lidar_dir: Path, *, download: bool = True, log: Ca
     if not download and not all((lidar_dir / f).exists() for f in POINTS):
         log("roadside: the full survey beside this road is not here yet; run once with downloads allowed. The level keeps its coarse ground")
         return False
-    style = json.loads((level / "meta.json").read_text(encoding="utf-8")).get("biome", {}).get("under", {}).get("style")
-    steps = [add_near_ground, add_near_color, add_barriers, *([add_brush] if style in MEASURED else []), add_power, add_overhead, add_paint, add_edge]  # the street wires leave out what add_power has found
-    for step in steps:
+    for step in (add_near_ground, add_near_color, add_barriers, add_brush, add_power, add_overhead, add_paint, add_edge):  # the street wires leave out what add_power has found
         step(level, lidar_dir, log=log)
     return True
 

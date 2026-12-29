@@ -63,16 +63,29 @@ export function offRoad(world, x, z, y) {
 }
 offRoad.at = {};
 
-/** Seconds a skater who tries to go on may stand still beside a level's road before he is put back, metres that still count as standing, and seconds after which it is said (ui/message.js SAVED). */
-export const STRANDED = { secs: 3, room: 2, say: 1.5 };
-/** Once a tick: true when he has stood off the road that long. k: his own { x, z, t, tried }. may(): may he be put back here, asked only when he is off the asphalt. The strip beside it counts as off: that is where a bank stops him. Somebody who asks for nothing has stopped to look, and stays.
+/** Seconds a skater who tries to go on may stand still beside a level's road before he is put back, metres that still count as standing, and seconds after which it is said (ui/message.js SAVED).
+    down: metres the road lies over him from where it is a bank he has to climb: then `bank` seconds are enough, and moving slower than `slow` (m/s) without coming nearer the road is no better than standing.
+    deep, long: so far under the road (m) he is put back after so many seconds without getting nearer the road than he has been since he turned back, moving or not; who cuts through between two arms of a bend is down before that. */
+export const STRANDED = { secs: 3, room: 2, say: 1, down: 2, bank: 2, slow: 4, deep: 4, long: 12 };
+/** What the way back is like: { far, up }, metres to the middle of the nearest road and up to it. */
+export function wayHome(world, s) { const r = world.nearestRoad(s.x, s.z, 400); return r ? { far: Math.sqrt(d2(r, s)), up: r.y - s.y } : null; }
+/** Once a tick: true when he has stood off the road that long, or got nowhere on the bank under it. k: his own { x, z, t, tried }, the rest is kept in it. may(): may he be put back here, asked only when he is off the asphalt. home(): wayHome() of him.
+    The strip beside the road counts as off: that is where a bank stops him. Somebody who asks for nothing has stopped to look, and stays.
     The answer goes into the input as an ordinary press of Reset, so that a replay and the online server see the same ride. */
-export function stranded(k, s, input, may) {
-  const moved = (s.x - k.x) * (s.x - k.x) + (s.z - k.z) * (s.z - k.z) > STRANDED.room * STRANDED.room;
-  if (moved || s.onRoad || s.afoot || !may()) { k.x = s.x; k.z = s.z; k.t = 0; k.tried = false; return false; }
-  k.t++; if (Math.abs(input.thr) > 40 || Math.abs(input.steer) > 40 || input.btn) k.tried = true;
-  if (!k.tried || k.t < STRANDED.secs * TICK_HZ) return false;
-  k.t = 0; k.tried = false; return true;
+export function stranded(k, s, input, may, home = () => null) {
+  const eager = Math.abs(input.thr) > 40 || Math.abs(input.steer) > 40 || !!input.btn, start = (far) => { k.x = s.x; k.z = s.z; k.far = far; k.t = 0; k.tried = false; return false; }, forget = () => { k.off = 0; k.best = -Infinity; k.turned = false; };
+  if (k.off === undefined) forget();
+  if (s.onRoad || s.afoot || !may()) { forget(); return start(Infinity); }
+  const h = home(), bank = !!h && h.up > STRANDED.down, moved = (s.x - k.x) * (s.x - k.x) + (s.z - k.z) * (s.z - k.z) > STRANDED.room * STRANDED.room;
+  if (!h || !(h.up > STRANDED.deep)) forget(); else {
+    if (h.far < k.best - STRANDED.room) { k.off = 0; k.best = h.far; k.turned = true; } else if (!k.turned && !(h.far <= k.best)) k.best = h.far; // on his way down first, then nearer and nearer
+    if (eager || k.off) k.off++;
+  }
+  if (k.off > STRANDED.long * TICK_HZ && eager) { forget(); start(Infinity); return true; }
+  if (moved && !(bank && s.speed < STRANDED.slow && h.far > k.far - STRANDED.room)) return start(h ? h.far : Infinity);
+  k.t++; if (eager) k.tried = true;
+  if (!k.tried || k.t < (bank ? STRANDED.bank : STRANDED.secs) * TICK_HZ) return false;
+  start(Infinity); return true;
 }
 
 /** A level's standing trees (render/trees.js readStand) without those in the way of a parked car: a trunk within `room` metres of one, or a crown that hangs lower than LOW and would reach into it. High branches may arch over. The same object where there are none. */

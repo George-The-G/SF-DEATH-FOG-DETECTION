@@ -46,7 +46,7 @@ Not in it: recorded slides (`ryan.mjs`, `tools/physics-bench/`) and the tests `p
 
 The same code, start, rounds, seed and mix give the identical file (`tests_js/game/training.test.mjs`). Measured 2026-12-29 with Node 22:
 
-- **The trainer before that day can't be repeated.** It stopped by the clock, and the learning rate and balance weight followed the clock. Same start, seed 85, 40 seconds: 18 rounds once, 17 the next time, different weights. So the weights in the game up to then can't be made again exactly.
+- **The trainer before that day can't be repeated.** It stopped by the clock, and the learning rate followed the clock (the balance weight too when it started from nothing). Same start, seed 85, 40 seconds: 18 rounds once, 17 the next time, different weights. So the weights in the game up to then can't be made again exactly.
 - **With a fixed number of rounds** the same seed gives the identical file. A single ride does not depend on the rides before it (80 slides in both orders, all equal).
 - **The machine did not matter**: the same five rounds gave the identical file on a cloud machine with one core and in a Linux VM on a Windows PC with four. Other processors or Node versions are not tried.
 - **In pieces**: `PART=60` stops after 60 rounds, and the same command again goes on from there, to the identical file.

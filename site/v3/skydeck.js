@@ -256,6 +256,7 @@ const SUMC = `
     a += .02 * (textureLod(uNoise, b.zxy * .6, 1.).rgb - .5);
     return 1.5 * (.62 * textureLod(uNoise, a, max(l - 6.4, 0.)).a + .38 * textureLod(uNoise, b, max(l - 4.9, 0.)).a - .5);
   }
+  uniform float uHiDist; // 1: the high cloud counts for how far away the cloud in a pixel is. 0: only the low cloud does, and a trace of it before a high sheet puts the whole sheet near the eye: steady.js then carries the picture along wrongly, in blocks
   uniform float uVeil; uniform vec2 uHiDir; // 1: the high cloud is a veil of ice, drawn out along its wind (0: beta)
   float veil(vec2 q, float w){ // how much of the forecast's thickness is here: patches of 20 to 60 km, bands, and fibres down to 200 m, all long along the wind and slowly bent
     vec2 p = vec2(dot(q, uHiDir), dot(q, vec2(-uHiDir.y, uHiDir.x)));
@@ -292,7 +293,7 @@ const MARCH_SOFT = `
       if (i >= uSteps) break;
       float u0 = float(i) / N, u1 = u0 + 1. / N, t = ts + s0 * float(i) + rest * u0 * u0 * u0 * u0 * u0, te = ts + s0 * float(i + 1) + rest * u1 * u1 * u1 * u1 * u1, dt = te - t;
       float tm = t + (.5 + jit) * dt, foot = max(tm * uPix, hd * dt * .35);
-      if (!hiDone && tm > tH) { C += T * aH * LH; T *= 1. - aH; hiDone = true; }
+      if (!hiDone && tm > tH) { C += T * aH * LH; WD += uHiDist * T * aH * tH; T *= 1. - aH; hiDone = true; }
       vec3 p = ro + rd * tm; float z = p.y / uEX, dz = abs(rd.y) * dt / uEX;
       vec4 dk = deckAt(p.xz, foot / uPix);
       vec2 g = (p.xz - uGo) / uGs, em = min(p.xz - uGo, uGo + uGs - p.xz);
@@ -394,7 +395,7 @@ ${soft ? '        LH *= mix(1., mix(.72, 1.5, day_), ve); // by day ice crystals
     }
     vec3 hz = airC(mix(uHaze, uHazeLo, smoothstep(0., .35, -rd.y))); // as the sky dome under the horizon
     float WD = 0.; bool hiDone = aH <= 0.; 
-${soft ? (tech && tech.march || MARCH_SOFT).replaceAll('FARM', maxDist) : MARCH}    if (!hiDone) { C += T * aH * LH; T *= 1. - aH; }
+${soft ? (tech && tech.march || MARCH_SOFT).replaceAll('FARM', maxDist) : MARCH}    if (!hiDone) { C += T * aH * LH;${soft ? ` WD += uHiDist * T * aH * min(tH, ${maxDist});` : ''} T *= 1. - aH; }
     gl_FragColor = vec4(C, 1. - T);
 #ifdef MRT
     { float fa = 1. - T, td = WD > 0. && fa > .02 ? clamp(WD / fa / ${maxDist}, 0., .9) : 1., sc = td * 255.; pc_depth = vec4(floor(sc) / 255., fract(sc), 0., 1.); }
@@ -414,7 +415,7 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft
   const unpackS = quad(UNPACK, UU), PUFF = soft ? { PUFFS: 1 } : undefined, deckS = quad(DECK, DU, PUFF), shadeS = quad(SHADE, SU, PUFF);
   /// uniforms the ray march adds (fog2.js merges them into its own)
   const U = { uDeckW: { value: null }, uDeckN: { value: null }, uHiT: { value: null }, uDeckRW: { value: V4() }, uDeckRN: { value: V4() }, uSig: { value: .06 }, uTau: { value: 22 }, uBaseM: DU.uBaseM, uTopM: DU.uTopM, uCityOn: { value: 1 },
-    uPix: { value: .001 }, uHiOn: { value: 0 }, uNoff: DU.uDrift, uHaze: { value: new THREE.Vector3(.5, .55, .6) }, uHazeLo: { value: new THREE.Vector3(.35, .4, .45) }, uGlowC: { value: .05 }, uDens3: { value: 1 }, uTcS: { value: 1 }, uTauLen: { value: 1 / EX }, uFind: { value: 40 }, uAirK: { value: 1 }, uAirC: { value: new THREE.Vector4() }, uBelly: { value: 0 }, uUnder: { value: 0 }, uVeil: { value: 0 }, uHiDir: { value: new THREE.Vector2(1, 0) }, uHiAt: { value: V2() }, uClose: { value: 0 }, uKey: SU.uS, uShift: { value: V2() }, uShiftW: { value: V2() }, uShiftHi: { value: V2() } };
+    uPix: { value: .001 }, uHiOn: { value: 0 }, uNoff: DU.uDrift, uHaze: { value: new THREE.Vector3(.5, .55, .6) }, uHazeLo: { value: new THREE.Vector3(.35, .4, .45) }, uGlowC: { value: .05 }, uDens3: { value: 1 }, uTcS: { value: 1 }, uTauLen: { value: 1 / EX }, uFind: { value: 40 }, uAirK: { value: 1 }, uAirC: { value: new THREE.Vector4() }, uBelly: { value: 0 }, uUnder: { value: 0 }, uVeil: { value: 0 }, uHiDist: { value: 0 }, uHiDir: { value: new THREE.Vector2(1, 0) }, uHiAt: { value: V2() }, uClose: { value: 0 }, uKey: SU.uS, uShift: { value: V2() }, uShiftW: { value: V2() }, uShiftHi: { value: V2() } };
   const SIG_BAKE = 22 / 300 / EX; // the extinction the city volumes are integrated with (CITY_B); uTcS brings it to the shown hour's
   if (soft) U.uNoff = { value: V2() }; // the small domes slide without waiting for a new deck
   let rt = null;
@@ -427,7 +428,7 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft
     U.uDeckW.value = rt.w.texture; U.uDeckN.value = rt.n.texture; U.uHiT.value = rt.hi.texture;
   }
   async function fetchIndex() {
-    if (!st.src || st.fetching) return; st.fetching = true; const src = st.src;
+    const src = st.src; if (!src || (st.fetching && (!src.index || st.fetching === src))) return; st.fetching = src; // a source that makes its own index (a level's weather) does not wait for the one before it
     try {
       const get = async () => { const r = await fetch(src.url, { cache: 'no-store' }); if (!r.ok) throw new Error('http ' + r.status); return r.json(); };
       const p = parseSky(await (src.index ? src.index() : get())); if (src !== st.src) return;
@@ -436,7 +437,7 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft
       const now = st.ms; // a newer run: keep the noise where it is
       if (st.sky && now) { const o = drift(skyBracket(st.sky.frames, now), now), n = drift(skyBracket(p.frames, now), now); st.off = [st.off[0] + o[0] - n[0], st.off[1] + o[1] - n[1]]; }
       st.sky = p; st.bad = false; st.failed.clear(); st.sig = '';
-    } catch (e) { if (!st.sky) st.bad = true; } finally { st.fetching = false; }
+    } catch (e) { if (!st.sky && (src === st.src || !src.index)) st.bad = true; } finally { if (st.fetching === src) st.fetching = false; }
   }
   function load(f) {
     if (st.tex.has(f.file) || st.pending.has(f.file) || st.failed.has(f.file)) return;

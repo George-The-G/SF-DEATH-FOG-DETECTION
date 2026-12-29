@@ -1,4 +1,4 @@
-"""tools/tracks/roadside.py: which steps run on which land, and a rebuilt level starts clean."""
+"""tools/tracks/roadside.py: every step runs on every land, and a rebuilt level starts clean."""
 import json
 import unittest
 
@@ -30,15 +30,10 @@ def level(tmp_path, monkeypatch):
     return lv, build, ran
 
 
-def test_dry_hills_get_every_step_in_order(level):
+@pytest.mark.parametrize("style", ["california_dry", "redwood_forest", "coastal_moist", None])
+def test_every_land_gets_every_step_in_order(level, style):
     lv, build, ran = level
-    assert build("california_dry") and ran == list(STEPS)
-
-
-@pytest.mark.parametrize("style", ["redwood_forest", "coastal_moist", None])
-def test_other_land_goes_without_brush(level, style):
-    lv, build, ran = level
-    assert build(style) and ran == ["add_near_ground", "add_near_color", "add_barriers", "add_power", "add_overhead", "add_paint", "add_edge"]
+    assert build(style) and ran == list(STEPS)
 
 
 def test_without_the_survey_an_offline_build_keeps_the_coarse_ground(level):
