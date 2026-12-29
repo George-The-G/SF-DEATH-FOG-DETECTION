@@ -45,3 +45,11 @@ test('every map file that a published script names is there', { skip }, () => {
   const lost = [], walk = (d) => { for (const e of readdirSync(join(copy, d), { withFileTypes: true })) { const p = d ? `${d}/${e.name}` : e.name; if (e.isDirectory()) { if (!['tracks', 'live', 'live_beta', 'try', 'story'] /* story: a page of its own with its own data */.includes(e.name)) walk(p); } else if (e.name.endsWith('.js')) for (const [, , f] of readFileSync(join(copy, p), 'utf8').matchAll(/(['"])((?:game\/data|lasercity|data)\/[\w./-]+\.(?:bin|json|webp|png|jpg)(?:\?v=\w+)?)\1/g)) if (!f.startsWith('lasercity/try/') && !existsSync(join(copy, bare(f)))) lost.push(`${p}: ${f}`); } };
   walk(''); assert.deepEqual(lost, []);
 });
+
+test('the Overworld finds the ground files its worker hands over', { skip }, async () => {
+  const src = readFileSync(join(copy, 'overworld_build.js'), 'utf8'); assert.match(src, /new Files\(d\.files\)/, 'a worker hands over a plain Map');
+  const v = /\?v=\w+/.exec(readFileSync(join(copy, 'app.js'), 'utf8'))[0], load = (p) => import(pathToFileURL(join(copy, p)).href + v), [G, L, C] = await Promise.all(['city/ground.js', 'city/laser.js', 'city/cities.js'].map(load));
+  const read = async (p) => { const b = readFileSync(join(copy, bare(p))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, own = await L.loadLaserGround(read, C.DEFAULT.beta), a = await G.loadGround(G.readFrom(own, read));
+  const got = structuredClone(new Map(a.files)), files = new G.Files(got), b = await G.loadGround(async (n) => { const x = files.get(n); if (!x) throw new Error(`${n} is not there`); return x; });
+  for (let i = 0; i < 50; i++) assert.equal(b.at(i * 90 - 2000, i * 70 - 1500), a.at(i * 90 - 2000, i * 70 - 1500));
+});
