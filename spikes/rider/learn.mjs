@@ -1,7 +1,8 @@
 /* Teaches the instinct (instinct.mjs). `copy`: from what watch.mjs wrote down. `ride`: by riding pieces of roads and keeping what rides better, scored
    like the thinking rider scores his plans. Usage:
    node spikes/rider/learn.mjs copy <weights.json> <watched.json...>
-   node spikes/rider/learn.mjs ride <weights.json> <seconds> [road,road,...] */
+   node spikes/rider/learn.mjs ride <weights.json> <seconds> [road,road,...]
+   node spikes/rider/learn.mjs game <weights.json>   puts them into the game (site/v3/game/partner/instinct_weights.js) */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { rng } from '../controller/practice.mjs';
@@ -9,6 +10,10 @@ import { H1, H2, IN, OUT, SIZE, STROKE, first, second } from './instinct.mjs';
 import { score } from './rides.mjs';
 
 const args = process.argv.slice(2), NAMES = Object.keys(STROKE);
+if (isMainThread && args[0] === 'game') {
+  const w = JSON.parse(readFileSync(args[1], 'utf8')), rows = []; for (let i = 0; i < w.length; i += 20) rows.push(`  ${w.slice(i, i + 20).join(', ')},`);
+  writeFileSync(new URL('../../site/v3/game/partner/instinct_weights.js', import.meta.url), `/* What the computer rider's instinct has learned (instinct.js), from simulated rides only. Written by \`spikes/rider/learn.mjs game\`, not by hand. */\nexport const INSTINCT = [\n${rows.join('\n')}\n];\n`); process.exit(0);
+}
 if (!isMainThread) parentPort.on('message', ({ w, jobs }) => parentPort.postMessage(jobs.map((j) => score(w, j).cost)));
 else if (args[0] === 'copy') copy(args[1], args.slice(2)); else await ride(args[1], +args[2], (args[3] || 'montevina-road,jamison-creek,mt-hamilton,hwy35-skyline-r4w,san-jose-r4w').split(','));
 

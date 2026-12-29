@@ -137,8 +137,8 @@ Not tuned per road, since B and C are one or two recordings each.
 and what he imagines is exactly what then happens.
 
 ## A rider that can ride live (03bc56f9)
-`instinct.mjs`: two small nets that suggest when to slide, with which stroke, and how long to hold. They learned from 468 slides of the thinking rider on simulated
-rides (`watch.mjs`, `learn.mjs copy`); nothing in `instinct.json` comes from a recording. `glance()` in `rider.mjs` imagines 6 strokes near the suggestion and rolling
+`site/v3/game/partner/instinct.js`: two small nets that suggest when to slide, with which stroke, and how long to hold. They learned from 468 slides of the thinking rider on simulated
+rides (`watch.mjs`, `learn.mjs copy`); nothing in `instinct_weights.js` comes from a recording. `glance()` in `partner/rider.js` imagines 6 strokes near the suggestion and rolling
 on, and plays the best; if all look bad he thinks from scratch. Add `--fast` to `compare`, `setup`, `why_faster` or `dump`.
 
 | recorded rider's roads, 8, 8 and 4 rides | road A | road B | road C |
@@ -152,6 +152,16 @@ on, and plays the best; if all look bad he thinks from scratch. Add `--fast` to 
   Jamison Creek at 1.5 km, Mount Hamilton at 0.8 km. The thinking rider wasn't run on those five roads since the fix above.
 - Still off: 0.2 s before a slide he carves at 0.49, 0.45 and 0.52 g, the recorded rider at 0.68, 0.89 and 0.73 g.
 - He takes about 3 % of a cloud core, the thinking rider 12 to 15 %. **But he thinks in bursts** (`pause.mjs`): half his steps take 0.03 ms, the longest 130 to 200 ms,
-  and a phone is slower. So he must not run in the drawing loop. He needs nothing from the player, so he can ride a second or two ahead in a worker and the game draws from
-  what is ready. Not built or measured yet.
+  and a phone is slower. So he must not run in the drawing loop; see below.
 - Practice by trial and error (`learn.mjs ride`) made him blunt and worse on unseen roads. The nets alone, without the look ahead, leave the road.
+
+**On the shorter kick** (29ba2916). As close to the recorded rider as before: 4.4, 7.5 and 3.8 km/h apart on roads A, B and C, all 20 rides finish. All 36 slides are recreated
+(1.2 km/h, 0.08 s); the widest get further round (76, 71 and 95 degrees become 63, 56 and 77). A swipe 10 % shorter loses 11 of them (8 before), 40 ms slower 12 (10), 7 % more
+grip 2 (0). 13 strokes begin with the thumb going the other way: without that all still slide, but end 2.4 km/h off instead of 0.9.
+
+## In the game: riding ahead (2026-12-29)
+His code is in `site/v3/game/partner/` now; `spikes/rider/` keeps the tools. In the game he stands on the race board (`gear.js`), not on the recorded rider's.
+
+- He rides up to 15 s ahead of the picture in a worker. When he gets more than 3.6 m from the middle, loses his balance or stands still, he goes back 4 to 12 s and rides on
+  differently (`lead.js`). Of 20 whole rides on five roads 14 finished without this and 20 with it, for about the same work. On Montevina and Tuna Canyon he goes back one to four times a ride.
+- On a processor six times slower than the cloud's (reckoned from measured times, not a real phone): 19 to 28 % of one core, never late in 12 whole rides, at least 4.9 s ahead.

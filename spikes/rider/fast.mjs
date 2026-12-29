@@ -1,5 +1,5 @@
 /* For the command line tools: the fast rider's settings if the command has --fast, else none. */
-import { readFileSync } from 'node:fs';
-import { createInstinct } from './instinct.mjs';
+import { createInstinct } from '../../site/v3/game/partner/instinct.js';
+import { INSTINCT } from '../../site/v3/game/partner/instinct_weights.js';
 
-export const fast = () => (process.argv.includes('--fast') ? { instinct: createInstinct(JSON.parse(readFileSync(new URL('./instinct.json', import.meta.url), 'utf8'))), checks: 6 } : {});
+export const fast = () => (process.argv.includes('--fast') ? { instinct: createInstinct(INSTINCT), checks: 6 } : {});

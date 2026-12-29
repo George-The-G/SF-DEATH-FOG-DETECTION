@@ -5,18 +5,20 @@ import { MOST } from '../traffic/climb.js';
 import { FULL } from '../npc/crowd.js';
 
 const KEY = 'deathfog.hilltop';
-export const FIRST = Object.freeze({ traffic: 0, crowd: 'medium' }); // until something is chosen: an empty road, and less than half of the people there used to be
+export const FIRST = Object.freeze({ traffic: 0, crowd: 'medium', company: 'none' }); // until something is chosen: an empty road, and less than half of the people there used to be
 export const CROWDS = [['none', 'None', 'Just you'], ['light', 'Light', 'A few, now and then'], ['medium', 'Medium', 'A group every few turns'], ['large', 'Large', 'Somebody round most turns'], ['event', 'Skate event', 'Everyone came']];
+
+export const COMPANY = [['none', 'Nobody', 'Just you'], ['rider', 'A good rider', 'Comes down with you']]; // partner/index.js
 
 /** Any object as a choice that can be used: from storage, or from a host. */
 export function hilltopOf(o) {
-  const t = Number(o?.traffic); return { traffic: Number.isFinite(t) ? Math.min(MOST, Math.max(0, Math.round(t))) : FIRST.traffic, crowd: Object.hasOwn(FULL, o?.crowd ?? '') ? o.crowd : FIRST.crowd };
+  const t = Number(o?.traffic); return { traffic: Number.isFinite(t) ? Math.min(MOST, Math.max(0, Math.round(t))) : FIRST.traffic, crowd: Object.hasOwn(FULL, o?.crowd ?? '') ? o.crowd : FIRST.crowd, company: COMPANY.some((c) => c[0] === o?.company) ? o.company : FIRST.company };
 }
 /** The number on the slider in words. */
 export function trafficWords(n) { if (!n) return 'Off'; const s = 300 / n; return `${n} ${n === 1 ? 'car' : 'cars'} in 5 minutes, about one every ${s >= 90 ? `${Math.round(s / 60)} minutes` : s < 10 ? `${Math.round(s)} seconds` : `${Math.round(s / 5) * 5} seconds`}`; }
 
 /** go = { parts() -> the running city's parts or null, at() -> { x, z } of the player, hold(), resume(), changed() after the city was changed,
-    shared() -> null, or online { id of the session, alone, cars(n) for everybody }: the crowd is always one's own, the traffic is everybody's }. */
+    company() -> can somebody come down with the player here (partner/index.js); shared() -> null, or online { id of the session, alone, cars(n) for everybody }: the crowd is always one's own, the traffic is everybody's }. */
 export function createHilltop({ storage = null, menu, go }) {
   let sent = null, slid = false, value; try { value = hilltopOf(JSON.parse(storage?.getItem(KEY))); } catch { value = hilltopOf(null); }
   /** The city as chosen. A city that is so already stays as it is. */
@@ -35,9 +37,9 @@ export function createHilltop({ storage = null, menu, go }) {
     open({ head, sections = [], onPick = () => {} }) {
       const done = () => { menu.hide(); go.resume(); apply(); };
       const show = (focus) => menu.showPanel({ head, buttons: [{ id: 'go', label: 'Drop in', primary: true }], onButton: done, onBack: done,
-        sections: [...sections, { title: go.shared?.() ? 'Uphill traffic, for everyone here' : 'Uphill traffic', slide: { id: 'traffic', lo: 'Off', hi: String(MOST), min: 0, max: MOST, step: 5, value: api.cars, words: trafficWords } }, { title: 'Crowd', kind: 'hilltop-crowd', sel: value.crowd, cards: CROWDS.map(([id, name, blurb]) => ({ id, name, blurb })) }],
+        sections: [...sections, { title: go.shared?.() ? 'Uphill traffic, for everyone here' : 'Uphill traffic', slide: { id: 'traffic', lo: 'Off', hi: String(MOST), min: 0, max: MOST, step: 5, value: api.cars, words: trafficWords } }, { title: 'Crowd', kind: 'hilltop-crowd', sel: value.crowd, cards: CROWDS.map(([id, name, blurb]) => ({ id, name, blurb })) }, ...(go.company?.() ? [{ title: 'Skate with', kind: 'hilltop-company', sel: value.company, cards: COMPANY.map(([id, name, blurb]) => ({ id, name, blurb })) }] : [])],
         onSlide: (_, v) => { slid = true; api.set({ traffic: v }); },
-        onPick: (kind, id) => { if (kind === 'hilltop-crowd') { api.set({ crowd: id }); show(`[data-id="${id}"]`); } else { done(); onPick(kind, id); } } }, focus);
+        onPick: (kind, id) => { if (kind === 'hilltop-crowd') { api.set({ crowd: id }); show(`[data-id="${id}"]`); } else if (kind === 'hilltop-company') { api.set({ company: id }); show(`[data-id="${id}"]`); } else { done(); onPick(kind, id); } } }, focus);
       go.hold(); show();
     },
   };
