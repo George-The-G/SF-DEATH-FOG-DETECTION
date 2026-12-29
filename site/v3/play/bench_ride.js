@@ -217,7 +217,7 @@ async function down(host) {
   await page(host.q, async function* (say) {
     say('Going down to the street'); const down = V.join({ modeId: 'roam', route: levels[0], at: levels[0].start, cut: true }); let there = false; down.then(() => { there = true; }); while (!there) { await next(); clock.now += STEP; common.draw(clock.now); } if (!V.street) throw new Error('the street did not open');
     for (const route of levels) { app = V.app; document.querySelectorAll('.cl-street').forEach((e) => { e.style.visibility = 'hidden'; }); app.start({ modeId: 'roam', route }); yield { app, id: route.id, place: 'city', name: route.name, route, load: { readyMs: loaded } }; }
-  }, common);
+  }, common); host.drive(() => {}); // the last picture stays, and the device can rest
 }
 
 // @sec: the result
