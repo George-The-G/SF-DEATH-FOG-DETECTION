@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2026-12-29T22:16:34Z",
+ "generated_iso": "2026-12-29T22:43:44Z",
  "tracks": [
   {
    "id": "cowtown-024520",
@@ -179,7 +179,7 @@
    "tier": "lidar-hd",
    "trees_count": 20536,
    "buildings_count": 1,
-   "total_kb": 1610.9,
+   "total_kb": 1611.0,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -235,7 +235,8 @@
       "name": "Checkpoint 1"
      },
      "a": 0.0,
-     "b": 1587.0
+     "b": 1587.0,
+     "first": true
     },
     {
      "id": "cowtown-024520-stop-yylv-bottom",
@@ -436,7 +437,7 @@
    "tier": "lidar-hd",
    "trees_count": 38890,
    "buildings_count": 9,
-   "total_kb": 1799.1,
+   "total_kb": 1799.0,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -818,7 +819,7 @@
    "tier": "lidar-hd",
    "trees_count": 81473,
    "buildings_count": 55,
-   "total_kb": 2796.9,
+   "total_kb": 2795.5,
    "preview": "preview.jpg",
    "routes": [
     {

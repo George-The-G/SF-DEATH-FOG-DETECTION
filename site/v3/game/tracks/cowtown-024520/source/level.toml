@@ -10,6 +10,7 @@ has_ocean = false
 id = "cowtown-024520-run"
 name = "Cowtown"
 color = "#5ef2ff"
+ends_at = "stop-yylv"
 waypoints = [
   "38.38473,-122.08792",
   "38.38541,-122.06156",

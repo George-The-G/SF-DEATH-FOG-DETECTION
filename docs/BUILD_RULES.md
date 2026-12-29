@@ -9,6 +9,7 @@ An object is a tower, a pole, a post, a sign: anything the generator makes rathe
 | Each of its feet ends in the ground, 0.3 m (`ROOT`) below the lowest ground there. One foot on the ground is not enough. | `faults` in `site/v3/game/world/build.js` |
 | A house or wall reaches the ground under its whole outline, so that nobody can look under it. | `reachFaults` (houses), `check_build.mjs` (walls) |
 | A house stands on at most 12 m of wall below its measured foot. More means that its place or its foot is wrong. | `check_build.mjs` |
+| No tower is over 75 m tall. A tower stands where the slope of the wires jumps, and nowhere else: a wire lost over a canyon or behind trees goes on in one span (`join` in `towers.py`). | `check_build.mjs` |
 | No tower or pole stands on a street. A steel tower close to one stands on narrower feet (`off_streets` in `frames.py`): the laser shows its middle, never how wide it stands. | `check_build.mjs` |
 | It stands inside the level's ground, and its measured foot is within 12 m of the game's ground. | `check_build.mjs` |
 | Every part touches another part that leads to the ground. Nothing floats. | `faults` |

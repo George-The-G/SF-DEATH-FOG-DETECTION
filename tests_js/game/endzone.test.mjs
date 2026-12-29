@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
+import { readyLevel } from '../../site/v3/game/world/level.js';
 import { endZones, parkedAt, inEndZone, offRoad, stranded, STRANDED, wayHome, clearTrees } from '../../site/v3/game/world/endzone.js';
 import { createParking } from '../../site/v3/game/world/parking.js';
 import { createActivities, activitiesAt } from '../../site/v3/game/world/activities.js';
@@ -121,4 +122,15 @@ test('a tap on a warning at the top puts you back; a swipe, a button, a passenge
   ride = true; note.frame(OFF, 0.1); assert.doesNotMatch(el.className, /\btap\b/); touch(); assert.equal(asked, 1);
   ride = false; note.hide(); note.hint('Hit traffic', 'W to drive'); note.frame(null, 0.1); assert.doesNotMatch(el.className, /\b(tap|warn)\b/); touch(); assert.equal(asked, 1);
   note.destroy(); assert.deepEqual(Object.keys(on), []);
+});
+
+test('below a checkpoint one is helped back onto the road, at the end of the road one is not', async () => {
+  const { world, routes } = await level('cowtown-024520'), by = (id) => routes.find((r) => r.id === `cowtown-024520-${id}`), stop = by('top-stop-yylv'), full = by('run');
+  const at = stop.end; assert.ok(!inEndZone(world.endZones, at.x, at.z, stop.id)); assert.ok(inEndZone(world.endZones, full.end.x, full.end.z, full.id));
+  for (const c of world.endZones.find((z) => z.runs.includes(stop.id)).cars) assert.ok(inEndZone(world.endZones, c.x, c.z, stop.id));
+});
+
+for (const id of ids) test(`${id}: no parked car stands on a sidewalk`, async () => {
+  const data = await loadWorld({ base: BASE, dataDir: `game/tracks/${id}/`, buildings: null, read }), { world } = readyLevel({ createWorld }, data), o = {};
+  for (const c of world.endZones.flatMap((z) => z.cars)) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const co = Math.cos(c.h), si = Math.sin(c.h); world.surface(c.x + co * a * c.halfL - si * b * c.halfW, c.z + si * a * c.halfL + co * b * c.halfW, 0, 0, o, c.y); assert.ok(!o.onRoad && !(world.walks && o.paved), `${c.x}, ${c.z}`); }
 });
