@@ -89,6 +89,7 @@ world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: groun
 - `node` is the junction id when the point is inside a junction, else -1. `surface` is continuous everywhere on the road, **including across junctions**: no height step over 0.05 m between points 0.25 m apart on a road.
 - `hx, hz` (may be 0, 0) prefer the street you are travelling along.
 
+- **Rail grooves** (`world.rails.near(x, z, most, out)`, only in a city with rails): the realistic skater asks once a tick for the grooves near his board. A wheel narrower than `GROOVE` is held in one while it rolls along it, a wider one never; crossing one costs a little (`skater/groove.js`, all its numbers). `surface` does not know them.
 - `yHint` (optional) is the body's current ground height. It picks the level where a bridge or tunnel crosses a street. Leave it out when placing.
 - `tx, tz` agree with `hx, hz` when given, `lat` is to the right of `tx, tz`, `grade` is along them (positive uphill), and `s` is always measured from `edgeA`.
 - The 3 m sidewalk beyond `halfW` is at road height with `onRoad` false, then the surface blends to the ground over 2 m. It is drawn a kerb higher: `surface().kerb` says how much (0.11 m, 0 on the road and on levels without sidewalks), and whatever is drawn standing there adds it to `y`.

@@ -13,6 +13,7 @@
      - Exact Newton's 3rd-law lateral leg push-out kinematics (yOutVel shifts wheel slip angle directly without fake external forces!)
      - 3D vector relative wind aerodynamics (v_rel = v_board - v_wind) with real historical air density rhoAir! */
 import { PI, sin, cos, atan, atan2, exp, clamp, wrap } from '../core/dmath.js';
+import { wallOn } from './groove.js';
 import { persistence } from '../sim/body.js';
 import { mountBoard, bushingTorque, truckSteer, PRESETS } from './hardware.js';
 
@@ -174,6 +175,7 @@ export const ZERO_WRENCH = Object.freeze({
   offRoad: false,          // extra rolling drag off paved asphalt
   airC: 20,                // deg C, air temperature; wheels start the run at it
   pushAx: 0,               // m/s^2 external push/footbrake accel along travel
+  grooves: null,           // the rail grooves near the board (world/rails.js near): a small wheel is held in one
 });
 
 /** createBoardSim(course, spec): high-fidelity 4-wheel board physics engine. */
@@ -184,7 +186,7 @@ const CALM = { from: 6, full: 18, ankles: 1000, long: 0.765, short: 1.5 };
 export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
   let hw = mountBoard(spec0);
   const s = fresh(), KEYS = Object.keys(s);
-  const persist = persistence(s, KEYS);
+  const persist = persistence(s, KEYS), wall = [0, 0]; let held = 0;
 
   function setHardware(newSpec) {
     hw = mountBoard(newSpec);
@@ -229,7 +231,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     const windZ = wrench.windZ ?? 0;
     const wetMult = (1 - 0.35 * clamp(wrench.wet ?? 0, 0, 1)) * (wrench.grip ?? 1);
     const offRoad = !!wrench.offRoad;
-    const pushAx = wrench.pushAx ?? 0;
+    const pushAx = wrench.pushAx ?? 0, grooves = wrench.grooves; held = 0;
 
     const lf = hw.lf, lr = hw.lr, wb = hw.wheelbaseAxle;
     const hf = hw.front.trackWidth * 0.5, hr = hw.rear.trackWidth * 0.5;
@@ -371,8 +373,9 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
         tWheel[idx] = clamp(tWheel[idx] + (SKIN_SHARE * pSlide / (heated * SKIN_J) - soak - cool) * H, 0, 130);
         tCore[idx] = clamp(tCore[idx] + (0.1 * soak - 0.004 * tCore[idx]) * H, 0, 80);
 
-        const fx = fRoll * cw - fLat * sw;
-        const fy = fRoll * sw + fLat * cw;
+        let fx = fRoll * cw - fLat * sw;
+        let fy = fRoll * sw + fLat * cw;
+        if (grooves) { const a = wallOn(grooves, s.x + wx * c - wy * n, s.z + wx * n + wy * c, vwx * c - vwy * n, vwx * n + vwy * c, c, n, hw.wheel.diameter * 0.5, hw.wheel.patch, Nw, wall); if (a) { fx += wall[0] * c + wall[1] * n; fy += wall[1] * c - wall[0] * n; held += a / (totalDeckN * SUB); } }
         fxSum += fx;
         fySum += fy;
         tauSum += rx * fy - wy * fx;
@@ -526,6 +529,8 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
   return {
     s,
     get hw() { return hw; },
+    /** How hard the walls of rail grooves held the wheels in the last tick, of what they carry. */
+    get held() { return held; },
     setHardware,
     place,
     step,
