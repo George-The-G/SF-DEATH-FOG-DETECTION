@@ -17,10 +17,8 @@ class OnePipeline(unittest.TestCase):
     def test_every_file_of_san_francisco_is_known(self):
         """A new kind of file for the city alone fails here until somebody says how other places get the same."""
         read = set()
-        for f in ("laser_files.js", "laser.js", "real.js", "sets.js"):
-            p = ROOT / "site/v3/city" / f
-            if p.exists():
-                read |= set(re.findall(r"\b([A-Z]+_BYTES|BYTES)\b", p.read_text(encoding="utf-8")))
+        for p in (ROOT / "site/v3/city").glob("*.js"):  # every file of the city's code: a list may move to a file of its own
+            read |= set(re.findall(r"\b([A-Z][A-Z0-9_]*_BYTES|BYTES)\b", p.read_text(encoding="utf-8")))
         self.assertIn("TREES_BYTES", read)
         new = {k.removesuffix("_BYTES") for k in read} - set(features.CITY)
         self.assertEqual(new, set(), f"San Francisco has something no other place gets. {HOW}")

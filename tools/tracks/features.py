@@ -115,7 +115,7 @@ CITY = {
     "BYTES": "base: buildings, lidar.py",
     "TREES": "base: trees, lidar.py and build_stand.mjs",
     "STAND": "base: trees, build_stand.mjs",
-    "ROADS": "base: freeways are streets of the level like any other, build_track.py",
+    "ROADS": "open: freeway bridges and footbridges over the road, from the open map and the laser survey",
     "GROUND": "base: ground, build_track.py",
     "PATCH": "near",
     "NEAR": "near",
