@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1020">
+<meta name="robots" content="noindex">
+<title>Death Fog: split screen</title>
+<link rel="stylesheet" href="ui/tokens.css">
+<link rel="stylesheet" href="party.css">
+</head>
+<body>
+<main id="views" aria-label="The players' views"></main>
+<button id="open" type="button" hidden>Party</button>
+<section id="panel" aria-label="Party">
+  <div class="card">
+    <h1>Split screen</h1>
+    <p id="say" role="status"></p>
+    <ol id="seats"></ol>
+    <div id="shapes" role="group" aria-label="Screen layout"></div>
+    <div class="row"><button id="go" type="button" class="solid" disabled>Start</button><button id="end" type="button" hidden>End the party</button></div>
+    <p id="keys" class="small"></p>
+  </div>
+  <div id="invite">
+    <svg id="code" role="img" aria-label="QR code that opens the invitation"></svg>
+    <p>Scan to join on a phone</p>
+    <button id="copy" type="button">Copy link</button>
+  </div>
+</section>
+<script type="module" src="party.js"></script>
+</body>
+</html>
