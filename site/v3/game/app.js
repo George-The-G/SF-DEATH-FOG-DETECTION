@@ -55,6 +55,8 @@ import { createLeadHud, leadWords } from './ui/lead.js';
 import { createLessons, LESSONS, NEW_LESSONS } from './ui/lessons.js';
 import { createPractise } from './ui/practise.js';
 import { drawY, VIEW_EX, ENTITY_SCALE, setViewEx } from './render/scale.js';
+import { createSpeedBlur, RIDERS, SHAKE } from './render/feel.js';
+import { createBend } from './render/bend.js';
 import { createWardrobe } from './open/wardrobe.js';
 import { createRate } from './ui/rate.js';
 import { createSim2Hud } from './ui/sim2_hud.js';
@@ -78,7 +80,7 @@ const optional = (p) => p.catch((e) => { console.warn('game:', e.message); retur
 ///   sky: { epochMs(), fogAt(x, z) -> 0..1 }: time of the sky and fog from outside. onExit(): "Main menu" leaves the game instead of showing its title
 ///   sharp(ratio): draw this many pixels for one of the page while a video is made, 0 = as usual again; only for a renderer that was passed in
 ///   others(on) -> bool: the page can open again in the city that has online play (true), or in its own (false); for a page whose own city has none (data.solo)
-///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic, poses, clipCam, newSkater, crowds, parking } (what game.html takes from its address). friends: riding with friends, open/crew.js. crowds: see npc/crowd.js. poses: every key frame of the skaters (render/frames.js). clipCam: the Camera button and the views on the clip screen, and your own rides among the clips. classic: the title is the list of modes, for tests
+///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic, poses, clipCam, newSkater, crowds, parking } (what game.html takes from its address). friends: riding with friends, open/crew.js. crowds: see npc/crowd.js. poses: every key frame of the skaters (render/frames.js). fastCam: the follow cam and blur of render/feel.js. clipCam: the Camera button and the views on the clip screen, and your own rides among the clips. classic: the title is the list of modes, for tests
 export async function createGameApp(options) {
   const undo = []; // frees everything made here, newest first
   const dispose = () => { while (undo.length) undo.pop()(); };
@@ -160,7 +162,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   if (data.power) own(createPowerView({ THREE, scene, world, file: data.power })); // its high-voltage lines
   const fx = own(F.createFx({ THREE, scene, camera, renderer, quality }));
   if (Number.isFinite(trackFog) && fx.setFog) fx.setFog(trackFog);
-  const entities = own(F.createEntities({ THREE, scene, groundAt, morePoses: !!setup.poses })), gateView = own(createGateView({ THREE, scene, groundAt })), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt });
+  const entities = own(F.createEntities({ THREE, scene, groundAt, morePoses: !!setup.poses })), gateView = own(createGateView({ THREE, scene, groundAt })), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt, bendAt: setup.fastCam ? createBend(world) : null });
   await Promise.all([sky, city, roads, fx, entities].map((p) => p.ready));
   /* a level outside the city has the app's own clouds, made from the forecast for the place, and the time it is there now */
   const clouds = trackDir && !render && meta && Number.isFinite(meta.lat) ? await optional(import('../clouds/anywhere.js').then((m) => m.createPlaceClouds({ THREE, renderer, scene, camera, EX: VIEW_EX, isTouch, meta }))) : null; if (clouds) own(clouds);
@@ -199,7 +201,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const nickname = { max: MAX_NAME, get: () => myName, set: (v) => { const n = cleanName(v, ''); if (n !== myName) { myName = n; try { store?.setItem(NAME_KEY, n); } catch { /* blocked */ } shared.session?.net.rename(n); } return n; } };
   const tags = own(createNameTags({ doc, root, camera, canvas: renderer.domElement }), 'destroy');
   const fpsMeter = setup.tidy ? own(createRate({ doc, root, store: (() => { try { return win.localStorage; } catch { return null; } })() }), 'destroy') : null;
-  const menu = own(F.createMenu({ doc, root, modes, routes: routeInfo, audio, input, newSkater, nickname: ONLINE ? nickname : null, tidy: !!setup.tidy, onHold: () => hold(), onRespawn: setup.tidy ? () => input.respawn?.() : null, camera: setup.tidy ? { get: () => street.me.view, set: (k, v) => { street.me.setView(k, v); aimView(); }, reset: () => { street.me.resetView(); aimView(); } } : null, graphics: setup.tidy ? graphics : null, fps: fpsMeter, canSkater: () => !game?.parts.net.online, onSkater: setup.tidy && newSkater ? (back) => { menu.hide(); wardrobe.open(back); } : null, lessons, onPractise: practise ? (q) => { spot = null; practise.begin(q); } : null, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onSaveRide: (back) => saveRide(back), onRideFile: setup.clipCam && setup.report ? () => rideFile() : null, clips: { count: () => clips.length || +!!setup.clipCam, show: (back) => showClips(back) }, online: server ? { label: () => shared.label(), on: () => shared.wanted && shared.state !== 'failed', toggle: () => { if (others && shared.wanted && others(false)) return; shared.toggle(); } }
+  const menu = own(F.createMenu({ doc, root, modes, routes: routeInfo, audio, input, newSkater, nickname: ONLINE ? nickname : null, tidy: !!setup.tidy, onHold: () => hold(), onRespawn: setup.tidy ? () => input.respawn?.() : null, camera: setup.tidy ? { get: () => street.me.view, set: (k, v) => { street.me.setView(k, v); aimView(); }, reset: () => { street.me.resetView(); aimView(); }, feel: setup.fastCam ? { get: () => street.me.feel, set: (k, v) => { street.me.setFeel(k, v); aimFeel(k); }, reset: () => { street.me.resetFeel(); aimFeel(); } } : null } : null, graphics: setup.tidy ? graphics : null, fps: fpsMeter, canSkater: () => !game?.parts.net.online, onSkater: setup.tidy && newSkater ? (back) => { menu.hide(); wardrobe.open(back); } : null, lessons, onPractise: practise ? (q) => { spot = null; practise.begin(q); } : null, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onSaveRide: (back) => saveRide(back), onRideFile: setup.clipCam && setup.report ? () => rideFile() : null, clips: { count: () => clips.length || +!!setup.clipCam, show: (back) => showClips(back) }, online: server ? { label: () => shared.label(), on: () => shared.wanted && shared.state !== 'failed', toggle: () => { if (others && shared.wanted && others(false)) return; shared.toggle(); } }
     : data.solo && SERVER && others ? { label: () => 'off', on: () => false, toggle: () => { hud.toast('Online play is still in the old city. Opening it.'); others(true); } } : null, wheels: { get: () => (game && game.parts.net.online ? null : street.me.wheels), set: (v) => { street.me.setWheels(v); stand(); } }, steering: { get: () => street.me.board.steer, set: (v) => { street.me.setBoard({ steer: v }); input.setDeck(v); rides.changed({ steer: v }); }, range: STEER }, stance: () => street.me.stance, onRestart: () => { if (goingUp()) toTop(); else start(choice); }, onQuit: () => { if (choice && choice.street) { resume(); getOut(); } else leave(); return false; } }), 'destroy');
   /* friends online (open/crew.js). Where this page's city has no online play, going online opens it in the one that has */
   const crewUp = setup.friends && ONLINE ? createCrew({ win, menu, hud, world, last: () => matchUp?.last || '', event: () => matchUp?.open || null, link: typeof setup.friends === 'string' ? setup.friends : null, go: { paused: () => phase === 'pause', net: () => shared.session?.net || null, base: () => location.href, place: trackDir ? meta?.name || 'this road' : '', online: () => { if (!server) others(true); else if (!shared.wanted || shared.state === 'failed' || shared.state === 'spent') shared.toggle(); else shared.open(); }, ready: () => phase === 'play' && roaming() && !game.mode.ride && !practise?.on, to: (q) => moveTo(q) } }) : null;
@@ -224,11 +226,20 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const exitLabel = setup.from === 'overworld' ? 'Overworld' : 'Map';
   const street = own(createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go: {
     roam: (q) => start({ modeId: 'roam', route: spotRoute(q.x, q.z, q.h) }), play: (a) => start({ modeId: a.modeId, route: a.route, street: true }),
-    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? exitLabel : 'Main menu', away: !!trackDir, real: !!F.sim2, top: trackDir ? () => toTop() : null, run: (r) => { if (r) run = r; return run; }, trip: () => (goingUp() && !game.mode.done ? game.mode : null), map: !!onExit, stance: () => stand(), changed: () => rides.changed(), wardrobe: newSkater ? (back) => { menu.hide(); wardrobe.open(back); } : null, saveRide: () => saveRide(() => pauseMenu()), crew: crewUp, match: matchUp, respawn: setup.tidy ? () => input.respawn?.() : null, off: () => getOut(), hilltop, clips: { count: () => clips.length || +!!setup.clipCam, show: (back) => showClips(back) }, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
+    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? exitLabel : 'Main menu', away: !!trackDir, real: !!F.sim2, fast: !!setup.fastCam, top: trackDir ? () => toTop() : null, run: (r) => { if (r) run = r; return run; }, update: () => update, trip: () => (goingUp() && !game.mode.done ? game.mode : null), map: !!onExit, stance: () => stand(), changed: () => rides.changed(), wardrobe: newSkater ? (back) => { menu.hide(); wardrobe.open(back); } : null, saveRide: () => saveRide(() => pauseMenu()), crew: crewUp, match: matchUp, respawn: setup.tidy ? () => input.respawn?.() : null, off: () => getOut(), hilltop, clips: { count: () => clips.length || +!!setup.clipCam, show: (back) => showClips(back) }, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
   input.setDeck(street.me.board.steer);
   /* the player's own camera. A paused picture is drawn anew every frame, so a slider shows what it does */
   const aimView = () => cam.setView?.(street.me.view);
   if (setup.tidy) cam.setView?.(street.me.view);
+  /* how fast it looks (render/feel.js). A slider moved while standing or rolling slowly shows it as at 40 mph, those about turns in a turn */
+  const aimFeel = (k) => cam.setFeel?.(street.me.feel, k ? { v: 18, turn: k === 'ahead' || k === 'bank' ? 0.45 : 0, slide: k === 'slide' ? 0.9 : 0, shake: k === 'shake' } : null), blur = setup.fastCam ? own(createSpeedBlur({ THREE, renderer, camera })) : null, sharpest = [];
+  if (setup.fastCam) cam.setFeel?.(street.me.feel);
+  /* over the finished picture: you, and whoever rides beside you, stay sharp */
+  function smear() {
+    if (!blur || !game || (phase !== 'play' && phase !== 'pause' && phase !== 'finish')) return;
+    let n = 0; const add = (o) => { if (n < RIDERS && (!o.kind || o.kind === 'skater')) { const q = sharpest[n] ||= {}; q.x = o.x; q.z = o.z; q.y = drawY(o.y, o.air || 0) + 0.85; n++; } };
+    add(pose); for (const o of mates) add(o); for (const p of peers) if (m2(p, pose) < CREW * CREW) add(p); sharpest.length = n; blur.draw(sharpest);
+  }
   const wardrobe = newSkater ? own(createWardrobe({ THREE, renderer, me: street.me, F, doc, root, summary: street.summary, nickname: ONLINE ? nickname : null, onClose: () => { stand(); setBoard(); showLook(); } }), 'destroy') : null; // the skater page, for the new skater only
   const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve', 'sh', 'low'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
   const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; if (s.figure) (prev.figure ||= new Float32Array(s.figure.length)).set(s.figure); };
@@ -418,6 +429,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   function hold() { showCredit(); phase = 'pause'; input.show(false); input.reset(); audio.suspend(); }
   const pauseMenu = () => { if (roaming()) street.pause(); else menu.showPause(); };
   function pause() { if (phase !== 'play') return; hold(); pauseMenu(); }
+  let update = null; // loads the site's newer version, once there is one
+  const newer = (f) => { update = f; if (phase === 'pause' && roaming() && root.querySelector('.df-btn[data-custom="resume"]')?.offsetParent) street.pause(); };
   function title() { matchUp?.quit(''); if (Number.isFinite(trackFog)) fx.setFog?.(trackFog); else if (fx.setRun) fx.setRun(null); phase = 'title'; input.show(false); hud.show(false); message.hide(); audio.suspend(); street.hide(); city1 = null; end(); cam.setMode(setup.cam || 'chase'); cam.reset(orbit); if (setup.classic || F.stubRoutes) menu.showTitle(); else street.home(); }
   function finish() { if (goingUp()) { toTop(); return; } handIn(); showCredit(); phase = 'finish'; input.show(false); audio.suspend(); menu.showFinish(game.mode.result); }
   /* out of sight and silent until the next start. A running city that was passed in carries on without the player. */
@@ -500,7 +513,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       const with1 = matchUp && phase === 'play' ? matchUp.frame(s, peers, dt) : ''; if (crewUp && phase === 'play') crewUp.frame(s, peers, dt); askName(dt);
       street.frame({ s, mode: roaming() ? g : null, live: phase === 'play', focus, dt, t });
       if (phase === 'play') message.frame(warning(s), dt); else message.hide(); focus.alpha = alpha; tview.update(focus, a10, dt, alpha); gateView.update(setup.gates === false ? null : (g.gates || null), focus, t, setup.gates === false ? null : (g.climbs || null)); const led = guide(s, dt, t);
-      wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;
+      const under = world.surface(s.x, s.z, 0, 0, groundAt.o); wet = under.wet || 0; s.wet = wet; s.rough = under.onRoad === false ? SHAKE.off : under.rough || 0;
       cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { input.show(true, seat()); input.walks?.(roaming() && !game.mode.ride); input.exits?.(roaming() ? (game.mode.ride ? 'off' : '') : choice.street && (g.body.kind || 'skater') !== 'skater' && !g.done ? 'out' : ''); if (input.frame) input.frame(s, cam.eye); if (setup.tidy) offerHints(); lessons.frame(s, { open: roaming(), quiet: !!practise?.on }); practise?.frame(s); hud.hints = lessons.hints; const st = led || with1 ? { ...g.status, wrongWay: led ? false : g.status.wrongWay } : g.status; if (with1 && st.timeMs > 0) st[st.goal ? 'cue' : 'goal'] ||= with1; hud.update(st); if (sim2Hud) { const show2 = !riding && (g.body.kind || 'skater') === 'skater'; sim2Hud.show(show2); if (show2) sim2Hud.update(g.body); } /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); } else { lessons.hide(); practise?.hide(); sim2Hud?.show(false); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt); surroundings(dt, t, wet, minute);
@@ -515,6 +528,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     const ms = outside.epochMs ? outside.epochMs() : trackDir ? levelTime() : Date.UTC(2026, 9, 1, 7) + minute * 60000; sky.setTime(ms);
     if (clouds && sky.setCloud) sky.setCloud(clouds.air(ms)?.low || 0); sky.update(); city.update(focus, t); roads.update(focus, game ? world.minute : 0); if (edgeView) edgeView.update(focus); fx.update(focus, dt, wet);
     if (render) render(scene, camera); else if (clouds) clouds.render(ms, sky.dome, sky.light.night); else if (fx.render) fx.render(); else if (sky.render) sky.render(renderer, scene, camera); else renderer.render(scene, camera);
+    if (!render) smear();
   }
 
   return {
@@ -524,6 +538,10 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     say: (text) => hud.toast(text),
     /// Friends, for the map: mates, caller, spot(id), heard(id) of open/crew.js, or null. approach(): once a frame on the way down, so that the others' city is there on landing.
     get crew() { return crewUp; }, /** An event a friend has offered and that is about to begin, as open/match.js has it, or null */ get offer() { const o = matchUp?.open; return o && o.note === 'Join' ? o : null; }, approach() { if (aloft) { coming = performance.now(); shared.session?.pump(false); } },
+    /// The site has a newer version: f() loads it. The pause menu of a free ride offers it.
+    newer,
+    /// A page that draws the picture itself calls this once it is done.
+    smear,
     start, title, pause, resume, stop, dispose, frame, draw, resize, hold, /** f(camera) places the camera of every frame, null gives it back */ fly(f) { flown = f; },
     get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, street,
     /// Clips: watch(id) one of clips(), cinema has the one that is on.
@@ -531,6 +549,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     from: F.from, renderer, camera, scene, world, routes, clouds, get online() { return shared.session; }, shared,
     /// The running city the player is in: { session, tick }, or null.
     get running() { return using && using.session ? using : null; }, events: seen, log,
+    /// The follow cam, for tests.
+    cam,
     /// For scripted play: read(f) takes the controls from f(input) instead of the player, step(n) runs n ticks at once.
     read(f) { readInput = () => f(input); },
     step(n) { for (let k = 0; k < n && game; k++) tick(); alpha = 1; pump(); },

@@ -15,6 +15,7 @@ import {
 import { choices } from './game/world/runs.js';
 import { flight } from './overworld_fly.js';
 import { createFlyoverStage } from './overworld_flyover.js';
+import { onNewer } from './fresh.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -883,6 +884,7 @@ function toCity() {
   if (back) history.back(); else location.href = SF_PAGE;
 }
 addEventListener('pageshow', () => { leaving = false; });
+onNewer(() => { if (leaving) return; history.replaceState(history.state, '', `#${state.selectedId}`); location.reload(); }); // back on a map that was left open: today's roads and names
 $('ow-back').onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); toCity(); };
 
 /* two fingers zoom, about the point between them */
