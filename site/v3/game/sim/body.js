@@ -58,8 +58,8 @@ export const KNEES = 0.08; // m of drop the legs or springs soak up before it co
 /** Slope of the surface in direction (vx, vz): vertical speed of a point sliding along it. */
 export const groundVy = (u, vx, vz) => (u.ny > 0.2 ? -(u.nx * vx + u.nz * vz) / u.ny : 0);
 
-/** Vertical step for a body on the ground. Returns true when it has just left the ground. */
-export function groundStep(s, u) {
+/** Vertical step for a body on the ground. Returns true when it has just left the ground. give: m of drop that legs or springs soak up. */
+export function groundStep(s, u, give = KNEES) {
   const prevTop = s.y + s.air;
   s.gvy += (groundVy(u, s.vx, s.vz) - s.gvy) * 0.3;
   s.vAir -= G * DT;
@@ -67,7 +67,7 @@ export function groundStep(s, u) {
   s.y = u.y;
   if (top <= u.y) { s.air = 0; s.vAir = s.gvy; return false; }
   s.air = top - u.y;
-  return s.air > KNEES;
+  return s.air > give;
 }
 
 /** Vertical step for a body in the air. Returns the touch-down speed into the slope (> 0), or -1 while still flying. */
