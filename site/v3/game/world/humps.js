@@ -7,6 +7,7 @@
    Nobody is thrown by a rule: the street has a bump there, and what it does to a rider is his own physics (skater/rider.js, sim/body.js).
    world.humps exists only where createHumps() was called; call it before createParking(), so that parked cars stand on them. */
 export const HUMP = 0, CUSHION = 1, TABLE = 2;
+export const HUMPS_ID = '-humps';                       // in a level's worldId: the same ride goes another way there
 export const GUTTER = 0.3, GAP = 0.5, SIDE = 0.3, RAMP = 1.8, MIDDLE = 1.9; // m: it runs out to nothing over this much at the kerb; free street between two pieces of a cushion, and how long their sloping sides are; a table's ramp; how wide a cushion's inner pieces are
 const TOE = 1.1765;                                     // how much longer the soft ends make it
 const CELL = 32, ON = 8, LEVEL = 2, OFF = 1;            // m: look-up squares; how far beside our street's middle one may be listed; how far above or below it still counts; free street kept up to a junction
@@ -17,6 +18,12 @@ export function parseHumps(buffer) {
   const n = v.getUint32(4, true), out = []; if (buffer.byteLength < 8 + n * 12) throw new Error('humps file cut short');
   for (let i = 0, p = 8; i < n; i++, p += 12) out.push({ x: v.getInt32(p, true) / 100, z: v.getInt32(p + 4, true) / 100, kind: v.getUint8(p + 8), parts: v.getUint8(p + 9), len: v.getUint8(p + 10) / 10, h: v.getUint8(p + 11) / 500 });
   return out;
+}
+
+/** The same from a level's humps.json (tools/tracks/road_humps.py): { v: 1, id, humps: [[x cm, z cm, kind, pieces, length dm, height mm, 1 if only the map has it]] }. */
+export function levelHumps(o) {
+  if (o.v !== 1) throw new Error(`humps.json version ${o.v}`);
+  return o.humps.map(([x, z, kind, parts, len, h]) => ({ x: x / 100, z: z / 100, kind, parts, len: len / 10, h: h / 1000 }));
 }
 
 // @sec: shape
