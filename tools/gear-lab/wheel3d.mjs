@@ -25,7 +25,7 @@ export function outline(w, { lip = MESH.lip, most = MESH.most, ratio = 1.35 } = 
 export function slice(w, { lip = MESH.lip, most = MESH.most, along = MESH.along, fineTo = 8, reach = 1, nr = 5, skin = 1.9 } = {}) {
   const R = w.R * 1e3, rc = w.coreDia * 500, cw = w.coreW * 1e3, rim = outline(w, { lip, most }), ny = rim.length - 1, ye = rim.at(-1).y;
   if (!(cw < 2 * ye) || !(rc < R - rim[0].drop - 2)) throw new Error('the core does not fit inside this wheel');
-  const yc = w.set * (2 * ye - cw) / 2; // NOTE: by the solved outline's width, which ends where the lip's rounding has turned 60 degrees; strips() in wheel.mjs counts `set` by the wheel's whole width. The two differ where a lip is not round to its edge (usual wheel: core at 7.7 mm here, 8.5 there)
+  const yc = w.set * (w.width * 1e3 - cw) / 2; // by the wheel's whole width, as strips() in wheel.mjs has it, not by how far the outline's rounding reaches: the same `set` is the same place whatever the lip
   const xs = [0]; for (const h of graded(fineTo, along, 1, along)) xs.push(xs.at(-1) + h); for (const h of graded(reach * R - fineTo, along * 1.5, 1.5, 8)) xs.push(xs.at(-1) + h); const nk = xs.length - 1;
   const g = [0]; for (let i = 0; i < nr; i++) g.push(g.at(-1) + skin ** (nr - 1 - i)); for (let i = 0; i <= nr; i++) g[i] /= g[nr]; // from the core outward, thinner toward the running surface
   const row = nr + 1, per = row * (nk + 1), n = per * (ny + 1), X = new Float64Array(3 * n), id = (i, k, j) => j * per + k * row + i, flat = new Uint8Array(n), bond = new Uint8Array(n);
