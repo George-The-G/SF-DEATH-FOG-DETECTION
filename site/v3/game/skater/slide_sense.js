@@ -25,7 +25,7 @@ const CROSS = 0.42;
 const ROUND = { ticks: 90, from: 0.35, lean: 0.5, twist: 1, done: 0.2 };
 // Carrying a slide on into a 180: how fast his shoulders must still go round (rad/s), how far round he means the board to be and how far it is (rad). Turned back,
 // it swings back like a pendulum until it is within `back` rad of square on the far side; further round the wheels take it on whatever he does [ASSUMED]
-const OVER = { on: 0.8, at: 1.4, slide: 1, back: 0.9 };
+const OVER = { on: 0.8, at: 1.5, slide: 1, back: 0.9 };
 const BACK = 0.3; // rad, how far the board has come back from one slide when he swings over for the next [ASSUMED]
 const LOOSE = [0.16, 0.12]; // rad, slide from which he has a say in how he stands over it, and over how much more he gets all of it [ASSUMED]
 const ACROSS = 0.6; // rad: with the board this far across he leans as far back into the hill as the braking asks, or further. Standing up early threw him downhill as he went from one wide slide into the next

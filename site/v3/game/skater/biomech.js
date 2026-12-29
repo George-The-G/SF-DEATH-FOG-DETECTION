@@ -143,7 +143,7 @@ export const CONTROL = {
   over: 1.5, fast: [3.5, 5], even: 1.5, // rad/s: going on into a 180, the slowest, the fastest (crouched, standing), and how closely he keeps to that pace
   stop: [0, 1, 0.5], // rad before the board is straight again where he is slowest, over how much he slows down, and the share of his pace he keeps
   palm: 0.4, // rad: as hard as his hand would work against shoulders this far off, it works to bring them round
-  see: 1, nimble: 2,    // turning his shoulders on he already leans for where the board is going (rad for each rad they lead), and moves his weight across that much quicker than when he holds a slide:
+  see: 0.5, nimble: 2,    // turning his shoulders on he already leans for where the board is going (rad for each rad they lead), and moves his weight across that much quicker than when he holds a slide:
                         // starting only at square he hung over one end of the board, and the wheels swung it back
   past: 3.5,            // rad/s: past square he goes on at least this fast, there is nothing to rest on
   hand: 0.1,            // rad further he may still lean into the hill when the board goes on past square: with his hand on the road it can
