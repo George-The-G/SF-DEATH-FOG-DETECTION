@@ -1,0 +1,66 @@
+---
+id: whole
+name: Whole city on closer laser points
+where: Playground only, the whole city; roof and ground colors and bushes only in Golden Gate Heights
+date: 2026-12-29
+status: open
+how: What George liked on the hills of 14th Avenue, for all of San Francisco. Every street takes its height from the laser survey every 1.5 m instead of every 10 m, and the ground beside every street and under every stairway follows the survey too, down to 1.25 m where it needs to. Speed humps are left out of the heights, because they get a shape of their own.
+good: Steep blocks are as steep as in reality and flat crossings are flat. The rock faces on Twin Peaks Boulevard and O'Shaughnessy Boulevard stand where they stand on street photos. Stairs and sidewalks no longer end over a hole.
+bad: 6 MB more to load than the city of today, and 10 to 13 % more triangles in a picture. Behind the houses the ground is only roughly right. A few junctions beside tunnels are still 1 to 2 m off. Banks are plain gray outside Golden Gate Heights.
+score: Streets 1 cm off the survey (middle value; 7 cm before), 95 % within 11 cm (38 before). Ground 9 to 18 m from the middle of a street 19 cm off (42 before), 95 % within 0.73 m (2.92 before). It stands above a street at none of 1,975,119 places. Not timed on a phone.
+looks: George on the hills of Golden Gate Heights, 2026-12-29, "Looks good, proceed". He has not seen the whole city yet.
+decision: Playground first, George's rule. He decides about beta after seeing it.
+---
+
+# Whole city on closer laser points
+
+**Question.** `heights` and `ground` cover 1.3 by 1.9 km. Can all 1,953 km of streets get the same, in a file that a phone can load?
+
+**Survey.** `city_points.py` reads the survey down to depth 8 (1.9 billion points, 11 minutes) and keeps the ground beside streets in cells of half a meter. Against the full survey that is 1 cm off (middle), 4 cm (95 %). South of the city's border there is no survey; the ground of today counts there and only gives way to the streets.
+
+**Streets** (`widths.mjs --heights <folder>`), 607,156 places:
+
+| | Today | Here |
+|---|---|---|
+| Height off, middle / 95 % / 99 % | 0.07 / 0.38 / 0.79 m | 0.01 / 0.11 / 0.29 m |
+| Places over 1 m off | 3,099 | 467 |
+| Change of slope where the survey has a sharp one (10.7 points) | 9.4 | 11.3 |
+
+What is left over 1 m: junctions beside tunnels (Broadway, Stockton), a point of Market Street at 12019,-10513, Palo Alto Avenue. A rule that kept today's height at junctions with a bridge made 16 kinks instead of 5 and was taken out.
+
+**Ground** (`city_near.py`), against the survey, 154,709 places:
+
+| From the middle of a street | Today | Here |
+|---|---|---|
+| 9 to 18 m, middle / 95 % / over 1 m | 0.42 m / 2.92 m / 21 % | 0.19 m / 0.73 m / 2.8 % |
+| 18 to 30 m, middle / 95 % / over 1 m | 0.52 m / 3.69 m / 31 % | 0.35 m / 1.91 m / 16.5 % |
+
+The drop behind a sidewalk is within 0.72 m in 95 % of places, 1.46 before. At 78 of 1,090,644 places on a sidewalk (31 by over 0.3 m) the ground is higher than the check expects; those I looked at are the wall up to a higher roadway, or a place that the check takes for a lower street.
+
+**Size.** The first file had 28.8 million triangles in 8 MB. Three rules bring it to 16.1 million and 4.9 MB:
+- Beyond 18 m from the middle of a street, behind the fronts, the ground may be 1.5 m off instead of 0.5.
+- Under the pavement nobody sees it, so it lies lower there and its shape does not count.
+- Up to five of the 81 points of a 10 m square may be further off, up to three times: a light well, a garage ramp, a car.
+
+What counts as off is only what the survey saw: under a house nobody sees the ground. An error of 0.75 m instead of 0.5 would save another 1.2 MB.
+
+**Drawn in one picture**, today against here, the same time and no fog; the crowd differs a little:
+
+| Place | Triangles | Drawing steps |
+|---|---|---|
+| O'Shaughnessy Boulevard, Glen Park | 1.96 to 2.20 million | 495 to 495 |
+| Burnett Avenue, Twin Peaks | 2.43 to 2.74 million | 529 to 589 |
+| Moffitt Street, Glen Park | 2.47 to 2.72 million | 614 to 733 |
+| 14th Avenue | 2.06 to 2.27 million | 480 to 515 |
+
+The ground adds triangles but no drawing steps. On Moffitt Street I counted by layer: the extra steps are the bushes of Golden Gate Heights, over 2 km away and a handful in each square (`game/render/brush.js`). Reading the ground file takes 0.4 s in a container.
+
+**Against photos.** Mapillary photos of Twin Peaks Boulevard (8582,-7490) and O'Shaughnessy Boulevard (8960,-5579) show the steep bank right behind the road that now stands there.
+
+**Riding.** Two computer riders on the six hill runs: 11 of 12 finish. The drifter gets stuck in a yard at 6705,-8088 near the end of `ggh-orange`; in the city of today another rider gets stuck at the same spot, so the trap is older. Trees: 182 of 294,828 stand over 0.4 m too high.
+
+**Build**, on top of each other:
+1. `city_points.py <cells> --humps humps.json --depth 8 --over widths`
+2. `widths.mjs hills --heights <cells>`, 4 minutes; `hills` is only a step and has no page
+3. `city_near.py <near file> --over hills --points <cells> --stairs stairs-survey.json --error 0.5 --step 0.1`, 4 minutes
+4. `photo.py whole --over hills --near <near file> --box=6080,-8240,7360,-6320 --cache <folder>`, 1.5 minutes

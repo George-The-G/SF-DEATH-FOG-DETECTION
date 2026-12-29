@@ -223,6 +223,19 @@
    "decision": "George, 2026-12-29: sidewalk skating is notorious in San Francisco and should work smoothly; rules for sidewalks and driveways, so that the whole city can be skated, and stairs.",
    "file": "docs/journal/city/walks.md"
   },
+  "whole": {
+   "name": "Whole city on closer laser points",
+   "where": "Playground only, the whole city; roof and ground colors and bushes only in Golden Gate Heights",
+   "date": "2026-12-29",
+   "status": "open",
+   "how": "What George liked on the hills of 14th Avenue, for all of San Francisco. Every street takes its height from the laser survey every 1.5 m instead of every 10 m, and the ground beside every street and under every stairway follows the survey too, down to 1.25 m where it needs to. Speed humps are left out of the heights, because they get a shape of their own.",
+   "good": "Steep blocks are as steep as in reality and flat crossings are flat. The rock faces on Twin Peaks Boulevard and O'Shaughnessy Boulevard stand where they stand on street photos. Stairs and sidewalks no longer end over a hole.",
+   "bad": "6 MB more to load than the city of today, and 10 to 13 % more triangles in a picture. Behind the houses the ground is only roughly right. A few junctions beside tunnels are still 1 to 2 m off. Banks are plain gray outside Golden Gate Heights.",
+   "score": "Streets 1 cm off the survey (middle value; 7 cm before), 95 % within 11 cm (38 before). Ground 9 to 18 m from the middle of a street 19 cm off (42 before), 95 % within 0.73 m (2.92 before). It stands above a street at none of 1,975,119 places. Not timed on a phone.",
+   "looks": "George on the hills of Golden Gate Heights, 2026-12-29, \"Looks good, proceed\". He has not seen the whole city yet.",
+   "decision": "Playground first, George's rule. He decides about beta after seeing it.",
+   "file": "docs/journal/city/whole.md"
+  },
   "widths": {
    "name": "Real street widths",
    "where": "Beta since 2026-12-27, first Potrero Hill, then the whole city",
