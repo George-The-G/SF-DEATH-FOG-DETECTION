@@ -24,6 +24,7 @@ OUT_M = 16.0  # m from the middle of a run's street within which poles are looke
 OFF_M = 5.0  # m a photo's pole may be off
 SEEN = 0.6  # share of a post's height with points in it that makes it surely one: a place taken at random has less
 ONE_M = 18.0  # m along a street within which two on one side are the same pole seen twice: photos err most along the way they look
+PAST_M = 2.0  # m beyond the end of a street that still count as beside it; what is farther on belongs to the next one
 APART_M = 75.0  # m between poles that still share a wire
 TOP_M, LOWER_M = 10.0, 2.2  # m: usual height of the upper wires, and how far below hangs the telephone cable
 SIDE_M = 0.9  # m from the pole to the wires on its crossarm
@@ -69,7 +70,8 @@ def stand(said: list[tuple[float, float, bool]], street: dict, post: Callable[[n
         sure = hit is not None and hit[1] >= SEEN
         q = hit[0] if sure else q
         d, k = tree.query(q)
-        if d <= OUT_M and street["near"][k]:
+        past = abs((q - street["p"][k]) @ np.array([street["r"][k][1], -street["r"][k][0]])) if k in (0, len(street["p"]) - 1) else 0.0
+        if d <= OUT_M and past < PAST_M and street["near"][k]:
             side = float((q - street["p"][k]) @ street["r"][k])
             if sure and abs(side) < street["hw"] - 1:
                 sure, side = False, 0.0  # a truck, or a branch over the road
@@ -115,7 +117,7 @@ def string(poles: list[dict], ground: Callable[[np.ndarray], np.ndarray]) -> dic
     }
 
 
-def add_known(net: dict, level: Path, meta: dict, pts: np.ndarray, aside: Callable[[np.ndarray], np.ndarray], raw: Path, log: Callable[[str], None]) -> dict:
+def add_known(net: dict, level: Path, meta: dict, pts: np.ndarray, aside: laser.Aside, raw: Path, log: Callable[[str], None]) -> dict:
     """The survey's poles and wires, and those only photos or the map know. "said" counts the latter."""
     rows = streets(level)
     said = known(level, meta, np.concatenate([s["p"][s["near"]] for s in rows]), raw, log) if rows else []
@@ -136,7 +138,9 @@ def add_known(net: dict, level: Path, meta: dict, pts: np.ndarray, aside: Callab
     for st in rows:
         for t in stand(said, st, post, np.array([[q[0], q[1]] for q in net["poles"] + [[*o["xz"]] for o in poles]]).reshape(-1, 2)):
             x = np.array([np.interp(t["s"], st["s"], st[k][:, c]) for k in ("p", "r") for c in (0, 1)])
-            poles.append({**t, "xz": aside(x[:2] + x[2:] * t["side"]), "street": st["e"]})
+            xz = aside(x[:2] + x[2:] * t["side"])
+            if not aside.paved(xz):
+                poles.append({**t, "xz": xz, "street": st["e"]})
     more = string(poles, ground)
     keep = [bool(q["backed"] or p[5]) for q, p in zip(poles, more["poles"])]  # one that nothing but photos shows and that carries no wire is as often a tree
     poles, more["poles"] = [q for q, k in zip(poles, keep) if k], [p for p, k in zip(more["poles"], keep) if k]
