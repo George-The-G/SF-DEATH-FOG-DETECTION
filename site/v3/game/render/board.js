@@ -17,6 +17,7 @@ function kicked(shape, L, flat, x) { if (shape === 'none' || (shape === 'single'
 
 export function createBoard(THREE) {
   const group = new THREE.Group(), T = THREE, X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0); group.name = 'board';
+  const paints = new Map(); // materials outlive a rebuild: with the last one gone its shader goes too, and every step of a slider would build it again
   let key = '', loose = {}, made = [], trucks = [], ends = {}, geo = {}, whole = null, off = [], veil = {}, tag = null; const V = (p) => new T.Vector3(p[0] * MM, p[1] * MM, p[2] * MM);
   const drop = () => { for (const o of made) o.dispose(); made = []; trucks = []; off = []; veil = {}; geo = {}; group.clear(); };
   const keep = (o) => { made.push(o); return o; };
@@ -37,7 +38,7 @@ export function createBoard(THREE) {
   }
 
   function make(b, c) {
-    drop(); const { hw } = facts(b), paint = new Map(), mat = (hex, shine = 12) => { const k = `${hex} ${shine}`; if (!paint.has(k)) paint.set(k, keep(new T.MeshPhongMaterial({ color: hex, shininess: shine, specular: shine > 20 ? 0x777777 : 0x1c1c1c, emissive: hex, emissiveIntensity: 0.3 }))); return paint.get(k); };
+    drop(); const { hw } = facts(b), kept = (k, how) => { if (!paints.has(k)) paints.set(k, how()); return paints.get(k); }, mat = (hex, shine = 12) => kept(`${hex} ${shine}`, () => new T.MeshPhongMaterial({ color: hex, shininess: shine, specular: shine > 20 ? 0x777777 : 0x1c1c1c, emissive: hex, emissiveIntensity: 0.3 }));
     const metal = mat(c.trucks, 50), steel = mat(STEEL, 70), dark = mat(DARK);
     const add = (to, geo, m) => { const o = new T.Mesh(keep(geo), m); o.userData = tag; to.add(o); return o; };
     const block = (to, x, y, z, w, h, d, m) => add(to, new T.BoxGeometry(w * MM, h * MM, d * MM), m).position.set(x * MM, y * MM, z * MM);
@@ -73,7 +74,7 @@ export function createBoard(THREE) {
       for (const z of [-1, 1]) { rod(inner, [A[0], A[1], 0], [A[0], A[1], z * half], 10.5, 8, metal); rod(inner, mid, [A[0], A[1], z * half * 0.5], 10, 7, metal); rod(inner, P(...cup), [A[0], A[1], z * half * 0.3], 7, 7, metal); }
       const w = b.wheels, R = w.dia / 2, lip = Math.min(LIP[w.lip], R * 0.3), wide = w.patch + 1.4 * lip, zc = (m.trackWidth * 1000) / 2, core = Math.min(15, R * 0.55), end = zc + wide / 2; rod(inner, [A[0], A[1], -end - 5], [A[0], A[1], end + 5], 4, 4, steel);
       tag = { part: 'wheels', end: e }; for (const z of [-1, 1]) {
-        const see = (m) => { const c = keep(m.clone()); (veil[`${e}${z}`] ||= []).push(c); return c; };
+        const see = (m) => { const c = kept(`${e}${z} ${m.uuid}`, () => m.clone()); (veil[`${e}${z}`] ||= []).push(c); return c; };
         const o = [A[0], A[1], z * zc], h = wide / 2, bar = (r) => [[core, -r], [R * 0.72, -h + 1], [R - lip, -h], [R - lip * 0.3, -h + lip * 0.4], [R, -h + lip], [R, h - lip], [R - lip * 0.3, h - lip * 0.4], [R - lip, h], [R * 0.72, h - 1], [core, r]];
         turned(inner, bar(h - 5), o, [0, 0, z], see(mat(c.wheels, 30)), 40); rod(inner, [A[0], A[1], z * (zc - h + 5)], [A[0], A[1], z * (zc + h - 5)], core, core, see(mat(CORE)), 24); rod(inner, [A[0], A[1], z * (zc + h - 5)], [A[0], A[1], z * (zc + h - 4)], core * 0.72, core * 0.72, see(steel), 24); rod(inner, [A[0], A[1], z * (zc + h - 4)], [A[0], A[1], z * (zc + h + 3)], 6.5, 6.5, steel, 6);
       }
@@ -115,6 +116,6 @@ export function createBoard(THREE) {
     end: (e) => ends[e] || 0,
     /// The wheels stay level while the deck goes over by phi: each hanger turns about its own line until its axle is level again, and that is what steers it (tan steer = sin lean x tan angle).
     lean(phi) { group.rotation.x = phi; for (const t of trucks) t.turn.quaternion.setFromAxisAngle(t.axis, -Math.atan(Math.tan(phi) / t.cos)); },
-    dispose: drop,
+    dispose() { drop(); for (const m of paints.values()) m.dispose(); paints.clear(); },
   };
 }

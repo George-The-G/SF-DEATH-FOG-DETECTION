@@ -79,16 +79,16 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
   // @sec: standing, and the board alone
   const stood = { id: 'you', x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, speed: 0, air: 0, lean: 0, pitch: 0, state: 0, trick: 0, kick: 0, tuck: 0, bare: true };
   function stand() { stood.move = still ? 'stand' : 'wait'; stood.stance = me.stance; me.dressUp(stood); ents.skater(stood); here.x = here.z = facing = 0; }
-  let board = null, shade = null, tip = 0, open = 0, veil = 0, three = null, round = 0, path = null; const paint = { deck: 0, wheels: 0, trucks: 0 };
+  let board = null, shade = null, tip = 0, span = 0, room = null, open = 0, veil = 0, three = null, round = 0, path = null; const paint = { deck: 0, wheels: 0, trucks: 0 };
   function hover(dt) {
     if (!board) {
       board = createBoard(THREE); scene.add(board.group); const n = 32, px = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) px[i * 4 + 3] = 150 * ease(Math.max(0, 1 - Math.hypot((i % n) - 15.5, Math.floor(i / n) - 15.5) / 15.5));
       const map = new THREE.DataTexture(px, n, n, THREE.RGBAFormat); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true; shade = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false })); shade.position.y = 0.01; scene.add(shade);
     }
-    const worn = me.dressUp({}); paint.deck = worn.deck; paint.wheels = worn.kit.wheels; paint.trucks = worn.kit.trucks; board.set(boardShown(me, !!F.sim2), paint);
+    const worn = me.dressUp({}); paint.deck = worn.deck; paint.wheels = worn.kit.wheels; paint.trucks = worn.kit.trucks; const build = boardShown(me, !!F.sim2); board.set(build, paint); span = build.length * 0.0254;
     const b = api.bench, pick = !!b?.shapes, near = !!b && !!view.near; board.group.visible = !pick; shade.visible = !pick; choice(pick, dt); path = null; if (pick) return;
     const rolls = b?.key === 'lean', full = b ? (b.lean * Math.PI) / 180 : 0, to = rolls ? full : b?.part === 'trucks' && !b.key ? full * (still ? 1 : Math.sin(clock * 1.5)) : 0; tip += (to - tip) * (1 - Math.exp(-dt * 8)); board.lean(tip); // at work on a truck it leans as far as the Lean slider says, and the axles steer
-    const apart = b?.part === 'bushings' && b.key !== 'nut' && b.key !== 'tall' ? 1 : 0; open += (apart - open) * (still ? 1 : 1 - Math.exp(-dt * 5)); if (b) board.apart(b.end, open); // the outer bushing comes off the kingpin, to be seen
+    const apart = b?.part === 'bushings' && b.key !== 'nut' && b.key !== 'tall' ? 1 : 0; open += (apart - open) * (still ? 1 : 1 - Math.exp(-dt * 5)); board.apart(b ? b.end : 'front', open); // the outer bushing comes off the kingpin, to be seen
     const from = Math.sin(facing + yaw) > 0 ? 1 : -1, clear = near && b.part !== 'wheels' && Math.abs(Math.sin(yaw)) > 0.55 ? 1 : 0; veil += (clear - veil) * (still ? 1 : 1 - Math.exp(-dt * 6)); board.ghost(b ? b.end : 'front', from, veil > 0.01 ? veil : 0); // the wheel in front of what is worked on
     const g = board.group; here.x = here.z = facing = 0; g.rotation.y = 0; if (rolls) { roll(dt, b); return; }
     g.position.set(0, lift + (still || b ? 0 : 0.012 * Math.sin(clock * 1.3)), 0); shade.position.set(0, 0.01, 0); shade.rotation.y = 0; if (!still && !b && !held) yaw += dt * 0.25;
@@ -106,8 +106,8 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
   }
   /** The three shapes to begin with, one above the other. */
   function choice(on, dt) {
-    if (on && !three) three = SHAPES.map(([shape], i) => { const b = createBoard(THREE); b.set(freshBuild(shape), paint); b.group.position.y = HOVER + (1 - i) * STEP; b.shape = shape; scene.add(b.group); return b; });
-    if (three) for (const b of three) { b.group.visible = on; if (on) { b.group.position.y = b.group.userData.y ??= b.group.position.y; b.group.rotation.set(still ? 0 : 0.05 * Math.sin(clock * 1.1), still ? 0 : 0.12 * Math.sin(clock * 0.7), 0); } }
+    if (on && !three) three = SHAPES.map(([shape], i) => { const b = createBoard(THREE); b.group.visible = false; b.group.position.y = HOVER + (1 - i) * STEP; b.shape = shape; scene.add(b.group); return b; });
+    if (three) for (const b of three) { if (on && !b.group.visible) b.set(freshBuild(b.shape), paint); b.group.visible = on; if (on) { b.group.position.y = b.group.userData.y ??= b.group.position.y; b.group.rotation.set(still ? 0 : 0.05 * Math.sin(clock * 1.1), still ? 0 : 0.12 * Math.sin(clock * 0.7), 0); } }
   }
 
   // @sec: lines and words over the picture
@@ -115,7 +115,7 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
   const flat = (p, m) => { v3.copy(p); if (m) v3.applyMatrix4(m); v3.project(camera); return v3.z < 1 && v3.z > -1 ? [Math.round((v3.x + 1) * size.x * 5) / 10, Math.round((1 - v3.y) * size.y * 5) / 10] : null; };
   const line = (l, m) => { let d = '', on = false; for (const p of l) { const q = flat(p, m); d += q ? `${on ? 'L' : 'M'}${q[0]} ${q[1]}` : ''; on = !!q; } return d; };
   function measure() {
-    for (const k in mark) mark[k] = []; const b = api.bench; if (tab !== 'board' || !b) return mark; const word = (p, m, say, more) => { const q = p && say && flat(p, m); if (q) mark.words.push({ x: q[0], y: q[1], say, ...more }); };
+    for (const k in mark) mark[k] = []; const b = api.bench; if (tab !== 'board' || !b) return mark; const word = (p, m, say, more) => { const q = p && say && flat(p, m); if (!q) return; const half = say.length * 4.5 + 4, mid = more?.mid ? 0 : half + 6, inside = (v, a, b) => Math.max(a, Math.min(b, v)); mark.words.push({ say, ...more, x: Math.round(inside(q[0] + mid, room.x + half, room.x + room.w - half) - mid), y: Math.round(inside(q[1], room.y + 12, room.y + room.h - 12)) }); }; // never cut off at the edge of the picture
     if (b.shapes) { if (three) three.forEach((o, i) => word(new THREE.Vector3(0, -0.13, 0), o.group.matrixWorld, SHAPES[i][1], { mid: true })); return mark; }
     if (path) { for (const k of ['lines', 'thin', 'dashes']) mark[k] = path[k].map((l) => line(l)); word(path.at, null, b.say); return mark; }
     const M = board.group.matrixWorld, m = b.key ? board.measure(b.key, b.end, b.side) : b.part === 'deck' ? board.measure('axles') : null;
@@ -131,8 +131,8 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
   function aim(over) { const b = tab === 'board' && api.bench; if (b?.shapes || b?.key === 'lean') { near2 = 1; look(b.shapes ? VIEWS.shapes : { tall: 4, at: 0, yaw: 0.9, up: 0.7, wide: 1.15 }, over); return; } if (b && FROM[b.key]) { look(VIEWS[FROM[b.key]], over); return; } if (b?.side) { look(VIEWS.rubber, over); return; }
     const d = tab === 'skater' && SHOWS[key]; look(VIEWS[b ? b.part : d ? d.view || 'skater' : tab] || VIEWS[tab], over); }
   function place(free, dt) {
-    renderer.getSize(size); const W = size.x, H = Math.max(1, size.y), k = cut || still ? 1 : 1 - Math.exp(-dt * 6), off = tab === 'board' && view.near ? board.end(api.bench.end) : 0; cut = false;
-    tall += (view.tall - tall) * k; mid += (view.at - mid) * k; ahead += (off - ahead) * k; wide += (view.wide - wide) * k; if (goal) { yaw += (goal.yaw - yaw) * k; up += (goal.up - up) * k; }
+    room = free;     renderer.getSize(size); const W = size.x, H = Math.max(1, size.y), k = cut || still ? 1 : 1 - Math.exp(-dt * 6), off = tab === 'board' && view.near ? board.end(api.bench.end) : 0; cut = false;
+    tall += (view.tall - tall) * k; mid += (view.at - mid) * k; ahead += (off - ahead) * k; wide += ((tab === 'board' && !view.near && !path && !api.bench?.shapes ? Math.max(view.wide, (1.2 * span) / view.tall) : view.wide) - wide) * k; /* a long board needs more room */ if (goal) { yaw += (goal.yaw - yaw) * k; up += (goal.up - up) * k; }
     const high = Math.max(tall, (tall * wide * free.h) / Math.max(1, free.w)), dist = (high * H) / free.h / 2 / Math.tan((FOV * Math.PI) / 360) / near2, a = facing + yaw, low = Math.sin(up) * dist; lift = tab === 'board' && !path ? Math.max(HOVER, 0.12 - mid - low) : 0; // it rises when it is looked at from underneath. As tall as asked for, or as wide as it needs on a narrow screen
     at.set(here.x + ahead, mid + lift, here.z); camera.aspect = W / H; camera.position.set(at.x + Math.cos(a) * Math.cos(up) * dist, Math.max(0.05, at.y + low), at.z + Math.sin(a) * Math.cos(up) * dist); camera.far = dist + 40; camera.lookAt(at);
     camera.setViewOffset(W, H, W / 2 - (free.x + free.w / 2), H / 2 - (free.y + free.h / 2), W, H); scene.fog.near = dist + 1.5; scene.fog.far = dist + 13; ground(here.x, here.z);
@@ -141,7 +141,7 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
   let shown = ''; const api = {
     bench: null,
     /// Which tab is open.
-    show(id) { tab = id; key = null; list = ['mix']; body = null; cut = true; tip = 0; near2 = 1; mine = false; ents.clear(); if (board) board.group.visible = shade.visible = id === 'board'; if (three) choice(false); path = null; api.bench = null; shown = ''; aim(); },
+    show(id) { tab = id; key = null; list = ['mix']; body = null; cut = true; tip = open = 0; near2 = 1; mine = false; ents.clear(); if (board) board.group.visible = shade.visible = id === 'board'; if (three) choice(false); path = null; api.bench = null; shown = ''; aim(); },
     /// The row of the Skater tab that is being set, or null for a bit of everything. He goes over to its moves from where he is.
     demo(k) { if (tab !== 'skater' || k === key || (k && !SHOWS[k])) return; key = k; list = k ? SHOWS[k].moves : ['mix']; start(); aim(); },
     get doing() { if (tab !== 'skater' || !key || !body) return ''; const m = move(); return m.say + (m.free ? `, ${Math.round(body.s.speed / 0.44704)} mph` : ''); },
