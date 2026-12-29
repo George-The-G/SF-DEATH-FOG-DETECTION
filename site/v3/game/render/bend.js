@@ -1,13 +1,13 @@
 /** What the road does in front of a rider, for the camera to look into. Read by the drawing only.
       const ahead = createBend(world); const b = ahead(s);   // s: { x, z, y, h, vx, vz }, true metres
-    b = { sharp, bear }: how much of a bend is coming, 0 on a straight to 1 before a hairpin, and the heading (rad) of the place on the road he will be at in a moment. null off the roads.
+    b = { sharp, turn, bear }: how much of a bend is coming, 0 on a straight to 1 before a hairpin, how far it turns (rad, + to the right), and the heading (rad) of the place on the road he will be at in a moment. null off the roads.
     It follows the middle of the street he is on through the road map, over joints and past side streets. Where the street itself turns at a crossing nobody can know which way he goes: it looks no further. */
-export const BEND = { step: 3, time: 2.6, least: 20, most: 60, soon: 1.3, soonLeast: 9, soonMost: 30, from: 0.3, full: 1.4, guess: 0.6 }; // m between looks, s and m it looks along, s and m to the place he will be at, the turn (rad) that starts to count and that is a hairpin, the turn at a crossing it still follows
+export const BEND = { step: 3, time: 3.8, least: 30, most: 90, soon: 1.9, soonLeast: 13, soonMost: 42, from: 0.3, full: 1.4, guess: 0.6 }; // m between looks, s and m it looks along, s and m to the place he will be at, the turn (rad) that starts to count and that is a hairpin, the turn at a crossing it still follows
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const sharpOf = (turn) => { const k = clamp((Math.abs(turn) - BEND.from) / (BEND.full - BEND.from), 0, 1); return k * k * (3 - 2 * k); };
 
 export function createBend(world) {
-  const g = world.graph, o = {}, p = {}, out = { sharp: 0, bear: 0 };
+  const g = world.graph, o = {}, p = {}, out = { sharp: 0, turn: 0, bear: 0 };
   /* the way on from the end of an edge: { edge, way } with way 1 from its A to its B, or null */
   const next = { edge: -1, way: 1 };
   function on(edge, way, h) {
@@ -33,6 +33,6 @@ export function createBend(world) {
       const near = turn * Math.min(1, 2 * (1 - d / (long + BEND.step))); if (Math.abs(near) > Math.abs(most)) most = near; // what is only just in sight counts little, so a bend comes in softly
       if (d <= soon) bear = Math.atan2(p.z - s.z, p.x - s.x);
     }
-    out.sharp = sharpOf(most); out.bear = bear; return out;
+    out.sharp = sharpOf(most); out.turn = most; out.bear = bear; return out;
   };
 }

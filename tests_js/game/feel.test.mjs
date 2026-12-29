@@ -101,3 +101,10 @@ test('the picture shakes for grip, slides, balance and rough road, and never for
   assert.ok(jolts({}) < 1e-6, `${jolts({})}`); for (const [k, more] of Object.entries({ grip: { near: 1 }, balance: { wobble: 1 }, rough: { rough: 1 } })) { const a = jolts(more); assert.ok(a > 5e-4 && a < 0.03, `${k} ${a}`); assert.ok(jolts(more, { shake: 0.5 }) < 0.6 * a && jolts(more, { shake: 0 }) < 1e-6 && jolts({ ...more, air: 1 }) < (k === 'balance' ? 1 : 1e-6), k); }
   assert.ok(jolts({ near: 0.3 }) < 0.2 * jolts({ near: 1 })); assert.equal(trouble({ speed: 10, rough: undefined, near: undefined }).rough, 0);
 });
+test('looking ahead: the road begins it, his lean into the bend brings the rest, and leaning on a straight does next to nothing', { skip }, () => {
+  const eye = (road, carve, ahead = 0.5) => { const camera = new THREE.PerspectiveCamera(60, PHONE, 0.3, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0, bendAt: () => road }), s = { x: 0, y: 0, z: 0, h: 0, vx: 12, vz: 0, speed: 12, air: 0, state: 0, kind: 'skater', carve }; cam.setFeel({ ahead }); for (let i = 0; i < 240; i++) { s.x += 12 / 60; cam.update(s, 1 / 60); } camera.updateMatrixWorld(); return cam.eye; };
+  const hairpin = { sharp: 1, turn: 2.5, bear: 0.9 }, mild = { sharp: 0.15, turn: 0.6, bear: 0.25 }, straight = { sharp: 0, turn: 0.02, bear: 0 };
+  assert.ok(Math.abs(eye(straight, 1)) < 0.01 && Math.abs(eye(straight, -1)) < 0.01); assert.ok(eye(hairpin, 0) > 0.12 && eye(hairpin, 0.6) > eye(hairpin, 0) + 0.08, `${eye(hairpin, 0)} ${eye(hairpin, 0.6)}`);
+  assert.ok(eye(mild, 0.6) > 2 * eye(mild, 0) && eye(mild, 0.6) < eye(hairpin, 0.6)); assert.ok(Math.abs(eye(hairpin, -0.6) - eye(hairpin, 0)) < 1e-6, 'leaning away takes nothing and adds nothing');
+  assert.ok(Math.abs(eye(hairpin, 1, 0)) < 1e-6 && eye(hairpin, 1, 1) > eye(hairpin, 1)); assert.ok(eye({ ...hairpin, turn: -2.5, bear: -0.9 }, -0.6) < -0.2);
+});

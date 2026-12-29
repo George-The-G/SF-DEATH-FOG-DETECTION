@@ -184,7 +184,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     if (dt > 0) { const turned = was === null || snap || v < 1.5 ? 0 : Math.max(-2, Math.min(2, wrap(want - was) / dt)); omega += (turned - omega) * ease(4); was = want; way += v * dt; }
     const bend = show && show.turn ? (Math.abs(omega) < 0.2 ? show.turn : omega) : omega;
     /* into the bend: where the road takes him in a moment, next to nothing on a straight whatever he carves there, and no further than leaves him well inside the picture. The slider says how far that is */
-    const road = bendAt && !s.air ? bendAt(s) : null; long += (omega - long) * ease(1.2); const own = Math.min(1, Math.max(0, (Math.abs(long) - FAST.corner[0]) / (FAST.corner[1] - FAST.corner[0]))), much = show && show.turn ? 1 : Math.max(road ? road.sharp : 0, own);
+    const road = bendAt && !s.air ? bendAt(s) : null; long += (omega - long) * ease(1.2); const own = Math.min(1, Math.max(0, (Math.abs(long) - FAST.corner[0]) / (FAST.corner[1] - FAST.corner[0]))), much = show && show.turn ? 1 : Math.max(road ? looking(s, road) : 0, own);
     sharp += (much - sharp) * ease(much > sharp ? 3.5 : 1.8); // in quickly, out slowly: the end of a hairpin is still one
     const edge = Math.tan((camera.fov * Math.PI) / 360) * aspect, most = Math.min(0.5, Math.atan((FAST.seeMost[0] + (FAST.seeMost[1] - FAST.seeMost[0]) * sharp) * edge)), turning = bend * FAST.see * 0.5 + wrap(want - hdg), part = (1.3 * feel.ahead) / (feel.ahead + 0.3), bear = road ? wrap(road.bear - want) : 0, to = show && show.turn ? 0.9 : wrap(want + bear - hdg - round);
     /* in a sharp bend the camera also comes round on his outside: it catches up with his turn and points on into it, which leaves him nearer the middle than turning the lens alone */
@@ -202,6 +202,12 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
   function offBody(p, s) {
     const mid = drawY(s.y, s.air || 0) + 0.8, x = p.x - s.x, z = p.z - s.z, need = (FAST.touch - closer) ** 2 - x * x - z * z;
     if (need > 0) p.y = Math.max(p.y, mid + Math.sqrt(need));
+  }
+
+  /* how much he looks ahead, 0 to 1: the road begins it, and leaning into the bend brings the rest. Leaning where there is no bend, or away from it, does nothing */
+  function looking(s, road) {
+    const lean = s.slide && Math.abs(s.slide) > 0.3 ? omega : s.fakie || s.carve == null ? omega * 1.2 : s.carve, into = Math.min(1, Math.max(0, (lean * Math.sign(road.turn)) / FAST.lean)), any = Math.min(1, Math.max(0, (Math.abs(road.turn) - 0.1) / 0.5));
+    return road.sharp * FAST.road + into * (road.sharp * (1 - FAST.road) + FAST.gentle * any * (1 - road.sharp));
   }
 
   /* what the lens is aimed at, swung into the turn about the lens itself */
