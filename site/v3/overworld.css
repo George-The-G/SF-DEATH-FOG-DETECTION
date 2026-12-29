@@ -350,6 +350,7 @@ html, body {
 .ow-card-actions a.ghost { text-decoration: none; }
 .lv-dot { flex: none; width: 10px; height: 10px; background: #5ef2ff; }
 .lv-dot.end { background: #f2c230; }
+.lv-dot.stop { background: #fff; }
 .lv-acts { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 10px 0; }
 .lv-note { margin: 8px 0; color: var(--ui-soft); font-size: var(--ui-t1); }
 .lv-next { margin-top: 12px; padding-left: 12px; border-left: 2px solid #ff9d8a; }

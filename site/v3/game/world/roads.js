@@ -64,7 +64,7 @@ export function loadStreets({ base = './', dataDir = 'game/data/', read = async 
   const names = dir === 'game/data/' ? ['game/data/roads.bin', 'game/data/roads.json', 'game/data/routes.json'] : [`${dir}roads.bin`, `${dir}roads.json`, `${dir}routes.json`]; // the city's in full, so that a release gives them their version (live_ci/stamp_version.py)
   const p = Promise.all([get(names[0]), json(names[1]), json(names[2])]).then(([bin, meta, runs]) => {
     const graph = parseRoads(bin); graph.streets = meta.streets; graph.tiles = meta.tiles; if (!runs.runs) return { graph, meta, routes: runs.routes };
-    return { graph, meta: { ...meta, worldId: meta.worldId + runsId(runs.runs) }, routes: [...runs.routes, ...cutRuns(graph, runs)] }; // a level with more than one drop-in or end
+    return { graph, meta: { ...meta, worldId: meta.worldId + runsId(runs.runs) }, routes: [...runs.routes, ...cutRuns(graph, runs)] }; // a level with checkpoints
   });
   loaded.set(key, p); p.catch(() => loaded.delete(key)); return p;
 }

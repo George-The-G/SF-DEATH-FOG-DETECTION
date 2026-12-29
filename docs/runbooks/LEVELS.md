@@ -1,6 +1,6 @@
 # Levels From Real Roads
 
-Purpose: How to build roads into levels on George's computer, manage each one (its drop-ins, ends and sources), and put them on beta. For people and agents.
+Purpose: How to build roads into levels on George's computer, manage each one (its checkpoints and sources), and put them on beta. For people and agents.
 Status: current
 Last verified: 2026-12-28
 
@@ -27,12 +27,12 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 
 ## Manage a level
 
-**Manage** on the card of a level opens everything about it. Names, drop-ins, ends and sources are kept at once; only another road needs a build.
+**Manage** on the card of a level opens everything about it. Names, checkpoints and sources are kept at once; only another road needs a build.
 
-- **Drop-ins and ends.** "Add a drop-in" or "Add an end", then tap the road on the map or in the picture of its heights. Drag them later. Every drop-in goes with every end below it, and each pair is a run with best scores of its own. A pickup car stands at every end. A pair shorter than 300 m, or one that climbs, is left out, and the page says so.
-- **A longer or shorter road.** Drag the top or the bottom of the road. "Point to pass" makes it take a certain way. "Build this road" puts it on the list. "Keep today's run" turns the old top and bottom into a drop-in and an end, and its best scores stay.
+- **Checkpoints.** "Add a checkpoint", then tap the road on the map or in the picture of its heights. Drag it later. At a checkpoint one can drop in, end a ride, or take a parked car up to any checkpoint above. The top and the bottom of the road are checkpoints too, so give them names. Each one with every one below it is a run with best scores of its own. Up to six fit between the top and the bottom. A pair shorter than 300 m, or one that climbs, is left out, and the page says so.
+- **A longer or shorter road.** Drag the top or the bottom of the road. "Point to pass" makes it take a certain way. "Build this road" puts it on the list. "Keep today's run" turns the old top and bottom into checkpoints, and its best scores stay.
 - **View** opens the road in the world geometry playground, with a free camera; **Skate** rides it.
-- **More roads.** The map shows every paved public road around the level: solid white is built already as a side road, faint is not. "Add a route", tap its top and its bottom, then "Build this road". Each road has drop-ins and ends of its own. Traffic, other skaters and so the events are on the longest road only.
+- **More roads.** The map shows every paved public road around the level: solid white is built already as a side road, faint is not. "Add a route", tap its top and its bottom, then "Build this road". Each road has checkpoints of its own. Traffic, other skaters and so the events are on the longest road only.
 - **Your sources.** "Open the folder" shows `data/raw/levels/<id>/` on this computer. Put original videos, photos and recorded rides there, then "Add". Say who made each and whether they agree: without their yes it is not used. Mark the pieces of a video to use, and draw a box over titles. The generator does not read these yet.
 
 ## The folder of a level
@@ -42,7 +42,7 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 | File | What it is |
 |---|---|
 | `*.bin`, `*.json`, `*.jpg` | The built level, what players download, about 2 MB |
-| `source/level.toml` | Where the road is, its drop-ins (`[[start]]`), ends (`[[end]]`) and named runs (`[[run]]`). Nothing else can be set, so that one generator makes every level |
+| `source/level.toml` | Where the road is, its checkpoints (`[[checkpoint]]`) and named runs (`[[run]]`). Nothing else can be set, so that one generator makes every level |
 | `source/sources.json` | Everything that went in: links, licences, dates, and how to fetch it again. It is public |
 
 Laser scans, photos, videos and recordings are too large or too private for a public repository. They stay in `data/raw/`, which git ignores.
@@ -59,6 +59,6 @@ A switch of "Online play" alone changes `meta.json`, `catalog.json` and `source/
 - While a level is built, `.building` stands in its folder and the list of levels leaves it out. If the build fails or is cut off, the level is as it was before.
 - After the last road, the tests of the game that ride every level run once over all of them. A new level that fails one is taken out.
 - `online` is true or false in the level's `meta.json` (the game reads it) and in `catalog.json` (the server reads it). It comes from `online = true` under `[track]` in `source/level.toml`.
-- `tools/tracks/level_api.py` does the work of **Manage**, `levels.py` the drop-ins, ends and runs, `sources.py` the list of sources.
+- `tools/tracks/level_api.py` does the work of **Manage**, `levels.py` the checkpoints and runs, `sources.py` the list of sources.
 - `routes.json` holds the line of the road once. Its `runs` say where on it each run begins and ends; the page and the server cut them out alike (`site/v3/game/world/runs.js`).
 - A level is about 2 MB in about 18 files, kept in git, and every rebuild adds that much again to the history. From about 100 levels on they belong in a storage bucket; that needs George's yes.

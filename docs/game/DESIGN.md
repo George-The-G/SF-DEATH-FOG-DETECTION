@@ -118,13 +118,13 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 
 - At the bottom, parked cars wait, and you and your friends drive back up.
 - At the top you set uphill traffic (0 to 100 cars) and the crowd (none up to a skate event), and can start a race, film a friend, film from a car or drive a bumper car.
-- **Several drop-ins and ends (G, beta).** One road can have many, with a pickup car at every end. Only another top, bottom or middle point, or another road, needs a new build.
+- **Checkpoints (G).** A road can have several, with cars parked at the side. Drop in at one from the map, end a ride there, or drive up to it from any below. Only another top, bottom or middle point, or another road, needs a new build.
 - **The level tool is the players' Overworld plus management (G)**, so that what improves one improves the other.
 
 **What a level should be like**
 
 - **Like the real place (G).** Use as much real data as we lawfully can: laser surveys, maps, aerial photos, street photos and George's own videos. Cliffs, banks, walls, rails, poles, power lines and paint belong there. The road's height and camber are what was built.
-- **One generator (G).** No hand edits and nothing written for one road. A level's file says only where the road is, its drop-ins and ends, and names. If a road needs more sources, say which.
+- **One generator (G).** No hand edits and nothing written for one road. A level's file says only where the road is, its checkpoints, and names. If a road needs more sources, say which.
 - **Made things follow build rules (G).** A new kind of object must work on any road. A wire starts and ends where it could really be fixed to a pole or tower.
 - **No plant touches the road (G).**
 - **No pop-in (G).** Things should not appear, vanish or float as you ride, for any kind of object. San Francisco's way is the model: what is drawn follows its size on the screen.
@@ -198,7 +198,7 @@ Falls from slides were tried and parked by George (SKATING.md section 6).
 - **The thumb controls the body (G).** The board and its grip follow from how he stands, leans and kicks. A weak or badly timed swipe may not slide. Help for the player comes much later.
 - **One way to swipe (G).** The thumb always moves the body. The setting for the other way is gone.
 - **One body (G).** The drawn body is the simulated one, with a leg of its own for each foot and a back that bends.
-- **Pre-carve (G, not right yet).** A small swing the other way should set up the slide and loosen the board. Today it only helps because the thumb travels further.
+- **Pre-carve (G).** A small swing the other way sets up the slide and loosens the board: a swipe too weak from a straight line slides after one.
 
 What makes a slide good, and the rest of the direction, are in [SKATING.md](SKATING.md).
 
