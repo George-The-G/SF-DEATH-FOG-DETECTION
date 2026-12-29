@@ -13,7 +13,7 @@ export const ROADS = {
 const SLOPE = 1.3;              // texture finer than where the rms slope reaches this does not count [LIT, Persson's cut-off]
 /* Shearing the touching area off: a part that is always there (`base`, Pa) and a part that grows with what the urethane loses when it is worked at the rate of molecules being dragged over stone, sliding speed over `reach` [LIT: K. A. Grosch, Proc. R. Soc. A 274, 21 (1963): the adhesion peak sits where v / 6 nm meets the loss peak].
    `base` and `perLoss` are the two numbers the whole bench is calibrated with (calibrate.mjs): no measurement of skate urethane on a road gives them. */
-export const SHEAR = { base: 4.1e6, perLoss: 0.8, reach: 6e-9, spot: 520e-6 }; // spot: m, size of a touching spot, which sets how hot it gets while it slides [GUESS, calibrated]
+export const SHEAR = { base: 9.65e6, perLoss: 0.98, reach: 6e-9, spot: 490e-6 }; // spot: m, size of a touching spot, which sets how hot it gets while it slides [GUESS, calibrated]
 /* Hot urethane smears: the film that touches loses its strength between these two temperatures (the "thane" a slide leaves on the road) [GUESS; cast polyurethane is rated to about 80 to 110 C and breaks down near 200]. */
 export const SMEAR = { from: 80, to: 200 };
 export const firm = (T) => Math.min(1, Math.max(0, (SMEAR.to - T) / (SMEAR.to - SMEAR.from)));
@@ -35,8 +35,8 @@ const PHI = Array.from({ length: NPHI }, (_, i) => cos((i + 0.5) * PI / 2 / NPHI
 
 /** Friction at one state. m: urethane; p: pressure over the patch there (Pa); v: sliding speed (m/s); T0: temperature of the tread (C). Returns { mu, hyst, adh, area (share that really touches), flash (C above T0) }. */
 export function frictionAt(m, road, p, v, T0 = road.T, spec = spectrum(road)) {
-  const e = [0, 0], k = 1 / ((1 - NU * NU) * p); let dT = 0, out = null;
-  for (let it = 0; it < 20; it++) {
+  const e = [0, 0], k = 1 / ((1 - NU * NU) * p), top = Math.max(0, SMEAR.to - T0 + 20);
+  const at = (dT) => {
     const T = T0 + dT; let G = 0, hyst = 0;
     for (let i = 0; i < NQ; i++) {
       const q = spec.qs[i]; let abs2 = 0, im = 0;
@@ -44,15 +44,16 @@ export function frictionAt(m, road, p, v, T0 = road.T, spec = spectrum(road)) {
       G += 0.125 * spec.ws[i] * abs2 * (2 * PI / NPHI); // the bumps down to this size, against the pressure
       hyst += 0.5 * spec.ws[i] * erf(1 / (2 * sqrt(G))) * im * (2 * PI / NPHI);
     }
-    const area = erf(1 / (2 * sqrt(G))), adh = road.clean * firm(T0 + dT) * (SHEAR.base + SHEAR.perLoss * modulus(m, 2 * PI * Math.max(1e-9, v) / SHEAR.reach, T, e)[1]) * area / p, mu = hyst + adh;
-    out = { mu, hyst, adh, area, flash: dT };
-    const want = Math.min(SMEAR.to - T0 + 20, (1 - TO_ROAD) * 2 * mu * (p / area) * sqrt(v * SHEAR.spot) / sqrt(PI * HEAT.rhoC * HEAT.lambda)); // a spot is heated for as long as it takes to slide its own length
-    if (abs(want - dT) < 0.3) break; dT += 0.5 * (want - dT);
-  }
+    const area = erf(1 / (2 * sqrt(G))), adh = road.clean * firm(T) * (SHEAR.base + SHEAR.perLoss * modulus(m, 2 * PI * Math.max(1e-9, v) / SHEAR.reach, T, e)[1]) * area / p, mu = hyst + adh;
+    // a spot is heated for as long as it takes to slide its own length
+    return { mu, hyst, adh, area, flash: dT, makes: (1 - TO_ROAD) * 2 * mu * (p / area) * sqrt(v * SHEAR.spot) / sqrt(PI * HEAT.rhoC * HEAT.lambda) };
+  };
+  let lo = 0, hi = top, out = at(0); if (out.makes < 0.2 || !top) return out;
+  for (let it = 0; it < 11; it++) { const mid = (lo + hi) / 2; out = at(mid); if (out.makes > mid) lo = mid; else hi = mid; } // the heat it makes at the heat it has: hotter grips less, so there is one answer
   return out;
 }
 
-const PS = Array.from({ length: 8 }, (_, i) => 0.04e6 * pow(4e6 / 0.04e6, i / 7)), VS = Array.from({ length: 20 }, (_, i) => 1e-4 * pow(40 / 1e-4, i / 19)), TS = [0, 20, 40, 60, 80, 100, 125, 150, 180, 220];
+const PS = Array.from({ length: 9 }, (_, i) => 0.04e6 * pow(4e6 / 0.04e6, i / 8)), VS = Array.from({ length: 28 }, (_, i) => 1e-4 * pow(40 / 1e-4, i / 27)), TS = [0, 20, 40, 60, 80, 100, 125, 150, 180, 220];
 /** A table of friction over pressure, sliding speed and tread temperature for one urethane on one road, and its reader: mu(p, v, T). Also .stick(p, T): the most it holds before it slides (the top of the curve at creeping speeds). */
 export function frictionTable(m, road) {
   const spec = spectrum(road), t = TS.map((T) => PS.map((p) => VS.map((v) => frictionAt(m, road, p, v, T, spec).mu))), lp0 = log(PS[0]), dlp = log(PS[1] / PS[0]), lv0 = log(VS[0]), dlv = log(VS[1] / VS[0]);

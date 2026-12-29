@@ -39,3 +39,39 @@ Replaces: how stiff the wheel is under load, and how its lips carry.
 
 1. Ink or chalk the tread, set the loaded board straight down on paper, lift it straight up.
 2. Measure the print's length and width for each wheel.
+
+## 5. Slop of a truck
+
+Replaces: how firmly seat and pivot cup hold the hanger sideways (the truck model's weakest guess).
+
+1. Board upside down, deck held firmly.
+2. Hook the scale to one axle end. Pull along the axle, then forward, with 5, 10 and 20 kg.
+3. Read with a ruler how far the axle end moves each time.
+
+## 6. Turn for a lean
+
+Replaces: how much a loaded truck really steers.
+
+1. Stand on the board. Phone's angle meter on the deck at 5, 10 and 15 degrees of lean.
+2. At each, a photo from straight above of each axle against the deck's edge.
+3. Note the lean at which a wheel touches the deck, or metal touches metal.
+
+## 7. Truck sizes with a calliper
+
+Bolts to kingpin, seat depth, pivot nose diameter, pivot cup wall and depth, kingpin hole.
+
+## 8. Deck: sag and twist
+
+Replaces: the deck's stiffness along and across.
+
+1. Sag: a straight edge along the deck. Measure the gap in the middle empty, then with a known weight standing there. Note the deck's thickness.
+2. Twist: clamp one truck mount flat. Hang a weight on a bar across the other mount. Phone's angle on both mounts.
+3. On a rockered deck: phone on each mount, along the board. Do the mounts tilt with the rocker?
+
+## 9. Shoe on grip tape
+
+Replaces: how much side force a foot passes on before it moves.
+
+A weighted shoe on the grip tape, pulled sideways with the scale. Read the pull at which it moves.
+
+Most valuable first: 1 (wheel grip), 3 (rebound), 5 (slop), 2 (bushing), 8 (deck).

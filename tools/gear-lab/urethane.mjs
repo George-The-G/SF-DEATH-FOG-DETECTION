@@ -1,6 +1,9 @@
 /* Cast polyurethane as wheels, bushings and pivot cups are made of it: how stiff it is and how much energy it loses, at any rate of working and any temperature.
    Two numbers a maker prints set it: durometer (Shore A) and rebound. A third, `tail`, stands for the formula: of the loss a rebound test sees, the share that grows with speed of working (the foot of the glass transition) against the share that is the same at every speed.
-   Each constant says where it is from: [LIT] a published relation, [GUESS] our own estimate. Nothing here is measured on skate urethane. */
+   Each constant says where it is from: [LIT] a published relation, [GUESS] our own estimate. Nothing here is measured on skate urethane.
+   Two limits to know before building on it:
+   - How fast the urethane relaxes (`tau`) is fitted to the rebound. TG is only used for how that moves with temperature. The two are not checked against each other, and a WLF estimate from TG alone would put tau four decades away.
+   - At the slow rates of a bushing or a pivot cup (0.5 to 10 Hz) nearly all the loss is the `flat` part, so damping there is (1 - tail) of what the rebound test shows: it rests on the guess `tail`. A bushing's return to centre, timed, would measure it. */
 const { PI, log, pow, sin, cos } = Math;
 
 export const NU = 0.5;            // rubber keeps its volume [LIT]
