@@ -375,11 +375,11 @@ export function createBiomech(opts = {}) {
     const entryGate = clamp((Math.max(leanMag, Math.abs(leanIn) * 0.65, absSlide * 0.85, kickIn * 0.55) - 0.05) / 0.15, 0, 1);
     const reachGate = lowEnough * entryGate * clamp((sp - 1.8) / 2.2, 0, 1);
     const tipSide = (leanIn !== 0 && leanMag < 0.18 && !intent.led) ? (leanIn > 0 ? 1 : -1) : (s.thetaLat >= 0 ? 1 : -1); // the way he leans across his path, and
-    // the side of the board he hangs over, where his hand is. Up to square they are the same; past it he still hangs up the hill, and the hand stays where it is.
-    const gloveSide = intent.led || sliding && absSlide > 0.5 ? ((s.thetaLat * cos(bs.psi - bs.h) - s.thetaLon * sin(bs.psi - bs.h)) * fSign >= 0 ? 1 : -1) : tipSide;
+    // the side of the board he hangs over, where his hand is. Up to square they are the same; past it he still hangs up the hill, and the hand stays where it is; `edge` from slide_sense.js says which side that is while the slide is in his hands.
+    const gloveSide = intent.edge ? intent.edge : intent.led || sliding && absSlide > 0.5 ? ((s.thetaLat * cos(bs.psi - bs.h) - s.thetaLon * sin(bs.psi - bs.h)) * fSign >= 0 ? 1 : -1) : tipSide;
     const pressCurve = gloveIn * (0.28 + 0.72 * gloveIn);
     // Only weight that hangs over the hand can rest on it: while he is still falling away from it, pushing would throw him over.
-    const over = clamp(1 + (tipSide * s.balanceErr) / 0.4, 0, 1);
+    const over = clamp(1 + ((intent.edge || tipSide) * s.balanceErr) / 0.4, 0, 1);
     // In a carve the hand only skims the road: weight on it is taken off the wheels just when they need all their grip.
     const rest = intent.wish ? 1 : CARVE.hand + (1 - CARVE.hand) * Math.max(s.will, clamp((absSlide - 0.25) / 0.2, 0, 1));
     const gloveTargetN = rest * reachGate * pressCurve * over * m * gEff * cfg.gloveMaxFrac;

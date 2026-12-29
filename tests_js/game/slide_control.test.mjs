@@ -43,13 +43,22 @@ test('shoulders that keep going carry the slide on into a 180; turned back befor
   assert.ok(Math.max(...hold.ang) < 105 && hold.at(1800) < 88 && hold.lost <= 12, `${name}: ran on to ${Math.max(...hold.ang).toFixed(0)}`);
 }); assert.ok(fell <= 2, `${fell} of 36 lose their balance on the way round`); });
 
-test('a pendulum: past square, turned back, and he slides again the way he came', () => {
-  let back = 0, n = 0;
+test('a pendulum: past square he stops where his shoulders stop, slides on there, and swings back to regular', () => {
+  let held = 0, back = 0, fell = 0, n = 0;
   all((o, name) => {
-    let over = false; const p = slide((t) => (t < 400 ? 0 : over ? -4 : 5), o), q = slide((t) => (t < 400 ? 0 : p.ang.findIndex((a) => a > 100) * 1000 / 60 < t && p.ang.some((a) => a > 100) ? -4 : 5), o);
-    n++; if (Math.max(...q.ang) > 95 && q.ang[q.ang.length - 1] < 90) back++; assert.ok(q.lost <= 12, name);
+    const v = o.v + 3, end = (t) => (t < 400 ? 0 : t < 1000 ? 5 : t < 1800 ? 0 : -5), p = slide(end, { ...o, v, ms: 3400 }); n++;
+    if (Math.min(p.at(1500), p.at(1750)) > 98 && Math.abs(p.at(1750) - p.at(1400)) < 25) held++; if (p.at(3300) < 45) back++; if (p.lost > 12) fell++;
+    const q = slide((t) => (t < 400 ? 0 : t < 900 ? 5 : -5), { ...o, v, ms: 2900 }); if (q.lost > 12) fell++; assert.ok(q.at(2800) < 60, `${name}: turned back at once he ends at ${q.at(2800).toFixed(0)} degrees`);
   });
-  assert.ok(back >= 0.8 * n, `${back} of ${n} swing back`);
+  assert.ok(held >= 0.8 * n && back >= 0.9 * n && fell <= 3, `${held} of ${n} stay past square, ${back} come back, ${fell} lose their balance`);
+});
+
+test('glove down he rides on backwards in the turn with his hand on the road, and shoulders turned back break the board loose again', () => {
+  let n = 0, back = 0; for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const dir of [1, -1]) for (const stance of [1, -1]) {
+    let down = 0, ticks = 0, bend = 0; const p = slide((t) => (t < 400 ? 0 : t < 1600 ? 5 : t < 2100 ? 0 : -5), { board, up: 110, v: 16, dir, stance, ms: 3700, see: (b, t) => { if (t > 1500 && t < 2100) { ticks++; down += b.sim.bio.s.gloveLoad > 5; bend += b.sim.s.latA * dir; } } });
+    n++; if (p.at(3600) < 45) back++; assert.ok(p.at(1900) > 125 && down > 0.7 * ticks && bend / ticks < -2, `${board}, to ${dir}: at ${p.at(1900).toFixed(0)} degrees, hand down ${down} of ${ticks} ticks, ${(bend / ticks).toFixed(1)} m/s2 the other way`);
+  }
+  assert.ok(back >= 0.9 * n, `${back} of ${n} come back to regular`);
 });
 
 test('a ride saved in the middle goes on exactly the same', () => {

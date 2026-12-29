@@ -2,7 +2,7 @@
    A small network, trained by practising made-up slides (spikes/controller/), looks at the board and the body and adjusts the thumb's plain
    intent: lean, weight, twist, height and a shove on one foot. The body's limits stay in biomech.js. It works mirrored for the
    other side. Deterministic: only + - * / and comparisons. */
-import { clamp } from '../core/dmath.js';
+import { clamp, PI } from '../core/dmath.js';
 import { WEIGHTS } from './slide_weights.js';
 
 export const IN = 28, HID = 16, OUT = 8, SIZE = (IN + 1) * HID + (HID + 1) * OUT;
@@ -26,7 +26,7 @@ const CROSS = 0.42;
 const ROUND = { ticks: 90, from: 0.35, lean: 0.5, twist: 1, done: 0.2 };
 // Carrying a slide on past square: how fast his shoulders must still go round (rad/s), how far round he means the board to be and how far it is (rad). When they stop, he holds the board
 // where it has swung to `swing` s later, before square or past it (George, 2026-12-29: a pendulum goes to 120, 150 or 180 degrees, slides on there, and comes back to regular) [ASSUMED]
-const OVER = { on: 0.8, at: 1.5, slide: 1, swing: 0.12 };
+const OVER = { on: 0.8, at: 1.5, slide: 1, swing: 0.12, still: 1 };
 const BACK = 0.3; // rad, how far the board has come back from one slide when he swings over for the next [ASSUMED]
 const LOOSE = [0.16, 0.12]; // rad, slide from which he has a say in how he stands over it, and over how much more he gets all of it [ASSUMED]
 const ACROSS = 0.6; // rad: with the board this far across he leans as far back into the hill as the braking asks, or further. Standing up early threw him downhill as he went from one wide slide into the next
@@ -58,21 +58,22 @@ const x = new Float64Array(IN), h = new Float64Array(HID), y = new Float64Array(
 export function sense(intent, w, r, b, p = WEIGHTS) {
   const rate = b.r - b.latA / Math.max(3, b.speed), turn = intent.turn || 0, end = b.fakie ? 1 : -1;
   if (w.was && w.was !== end && intent.turn !== undefined && w.side && Math.abs(b.slide) > 1) { // the board came through square in his hands: it is still the same slide, seen from the other end
-    w.far = w.far ? 0 : 1; if (!w.round) { w.side = w.last = -w.side; r.hold += b.slide < 0 ? -Math.PI : Math.PI; }
+    w.far = w.far ? 0 : 1; if (!w.round) { w.side = w.last = -w.side; r.hold += b.slide < 0 ? -PI : PI; }
   }
   w.was = end;
   if (w.far && Math.abs(intent.leanTarget || 0) < 0.12 && Math.abs(turn) < OVER.on) w.far = 0; // he has stood up: now he rides on the other way round
-  const across = Math.abs(b.slide); w.angle = intent.turn === undefined || !w.side && !w.far ? 0 : w.far ? Math.PI - across : across;
+  const across = Math.abs(b.slide); w.angle = intent.turn === undefined || !w.side && !w.far ? 0 : w.far ? PI - across : across;
   let lean = overEdge(w, intent); if (w.far) intent = { ...intent, leanTarget: lean };
   // Rolling backwards in the turn with his hand down, shoulders turned back break the board loose again.
-  if (w.far && !w.round && turn * lean > 0 && Math.abs(turn) > OVER.on && Math.abs(lean) > 0.2 && across < LOOSE[0] + LOOSE[1] && !w.left) {
+  if (w.far && !w.round && turn * lean > 0 && Math.abs(turn) > OVER.on && Math.abs(lean) > 0.2 && (!w.side || across < LOOSE[0] + LOOSE[1]) && !w.left) {
     w.side = lean > 0 ? 1 : -1; w.since = 0; w.kick = Math.min(1, Math.abs(turn) / 4); w.left = KICK;
   }
+  if (w.angle && Math.abs(lean) > 0.2) intent = { ...intent, edge: lean > 0 ? 1 : -1 }; // the side his hand is on
   if (w.side) w.last = w.side; else if (Math.abs(b.slide) > 0.25) w.last = b.slide > 0 ? 1 : -1; else if (Math.abs(lean) > 0.1) w.last = lean > 0 ? 1 : -1;
   // In a plain carve the thumb goes straight to the body.
   if (!w.side && Math.abs(b.slide) <= 0.2 && !(w.since < 60 && Math.abs(r.balanceErr) > 0.3)) return intent;
-  // His shoulders still going with the slide as the board comes square, he goes on round into a 180 at that pace. Turning them back before it is square catches it.
-  if (w.side && !w.round && !w.left && turn * w.side > OVER.on && r.hold * w.side > OVER.at && b.slide * w.side > OVER.slide) { goRound(w, w.side, b.slide, b.fakie); w.led = 1; }
+  // His shoulders still going with the slide as the board comes square, he goes on round into a 180 at that pace. Turning them back before it is square catches it. While the board still swings the other way (`still`, rad/s) he waits: throwing his weight across then, he fell.
+  if (w.side && !w.round && !w.left && turn * w.side > OVER.on && r.hold * w.side > OVER.at && b.slide * w.side > OVER.slide && rate * w.side > -OVER.still) { goRound(w, w.side, b.slide, b.fakie); w.led = 1; }
   if (w.led && w.round && !(turn * w.round > OVER.on)) { // his shoulders stop: from here on he holds it at this angle, on whichever side of square
     const past = end !== w.end, on = turn * w.round > -OVER.on; if (past) w.side = w.last = -w.round;
     if (past || on) { r.hold = b.slide + (on ? rate * OVER.swing : 0); r.holding = 1; } w.round = 0; w.since = 60; // the board swings on a little before he has it
