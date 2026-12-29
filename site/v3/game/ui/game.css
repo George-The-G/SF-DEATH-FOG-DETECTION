@@ -46,6 +46,9 @@
 .df-card span { color: var(--ui-soft); font-size: var(--ui-t2); font-weight: 400; line-height: 1.25; }
 .df-card small { color: var(--ui-warn); font-size: var(--ui-t2); }
 .df-sw { display: inline-block; width: 9px; height: 9px; border-radius: var(--ui-round); margin-right: 7px; }
+.df-cards.tight { display: flex; flex-wrap: wrap; gap: 0 22px; border-top: 1px solid var(--ui-line); }
+.df-cards.tight .df-card { flex: none; justify-content: center; border-top: 0; }
+.df-cards.tight .df-card.sel { box-shadow: none; }
 .df-card.sel { box-shadow: inset 0 2px var(--ui-ink); }
 .df-card.sel b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .df-btn { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 10px 14px; min-height: 48px; font-size: var(--ui-t3); font-weight: 600; box-shadow: var(--ui-ring); }
@@ -403,6 +406,7 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-bench-draw [data-part].on { opacity: 1; }
 .df-bench-draw .fill { fill: rgb(var(--ui-deep)); stroke-width: 2.5; }
 .df-bench-draw .on .fill { fill: var(--ui-ink); }
+.df-bench-draw .pad { stroke: var(--ui-soft); stroke-linecap: butt; }
 .df-bench-draw .axis { stroke-width: 1.5; stroke-dasharray: 5 5; }
 .df-bench-draw .dot { fill: rgb(var(--ui-deep)); }
 .df-bench-sums { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 0 10px; min-height: 58px; }
@@ -421,6 +425,8 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-bench-set input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -11.5px; border: 0; border-radius: 50%; background: var(--ui-ink); }
 .df-bench-set input::-moz-range-track { height: 3px; background: rgba(255, 255, 255, .6); }
 .df-bench-set input::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--ui-ink); }
+.df-bench-set.lb label { display: flex; align-items: baseline; justify-content: center; gap: 6px; font-size: var(--ui-t3); }
+.df-bench-set.lb input { width: 4ch; height: var(--ui-tap); padding: 0; text-align: right; font: 600 var(--ui-t5) var(--ui-font); color: var(--ui-ink); border: 0; border-bottom: 1.5px solid var(--ui-line); border-radius: 0; user-select: text; -webkit-user-select: text; }
 .df-bench-circle svg { height: 150px; }
 .df-bench-circle .now { stroke-width: 4; } .df-bench-circle .was { stroke-width: 2; stroke-dasharray: 4 6; opacity: .7; } .df-bench-circle .axis { stroke-width: 1.5; }
 .df-bench-circle text { fill: var(--ui-soft); stroke: none; font-size: 13px; }

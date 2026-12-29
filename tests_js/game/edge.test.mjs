@@ -1,7 +1,10 @@
 /* What edges a level's road (world/edge.js): curbs, marker posts and turnouts. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { makeRoute } from '../../site/v3/game/core/routes.js';
+import { readyLevel } from '../../site/v3/game/world/level.js';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
 import { createEdge, clearTurnouts, CURB_LAT, POST_OUT } from '../../site/v3/game/world/edge.js';
 
@@ -39,4 +42,20 @@ test('no tree is left in a turnout, and those elsewhere stay', () => {
   w.along(e, from + (wide.length - 1) * step / 2, side * (g.edgeHalfW[e] + 1.5), P); w.along(e, from, -side * (g.edgeHalfW[e] + 60), Q);
   const S = { n: 2, x: new Float32Array([P.x, Q.x]), z: new Float32Array([P.z, Q.z]), rgb: new Uint8Array([1, 2, 3, 4, 5, 6]) }, out = clearTurnouts(S, w);
   assert.equal(out.n, 1); assert.deepEqual([...out.rgb], [4, 5, 6]);
+});
+
+/// m from a place to the outline of a parked car.
+const toCar = (c, x, z) => { const u = (x - c.x) * Math.cos(c.h) + (z - c.z) * Math.sin(c.h), v = (z - c.z) * Math.cos(c.h) - (x - c.x) * Math.sin(c.h); return Math.hypot(Math.max(0, Math.abs(u) - c.halfL), Math.max(0, Math.abs(v) - c.halfW)); };
+
+test('a curb stops before a parked car and goes on behind it', () => {
+  const [e, side, a, b] = data.edge.curbs.toSorted((p, q) => q[3] - q[2] - p[3] + p[2])[0], w = createWorld(data), P = {}; w.along(e, (a + b) / 2, side * (g.edgeHalfW[e] + 1.2), P);
+  const car = { x: P.x, z: P.z, h: Math.atan2(P.tz, P.tx), halfL: 2.2, halfW: 0.9 }, whole = make({ ...data.edge, curbs: [[e, side, a, b, 15]] }).w.edge.curbs; assert.equal(whole.length, 1);
+  w.endZones = [{ cars: [car] }]; createEdge(w, { ...data.edge, curbs: [[e, side, a, b, 15]] }); assert.equal(w.edge.curbs.length, 2);
+  for (const l of w.edge.curbs) { assert.ok(l.length > 1); for (const p of l) assert.ok(toCar(car, p.x, p.z) >= 1.5); }
+  w.along(e, (a + b) / 2, side * (g.edgeHalfW[e] + CURB_LAT + 0.02), P); assert.equal(w.meet(P.x, P.z, 0.35, {}, P.y, 0).hits, 0, 'nor does it stop anybody there');
+});
+
+for (const { id } of JSON.parse(await readFile(new URL('../../site/v3/game/tracks/catalog.json', import.meta.url), 'utf8')).tracks.filter((t) => existsSync(new URL(`../../site/v3/game/tracks/${t.id}/edge.json`, import.meta.url)))) test(`${id}: no post or curb stands in or against a parked car`, async () => {
+  const d = await loadWorld({ base: BASE, dataDir: `game/tracks/${id}/`, buildings: null, read }); d.routes = d.routes.map(makeRoute); const { world: w } = readyLevel({ createWorld }, d), cars = w.endZones.flatMap((q) => q.cars);
+  assert.ok(cars.length && w.edge.posts.length); for (const p of [...w.edge.posts, ...w.edge.curbs.flat()]) for (const c of cars) assert.ok(toCar(c, p.x, p.z) >= 1.5, `${p.x}, ${p.z}`);
 });

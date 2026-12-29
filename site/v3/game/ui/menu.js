@@ -129,11 +129,11 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   };
   const howBtn = () => `<button type="button" class="df-btn ghost" data-a="how">${icon('help')}<span>Help</span></button>`;
   let quitLabel = 'Main menu', againLabel = 'Again', custom = null; // custom: the panel another file put up with showPanel
-  /* sections = [{ title, kind, sel, cards: [{ id, name, blurb, color, note }] }], or in place of cards slide: { id, lo, hi, min, max, step, value, words(v) } with onSlide(id, v); buttons = [{ id, label, primary, ghost }]. onPick(kind, id), onButton(id), onBack() */
+  /* sections = [{ title, kind, sel, tight: names only, in rows, cards: [{ id, name, blurb, color, note }] }], or in place of cards slide: { id, lo, hi, min, max, step, value, words(v) } with onSlide(id, v); buttons = [{ id, label, primary, ghost }]. onPick(kind, id), onButton(id), onBack() */
   const panel = (p, focus) => {
     custom = p;
     open('panel', (p.logo ? '<h1 class="df-logo">Death Fog</h1>' : `<h2 class="df-head">${esc(p.head)}</h2>`) + (p.tag ? `<p class="df-tag">${esc(p.tag)}</p>` : '') +
-      (p.sections || []).map((s) => `${s.title ? `<h2>${esc(s.title)}</h2>` : ''}${s.slide ? slideRow(s) : `<div class="df-cards">${cards(s.cards, s.sel, `pick="${esc(s.kind)}" data-id`)}</div>`}`).join('') +
+      (p.sections || []).map((s) => `${s.title ? `<h2>${esc(s.title)}</h2>` : ''}${s.slide ? slideRow(s) : `<div class="df-cards${s.tight ? ' tight' : ''}">${cards(s.cards, s.sel, `pick="${esc(s.kind)}" data-id`)}</div>`}`).join('') +
       (p.wheels ? '' : settings(p)) + `<div class="${p.wheels ? 'df-acts' : 'df-foot'}">${(p.buttons || []).map((b) => `${b.id === 'quit' && p.wheels && tidy ? onlineBtn() + nameBtn() : ''}<button type="button" class="df-btn${b.primary ? ' primary' : ''}" data-custom="${esc(b.id)}">${icon(b.icon)}<span>${esc(b.label)}</span></button>`).join('')}</div>` +
       (p.wheels ? settings(p) : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
   };

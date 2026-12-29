@@ -35,7 +35,7 @@ export const SHOWS = {
 /* where the camera stands: how much of the window's free height the picture is (m), the height looked at, the first turn round him (rad, 0 = ahead of him) and up, and how wide it has to be beside that height */
 const VIEWS = {
   look: { tall: 2.5, at: 1.05, yaw: 0.5, up: 0.1, wide: 0.36 }, skater: { tall: 2.5, at: 0.8, yaw: 0.5, up: 0.2, wide: 0.62 }, whole: { tall: 2.6, at: 0.9, yaw: 0.9, up: 0.16, wide: 0.62 }, feet: { tall: 1.25, at: 0.32, yaw: 0.85, up: 0.5, wide: 0.8 },
-  board: { tall: 0.6, at: 0, yaw: 1.05, up: 0.42, wide: 1.75 }, deck: { tall: 0.6, at: 0, yaw: 1.2, up: 0.75, wide: 1.75 }, wheels: { tall: 0.5, at: -0.05, yaw: 1.15, up: 0.12, wide: 1.95 },
+  board: { tall: 0.6, at: 0, yaw: 1.05, up: 0.42, wide: 1.75 }, deck: { tall: 0.6, at: 0, yaw: 1.2, up: 0.32, wide: 1.75 }, wheels: { tall: 0.5, at: -0.05, yaw: 1.15, up: 0.12, wide: 1.95 },
   trucks: { tall: 0.27, at: -0.05, yaw: 0.75, up: -0.32, wide: 1.1, near: true }, bushings: { tall: 0.17, at: -0.045, yaw: 0.8, up: -0.3, wide: 1.1, near: true },
 };
 const FOV = 30, HOVER = 0.42, ease = (x) => x * x * (3 - 2 * x);
@@ -100,7 +100,7 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
   let shown = ''; const api = {
     bench: null,
     /// Which tab is open.
-    show(id) { tab = id; key = null; list = ['mix']; body = null; cut = true; tip = 0; ents.clear(); if (board) board.group.visible = shade.visible = id === 'board'; shown = ''; aim(); },
+    show(id) { tab = id; key = null; list = ['mix']; body = null; cut = true; tip = 0; ents.clear(); if (board) board.group.visible = shade.visible = id === 'board'; api.bench = null; shown = ''; aim(); },
     /// The row of the Skater tab that is being set, or null for a bit of everything. He goes over to its moves from where he is.
     demo(k) { if (tab !== 'skater' || k === key || (k && !SHOWS[k])) return; key = k; list = k ? SHOWS[k].moves : ['mix']; start(); aim(); },
     get doing() { if (tab !== 'skater' || !key || !body) return ''; const m = move(); return m.say + (m.free ? `, ${Math.round(body.s.speed / 0.44704)} mph` : ''); },

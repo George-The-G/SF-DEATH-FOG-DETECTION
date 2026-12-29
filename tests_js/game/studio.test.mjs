@@ -5,7 +5,7 @@ import { MOVES, SHOWS, boardShown } from '../../site/v3/game/open/studio.js';
 import { TABS, FRESH, rideOf, styleOf } from '../../site/v3/game/open/gear.js';
 import { createMe } from '../../site/v3/game/open/me.js';
 import { createBody, dress } from '../../site/v3/game/skater/player2.js';
-import { freshBuild, facts } from '../../site/v3/game/skater/workshop.js';
+import { freshBuild, facts, heightOf, EIGHTH } from '../../site/v3/game/skater/workshop.js';
 import { BTN, STATE } from '../../site/v3/game/core/const.js';
 
 let THREE = null;
@@ -42,8 +42,8 @@ test('the board that is shown is the one that is ridden', () => {
 test('hovering, the axles are where they were measured, and leaning keeps the wheels level and steers them', { skip: THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)' }, async () => {
   const { createBoard } = await import('../../site/v3/game/render/board.js'), b = createBoard(THREE), paint = { deck: 1, wheels: 2, trucks: 3 }, phi = 0.17;
   for (const shape of ['none', 'single', 'double']) {
-    const build = freshBuild(shape), { hw } = facts(build); build.front.riser = 6; assert.ok(b.set(build, paint)); assert.ok(!b.set(build, paint), 'not made again for nothing'); assert.ok(Math.abs(b.end('front') - hw.lf) < 1e-9 && Math.abs(b.end('rear') + hw.lr) < 1e-9);
-    b.lean(phi); b.group.updateMatrixWorld(true); const turns = b.group.children.filter((o) => !o.isMesh); assert.equal(turns.length, 2);
+    const build = freshBuild(shape); build.front.riser = 4; const { hw } = facts(build); assert.ok(b.set(build, paint)); assert.ok(!b.set(build, paint), 'not made again for nothing'); assert.ok(Math.abs(b.end('front') - hw.lf) < 1e-9 && Math.abs(b.end('rear') + hw.lr) < 1e-9);
+    b.lean(phi); b.group.updateMatrixWorld(true); const turns = b.group.children.filter((o) => !o.isMesh); assert.equal(turns.length, 2); assert.ok(Math.abs(heightOf(build.front) + 4 * EIGHTH - hw.front.rideHeight * 1000) < 0.02, 'half an inch of riser');
     for (const o of turns) { const front = o.position.x > 0, axle = new THREE.Vector3(0, 0, 1).transformDirection(o.matrixWorld), want = Math.sin(phi) * Math.tan((build[front ? 'front' : 'rear'].angle * Math.PI) / 180); assert.ok(Math.abs(axle.y) < 1e-6); assert.ok(Math.abs(axle.x / axle.z - (front ? -want : want)) < 1e-6); }
     b.group.traverse((o) => { if (o.isMesh) assert.ok(o.geometry.attributes.position.array.every(Number.isFinite)); });
   } b.dispose(); assert.equal(b.group.children.length, 0);

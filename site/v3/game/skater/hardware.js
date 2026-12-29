@@ -49,6 +49,8 @@ export function duroModulus(duroA) {
   return 1 + x + x2 * 0.5 + x2 * x / 6 + x2 * x2 / 24 + x2 * x2 * x / 120;
 }
 
+const PACE = 4.5; // rad/s
+
 /** How much stiffer a bushing of this outer diameter (m) is than one of BUSHING_D: a ring bent about a line across it, (D^4 - bore^4). 1 where no diameter is given. */
 export const BUSHING_D = 0.024;
 const BORE = 0.0095;
@@ -86,8 +88,10 @@ export function compileBushings(truck) {
 
   const reb = clamp(0.6 * (bs.rebound ?? 0.65) + 0.4 * (rs.rebound ?? 0.65), 0.1, 0.98);
   // High rebound = lower hysteresis energy loss on return (lively snap back); dead urethane = high damping both ways
-  const dampComp = (2.2 + 0.022 * k1) * (1.25 - 0.55 * reb);
-  const dampRet = (1.8 + 0.018 * k1) * (1.45 - 1.05 * reb);
+  // A board from the workshop loses what its urethane really loses: a share of the stiffness, spread over the pace of a turn (a lean over and back in about 1.4 s) [ASSUMED pace].
+  const lost = truck.lossy ? 1 + k1 * lossOf(reb) / PACE : 0;
+  const dampComp = lost || (2.2 + 0.022 * k1) * (1.25 - 0.55 * reb);
+  const dampRet = lost || (1.8 + 0.018 * k1) * (1.45 - 1.05 * reb);
   const maxLeanDeg = Math.min(truck.maxLeanDeg ?? 22, reach(bs, sBs), reach(rs, sRs));
   return { k1, k3, dampComp, dampRet, rebound: reb, maxLeanRad: maxLeanDeg * DEG };
 }

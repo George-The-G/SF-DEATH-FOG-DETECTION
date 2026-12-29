@@ -2,7 +2,7 @@
    view in open/bench.js, given their width. In the street a board is a few boxes (kit.js); this one is made only while it is on show.
      b = createBoard(THREE); b.set(build, { deck, wheels, trucks }) as often as you like, it is made again only when something changed; b.lean(rad) tips the deck over and the axles steer as they would
    b.group: nose to +x, up +y, metres, 0 at the middle of the deck. b.end(e): how far ahead the axle of the 'front' or 'rear' truck is. Drawing only. */
-import { facts } from '../skater/workshop.js';
+import { EIGHTH, facts } from '../skater/workshop.js';
 
 const MM = 0.001, HOLE = 12.7, BOLTS = [0, 54], GRIP = 0x20242c, STEEL = 0xb9c0c9, DARK = 0x15181e, CORE = 0x2b3038;
 /* a ring of rubber: how wide it is at the end by the hanger, in the middle and at the washer */
@@ -44,13 +44,13 @@ export function createBoard(THREE) {
     const IN = 25.4, L = (b.length * IN) / 2, W = (b.width * IN) / 2, bolt = (e) => 1000 * (e === 'front' ? hw.lf : hw.lr) - 1000 * hw[e].dxAxle, flat = Math.min(L - 45, Math.max(bolt('front'), bolt('rear')) + BOLTS[1] + 16);
     add(group, deckShape(b, L, W, flat, -5.5, 5.5, 0), mat(c.deck)); add(group, deckShape(b, L, W, flat, 5.6, 6.6, 3), mat(GRIP, 2));
     for (const e of ['front', 'rear']) {
-      const t = b[e], m = hw[e], dir = e === 'front' ? 1 : -1, x0 = dir * bolt(e), a = (t.angle * Math.PI) / 180, s = Math.sin(a), k = Math.cos(a), P = (x, y, z = 0) => [x0 + dir * x, -5.5 - y, z], tall = t.tall === 'tall' ? 17 : 14;
-      const hub = [26 + t.kpb * s, t.riser + t.bpa + t.kpb * k], along = (n) => P(hub[0] + n * s, hub[1] + n * k), kp = [dir * s, -k, 0], axle = [m.dxAxle * 1000, m.rideHeight * 1000], cup = [hub[0] - 25 * k, hub[1] + 25 * s];
+      const t = b[e], pad = t.riser * EIGHTH, m = hw[e], dir = e === 'front' ? 1 : -1, x0 = dir * bolt(e), a = (t.angle * Math.PI) / 180, s = Math.sin(a), k = Math.cos(a), P = (x, y, z = 0) => [x0 + dir * x, -5.5 - y, z], tall = t.tall === 'tall' ? 17 : 14;
+      const hub = [26 + t.kpb * s, pad + t.bpa + t.kpb * k], along = (n) => P(hub[0] + n * s, hub[1] + n * k), kp = [dir * s, -k, 0], axle = [m.dxAxle * 1000, m.rideHeight * 1000], cup = [hub[0] - 25 * k, hub[1] + 25 * s];
       ends[e] = dir * 1000 * (e === 'front' ? hw.lf : hw.lr) * MM;
       // what is screwed to the deck: riser, plate, the seat of the kingpin, the cup of the pivot
-      if (t.riser > 0) block(group, ...P(27, t.riser / 2), 82, t.riser, 56, dark); block(group, ...P(27, t.riser + 3), 80, 6, 54, metal);
-      const seat = -(t.gap / 2 + tall + 3); rod(group, P(26 - 0.2 * t.kpb * s, t.riser + 4), along(seat), 17, 15, metal); rod(group, P(-3, t.riser + 5), P(cup[0] - 5 * k, cup[1] + 5 * s), 14, 9, metal);
-      const far = (h) => (h - (e === 'front' ? b.holesF : b.holesR)) * HOLE; for (const z of [-20.5, 20.5]) { for (const x of BOLTS) { rod(group, [x0 + dir * x, 6, z], [x0 + dir * x, 8, z], 4.6, 4, steel, 10); rod(group, P(x, t.riser + 5, z), P(x, t.riser + 12, z), 5, 5, steel, 6); } for (let h = 0; h < 4; h++) for (const x of BOLTS) if (far(h)) rod(group, [x0 + dir * (x + far(h)), -5.8, z], [x0 + dir * (x + far(h)), 7, z], 2.6, 2.6, dark, 8); } // the holes that are free
+      if (pad > 0) block(group, ...P(27, pad / 2), 82, pad, 56, dark); block(group, ...P(27, pad + 3), 80, 6, 54, metal);
+      const seat = -(t.gap / 2 + tall + 3); rod(group, P(26 - 0.2 * t.kpb * s, pad + 4), along(seat), 17, 15, metal); rod(group, P(-3, pad + 5), P(cup[0] - 5 * k, cup[1] + 5 * s), 14, 9, metal);
+      const far = (h) => (h - (e === 'front' ? b.holesF : b.holesR)) * HOLE; for (const z of [-20.5, 20.5]) { for (const x of BOLTS) { rod(group, [x0 + dir * x, 6, z], [x0 + dir * x, 8, z], 4.6, 4, steel, 10); rod(group, P(x, pad + 5, z), P(x, pad + 12, z), 5, 5, steel, 6); } for (let h = 0; h < 4; h++) for (const x of BOLTS) if (far(h)) rod(group, [x0 + dir * (x + far(h)), -5.8, z], [x0 + dir * (x + far(h)), 7, z], 2.6, 2.6, dark, 8); } // the holes that are free
       // the stack on the kingpin
       const foot = t.gap / 2 + tall + 9; rod(group, along(-t.kpb), along(foot + 3), 4.6, 4.6, steel); rod(group, along(foot - 6), along(foot), 8, 8, steel, 6);
       for (const [q, way] of [[t.bs, -1], [t.rs, 1]]) {

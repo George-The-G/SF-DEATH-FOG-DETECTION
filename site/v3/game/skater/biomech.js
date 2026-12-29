@@ -70,8 +70,8 @@ export const CATCH = { reach: [0.07, 0.14], pull: 500, trust: [5, 5] };
 // brake: s ahead he starts to stop the turn, half and full circle; fast: s more of it for a half one at 16 m/s, or the board runs on; shove: m of pressure off his middle; look: rad he looks ahead; wait: rad of the old lean from which he holds it back [ASSUMED, the best of 24 tried]
 export const ROUND = { brake: [0.35, 0], fast: 0.6, shove: 0.4, look: 2.4, wait: 0.15 };
 const ARC = 0.5;         // share of the way his legs take up the push of that arc each tick, about 30 ms [ASSUMED]
-/** A kick. turn: Nm his back foot turns the board with, against his hips; out: m he shoves it out from under himself with a full one [ASSUMED]. */
-export const KICK = { turn: 75, out: 0.14 };
+/** A kick. turn: Nm his back foot turns the board with, against his hips; out: m he shoves it out from under himself with a full one. soft: share of his weight he sinks to a stop with afterwards, unless he is nearly as low as he can go. deep: share it may take to stop there before he drops no faster [ASSUMED]. */
+export const KICK = { turn: 110, out: 0.14, soft: 0.15, deep: 0.1 };
 const FOOT_GRIP = 0.20;  // m, half his stance times the griptape's friction: yaw couple his feet can pass on per newton of weight
 
 /** His trunk, head and arms as a weight on his hips: kg*m^2 about them; how fast he brings it back to the pose he holds, rad/s; how far it can swing, rad [ASSUMED]. */
@@ -113,6 +113,7 @@ export const AHEAD = {
   brake: [0.04, 1.16], // s he looks ahead at how much the wheels are about to brake, and the share of the lean he takes up early, with full skill
   cross: [1.6, 1], // g of lean he aims for while he crosses over for a slide, and how much less for every rad/s he is moving: he arrives slowly, before the board has left
   up: [0.35, 0.25],  // rad he may still lean when he starts letting the board come back, and over how much more he holds it back
+  rise: 7,          // rad/s2 he comes up out of the hill with at most while the board is still across: throwing himself up pressed the wheels, which braked harder and tipped him downhill
 };
 
 /** A stand-up check, when the thumb sets his body. Wound up against the board he can hold it nearly square to his way without it spinning on, and a square board
@@ -298,7 +299,7 @@ export function createBiomech(opts = {}) {
   /** Step one 60 Hz biomechanical tick from board state `bs`, mounted hardware `hw`, continuous `intent`, and `env`. */
   function step(bs, hw, intent = ZERO_INTENT, env = {}) {
     const m = cfg.mass;
-    const massScale = clamp(m / 90.7, 0.65, 1.35);
+    const massScale = Math.max(m / 90.7, 0.65); // no upper end: whoever weighs more has the muscles for it (George, 2026-12-29)
     const str = clamp(cfg.strength * (0.65 + 0.35 * s.energy), 0.35, 2.2);
     const leanRaw = clamp(intent.leanTarget ?? 0, -1, 1);
     s.leanFilt += (leanRaw - s.leanFilt) * 0.18;
@@ -335,10 +336,11 @@ export function createBiomech(opts = {}) {
     const hDes = clamp(hDesBase - unweightDip, RIDER_BODY.hMin, RIDER_BODY.hMax);
     const wnV = 8.0 + 7.0 * kickIn;
     let azCmd = wnV * wnV * (hDes - s.hCom) - (2 * 0.88 * wnV) * s.hComV;
-    // Active knee-tuck snap on kick entry: physically unweights board down to ~0.35-0.45 g for ~140 ms (feet stay planted!)
-    if (kickIn > 0.18 && !sliding && s.hCom > RIDER_BODY.hMin + 0.04) {
-      azCmd = Math.min(azCmd, -gEff * clamp(0.28 + 0.30 * kickIn, 0, 0.60));
-    }
+    // The kick: he pulls his knees up and is light (feet stay on the board). He drops only as fast as he can still stop gently above his lowest crouch: `stop` is what that takes.
+    // Afterwards he stays low and light until the board has come round. Catching himself hard pressed the wheels with 1.6 times his weight: they gripped, threw him out of the turn, and the light tail whipped round past him. This holds too when the light wheels already slip.
+    const stop = s.hComV < 0 ? s.hComV * s.hComV / (2 * Math.max(0.01, s.hCom - RIDER_BODY.hMin)) : 0, comes = intent.wish && !kickIn && absSlide < 0.7;
+    if (kickIn > 0 && !sliding && stop < KICK.deep * gEff && s.hCom > RIDER_BODY.hMin + 0.01) azCmd = Math.min(azCmd, -gEff * clamp(0.28 + 0.30 * kickIn, 0, 0.60));
+    else if (s.hComV < 0 && !intent.round && (comes || kickIn > 0)) azCmd = Math.min(azCmd, Math.max(gEff * KICK.soft, stop));
     const minLoadFrac = 0.78 - 0.50 * clamp(kickIn * 1.4, 0, 1);
     // His middle swings on an arc over the board. Coming up out of a lean and over to the other side it goes over the top, and at the top he is light, the
     // lighter the quicker he crosses; caught on the other side he is heavy. That is what a short carve the other way does for a slide.
@@ -525,7 +527,7 @@ export function createBiomech(opts = {}) {
     const lonDes = clamp(s.lonFelt + (intent.looks ? AHEAD.brake[1] : HILL.ready) * cfg.skill * (soonLon - s.lonFelt) + 0.3 * clamp(intent.leanBack ?? 0, -1, 1) + xCopDes * alongLon / hEff, -maxLeanLim, 0.35);
     const wnLon = (QUICK.back[0] + QUICK.back[1] * cfg.skill) * (1 - HILL.easy[1] * grip);
     const lonFree = (m * gEff * hEff * sin(s.thetaLon) - m * brakeA * hEff * cos(s.thetaLon) + handLonT) / iPend;
-    const lonWant = clamp(wnLon * wnLon * (lonDes - s.thetaLon) - (1.9 * grip + QUICK.back[2] * (1 - grip)) * wnLon * s.thetaLonV, -14, 14), needLon = (lonWant - lonFree) * iPend;
+    const lonWant = clamp(wnLon * wnLon * (lonDes - s.thetaLon) - (1.9 * grip + QUICK.back[2] * (1 - grip)) * wnLon * s.thetaLonV, -14, intent.looks && !intent.wish && absSlide > 0.3 ? AHEAD.rise : 14), needLon = (lonWant - lonFree) * iPend;
 
     // 5c. What his feet, hips and waist make of it. Along the board he shifts the load from leg to leg, which takes a moment, and across it he has the
     // width of his feet and his ankles. A shove on one foot that is to turn the board tips him as well, and his hips have to make up for it.
