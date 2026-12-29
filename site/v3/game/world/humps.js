@@ -7,7 +7,6 @@
    Nobody is thrown by a rule: the street has a bump there, and what it does to a rider is his own physics (skater/rider.js, sim/body.js).
    world.humps exists only where createHumps() was called; call it before createParking(), so that parked cars stand on them. */
 export const HUMP = 0, CUSHION = 1, TABLE = 2;
-export const HUMPS_ID = '-humps';                       // at the end of session.worldId: the same ride goes another way there
 export const GUTTER = 0.3, GAP = 0.5, SIDE = 0.3, RAMP = 1.8, MIDDLE = 1.9; // m: it runs out to nothing over this much at the kerb; free street between two pieces of a cushion, and how long their sloping sides are; a table's ramp; how wide a cushion's inner pieces are
 const TOE = 1.1765;                                     // how much longer the soft ends make it
 const CELL = 32, ON = 8, LEVEL = 2, OFF = 1;            // m: look-up squares; how far beside our street's middle one may be listed; how far above or below it still counts; free street kept up to a junction

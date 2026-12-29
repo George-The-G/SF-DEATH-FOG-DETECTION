@@ -128,7 +128,7 @@ def main(work, box, smooth=False, heights=None):
         for e in edges:
             c = ends[old_of[e["a"]], old_of[e["b"]]]; mid = R.at_arc(e["xy"], R.arc_len(e["xy"]), np.array([R.arc_len(e["xy"])[-1] / 2]))[0]
             twin[id(e)] = min(c, key=lambda i: shapely.LineString(pts[i][:, :2]).distance(shapely.Point(mid)))
-        at = {n: tuple(p) for n, p in pos.items()}; st = real(edges, pos, path, walls, box, **k); wider(edges); give_way(edges, hard); no_steps(edges, height_of, lambda e: float(A["edgeHalfW"][twin[id(e)]]) * .01); touched.update(n for n in ids if np.hypot(pos[n][0] - at[n][0], pos[n][1] - at[n][1]) > .005); touched.update(n for e in edges if smooth or e.get("curb") for n in (e["a"], e["b"])); return st
+        at = {n: tuple(p) for n, p in pos.items()}; st = real(edges, pos, path, walls, box, **k); wider(edges); give_way(edges, hard); no_steps(edges, height_of, lambda e: float(A["edgeHalfW"][twin[id(e)]]) * .01); touched.update(n for n in ids if np.hypot(pos[n][0] - at[n][0], pos[n][1] - at[n][1]) > .005); touched.update(n for e in edges if smooth or e.get("curb") or laser and not A["edgeFlags"][twin[id(e)]] & 3 for n in (e["a"], e["b"])); return st
 
     def height_of(e, share):
         q = pts[twin[id(e)]]; arc = R.arc_len(q[:, :2]); return np.interp(share * arc[-1], arc, q[:, 2])

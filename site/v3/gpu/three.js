@@ -9,3 +9,5 @@ export class WebGLRenderTarget extends W.RenderTarget { constructor(w, h, o) { s
 export class WebGL3DRenderTarget extends W.RenderTarget3D {}
 /// A target with several pictures: the older three.js has them as an array in `texture`.
 export class WebGLMultipleRenderTargets extends W.RenderTarget { constructor(w, h, n, o) { super(w, h, { ...o, count: n }); this.isWebGLMultipleRenderTargets = true; this.textures.forEach((t, i) => { this.textures[0][i] = t; }); } }
+/// Three's new renderer cannot make the smaller sizes of a 3D texture. The clouds' noise asks for them but is read with LinearFilter, where WebGL never looks at them: nothing is lost.
+export class Data3DTexture extends W.Data3DTexture { get generateMipmaps() { return false; } set generateMipmaps(v) { void v; } }
