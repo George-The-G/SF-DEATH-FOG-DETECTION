@@ -5,8 +5,8 @@ where: Playground only, the whole city
 date: 2026-12-29
 status: open
 how: Sidewalks are part of the ground you ride, in the same shape as they are drawn. They roll like the street and stand a curb higher. The city's own list of driveways and corner ramps says where the curb goes down; there the pavement slopes up behind it. One set of rules for the whole city, no street is edited by hand.
-good: Along a sidewalk you keep your speed, where it used to be as slow as grass. You drop off a curb without losing speed and roll up at any of 148,892 driveways and corner ramps in their real places.
-bad: Every sidewalk is 3 m wide, though the city's list says 3.7 m for the middle one. The curb is a step, so riding straight into one costs speed. No stairs yet. More triangles near the camera.
+good: Along a sidewalk you keep your speed, where it used to be as slow as grass. You drop off a curb without losing speed and roll up at any of 148,892 driveways and corner ramps in their real places. 1,199 public stairways climb the hills where the open map has them; you can roll down their steps, which rattles you to a steady speed.
+bad: Every sidewalk is 3 m wide, though the city's list says 3.7 m for the middle one. The curb is a step, so riding straight into one costs speed. Stairs have no handrails, and short sets of steps in plazas are missing, because the hill's heights are too coarse for them. More triangles near the camera.
 score: Ridden and drawn sidewalk agree within 6 mm in 90 % of 7,301 places, against 110 mm before. Not timed on a phone yet.
 looks: George has not seen it yet.
 decision: George, 2026-12-29: sidewalk skating is notorious in San Francisco and should work smoothly; rules for sidewalks and driveways, so that the whole city can be skated, and stairs.
@@ -27,6 +27,14 @@ decision: George, 2026-12-29: sidewalk skating is notorious in San Francisco and
 
 Mountain roads have no sidewalks and stay as they are. Without the file the city is as before.
 
+**Stairways.** `site/v3/game/world/stairs.js` for riding, `game/render/stairs.js` for drawing; places from the open map (`highway=steps`, 2,703 ways; 2,365 outdoors and public), written by `tools/game/stairs.py` (36 kB). Rules:
+1. A stairway never goes down on its way up. Wherever the hill has risen by 0.16 m there is a step; a flat part becomes a landing.
+2. It ends on the sidewalk, or where the street begins, and lies on the higher edge of a slope to the side.
+3. Left out: what stands in a house, runs along a street, gains less than 0.32 m, is steeper than 0.85 or more than 3 m off the ground. 1,199 stay, with 33,724 steps.
+4. The board rolls over the noses. That costs 1 m/s² and 0.4 of the speed each second, so on 30 % he settles at about 4 to 6 m/s. In the air it costs nothing. Riding up, he stops after a meter or two. Nobody falls by rolling. An agent's choice that George can change.
+
+Vulcan Stairway comes out with 240 steps; the open map counts 219.
+
 **Rides** (simulated, realistic skater, a flat block):
 
 | | Before | Now |
@@ -36,4 +44,4 @@ Mountain roads have no sidewalks and stay as they are. Without the file the city
 | Straight up a driveway at 4.0 m/s | not there | 3.8 m/s |
 | Off a curb at 7.0 m/s | not there | 7.1 m/s |
 
-**Open.** Real sidewalk widths (`4g86-grxu`: known for 10,337 of 16,174 street pieces) would move poles, trees and house fronts. Public stairways: 2,703 in the open map, some of them indoors. Moving cars and buses at curbs were not looked at. Triangles of the street tiles around the player: +39 % at low, +31 % at medium quality (63,000 and 123,000 more), no more drawing steps.
+**Open.** Real sidewalk widths (`4g86-grxu`: known for 10,337 of 16,174 street pieces) would move poles, trees and house fronts. Handrails; short sets of steps, front steps of houses. Moving cars and buses at curbs were not looked at. Triangles of the street tiles around the player: +39 % at low, +31 % at medium quality (63,000 and 123,000 more), no more drawing steps.

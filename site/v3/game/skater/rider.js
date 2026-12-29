@@ -44,6 +44,7 @@ export const RIDER = {
   lost: 2.1, lostFor: 8,                              // risk (see slide.js) at which he is past saving, and for how many ticks
   wide0: 0.35, slow: 1.2, wall: 5, car: 4, drop: 9.5, safe: 150,   // m he takes up; m/s into a wall, from a car and on to the road that take him off the board; ticks in which cars pass through him after he got up
   kerb: [0.03, 0.9, 0.15, 0.9],         // up a kerb (m in a tick): m/s it costs straight into it, and of the speed; the most it pushes his knees in (m/s)
+  steps: [1, 0.4],                      // rolling over the noses of a stairway: m/s2 lost, and of the speed (1/s)
   rough: 1.6, press: [-8.8, 15], give: 0.5, follow: 1.3, // m/s2 lost off the road; the least and the most a bend in the road can add to his weight (m/s2), and how much of it the knees take up; how firmly he lines up with the street when the thumb asks for nothing (1/s)
   pivot: 2.7, ask: [0.7, 0.45], back: [-0.35, -0.15], whip: 4.4, holds: 7, lift: 0.3, rest: 12, // m/s below which he can pivot (faster, the trucks turn as tight as two wheels can hold); thumb to the side, and back, that begins one and that keeps it going; rad/s the board can be swung at, and m/s2 two wheels hold him to the side with; rad the nose comes up; ticks it stays down after half a turn
   axle: 0.27, tip: 0.3,                                // m from the middle to the back wheels; rad the board is tipped in a manual when it is in balance
@@ -225,6 +226,7 @@ export function createRider(course, opt0 = {}, make = createSlider) {
     m.gvy += (slope * s.speed - m.gvy) * 0.3; const top = y0 + m.hop + (m.vy - G * DT) * DT; m.vy -= G * DT; if (top <= s.y) { m.hop = 0; m.vy = m.gvy; } else m.hop = top - s.y;
     const up = clamp((m.gvy - was) / DT, RIDER.press[0], RIDER.press[1]); m.lift += (up - m.lift) * 0.5; if (m.move === MOVE.RIDE) { s.upV -= m.lift * RIDER.give * DT; s.up = clamp(s.up, -0.42, 0.2); }
     const u = course.look(s.x, s.z, s.h); if (!opt.rough && !(u.paved ?? u.onRoad) && s.speed > 0.1) { const k = Math.max(0, 1 - (RIDER.rough * DT) / s.speed); s.vx *= k; s.vz *= k; s.speed *= k; }
+    if (u.steps && s.speed > 0.1) { const k = Math.max(0, 1 - (RIDER.steps[0] / s.speed + RIDER.steps[1]) * DT); s.vx *= k; s.vz *= k; s.speed *= k; }
     if (m.hop > KNEES && (m.move === MOVE.RIDE || m.move === MOVE.MANUAL || m.move === MOVE.PIVOT)) { s.swing = 0; const h = m.hop, b = m.th > 0.05 && m.move === MOVE.MANUAL ? m.b : 0, slid = s.on; start(0); m.move = MOVE.AIR; m.popped = false; m.slid = slid; m.A = h; m.b = h + b; m.vA = m.vb = m.vy; note('jump', m.vy - m.gvy, 1); m.ground = s.y; m.hop = 0; m.off = 0; home(); if (!slid) m.spun = wrap(s.psi - s.h - (s.fakie ? PI : 0)); }
   }
 
