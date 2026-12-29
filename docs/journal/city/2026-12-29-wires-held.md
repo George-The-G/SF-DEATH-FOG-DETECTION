@@ -19,7 +19,7 @@
 | Streetcar track with a wire over it | 10 % | 99 % |
 | Poles on a street / in a wall | 144 / 23 | 0 / 0 |
 | Poles | 19,708 | 22,832; 3,392 are placed by rule 4, not measured |
-| Drawn within 300 m, the fullest of 600 places: poles, arms, line pieces | 225, 281, 2,105 | about 270, 220, 2,100; the limits are 400, 450, 5,000 |
+| Drawn within 300 m, the fullest of 600 places: poles, arms, line pieces | 225, 281, 2,105 | 257, 204, 2,067; the limits are 400, 450, 5,000 |
 | File | 0.61 MB | 0.64 MB, made in 6 seconds |
 
 - Beside street photos: on Market, Church and Judah the wires hang as in the photos. No wire over the cable car on Hyde, as in reality.
