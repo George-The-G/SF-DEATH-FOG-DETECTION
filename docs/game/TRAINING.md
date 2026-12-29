@@ -44,10 +44,12 @@ Not in it: recorded slides (`ryan.mjs`, `tools/physics-bench/`) and the tests `p
 
 ### How repeatable it is
 
-The same code, start, rounds, seed and mix give the identical file (`tests_js/game/training.test.mjs`). Measured 2026-12-29 on one machine with 4 cores and Node 22:
+The same code, start, rounds, seed and mix give the identical file (`tests_js/game/training.test.mjs`). Measured 2026-12-29 with Node 22:
 
 - **The trainer before that day can't be repeated.** It stopped by the clock, and the learning rate and balance weight followed the clock. Same start, seed 85, 40 seconds: 18 rounds once, 17 the next time, different weights. So the weights in the game up to then can't be made again exactly.
 - **With a fixed number of rounds** the same seed gives the identical file. A single ride does not depend on the rides before it (80 slides in both orders, all equal).
+- **The machine did not matter**: the same five rounds gave the identical file on a cloud machine with one core and in a Linux VM on a Windows PC with four. Other processors or Node versions are not tried.
+- **In pieces**: `PART=60` stops after 60 rounds, and the same command again goes on from there, to the identical file.
 - **The number of cores** no longer matters: results are added up in the order of their seeds. Before, 2, 3 and 4 cores gave different files.
 - **Any small change gives another skater.** One weight changed by 1e-9: other weights after 12 rounds, about as good.
 - **Seeds differ a lot.** Five trainings of 60 rounds from the same weights, each judged on the same 6,000 slides nobody practised on:
@@ -63,7 +65,23 @@ The same code, start, rounds, seed and mix give the identical file (`tests_js/ga
 
 The average of the five is no better than the start. One training alone could have been reported as a fifth fewer falls, or as a quarter more. The trainer's cost differed by less than 1.5 % between all of them.
 
-@@AB@@
+### Practice in corners, against straight practice
+
+Measured 2026-12-29: ten trainings of 120 rounds from the weights of 8329f0a1, seeds 1 to 5, each seed once with `straight` and once with `corners`, judged on the same 6,000 made-up slides. Falls in corners were named as the measure to improve before anyone looked.
+
+| | start | straight practice, average (range) | corner practice, average (range) | corners better in |
+|---|---|---|---|---|
+| corner, linked: would have fallen | 2.79 % | 2.59 % (2.26 to 2.76) | 2.53 % (2.43 to 2.69) | 4 of 5 |
+| corner, one slide: would have fallen | 0.40 % | 0.44 % (0.37 to 0.47) | 0.49 % (0.47 to 0.53) | 0 of 5 |
+| straight, linked: would have fallen | 2.69 % | 2.77 % (2.59 to 3.12) | 2.65 % (2.39 to 2.86) | 3 of 5 |
+| corner, linked: spirals after a knock | 3.02 % | 3.12 % (2.96 to 3.39) | 2.81 % (2.46 to 3.06) | 5 of 5 |
+
+- **It did not do what it was meant to do**, so by rule 5 it is not kept as an improvement and none of the ten goes into the game. The exam stayed closed.
+- He already rode corners he had never practised about as safely as straight slides. There was little to gain.
+- Spirals after a knock got rarer in all five, in linked slides in corners and in single straight slides. Nobody had named them beforehand, and among 19 measures one or two such rows can be luck. To claim it, name it first and train five new pairs.
+- Recorded slides (`tools/physics-bench/`, riders' slides ridden by the game's rider): speed lost is off by 2.6 on average after straight practice and 2.8 after corner practice, the widest angle by 10.2 and 10.5 degrees. The range of a single result is far wider than that, so they can't tell the two apart.
+
+Corners stay in the scores, because a later change of the physics could break them.
 
 ### What decides which version is used
 
