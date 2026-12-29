@@ -12,7 +12,7 @@ import { STAND, STAND_BYTES, STAND_FOR } from './stand_files.js';
 import { SETS } from './sets.js';
 import { readStand } from '../game/render/trees.js';
 import { buildRoads, parseRoads } from './laser_roads.js';
-import { FLAT, GABLE_U, GABLE_V, HIP, SHED_U, SHED_V, ROUND, SOLID, COLS, solidOf, wallsOf, parse, fetcher } from './laser_parts.js';
+import { FLAT, GABLE_U, GABLE_V, HIP, SHED_U, SHED_V, ROUND, SOLID, COLS, solidOf, wallsOf, rootsOf, parse, fetcher } from './laser_parts.js';
 export { COLS, solidOf, unpack, wallsOf, parse } from './laser_parts.js';
 
 const FINE = 750;                      // m: squares nearer to the camera than this get all their parts
@@ -182,7 +182,8 @@ export function together(mat, roof = false, solid = false) {
   return m;
 }
 
-function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false }) {
+/// ground(x, z): the lowest ground drawn at a place (world.foot); every wall then goes down into it. Without it they end at the measured foot, and dress() brings a material that takes them SINK deeper.
+function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false, ground = null }) {
   const G = shapes(THREE), group = new THREE.Group(), tiles = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), size = new THREE.Vector3();
   const lo = new THREE.Color(warm ? 0xb5a694 : 0x56647f), hi = new THREE.Color(warm ? 0xe8e3d8 : 0xaabcdf), col = new THREE.Color(), hips = [.2, .4, .6, .8, 1].map((k) => [k, G.hip(k)]);
   let wall = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: warm ? 0x050504 : 0x0b1224 }), slope = warm ? new THREE.MeshLambertMaterial({ color: 0x8f7a68, emissive: 0x040302 }) : wall, solid = new THREE.MeshLambertMaterial({ color: warm ? 0xf2eee6 : 0xffffff, emissive: warm ? 0x060605 : 0x0b1224 }); const matFar = wall.clone(); matFar.color.setScalar(farTint); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = matFar.polygonOffsetUnits = -1;
@@ -197,10 +198,11 @@ function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, t
   function meshes(P, { home, foot }) {
     const caps = { solid: [], solid_straight: [], round_solid: [], round_straight: [], round_small: [], round_plain: [] }, L = { ...Object.fromEntries(Object.keys(caps).map((k) => [k, []])), box: [], gable: [], shed: [], round: [], 0: [], 1: [], 2: [], 3: [], 4: [] }, tall = new Map(), H = Math.PI / 2;
     for (let k = 0; k < P.length; k += COLS) tall.set(P[k + 8], Math.max(tall.get(P[k + 8]) || 0, P[k + 5] + P[k + 6] / 2));
+    const roots = ground && rootsOf(P, foot, ground);
     for (let k = 0; k < P.length; k += COLS) {
-      const [x, z, an, w, d, h, r, t, id] = P.subarray(k, k + COLS), y = foot[id], put = (to, y0, a, W, hh, D) => L[to].push([x, y0, z, a, W, hh, D, id, tall.get(id)]), eaves = h + Math.min(0, r), up = Math.abs(r);
-      if (t >= SOLID) { const s = solidOf(t), small = Math.max(w, d) < 8, to = s.power > 5 ? (s.profile ? 'solid' : 'solid_straight') : s.profile ? (small ? 'round_small' : 'round_solid') : small ? 'round_plain' : 'round_straight'; put(to, y, an, w, h + r, d); caps[to].push([s.share, s.power, s.profile, h / (h + r)]); continue; }
-      put(t === ROUND ? 'round' : 'box', y, an, w, Math.max(.5, eaves), d); if (!up || t === ROUND) continue; const y0 = y + eaves - up / 2;
+      const [x, z, an, w, d, h, r, t, id] = P.subarray(k, k + COLS), y = foot[id], deep = roots ? roots[k / COLS] : 0, put = (to, y0, a, W, hh, D) => L[to].push([x, y0, z, a, W, hh, D, id, tall.get(id)]), eaves = h + Math.min(0, r), up = Math.abs(r);
+      if (t >= SOLID) { const s = solidOf(t), small = Math.max(w, d) < 8, to = s.power > 5 ? (s.profile ? 'solid' : 'solid_straight') : s.profile ? (small ? 'round_small' : 'round_solid') : small ? 'round_plain' : 'round_straight'; put(to, y - deep, an, w, h + r + deep, d); caps[to].push([s.share, s.power, s.profile, (h + deep) / (h + r + deep)]); continue; }
+      put(t === ROUND ? 'round' : 'box', y - deep, an, w, Math.max(.5, eaves) + deep, d); if (!up || t === ROUND) continue; const y0 = y + eaves - up / 2;
       if (t === GABLE_U) put('gable', y0, an, w, up, d); else if (t === GABLE_V) put('gable', y0, an + H, d, up, w);
       else if (t === SHED_U) put('shed', y0, r > 0 ? an : an + Math.PI, w, up, d); else if (t === SHED_V) put('shed', y0, r > 0 ? an + H : an - H, d, up, w);
       else if (t === HIP) { const long = w >= d, q = Math.min(4, Math.max(0, Math.round((long ? d / w : w / d) * 5) - 1)); put(q, y0, long ? an : an + H, long ? w : d, up, long ? d : w); }
