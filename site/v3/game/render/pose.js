@@ -292,7 +292,7 @@ export function createPose(style = {}) {
     const c1 = Math.cos(slide), over1 = bio ? bio.thetaLat * c1 - (bio.thetaLon || 0) * s : 0, along = bio ? (bio.thetaLon || 0) * c1 + bio.thetaLat * s : 0;
     want.tilt = bio ? clamp(over1 * lead * zs, -1.05, 1.05) : (next ? push + (next.push - push) * lead1 : push) * zs;
     want.xCop = bio ? clamp(bio.xCop + k * bio.hCom * Math.sin(along), -0.22, 0.22) : null;
-    want.sim = bio ? 1 - free.off : 0;
+    { const to = bio ? 1 - free.off : 0; want.on = !to || fresh ? to : Math.min(to, (want.on || 0) + dt / 0.3); want.sim = to; } // back from a push or a trick his weight comes over to the simulated one in 0.3 s, not in one frame
     if (want.sim) { // the middle of his weight, on the pendulum the physics leans: along the board to the front foot, up from the road, out over the toes
       const a = Math.sin(bio.thetaLat), b = Math.sin(bio.thetaLon), t = lead * zs; want.mid[0] = bio.hCom * (b * c1 + a * s); want.mid[1] = SOLE + bio.hCom * Math.sqrt(Math.max(0.05, 1 - a * a - b * b)); want.mid[2] = bio.hCom * (a * c1 - b * s) * t;
       const y = (x[PY] + x[CY]) / 2, c = Math.cos(y), n = Math.sin(y); want.swing[0] = want.sim * (bio.swingA * c + bio.swingS * t * n); want.swing[1] = want.sim * (bio.swingS * t * c - bio.swingA * n); // his trunk thrown to one side to save his balance
@@ -377,7 +377,7 @@ export function createPose(style = {}) {
     const steps = Math.max(1, Math.ceil(dt * 120)), h = dt / steps; for (let n = 0; n < steps; n++) for (let i = 0; i < N; i++) { const w = RATE[i] * S.quick * (i < AF ? 1 : 1 + 0.8 * want.catch + 0.35 * want.slim * want.flat + 0.5 * want.pole + 1.2 * flight.w); v[i] += ((goal[i] - x[i]) * w * w - 2 * 0.85 * w * v[i]) * h; x[i] += v[i] * h; }
     // sim2 only: after the springs, lower the hips until the legs reach the feet without over-stretching the knees
     judge(x, res1);
-    if (want.sim > 0.5) for (let n = 0; n < 3; n++) { let e = 0; for (let i = 0; i < 3; i++) { const d = want.mid[i] - com[i]; e = Math.max(e, Math.abs(d)); x[HX + i] += d * 1.25; } if (e < 0.002) break; judge(x, res1); } // what the springs left over: his hips carry his weight to exactly where the physics has it
+    if (want.sim > 0) for (let n = 0, w = ease(0, 1, want.on), c0 = com[0], c1 = com[1], c2 = com[2]; n < 3; n++) { let e = 0; for (let i = 0; i < 3; i++) { const from = i === 0 ? c0 : i === 1 ? c1 : c2, d = from + (want.mid[i] - from) * w - com[i]; e = Math.max(e, Math.abs(d)); x[HX + i] += d * 1.25; } if (e < 0.002) break; judge(x, res1); } // what the springs left over: his hips carry his weight to exactly where the physics has it
     if (bio && facts.short > 0.002) {
       for (let fix = 0; fix < 3 && facts.short > 0.002; fix++) {
         const drop = Math.min(0.08, facts.short * 0.65);

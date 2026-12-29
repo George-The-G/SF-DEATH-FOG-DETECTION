@@ -85,3 +85,20 @@ test('the full circle: SLIDE, TRICK and BOOST together in a slide bring him all 
   }
   assert.ok(full >= 0.4 * n, `${full} of ${n} all the way`);
 });
+
+test('after an ollie his hips come over to the simulated weight without a jump, and a swipe made in the air slides once he has taken up the landing', () => {
+  for (const dir of [1, -1]) {
+    const b = createBody(hill(), 'skater'), mem = { j: new Float32Array(51) }, pg = {}, still = { leanTarget: 0, heightTarget: 0.55, foreAftTarget: 0.14, twistTarget: 0, gloveIntent: 0, grabIntent: 0, kickUrgency: 0, push: 0 };
+    b.place(0, 0, 0, 8); let was = null, step = 0, flew = 0, slid = 0, down = 0;
+    for (let t = 0; t < 170; t++) {
+      const swiped = flew > 25; // a tenth of a second before the wheels are down
+      const it = swiped ? { ...still, leanTarget: 0.7 * dir, kickUrgency: down ? 0 : 0.9 } : still;
+      b.step({ steer: Math.round(it.leanTarget * 127), thr: 0, btn: (t > 20 && t < 40 ? BTN.JUMP : 0) | (swiped ? BTN.SLIDE : 0), intent: it }, {});
+      if (b.s.air > 0) flew++; else if (flew > 12) { down++; slid = Math.max(slid, b.s.slide * dir * DEG); }
+      Object.assign(pg, b.s); pg.figure = Float32Array.from(b.s.figure); dress(pg); pg.ownBody(mem, pg, 1 / 60, pg.slide); const h = Array.from(mem.j.slice(J.HIPS * 3, J.HIPS * 3 + 3));
+      if (was && t > 5 && down < 30) step = Math.max(step, Math.hypot(h[0] - was[0], h[1] - was[1], h[2] - was[2])); was = h;
+    }
+    assert.ok(flew > 12, `he flew ${flew} ticks`);
+    assert.ok(step < 0.07, `his hips move ${(step * 100).toFixed(1)} cm in one frame`); assert.ok(slid > 25, `to ${dir}: the board comes round ${slid.toFixed(0)} degrees`);
+  }
+});

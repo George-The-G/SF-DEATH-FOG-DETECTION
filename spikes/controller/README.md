@@ -172,5 +172,5 @@ After the last round only `CHECK` and `RIDE.kick` were changed.
 | plain carves side to side: past his balance for a moment, of 432 | 24 | 36 |
 | stand-up check: board across | 80 to 85 degrees | 72 to 78 |
 
-Worse than before: the second of two linked slides comes a little later, plain carves are slightly rougher, switch on split trucks, and swipes right at a landing hardly slide.
+Worse than before: the second of two linked slides comes a little later, plain carves are slightly rougher, switch on split trucks, and swipes at walking pace right after an ollie. A pre-carve does not loosen the board (docs/game/SKATING.md).
 Weights and constants were chosen with Ryan's slides in view, so 3.8 is not an untouched check, and differences of a few tenths mean nothing. No real thumb has tried it yet.
