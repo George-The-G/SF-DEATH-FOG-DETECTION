@@ -8,6 +8,7 @@
    Everything starts as the skater was drawn and rode before there was a page. */
 import { SETUPS } from '../skater/setups.js';
 import { PRESETS, applySliders } from '../skater/hardware.js';
+import { facts } from '../skater/workshop.js';
 
 const PAINT = [['black', 'Black', 0x1c1f26], ['grey', 'Grey', 0x7d8590], ['white', 'White', 0xf2f2f2], ['navy', 'Navy', 0x1d2b52], ['blue', 'Blue', 0x2f5fb8], ['teal', 'Teal', 0x2fae9f], ['green', 'Green', 0x3f8f4b], ['yellow', 'Yellow', 0xf2c531], ['orange', 'Orange', 0xff7a2f], ['red', 'Red', 0xd03a34], ['pink', 'Pink', 0xf07ab5], ['purple', 'Purple', 0x7a55d6]];
 const some = (...ids) => ids.map((id) => PAINT.find((q) => q[0] === id));
@@ -38,7 +39,7 @@ export const TABS = [
     { key: 'skin', name: 'Skin', kind: 'color', from: 's2', list: SKIN },
   ] },
   { id: 'board', name: 'Board', rows: [
-    { key: 'setup', name: 'Setup', kind: 'pick', from: 'ryan_zm1', only: 'sim2', list: [['ryan_zm1', 'Race ZM-1'], ['adrien_ap1', 'Race AP1'], ['freeride', 'Freeride'], ['cruiser', 'Cruiser'], ['own', 'My own']], say: (g) => (g.setup === 'own' ? '' : 'A real board, as measured') },
+    { key: 'setup', name: 'Ready-made boards', kind: 'pick', from: 'ryan_zm1', only: 'sim2', list: [['ryan_zm1', 'Race ZM-1'], ['adrien_ap1', 'Race AP1'], ['freeride', 'Freeride'], ['cruiser', 'Cruiser'], ['own', 'Sliders']], say: (g) => (g.setup === 'own' ? '' : 'Set up like real ones') },
     { key: 'board', name: 'Board', kind: 'pick', own: true, from: 'plain', list: BOARDS.map(([id, name]) => [id, name]), say: (g) => BOARDS.find((b) => b[0] === g.board)[3] },
     { key: 'trucks', name: 'Trucks', kind: 'range', own: true, from: 0.3, ends: ['Loose', 'Tight'], say: () => 'Loose answers a small lean. Tight wants more of your weight, and slides sooner. Get low to steady either' },
     { key: 'rebound', name: 'Bushings', kind: 'range', own: true, from: 0.5, ends: ['Dead', 'Lively'], say: () => 'Lively ones stand the board up again by themselves' },
@@ -78,6 +79,13 @@ export function wearOf(g) {
 }
 /** The board that is drawn for each real one. */
 export const DRAWN = { ryan_zm1: 'race', adrien_ap1: 'race', freeride: 'kick', cruiser: 'plain' };
+/** And for each shape of deck in the workshop. */
+export const DRAWN_AS = { none: 'race', single: 'kick', double: 'plain' };
+/** A board from the workshop for the drawing (render/kit.js), in metres: deck, where the axles are from its middle, wheels, half the track, and how much each axle steers beside the other. */
+export function builtOf(b, lb) {
+  const { hw } = facts(b, lb), most = Math.max(hw.front.tanTheta, hw.rear.tanTheta), end = (t, x) => ({ x, half: t.trackWidth / 2, steer: t.tanTheta / most });
+  return { long: b.length * 0.0254, wide: b.width * 0.0254, front: end(hw.front, hw.lf), rear: end(hw.rear, hw.lr), wheel: [hw.wheel.diameter, hw.wheel.patch] };
+}
 /** Which real board he rides (PRESETS in skater/hardware.js), null for his own. Only with sim2. */
 export const setupOf = (g) => ({ preset: g.setup === 'own' ? null : g.setup });
 const pushMph = (g) => 10 + 20 * g.push;

@@ -37,7 +37,7 @@
  "stand": {
   "file": "stand.bin",
   "bytes": 872602,
-  "gz_bytes": 505251,
+  "gz_bytes": 505285,
   "count": 62327,
   "woods": 62161,
   "parametric": true

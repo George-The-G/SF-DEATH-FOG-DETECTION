@@ -19,13 +19,14 @@ export const DAYS = {
 /// How high the fog of 'sea' reaches on a road from `top` down to `bottom` (m above the sea): one starts above it and rides into it on the lower part.
 export const seaTop = (top, bottom) => bottom + 0.35 * (top - bottom);
 
-/// A made-up day as a source of clouds. place.sea: how high the fog of 'sea' reaches (m), without it 675 m.
-export function madeUp(day, place) {
-  const D = DAYS[day], from = Math.floor(Date.now() / HOUR) * 3600 - 86400, time = Array.from({ length: 50 }, (_, i) => from + i * 3600), all = (v) => time.map(() => v);
+/// A stand-in for fetch() that answers as the forecast service would on such a day. sea: how high the fog of 'sea' reaches (m), without it 675 m.
+export function forecast(day, sea, now = Date.now()) {
+  const D = DAYS[day], from = Math.floor(now / HOUR) * 3600 - 86400, time = Array.from({ length: 50 }, (_, i) => from + i * 3600), all = (v) => time.map(() => v);
   const column = { time, wind_speed_900hPa: all(6), wind_direction_900hPa: all(300), wind_speed_300hPa: all(30), wind_direction_300hPa: all(260) };
-  const T = day === 'sea' ? place.sea : undefined, deck = Number.isFinite(T) && { 1000: [T - 350, 100], 975: [T - 100, 100], 950: [T + 100, 0] }; // layerOf() then ends it at T
+  const T = day === 'sea' ? sea : undefined, deck = Number.isFinite(T) && { 1000: [T - 350, 100], 975: [T - 100, 100], 950: [T + 100, 0] }; // layerOf() then ends it at T
   for (const [p, h] of Object.entries(HEIGHT)) { const [m, c] = deck ? deck[p] || [T + h, 0] : [h, D.at[p] || 0]; column[`geopotential_height_${p}hPa`] = all(m); column[`cloud_cover_${p}hPa`] = all(c); }
   const point = (_, k) => ({ elevation: 100, hourly: { time, cloud_cover_low: all(D.low[k % 5]), cloud_cover_mid: all(D.mid), cloud_cover_high: all(D.high), relative_humidity_2m: all(D.rh), precipitation: all(D.rain || 0) } });
-  const get = async (u) => ({ ok: true, json: async () => (new URL(u).searchParams.get('latitude').includes(',') ? Array.from({ length: 25 }, point) : { hourly: column }) });
-  return placeSky({ ...place, get });
+  return async (u) => ({ ok: true, json: async () => (new URL(u).searchParams.get('latitude').includes(',') ? Array.from({ length: 25 }, point) : { hourly: column }) });
 }
+/// A made-up day as a source of clouds. place.sea: see forecast().
+export const madeUp = (day, place) => placeSky({ ...place, get: forecast(day, place.sea) });
