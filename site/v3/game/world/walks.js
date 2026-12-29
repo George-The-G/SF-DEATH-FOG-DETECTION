@@ -73,6 +73,13 @@ function ownWidths(g, road, list) {
   return own;
 }
 
+/** The driveways of a level's own JSON: { cuts: [[x, z, width], ...] }, in metres, each on the curb (tools/tracks/driveways.py), as parseDriveways() gives a town's. */
+export function drivesOf({ cuts }) {
+  const at = (v) => Math.floor(v / CELL), key = (c) => at(c[0]) * 65536 + at(c[1]), l = cuts.slice().sort((a, b) => key(a) - key(b)), cells = new Map(), col = (k) => Float32Array.from(l, (c) => c[k]);
+  l.forEach((c, k) => { const q = cells.get(key(c)); if (q) q[1] = k + 1; else cells.set(key(c), [k, k + 1]); });
+  return { cells, x: col(0), z: col(1), len: col(2) };
+}
+
 // @sec: width
 /** How high the kerb is on a strip this wide, 0 to 1: a crack between two roadways is paved over, a median has its kerb. */
 export const PARAPET = 0.9, WALL_W = 0.2; // m: how far the wall between two roadways goes on above the upper one, and how thick it is

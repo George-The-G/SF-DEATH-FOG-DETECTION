@@ -83,6 +83,10 @@ def _sidewalks(f: Path) -> tuple[str, str]:
     return f"{_len(_json(f)['meters']['known'])} of street side with a sidewalk", ""
 
 
+def _driveways(f: Path) -> tuple[str, str]:
+    return _many(len(_json(f)["cuts"]), "driveway"), ""
+
+
 def _surface(f: Path) -> tuple[str, str]:
     m = {k: sum(b - a for q in _json(f)["streets"].values() for a, b, kind in q if kind == k) for k in ("dirt", "bad")}
     return _and(f"{_len(m['dirt'])} of dirt" if m["dirt"] else "", f"{_len(m['bad'])} of bad pavement" if m["bad"] else ""), ""
@@ -122,6 +126,7 @@ class Step:
 
 STEPS = (  # in the order they need each other
     Step("sidewalks", "Sidewalks", "sidewalks:add_sidewalks", "sidewalks", "sidewalks.json", "The open map", "None", _sidewalks, laser=False),  # first: the ground is laid down beside them
+    Step("driveways", "Driveways through the sidewalks", "driveways:add_driveways", "driveways", "driveways.json", "The aerial photo (USGS), at houses of the open map", "None", _driveways, laser=False),
     Step("near", "Shape of the ground beside the road", "near:add_near_ground", "near", "terrain_near.bin", LASER, "The coarse ground of the level", lambda f: ("ground measured every meter or so", "")),
     Step("color", "Color of that ground", "near_color:add_near_color", "near_color", "near_color.webp", "The aerial photo (USGS)", "The coarse aerial photo", lambda f: ("colors from the aerial photo", "")),
     Step("barriers", "Low walls and concrete barriers", "barriers:add_barriers", "barriers", "barriers.json", LASER, "None", _barriers),
@@ -154,7 +159,7 @@ CITY = {
     "SIGNS": "signs",
     "HUMPS": "humps",
     "WALKS": "sidewalks",
-    "DRIVES": "open: driveways on town streets",
+    "DRIVES": "driveways",
     "STAIRS": "open: public stairways from the open map and the laser survey",
     "RAILS": "open: rails in the street from the open map",
 }

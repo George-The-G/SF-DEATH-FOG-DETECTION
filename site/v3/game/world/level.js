@@ -6,7 +6,7 @@ import { endZones, parkedAt } from './endzone.js';
 import { createEdge } from './edge.js';
 import { createHumps, levelHumps, HUMPS_ID } from './humps.js';
 import { createPave } from './pave.js';
-import { createWalks, listWidths, widthsOf } from './walks.js';
+import { createWalks, drivesOf, listWidths, widthsOf } from './walks.js';
 
 const WALKS_ID = '-walks'; // in a level's worldId: a kerb is something to ride against and up
 
@@ -16,7 +16,7 @@ export const runOf = (data) => data.routes.reduce((a, r) => (r.length > a.length
 /** data = loadWorld() of the level, with the walls it is to have. Returns { F, world }: the factories with the level's own traffic, and the world with the cars parked at the bottom. */
 export function readyLevel(F, data) {
   data.run = runOf(data); const world = F.createWorld(data);
-  if (data.sidewalks) { listWidths(world, widthsOf(data.sidewalks)); createWalks(world, null); data.worldId += `${WALKS_ID}.${data.sidewalks.id}`; } // before all that stands beside the road
+  if (data.sidewalks) { listWidths(world, widthsOf(data.sidewalks)); createWalks(world, data.driveways ? drivesOf(data.driveways) : null); data.worldId += `${WALKS_ID}.${data.sidewalks.id}${data.driveways ? `.${data.driveways.id}` : ''}`; } // before all that stands beside the road
   if (data.humps) { createHumps(world, levelHumps(data.humps)); data.worldId += `${HUMPS_ID}.${data.humps.id}`; } // before the cars, which stand on them
   world.endZones = endZones(world, data.routes); createParking(world, data.routes, parkedAt(world.endZones)); data.worldId += PARKED_ID; // one of these cars takes you back up
   data.worldId += createEdge(world, data.edge || null) + createPave(world, data.surface || null);
