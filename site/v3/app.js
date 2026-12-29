@@ -328,7 +328,7 @@ async function loadMeshes() {
   } catch (e) { console.warn(e); toast('Terrain failed to load'); }
   try {
     let file = await bld, laser = await LASER;
-    if (laser) try { buildingsMesh = laser.build({ THREE, far: PERFON, farTint: FAR_TINT, block: BETA && QP.has('farblock') ? Math.max(0, +QP.get('farblock') || 0) : undefined }); } catch (e) { console.warn('laser city left out:', e); laser = null; file = await withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); }
+    if (laser) try { buildingsMesh = laser.build({ THREE, far: PERFON, farTint: FAR_TINT }); } catch (e) { console.warn('laser city left out:', e); laser = null; file = await withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); }
     drawn(laser); if (!laser) buildingsMesh = buildBuildings(file, GROUND && footings(GROUND));
     buildingsMesh.scale.y = EX; scene.add(buildingsMesh);
     const bt = $('bldtoggle'); if (bt) buildingsMesh.visible = bt.checked;
