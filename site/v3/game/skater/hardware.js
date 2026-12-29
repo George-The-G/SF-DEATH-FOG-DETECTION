@@ -9,6 +9,7 @@
      - Wheels: diameter, contact patch, Shore A durometer, core offset %, lip profile, rebound, mass
      - Simple UI sliders (trucks 0..1, rebound 0..1, slick 0..1) cleanly map onto full physical parameters. */
 import { PI, sin, cos, atan, log, clamp } from '../core/dmath.js';
+import { BENCH, benchUrethane } from './bench_wheels.js';
 
 const DEG = PI / 180;
 const IN = 0.0254;
@@ -194,9 +195,19 @@ export const lossOf = (rebound) => -log(clamp(rebound, 0.2, 0.98)) / PI;
 const LOSS_REF = lossOf(0.80); // the rebound the grip table was written for
 const GRIP_PER_LOSS = 0.8;     // sliding friction per unit of loss on rough pavement, about pi/4 (rubber friction theory) [ASSUMED]
 
-/** Derive full physical urethane tire parameters from wheel dimensions + durometer + lip profile (or explicit overrides).
+/** What the rules allow a wheel on pavement: the most side force over load, the same sliding at walking pace, and the slip angle at the limit. The bench's word stays inside it too. */
+export const WHEEL_RANGE = { muPeak: [0.65, 1.48], muSlideBase: [0.35, 0.98], alphaPeakRad: [5.5 * DEG, 12.5 * DEG] };
+
+/** The wheel the game rides on: the rules of wheelByRule, with the gear bench's word on what hardness, rebound, contact width and size do mixed in at its share (bench_wheels.js).
+    A wheel that brings its own `urethane` numbers keeps them. Ready-made boards, built boards and the simple sliders all come through here, so the same wheel rides the same on any of them. */
+export function compileWheel(wheel, bearings) {
+  if (wheel.urethane || !(BENCH.share > 0)) return wheelByRule(wheel, bearings);
+  return wheelByRule({ ...wheel, urethane: benchUrethane(wheel, (w) => wheelByRule(w, bearings), BENCH.share, WHEEL_RANGE) }, bearings);
+}
+
+/** Derive full physical urethane tire parameters from wheel dimensions + durometer + lip profile (or explicit overrides): the game's own rules.
     Returns { muPeak, muSlideBase, alphaPeakRad, cornerStiff, falloffExp, loadExp, speedHalfV, crr, loss, spread, patch, diameter, massEach }. */
-export function compileWheel(wheel, bearings = { crrBase: 0.0012, spacerAlignment: 1.0 }) {
+export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment: 1.0 }) {
   const D = wheel.diameter ?? 0.072;
   const patch = wheel.contactPatch ?? 0.052;
   const duroA = clamp(wheel.duroA ?? 78, 65, 101);
@@ -209,12 +220,12 @@ export function compileWheel(wheel, bearings = { crrBase: 0.0012, spacerAlignmen
   const patchGrip = clamp(0.88 + (patch / 0.065) * 0.16, 0.86, 1.10);
   // Livelier urethane loses less energy over the pavement's bumps, so that part of its grip is smaller
   const loss = lossOf(reb), lossGrip = GRIP_PER_LOSS * (loss - LOSS_REF);
-  const muPeak = ov.muPeak ?? clamp(duroGrip * patchGrip * lip[0] + lossGrip, 0.65, 1.48);
+  const muPeak = ov.muPeak ?? clamp(duroGrip * patchGrip * lip[0] + lossGrip, WHEEL_RANGE.muPeak[0], WHEEL_RANGE.muPeak[1]);
 
   // Sliding friction (kinetic urethane) is ~58-72% of peak at low speed and softens with speed/heating
-  const muSlideBase = ov.muSlideBase ?? clamp((muPeak - lossGrip) * (0.64 + 0.08 * (1 - (duroA - 73) / 20)) * lip[3] + lossGrip, 0.35, 0.98);
+  const muSlideBase = ov.muSlideBase ?? clamp((muPeak - lossGrip) * (0.64 + 0.08 * (1 - (duroA - 73) / 20)) * lip[3] + lossGrip, WHEEL_RANGE.muSlideBase[0], WHEEL_RANGE.muSlideBase[1]);
   // Peak slip angle (rad): softer/wider wheels deform more before breaking free (~7.5..10 deg)
-  const alphaPeakRad = ov.alphaPeakRad ?? clamp((lip[1] + (78 - duroA) * 0.14) * DEG, 5.5 * DEG, 12.5 * DEG);
+  const alphaPeakRad = ov.alphaPeakRad ?? clamp((lip[1] + (78 - duroA) * 0.14) * DEG, WHEEL_RANGE.alphaPeakRad[0], WHEEL_RANGE.alphaPeakRad[1]);
   // Initial cornering stiffness slope (dimensionless d(mu)/d(alpha) at alpha=0)
   const cornerStiff = ov.cornerStiff ?? (muPeak / alphaPeakRad) * 1.42;
   // Post-peak transition exponent (square lips snap sharper; rounded lips roll out progressively)

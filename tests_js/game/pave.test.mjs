@@ -55,7 +55,8 @@ test('dirt is rumbly: the board shakes, more the faster he goes, bad pavement le
   assert.ok(ride(DIRT, 14).shake > 1.2 * ride(DIRT, 6).shake);
 });
 test('and harder to control: it holds less in a turn and takes speed, yet nobody falls from rolling over it', () => {
-  const g = ride(GOOD, 14, 110), d = ride(DIRT, 14, 110); assert.ok(d.v < g.v, `${d.v} ${g.v}`);
+  const g = ride(GOOD, 14, 60), d = ride(DIRT, 14, 60); assert.ok(d.v < g.v, `${d.v} ${g.v}`); // a half lean, which both roads hold. At full lean (110) he turns less on dirt and so scrubs off less: since the race board's wheels read the gear bench (2026-12-29) he ends that one faster on dirt, 6.6 against 6.4 m/s; the old wheels did the same from 120
+  const G = ride(GOOD, 14, 110), D = ride(DIRT, 14, 110); assert.ok(D.side < 0.8 * G.side, `holds less: ${D.side} of ${G.side} sideways`);
   for (const k of [BAD, DIRT]) for (const v of [3, 6, 10, 15, 20]) { const r = ride(k, v), p = ride(GOOD, v); assert.ok(!r.fell, `${KINDS[k]} ${v}`); assert.ok(r.v < p.v && r.v > 0.7 * p.v, `${KINDS[k]} ${v}: ${r.v} of ${p.v}`); assert.ok(r.least > 300 && r.most < 1600, `${r.least} ${r.most}`); }
   for (const v of [6, 14]) { const a = ride(DIRT, v, 0, liveBody), b = ride(GOOD, v, 0, liveBody); assert.ok(!a.fell && a.v < b.v, `the live skater ${v}`); }
 });
