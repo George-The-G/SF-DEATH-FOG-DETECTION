@@ -57,7 +57,7 @@ export const THUMB = {
   steadyMs: 90, steadyFrom: 0.25, steadyTo: 0.8, steadyPx: 35, catchUp: 0.6, lift: 0.5, // only with api.steady: ms over which the way of a stroke is judged; sideways px for each px up or down below which the lean stays as it is, and from which it follows in full; the most px the lean may lag the thumb, and how much of that each px sideways makes up; how much less of `free` there is up and down, so that all heights keep their room wherever the thumb lands
   offPxNew: 55, offOverNew: 12, // offPx and offOver with createThumb({ rise }), where a slide no longer hides a throw: a thumb still going up fast as it lifts, over the line, meant it
   band: 40, restMs: 250, off: 0.6, offLate: 220, wantMs: 50, carryMs: 190, toldMs: 700, // only with createThumb({ rise }): px over the line that still steer, since a full tuck and a hand down are at the line; ms a touch above that may rest before it steers too; a swipe going up at least this share of how fast it goes to a side may be a flick, so the wheels hold until it has stopped going up for wantMs; ms into a slide in which a throw still counts as one; carryMs: how long before the lift the lean is read that carries into the air as a turn, so that a flick to a side is not taken for one; ms a trick just asked for is still named
-  lowFrom: 0.22, swipeLow: 0.45, turnMs: 60, turnPx: 0.026, turnBack: 0.012, turnSoon: 0.15, turnMost: 5, turnRoom: 62, enterMs: 260, handFrom: [0.53, 0.12], handLow: 0.16, sinkMs: [150, 450], lowCross: [400, 45], // only with api.follow
+  lowFrom: 0.22, swipeLow: 0.45, turnMs: 60, turnPx: 0.014, turnBack: 0.012, turnSoon: 0.15, turnMost: 5, turnRoom: 62, enterMs: 260, handFrom: [0.53, 0.12], handLow: 0.16, sinkMs: [150, 450], lowCross: [400, 45], // only with api.follow
   mid: 0.17,                    // only with createThumb({ rise }): share of the screen to each side of the middle in which a push is with whichever foot is behind; further out it is with the foot on that side
   grabPx: 24, grabMs: 110, grabFor: 300,                       // only with createThumb({ rise }): px a second finger moves, while the first holds a slide, to ask for another grab than the nearest, how long it may lie still before it is that one, and ms after a slide in which it still belongs to it
   carry: 0.5,                   // lean that carries into the air as a turn
@@ -420,7 +420,7 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
         it.entering = !deck.set2;
         // The thumb's way is an angle to turn. His shoulders can't go as fast as a flick, so what they still owe comes after it; the other way first takes that back.
         const dt = clamp((t - (deck.owedAt ?? t)) / 1000, 0, 0.05), dx = deck.x - (deck.wasX ?? deck.x); deck.owedAt = t; deck.wasX = deck.x;
-        // New ground outwards counts for more than the way back and out again: a trembling thumb must not pump him round.
+        // New ground outwards can count for more than the way back and out again: a trembling thumb must not pump him round.
         const far = deck.x * slide; if (!deck.set2) { deck.owed = 0; deck.far = far; }
         else { const more = Math.max(0, far - deck.far) * slide, add = more * T.turnPx * Math.max(1, T.turnRoom / deck.room) + (dx - more) * T.turnBack; deck.far = Math.max(deck.far, far); if (add * deck.owed < 0) deck.owed = 0; deck.owed += add; }
         it.turn = clamp(deck.owed / T.turnSoon, -T.turnMost, T.turnMost); deck.owed -= it.turn * dt;
