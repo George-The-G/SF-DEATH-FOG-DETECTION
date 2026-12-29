@@ -10,6 +10,7 @@ import { createPlaceView } from '../render/places.js';
 import { createMe, JACKETS, DECKS, STANCES } from './me.js';
 import { FILM, NOTE } from '../modes/follow.js';
 import { TRICKS } from '../sim/tricks.js';
+import { PADS, padHere, padInUse, padsOf } from '../ui/pad.js';
 import { EV, STATE, KIND } from '../core/const.js';
 
 // what a skater's answer, or the end of filming, sounds like in passing
@@ -82,9 +83,9 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
 
   // @sec: the button for what is in reach
   function offer(text, film = false, trip = false, small = '') {
-    ask.classList.toggle('film', film); ask.classList.toggle('trip', trip); if (text + small === shown) return; shown = text + small; ask.hidden = !text; if (!text) return;
+    ask.classList.toggle('film', film); ask.classList.toggle('trip', trip); const pad = padInUse(doc), key = text && `${text}${small}${pad ? ' Y' : ''}`; if (key === shown) return; shown = key; ask.hidden = !text; if (!text) return;
     ask.textContent = ''; const touch = doc.querySelector('.df-touch:not([hidden])');
-    if (!touch) { const k = doc.createElement('kbd'); k.textContent = 'E'; ask.append(k); } ask.append(text); if (small) { const q = doc.createElement('small'); q.textContent = small; ask.append(q); }
+    if (!touch || pad) { const k = doc.createElement('kbd'); k.textContent = pad ? 'Y' : 'E'; ask.append(k); } ask.append(text); if (small) { const q = doc.createElement('small'); q.textContent = small; ask.append(q); }
   }
   /* at a stop on the way to somewhere: the bus that goes there, without asking which */
   const nextBus = () => (goal && way && way.line >= 0 && here.some((a) => a.kind === 'ride') ? busTo(way.line) : null);
@@ -101,7 +102,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   ask.addEventListener('pointerup', (e) => { e.preventDefault(); press(); }); // not 'click': a second finger sends none while the first is on the stick
   ask.addEventListener('touchend', (e) => e.preventDefault());
   function pollPad() {
-    let down = false; try { for (const g of win.navigator.getGamepads?.() || []) if (g?.buttons[11]?.pressed) down = true; } catch { /* no gamepad API */ }
+    let down = false; const key = padHere(doc) ? PADS.Y : 11; for (const g of padsOf(win, doc)) if (g?.buttons[key]?.pressed) down = true;
     if (down && !padDown) press(); padDown = down;
   }
 
