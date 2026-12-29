@@ -99,10 +99,10 @@ export function placeSky({ lat, lon, x, y, get = (u) => fetch(u) }) {
   };
 }
 
-/** The clouds of a level. meta: its meta.json (lat, lon, x0, y0 and its size). render(ms, light, night) draws the scene with them; without weather it draws the scene alone. first(place): the sky to begin with, in place of the forecast. */
-export async function createPlaceClouds({ THREE, renderer, scene, camera, EX, isTouch, meta, first = null, q = new URLSearchParams(location.search) }) {
+/** The clouds of a level. meta: its meta.json (lat, lon, x0, y0 and its size). render(ms, light, night) draws the scene with them; without weather it draws the scene alone. first(place): the sky to begin with, in place of the forecast. hiDist: see fog2.js, no blocks where thin low cloud lies before high cloud. */
+export async function createPlaceClouds({ THREE, renderer, scene, camera, EX, isTouch, meta, first = null, hiDist = false, q = new URLSearchParams(location.search) }) {
   const t0 = Date.now() - 24 * HOUR, place = { lat: meta.lat, lon: meta.lon, x: meta.x0 + meta.nx * meta.cell_m / 2, y: meta.y0 + meta.ny * meta.cell_m / 2 }; const real = placeSky(place); let src = first ? first(place) : real;
-  const ctx = { THREE, scene, EX, isTouch, getMeta: () => meta, getTerrainH: () => null, toast: () => {}, tier0: () => {} }, { cloud, fog } = await startCloud(pickCloud(true, q), true, ctx);
+  const ctx = { THREE, scene, EX, isTouch, getMeta: () => meta, getTerrainH: () => null, toast: () => {}, tier0: () => {}, params: { hiDist: hiDist ? 1 : 0 } }, { cloud, fog } = await startCloud(pickCloud(true, q), true, ctx);
   fog.setDensity(cloud.density); fog.openWide(); fog.setSky({ ...src, t0ms: t0 }); let lit = null;
   return {
     fog, ctx, place, real, id: cloud.id, get source() { return src; },
