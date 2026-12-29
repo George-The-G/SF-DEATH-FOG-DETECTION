@@ -18,6 +18,7 @@
 </head>
 <body>
 <div id="ow-wrap">
+  <canvas id="ow-ground" aria-hidden="true"></canvas>
   <canvas id="ow-map" aria-label="Interactive world road map"></canvas>
 
   <header id="ow-top">
@@ -36,9 +37,15 @@
       <button type="button" class="ow-pill" data-layer="topo">Topo</button>
     </div>
     <button type="button" class="ow-pill" id="ow-glide" aria-pressed="false" title="Your device asks for no animations. The map can glide from place to place all the same." hidden>Glide</button>
+    <div id="ow-in3d" hidden>
+      <button type="button" class="ow-pill" id="ow-all">All roads</button>
+      <button type="button" class="ow-pill" id="ow-again">Fly over again</button>
+    </div>
   </header>
 
   <aside id="ow-panel" aria-label="World locations and road builder">
+    <div id="ow-grip" role="separator" tabindex="0" aria-label="Line between the map and the list" aria-controls="ow-panel" aria-valuemin="0" aria-valuemax="100"></div>
+    <div id="ow-peek"></div>
     <div class="ow-tabs" id="ow-tabs" role="tablist" hidden>
       <button type="button" role="tab" id="tab-tracks" aria-selected="true" class="on">Roads</button>
       <button type="button" role="tab" id="tab-drop" aria-selected="false" hidden>New road</button>

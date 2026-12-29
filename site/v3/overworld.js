@@ -1,5 +1,5 @@
-/* Death Fog Overworld: interactive global map for choosing worlds, flying over 3D previews, and dropping custom roads. What George manages a level with is overworld_level.js, on his own computer only.
-   Self-contained Web Mercator canvas + OSRM road/name snapping + Open-Meteo elevation gravity check + live Three.js flyover. */
+/* Death Fog Overworld: one map for choosing worlds, flying down their roads, and dropping custom roads. Seen from afar it is flat; at a road it tips over into that level's own ground (overworld_flyover.js). What George manages a level with is overworld_level.js, on his own computer only.
+   Self-contained Web Mercator canvas + OSRM road/name snapping + Open-Meteo elevation gravity check. */
 import { ICON_SKATER } from './icons.js';
 import {
   SF_ENTRY,
@@ -14,7 +14,7 @@ import {
 } from './game/tracks/registry.js';
 import { choices } from './game/world/runs.js';
 import { flight } from './overworld_fly.js';
-import { createFlyoverStage } from './overworld_flyover.js';
+import { placeLabels } from './overworld_labels.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -25,6 +25,7 @@ const USGS = (name) => (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest
 const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], topo: [USGS('USGSTopo')] }, MAX_TILE_Z = 16;
 /* Building roads needs a build server: the one of tools/preview.py on this computer, or a deployed one. Without it "New road" is left out. "Manage" is on this computer only. */
 const BETA = !['0', null].includes(new URLSearchParams(location.search).get('beta')), SIM2 = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-sim2'), SF_PAGE = buildPlayUrl(null, { beta: BETA, sim2: SIM2 }); // the city this page came from
+const phone = () => innerWidth <= 720; // as overworld.css has it
 const HOME = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
 // @sec: Web Mercator projection & slippy map canvas
@@ -64,7 +65,7 @@ const state = {
 const canvas = $('ow-map');
 const ctx = canvas.getContext('2d');
 const tileCache = new Map();
-const flyover = createFlyoverStage();
+let stage = null, stageOnce = null, visit = 0; // the ground in 3D, once it is needed; visit: a newer place to go to ends the one before
 let drawQueued = false;
 let drag = null;
 let dragPin = null;
@@ -134,6 +135,7 @@ function askTiles(v, coarser = 0) {
 }
 
 function worldToScreen(lat, lon, w, h) {
+  if (stage?.on) return stage.project(lat, lon);
   const z = state.zoom;
   const cx = lon2x(state.lon, z), cy = lat2y(state.lat, z);
   return [w / 2 + (lon2x(lon, z) - cx), h / 2 + (lat2y(lat, z) - cy)];
@@ -155,11 +157,12 @@ calm.addEventListener('change', showGlide);
 const move = { id: 0, zoom: null, until: 0 }; // id: a new move ends the one before; zoom: where the wheel or a button is zooming to; until: when a flight is over (ms)
 const halt = () => { move.id++; move.zoom = null; if (move.until) { move.until = 0; queueDraw(); } };
 /** Go to a view: out, across and in, or at once for whoever wants no motion. A hand on the map ends it. */
-function flyTo(to, wait = 0) {
+function flyTo(to, wait = 0, then = null) {
+  showMap(); if (stage?.on) { leave3d(() => flyTo(to, 0, then)); return; }
   halt(); const mine = move.id, f = flight({ lat: state.lat, lon: state.lon, zoom: state.zoom }, to, canvas.clientWidth || innerWidth);
-  if (!glides() || !f.ms) { Object.assign(state, to); queueDraw(); return; }
+  if (!glides() || !f.ms) { Object.assign(state, to); queueDraw(); then?.(); return; }
   for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) askTiles(f.at(t), 2); askTiles(to, 2); askTiles(to);
-  const t0 = performance.now() + wait; move.until = t0 + f.ms; const step = (t) => { if (mine !== move.id) return; const over = t >= t0 + f.ms; if (over) move.until = 0; Object.assign(state, f.at((t - t0) / f.ms)); drawMap(); if (!over) requestAnimationFrame(step); }; requestAnimationFrame(step);
+  const t0 = performance.now() + wait; move.until = t0 + f.ms; const step = (t) => { if (mine !== move.id) return; const over = t >= t0 + f.ms; if (over) move.until = 0; Object.assign(state, f.at((t - t0) / f.ms)); drawMap(); if (!over) requestAnimationFrame(step); else then?.(); }; requestAnimationFrame(step);
 }
 /** Zoom by some steps with the place under (px, py) staying there; more steps on the way are added to it. then() at the end. */
 function zoomBy(d, px, py, then) {
@@ -171,28 +174,31 @@ function zoomBy(d, px, py, then) {
 }
 
 /** Go to where all the points show. */
-const fitPoints = (points) => { const v = viewOf(points); if (v) flyTo(v); };
+const fitPoints = (points, then = null) => { showMap(); const v = viewOf(points); if (v) flyTo(v, 0, then); };
+/** What one sees of the map between the head of the page and the list: { x0, y0, x1, y1 }. */
+function free() {
+  const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight, p = $('ow-panel').getBoundingClientRect(), top = Math.min(h / 3, $('ow-top').getBoundingClientRect().bottom);
+  return phone() ? { x0: 0, x1: w - 30, y0: top + 34, y1: Math.max(top + 94, p.top - 36) } : { x0: Math.min(w - 120, p.right), x1: w - 30, y0: 100, y1: h - 20 };
+}
 /** The view that shows all the points, clear of the desktop left panel or mobile bottom sheet. */
 function viewOf(points) {
   if (!points || !points.length) return null;
   const lats = points.map((p) => p[0]), lons = points.map((p) => p[1]);
   const la0 = Math.min(...lats), la1 = Math.max(...lats), lo0 = Math.min(...lons), lo1 = Math.max(...lons);
-  const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
-  const mobile = w <= 720;
-  const padL = mobile ? 40 : $('ow-panel').offsetWidth + 44, padR = 60, padT = mobile ? 130 : 90, padB = mobile ? $('ow-panel').offsetHeight + 40 : 60;
-  const availW = Math.max(180, w - padL - padR), availH = Math.max(140, h - padT - padB);
+  const f = free(), w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight, m = phone() ? 20 : 44;
+  const availW = Math.max(120, f.x1 - f.x0 - 2 * m), availH = Math.max(100, f.y1 - f.y0 - 2 * m);
 
   let bestZ = 12.5;
   if (la1 - la0 > 1e-4 || lo1 - lo0 > 1e-4) {
     for (let z = 15; z >= 4; z -= 0.25) {
       const dx = Math.abs(lon2x(lo1, z) - lon2x(lo0, z));
       const dy = Math.abs(lat2y(la0, z) - lat2y(la1, z));
-      if (dx <= availW * 0.72 && dy <= availH * 0.72) { bestZ = z; break; }
+      if (dx <= availW * 0.86 && dy <= availH * 0.86) { bestZ = z; break; }
     }
   }
   const zoom = clamp(bestZ, 4, 15);
   const midLat = (la0 + la1) / 2, midLon = (lo0 + lo1) / 2;
-  const shiftX = (padL - padR) / 2, shiftY = (padT - padB) / 2;
+  const shiftX = (f.x0 + f.x1 - w) / 2, shiftY = (f.y0 + f.y1 - h) / 2;
   return { zoom, lon: clamp(x2lon(lon2x(midLon, zoom) - shiftX, zoom), -179.9, 179.9), lat: clamp(y2lat(lat2y(midLat, zoom) - shiftY, zoom), -84, 84) };
 }
 
@@ -206,20 +212,26 @@ function drawPin(x, y, color, label, r = 5, showLabel = true, gap = r + 8) {
   pins.push({ x, y, r, gap, label: showLabel ? label : '' });
 }
 
-/** The names in white with a thin line under them, the chosen road's first (it is drawn last). A name goes right of its square, else left, and stays away where it would cover another. */
-function drawLabels() {
-  const W = canvas.clientWidth, H = canvas.clientHeight, taken = pins.map((p) => ({ p, x0: p.x - p.r, x1: p.x + p.r, y0: p.y - p.r, y1: p.y + p.r })), list = $('ow-panel').getBoundingClientRect();
-  taken.push({ x0: list.left, x1: list.right, y0: list.top, y1: list.bottom }); // no name behind the list
-  ctx.save(); ctx.font = LABEL_FONT; ctx.shadowColor = 'rgba(9, 15, 30, .95)'; ctx.shadowBlur = 6; ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle';
-  for (const p of [...pins].reverse()) {
-    if (!p.label || p.x < 0 || p.x > W || p.y < 0 || p.y > H) continue;
-    const wide = ctx.measureText(p.label).width, box = (left) => ({ x0: left, x1: left + wide, y0: p.y - 9, y1: p.y + 12 });
-    const at = [p.x + p.gap, p.x - p.gap - wide].map(box).find((b) => b.x0 >= 4 && b.x1 <= W - 4 && !taken.some((t) => t.p !== p && t.x0 < b.x1 + 4 && t.x1 > b.x0 - 4 && t.y0 < b.y1 && t.y1 > b.y0));
-    if (!at) continue;
-    ctx.fillText(p.label, at.x0, p.y - 1); ctx.fillText(p.label, at.x0, p.y - 1); ctx.fillRect(at.x0, p.y + 10, wide, 1.5); taken.push(at);
+const slots = new Map(), textWide = new Map(), KEEP_OFF = '.ow-title, #ow-back, #ow-search-form, .ow-layers, #ow-glide, #ow-in3d, #ow-panel, #ow-zoom, #ow-credit';
+/** What lies on the map and must stay readable, as boxes. */
+const covers = () => [...document.querySelectorAll(KEEP_OFF)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }));
+/** The names in white with a thin line under them, the chosen road's first (it is drawn last). Where places crowd together a name moves aside and an arrow leads back to its place (overworld_labels.js). */
+function drawLabels(road = []) {
+  const W = canvas.clientWidth, H = canvas.clientHeight, seen = new Map();
+  ctx.save(); ctx.font = LABEL_FONT; ctx.shadowColor = 'rgba(9, 15, 30, .95)'; ctx.shadowBlur = 6; ctx.fillStyle = ctx.strokeStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.lineWidth = 1.25; ctx.lineCap = 'round';
+  const wide = (t) => { if (!textWide.has(t)) textWide.set(t, ctx.measureText(t).width); return textWide.get(t); };
+  for (const p of pins) { p.wide = p.label ? wide(p.label) : 0; const n = seen.get(p.label) || 0; seen.set(p.label, n + 1); p.key = `${p.label}/${n}`; }
+  for (const o of placeLabels([...pins].reverse(), { w: W, h: H, blocks: covers(), road, last: slots })) {
+    const y = o.pin.label && o.y0 + 9;
+    if (o.arrow) {
+      const [ax, ay, bx, by] = o.arrow, a = Math.atan2(by - ay, bx - ax); ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+      for (const k of [-0.5, 0.5]) { ctx.moveTo(bx, by); ctx.lineTo(bx - 7 * Math.cos(a + k), by - 7 * Math.sin(a + k)); } ctx.stroke(); ctx.stroke();
+    }
+    ctx.fillText(o.pin.label, o.x0, y - 1); ctx.fillText(o.pin.label, o.x0, y - 1); ctx.fillRect(o.x0, y + 10, o.x1 - o.x0, 1.5);
   }
   ctx.restore(); pins = [];
 }
+document.fonts?.ready.then(() => { textWide.clear(); queueDraw(); });
 
 function drawAreaCircle(cx, cy, rad, { sel, label, dotColor }) {
   if (sel) { ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255, 255, 255, .84)'; ctx.stroke(); ctx.restore(); }
@@ -264,6 +276,8 @@ function drawMap() {
     canvas.height = Math.round(h * dpr);
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if ($('ow-in3d').hidden === !!stage?.on) show3d(); // also when the graphics gave up
+  if (stage?.on) { stage.aim(); if (!stage.flat) { ctx.clearRect(0, 0, w, h); drawPlaces(w, h); stage.draw(); return; } }
   ctx.fillStyle = '#090f1e';
   ctx.fillRect(0, 0, w, h);
 
@@ -304,6 +318,7 @@ function drawMap() {
   const MERGE_PX = 48;
   const ordered = [...state.tracks].sort((a, b) => (a.id === state.selectedId) - (b.id === state.selectedId));
   for (const t of ordered) {
+    if (stage?.on && t.id === state.selectedId) continue; // the ground has it
     if (state.tab === 'level' && t.id === state.level?.id) continue;
     const sel = t.id === state.selectedId && state.tab === 'tracks';
     const g = trackScreenGeometry(t, w, h);
@@ -347,6 +362,9 @@ function drawMap() {
       drawPin(g.eScreen[0], g.eScreen[1], '#f2c230', sel ? 'Finish' : '', sel ? 6.5 : 4.5, sel);
     }
   }
+  if (stage?.on) { // the flat map as a clear sheet on the ground
+    ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = `rgba(0, 0, 0, ${stage.flat})`; ctx.fillRect(0, 0, w, h); ctx.restore(); pins = []; drawPlaces(w, h); stage.draw(); return;
+  }
 
   if (state.tab === 'level') state.level?.draw(ctx, w, h, drawPin);
   // Draw active Drop road and draggable Start/End pins
@@ -375,7 +393,23 @@ function drawMap() {
       drawPin(px, py, col, lbl, 7.5, true);
     }
   }
-  drawLabels();
+  const own = state.tab === 'tracks' && state.tracks.find((t) => t.id === state.selectedId); drawLabels(own ? roadPx(own, w, h) : []);
+}
+/** The chosen road in the picture, a point every few pixels: names keep off it. */
+function roadPx(t, w, h) {
+  if (!(t.path_ll?.length > 1)) return []; const p = t.path_ll.map(([la, lo]) => worldToScreen(la, lo, w, h)), out = [];
+  for (let i = 1; i < p.length; i++) { const n = Math.min(12, Math.ceil(Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]) / 8)); for (let k = 0; k < n; k++) out.push([p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k / n, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k / n]); }
+  return out;
+}
+/** Pins and names on the ground in 3D: the checkpoints of the road, or the hills of the city. */
+function drawPlaces(w, h) {
+  const t = state.tracks.find((q) => q.id === state.selectedId); if (!t) return;
+  for (const q of stage.places) drawPin(...stage.spot(q.at), q.color, q.name, 5.5);
+  if (t.id !== 'sf') {
+    const stops = stopsOf(t) || [t.end_ll && { at: t.end_ll, on: 'to', name: 'Finish' }, { at: t.start_ll, on: 'from', name: 'Start' }].filter(Boolean);
+    for (const q of [...stops].sort((a, b) => !!a.on - !!b.on)) drawPin(...worldToScreen(...q.at, w, h), q.on === 'from' ? '#5ef2ff' : q.on === 'to' ? '#f2c230' : '#ffffff', q.name, q.on ? 7 : 5.5);
+  }
+  drawLabels(roadPx(t, w, h));
 }
 
 // @sec: Track catalog loading & focused card rendering
@@ -426,22 +460,53 @@ const pointsOf = (t) => (t.id === 'sf' && Array.isArray(t.areaBounds)
   ? t.areaBounds
   : (t.path_ll && t.path_ll.length ? t.path_ll : (t.start_ll ? [t.start_ll, ...(t.end_ll ? [t.end_ll] : [])] : [[t.lat, t.lon]]))).filter((p) => p && Number.isFinite(p[0]));
 
-function selectTrack(trackId, { frameMap = true } = {}) {
+/** Choose a road. The map goes there, tips over into its ground and flies down it; how: 'tour', 'tip' without the flight, 'cut' at once. */
+function selectTrack(trackId, { frameMap = true, how = 'tour' } = {}) {
   state.selectedId = trackId;
   const t = state.tracks.find((x) => x.id === trackId);
-  if (t && frameMap) {
-    fitPoints(pointsOf(t));
-  }
   renderTrackList();
+  if (t && frameMap) goTo(t, how);
   queueDraw();
 }
 
+// @sec: from the flat map to the ground of a road and back
+const air = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : loadTile(LAYERS.aerial[0](z, x, y)));
+/** The picture as the ground's camera needs it, see createStage(). */
+function groundView() { const f = free(), w = canvas.clientWidth, h = canvas.clientHeight, m = phone() ? 16 : 40; return { w, h, cx: (f.x0 + f.x1) / 2, cy: (f.y0 + f.y1) / 2, wide: Math.max(120, f.x1 - f.x0 - 2 * m), high: Math.max(90, f.y1 - f.y0 - 2 * m), seen: phone() ? { x: 0, y: 0, w, h: Math.max(1, Math.min(h, $('ow-panel').getBoundingClientRect().top + 1)) } : null }; }
+const needStage = () => (stageOnce ||= import('./overworld_flyover.js').then((m) => { stage = m.createStage({ canvas: $('ow-ground'), frame: drawMap, tile: air, view: groundView, lying: (v) => { Object.assign(state, viewUnder(v)); askTiles(state); } }); return stage; }).catch(() => { stageOnce = null; return null; }));
+/** The flat view with the place of v in the middle of what one sees, and the other way round. */
+const viewUnder = (v) => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2; return { zoom: v.zoom, lon: clamp(x2lon(lon2x(v.lon, v.zoom) - dx, v.zoom), -179.9, 179.9), lat: clamp(y2lat(lat2y(v.lat, v.zoom) - dy, v.zoom), -84, 84) }; };
+const viewSeen = () => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2, z = state.zoom; return { zoom: z, lat: y2lat(lat2y(state.lat, z) + dy, z), lon: x2lon(lon2x(state.lon, z) + dx, z) }; };
+async function goTo(t, how) {
+  /* there: the map has arrived; here: the ground is loaded */
+  const mine = ++visit; let there = false, here = false; const ready = needStage().then((s) => mine === visit && s); showMap();
+  const arrived = new Promise((done) => { if (stage?.on && stage.id === t.id) { done(); return; } if (how === 'cut') { if (stage?.on) stage.hide(); halt(); Object.assign(state, viewOf(pointsOf(t))); queueDraw(); done(); } else fitPoints(pointsOf(t), done); });
+  const loaded = ready.then(async (s) => { if (!s) return false; if (s.on) await arrived; return mine === visit && s.load(t); }); // what one still sees is not taken away
+  arrived.then(() => { there = true; if (mine === visit) sayAt(); }); loaded.then(() => { here = true; sayAt(); });
+  const sayAt = () => { if (mine === visit && !state.level) $('ow-coords').textContent = there && !here ? 'Loading the road…' : 'Pick a road'; };
+  await arrived; const move = move3d.id; if (!await loaded || mine !== visit || state.tab !== 'tracks' || move !== move3d.id) return;
+  stage.choose(primaryRoute(t)); if (stage.on) { if (glides()) stage.again(); else stage.whole(true); } else { halt(); stage.enter(viewSeen(), !glides() ? 'cut' : how); } show3d();
+}
+const move3d = { id: 0 }; // counts what a hand does to the map: whoever takes hold of it while a road loads keeps it flat
+/** Back to the flat map, then on from there. */
+function leave3d(then = null) { stage.leave(!glides(), (v) => { Object.assign(state, viewUnder(v)); show3d(); queueDraw(); then?.(); }); }
+/** All roads, from above. */
+function allRoads() { visit++; const near = nearCity(); flyTo(viewOf([...SF_ENTRY.areaBounds, ...near.flatMap((t) => [t.start_ll, t.end_ll]).filter(Boolean)])); }
+function show3d() { const on = !!stage?.on; $('ow-in3d').hidden = !on; $('ow-wrap').classList.toggle('in3d', on); }
+$('ow-again').onclick = () => { if (stage?.on) stage.again(); };
+$('ow-all').onclick = allRoads;
+/** Zooming far enough in on a road tips the map over into its ground. */
+function intoRoad() {
+  if (state.tab !== 'tracks' || stage?.on) return; const w = canvas.clientWidth, h = canvas.clientHeight, f = free(), mid = [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]; let best = null, bd = Math.min(f.x1 - f.x0, f.y1 - f.y0) * 0.5;
+  for (const t of state.tracks) { const pts = t.id === 'sf' ? null : pointsOf(t); if (!(pts?.length > 1) || state.zoom < viewOf(pts).zoom - 0.1) continue; const d = pointToPolylineDist(...mid, pts.map(([la, lo]) => worldToScreen(la, lo, w, h))); if (d < bd) { bd = d; best = t; } }
+  if (!best) return; state.selectedId = best.id; renderTrackList(); const mine = ++visit, hand = move3d.id;
+  needStage().then((s) => mine === visit && s && s.load(best)).then((ok) => { if (!ok || mine !== visit || hand !== move3d.id || state.tab !== 'tracks') return; stage.choose(primaryRoute(best)); stage.enter(viewSeen(), glides() ? 'tip' : 'cut'); show3d(); });
+}
+
+// @sec: the list
 function renderTrackList() {
   const box = $('ow-list');
-  flyover.stop();
   box.innerHTML = '';
-  let activeStageEl = null;
-  let activeTrack = null;
 
   for (const t of state.tracks) {
     const sel = t.id === state.selectedId;
@@ -473,10 +538,6 @@ function renderTrackList() {
     const ways = r && choices(t.routes, r), pick = (k, label, all, sel) => (all.length > 1 ? `<label class="ow-field"><span>${label}</span><select class="ow-route-pick" data-pick="${k}">${all.map((q) => `<option value="${esc(q.run.id)}"${q.id === sel ? ' selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : '');
 
     card.innerHTML = `${headHtml}
-      <div class="ow-stage-wrap">
-        ${thumb ? `<img class="ow-stage-img" src="${esc(thumb)}" alt="${esc(t.name)} preview">` : ''}
-        <div class="ow-stage-fly"></div>
-      </div>
       <div class="ow-card-foot">
         ${ways && t.routes.filter((q) => !q.of).length > 1 ? pick('road', 'Road', t.routes.filter((q) => !q.of).map((q) => ({ id: q.id, name: q.name, run: q })), r.of || r.id) : ''}${ways ? pick('from', 'Drop in at', ways.starts, ways.from) + pick('to', 'Ride down to', ways.ends, ways.to) : ''}
         <div class="ow-card-actions">
@@ -487,22 +548,14 @@ function renderTrackList() {
 
     const manage = card.querySelector('[data-action="manage"]');
     if (manage) manage.onclick = () => openLevel(t.id);
-    card.querySelectorAll('[data-pick]').forEach((q) => { q.onchange = () => { state.selectedRouteId[t.id] = q.value; renderTrackList(); queueDraw(); $('ow-list').querySelector(`[data-pick="${q.dataset.pick}"]`)?.focus(); }; });
-    activeStageEl = card.querySelector('.ow-stage-fly');
-    activeTrack = t;
+    card.querySelectorAll('[data-pick]').forEach((q) => { q.onchange = () => { state.selectedRouteId[t.id] = q.value; tookRun(t); renderTrackList(); queueDraw(); $('ow-list').querySelector(`[data-pick="${q.dataset.pick}"]`)?.focus(); }; });
+    card.querySelector('.ow-card-mini').onclick = () => goTo(t, 'tour');
+    $('ow-peek').innerHTML = `<div class="ow-card-body"><h3>${esc(t.name)}</h3><div class="ow-meta">${esc(summary)}</div></div><a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' ? 'Go' : 'Skate'}</a>`;
     box.appendChild(card);
     requestAnimationFrame(() => { const pane = $('pane-tracks'); pane.scrollTop = Math.max(0, card.offsetTop + card.offsetHeight - pane.offsetTop - pane.clientHeight + 12); }); // its button stays in sight however long the list gets
   }
-
-  if (activeStageEl && activeTrack && state.tab === 'tracks') {
-    setTimeout(() => { // the picture in the card is made once the map has arrived, so that neither stutters
-      if (!activeStageEl.isConnected || state.tab !== 'tracks') return;
-      flyover.mount(activeStageEl, activeTrack).then((ok) => {
-        if (!ok && activeStageEl.parentElement) activeStageEl.style.display = 'none';
-      });
-    }, Math.max(0, move.until - performance.now()));
-  }
 }
+const tookRun = (t) => { if (stage?.on && stage.id === t.id) stage.choose(primaryRoute(t)); };
 
 // @sec: managing one level, on this computer only
 async function openLevel(id) {
@@ -752,15 +805,16 @@ function setTab(tab) {
   $('pane-drop').hidden = tab !== 'drop'; $('pane-level').hidden = tab !== 'level'; $('ow-panel').classList.toggle('wide', tab === 'level');
   if (tab !== 'level' && state.level) { state.level.close(); state.level = null; }
   canvas.classList.toggle('picking', tab === 'drop');
-  if (tab === 'tracks') renderTrackList();
-  else flyover.stop();
+  if (tab === 'tracks') renderTrackList(); else if (stage?.on) { const v = viewUnder(stage.seen()); visit++; stage.hide(); Object.assign(state, v); show3d(); }
   queueDraw();
 }
 
 $('tab-tracks').onclick = () => setTab('tracks');
 $('tab-drop').onclick = () => { $('btn-batch').hidden = !state.localApi; $('btn-generate').classList.toggle('primary', !state.localApi); setTab('drop'); }; // one solid button
-/** The buttons zoom around the middle of the map one can see: above the list on a phone, beside it elsewhere. */
-const zoomStep = (d) => { const w = canvas.clientWidth, b = $('ow-panel').getBoundingClientRect(), low = b.left < 1; zoomBy(d, low ? w / 2 : (b.right + w) / 2, low ? b.top * 0.6 : canvas.clientHeight / 2); };
+/** The buttons zoom around the middle of the map one can see. */
+const zoomStep = (d) => { if (stage?.on) { zoom3d(d * 0.7); return; } const f = free(); move3d.id++; zoomBy(d, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, d > 0 ? intoRoad : null); };
+/** In 3D: further out than the road goes back to the flat map, and far enough into San Francisco is the city itself. */
+function zoom3d(d) { if (stage.leaving) return; move3d.id++; visit++; const past = stage.zoom(d); if (past === 'out') leave3d(); else if (past === 'in') toCity(); }
 $('z-in').onclick = () => zoomStep(1);
 $('z-out').onclick = () => zoomStep(-1);
 $('btn-swap').onclick = () => { [state.start, state.end] = [state.end, state.start]; previewDrop(); };
@@ -832,13 +886,13 @@ function stopsOf(t) {
 }
 /** The checkpoint under the pointer. Tapping one is dropping in there; the bottom is where the ride goes to. */
 function hitStop(sx, sy, w, h) {
-  const t = state.tab === 'tracks' && state.tracks.find((q) => q.id === state.selectedId), g = t && trackScreenGeometry(t, w, h); let best = null, bd = 22; if (!g || g.isArea || g.spanPx < 48) return null;
+  const t = state.tab === 'tracks' && state.tracks.find((q) => q.id === state.selectedId), g = t && trackScreenGeometry(t, w, h); let best = null, bd = 22; if (!g || g.isArea || (g.spanPx < 48 && !stage?.on)) return null;
   for (const q of stopsOf(t) || []) { const [x, y] = worldToScreen(...q.at, w, h), d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; best = q; } }
   return best;
 }
 /** Generous hit-test across every track's road polyline, start/end pins, and merged/SF area circles. */
 function hitTestTrack(sx, sy, w, h) {
-  if (state.tab !== 'tracks') return null;
+  if (state.tab !== 'tracks' || stage?.on) return null;
   const HIT_PX = 36;
   let best = null, bestScore = Infinity;
   for (const t of state.tracks) {
@@ -888,11 +942,11 @@ $('ow-back').onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return
 /* two fingers zoom, about the point between them */
 const fingers = new Map(); let pinch = null;
 const pair = () => { const [p, q] = [...fingers.values()]; return { d: Math.max(20, Math.hypot(p[0] - q[0], p[1] - q[1])), x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2 }; };
-const lift = (e) => { fingers.delete(e.pointerId); if (!pinch) return false; if (!fingers.size) { const p = pinch; pinch = null; if (p.zoomedIn) intoCity(p.x, p.y); } canvas.classList.remove('panning'); return true; };
+const lift = (e) => { fingers.delete(e.pointerId); if (!pinch) return false; if (!fingers.size) { const p = pinch; pinch = null; if (p.zoomedIn && !stage?.on) { intoCity(p.x, p.y); intoRoad(); } } canvas.classList.remove('panning'); return true; };
 canvas.addEventListener('pointercancel', (e) => { lift(e); drag = dragPin = null; });
 
 canvas.addEventListener('pointerdown', (e) => {
-  halt(); canvas.setPointerCapture(e.pointerId);
+  halt(); move3d.id++; canvas.setPointerCapture(e.pointerId);
   if (e.pointerType === 'touch') fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (fingers.size === 2) { drag = dragPin = null; pinch = { ...pair(), zoomedIn: false }; }
   if (pinch) return;
@@ -910,7 +964,8 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (pinch) {
-    if (fingers.size < 2) return;
+    if (fingers.size < 2 || pinch.done || stage?.leaving) return;
+    if (stage?.on) { const p = pair(); stage.push(p.x - pinch.x, p.y - pinch.y); zoom3d(Math.log2(p.d / pinch.d)); Object.assign(pinch, p); pinch.done = stage.leaving || !stage.on; return; } // on its way back to the flat map: the fingers have done their part
     const p = pair(), z = state.zoom + Math.log2(p.d / pinch.d), [la, lo] = screenToLatLon(pinch.x, pinch.y, canvas.clientWidth, canvas.clientHeight);
     pinch.zoomedIn = p.d > pinch.d || (p.d === pinch.d && pinch.zoomedIn);
     state.zoom = clamp(z, 2, 17); // the place that was between the fingers stays between them
@@ -933,6 +988,11 @@ canvas.addEventListener('pointermove', (e) => {
     else if (hitTestTrack(e.clientX, e.clientY, w, h)) canvas.style.cursor = 'pointer';
     else canvas.style.cursor = '';
     return;
+  }
+  if (stage?.on) {
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <= 4) return; if (stage.leaving) return;
+    if (!drag.moved) { drag.moved = true; visit++; } else if (e.shiftKey || e.buttons & 2) stage.push(e.clientX - drag.x, e.clientY - drag.y); else stage.turn(e.clientX - drag.x, e.clientY - drag.y);
+    drag.x = e.clientX; drag.y = e.clientY; return;
   }
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (Math.hypot(dx, dy) > 4) drag.moved = true;
@@ -968,20 +1028,59 @@ canvas.addEventListener('pointerup', (e) => {
     return;
   }
   if (state.tab === 'level') { state.level.tap(la, lo); return; }
-  const stop = hitStop(e.clientX, e.clientY, w, h); if (stop) { state.selectedRouteId[state.selectedId] = stop.run.id; renderTrackList(); queueDraw(); return; }
+  const stop = hitStop(e.clientX, e.clientY, w, h); if (stop) { state.selectedRouteId[state.selectedId] = stop.run.id; tookRun(state.tracks.find((t) => t.id === state.selectedId)); renderTrackList(); queueDraw(); return; }
+  if (stage?.on) { if (!stage.leaving) stage.whole(!glides()); return; } // a tap ends the flight and shows all of the road
   const hit = hitTestTrack(e.clientX, e.clientY, w, h);
   if (hit) selectTrack(hit.id, { frameMap: true });
 });
+canvas.addEventListener('contextmenu', (e) => { if (stage?.on) e.preventDefault(); });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   const d = clamp(-e.deltaY * (e.deltaMode ? 33 : 1) * 0.0065, -0.65, 0.65), { clientX: x, clientY: y } = e; // a notch of a wheel, or the small steps of a touchpad
-  zoomBy(d, x, y, d > 0 ? () => intoCity(x, y) : null);
+  if (stage?.on) { zoom3d(d); return; }
+  move3d.id++; zoomBy(d, x, y, d > 0 ? () => { intoCity(x, y); intoRoad(); } : null);
 }, { passive: false });
 
-window.addEventListener('resize', queueDraw);
+window.addEventListener('resize', () => { if (split !== null) setSplit(split); queueDraw(); });
+
+// @sec: the line between the map and the list
+/* On a phone the list is below the map and the line goes up and down; elsewhere the list is beside it and the line goes left and right. split = the share of the window that the list has, null as it comes. */
+let split = null, before = null; const grip = $('ow-grip');
+const room = () => (phone() ? { least: 92, all: innerHeight - headBottom(), now: $('ow-panel').offsetHeight } : { least: 340, all: innerWidth - 28, now: $('ow-panel').offsetWidth });
+const headBottom = () => Math.round($('ow-search-form').getBoundingClientRect().bottom + 6);
+/** Give the list `px` of the window: the least leaves one line with the chosen road, the most covers the map. */
+function setSplit(share) {
+  const { least, all } = room(), px = clamp(share * all, least, all), root = document.documentElement; split = share === null ? null : px / all;
+  const small = split !== null && px < least + 24, full = split !== null && px > all - 24; $('ow-wrap').classList.toggle('peek', small); $('ow-wrap').classList.toggle('list-full', full); $('ow-wrap').classList.toggle('sized', split !== null);
+  if (split === null) root.style.removeProperty('--ow-size'); else root.style.setProperty('--ow-size', `${Math.round(px)}px`);
+  grip.setAttribute('aria-orientation', phone() ? 'horizontal' : 'vertical'); grip.setAttribute('aria-valuenow', Math.round(100 * (split === null ? room().now / all : split))); grip.setAttribute('aria-valuetext', full ? 'List only' : small ? 'Map only' : 'Map and list'); follow();
+}
+/** The map under the line keeps its middle in the middle. */
+function follow() { const f = free(), at = [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]; if (before && !stage?.on && !move.until) { const z = state.zoom; state.lon = clamp(x2lon(lon2x(state.lon, z) - (at[0] - before[0]), z), -179.9, 179.9); state.lat = clamp(y2lat(lat2y(state.lat, z) - (at[1] - before[1]), z), -84, 84); } before = at; drawMap(); }
+/** Someone wants to go somewhere: a list that covers the map makes room for it. */
+function showMap() { if ($('ow-wrap').classList.contains('list-full')) setSplit(null); }
+let pull = null;
+grip.addEventListener('pointerdown', (e) => { grip.setPointerCapture(e.pointerId); const { now, all } = room(); before = null; follow(); pull = { from: phone() ? -e.clientY : e.clientX, now, all, at: performance.now(), last: phone() ? -e.clientY : e.clientX, speed: 0, moved: false }; });
+grip.addEventListener('pointermove', (e) => {
+  if (!pull) return; const p = phone() ? -e.clientY : e.clientX, t = performance.now(); if (Math.abs(p - pull.from) > 4) pull.moved = true; if (!pull.moved) return;
+  pull.speed = 0.6 * pull.speed + 0.4 * (p - pull.last) / Math.max(1, t - pull.at); pull.last = p; pull.at = t; setSplit((pull.now + p - pull.from) / pull.all);
+});
+const letGo = () => {
+  if (!pull) return; const p = pull; pull = null; if (!p.moved) { gripTap(); return; } const quick = performance.now() - p.at < 80 && Math.abs(p.speed) > 0.7 ? Math.sign(p.speed) : 0; // a flick goes all the way
+  if (quick) setSplit(quick > 0 ? 1 : 0); else if (split < 0.24 && phone()) setSplit(0); else if (split > 0.86) setSplit(1);
+};
+grip.addEventListener('pointerup', letGo); grip.addEventListener('pointercancel', () => { pull = null; });
+/** A tap on it goes to the map alone, and from either end back to both. */
+const gripTap = () => { before = null; follow(); setSplit(split !== null && ($('ow-wrap').classList.contains('peek') || $('ow-wrap').classList.contains('list-full')) ? null : 0); };
+grip.addEventListener('keydown', (e) => {
+  const more = phone() ? 'ArrowUp' : 'ArrowRight', less = phone() ? 'ArrowDown' : 'ArrowLeft', { now, all } = room(), to = { [more]: now / all + 0.08, [less]: now / all - 0.08, Home: 0, End: 1 }[e.key];
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); gripTap(); } else if (to !== undefined) { e.preventDefault(); before = null; follow(); setSplit(clamp(to, 0, 1)); }
+});
+let wasPhone = null; const layout = () => { if (wasPhone !== null && wasPhone !== phone()) setSplit(null); wasPhone = phone(); before = null; follow(); }; matchMedia('(max-width: 720px)').addEventListener('change', layout);
 /** The view that shows San Francisco and the levels near it, and from the city a glide out to it, so the two maps feel like one. */
+const nearCity = () => state.tracks.filter((t) => t.id !== 'sf' && Math.hypot(t.lat - SF_ENTRY.lat, t.lon - SF_ENTRY.lon) < 4);
 function arrive() {
-  const near = state.tracks.filter((t) => t.id !== 'sf' && Math.hypot(t.lat - SF_ENTRY.lat, t.lon - SF_ENTRY.lon) < 4);
+  const near = nearCity();
   selectTrack(state.selectedId, { frameMap: false });
   const to = viewOf([...SF_ENTRY.areaBounds, ...near.flatMap((t) => [t.start_ll, t.end_ll]).filter(Boolean)]);
   if (new URLSearchParams(location.search).get('from') !== 'sf') { Object.assign(state, to); queueDraw(); return; }
@@ -989,7 +1088,8 @@ function arrive() {
 }
 document.getElementById('ow-back').href = SF_PAGE;
 const asked = location.hash.slice(1); // ids are plain letters, digits and dashes
-loadCatalog().then(() => { if (state.tracks.some((t) => t.id === asked)) { const at = state.tracks.find((t) => t.id === asked); Object.assign(state, viewOf(pointsOf(at))); selectTrack(asked, { frameMap: false }); } else arrive(); setTimeout(askRegion, 600); });
-new ResizeObserver(() => document.documentElement.style.setProperty('--ow-panel', `${$('ow-panel').offsetHeight}px`)).observe($('ow-panel')); // what stands on the panel moves with it
-window.__overworld = { state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };
+loadCatalog().then(() => { if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { how: 'cut' }); else arrive(); setTimeout(askRegion, 600); });
+new ResizeObserver(() => { const s = document.documentElement.style, p = $('ow-panel'); s.setProperty('--ow-panel', `${p.offsetHeight}px`); s.setProperty('--ow-side', `${p.offsetWidth}px`); follow(); }).observe($('ow-panel')); // what stands on the panel moves with it
+layout();
+window.__overworld = { get stage() { return stage; }, setSplit, state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };
 window.__ready = true;

@@ -10,6 +10,7 @@ html, body {
 }
 
 #ow-wrap { position: fixed; inset: 0; }
+#ow-ground { position: absolute; inset: 0; width: 100%; height: 100%; display: block; visibility: hidden; }
 #ow-map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 #ow-map.panning { cursor: grabbing; }
 #ow-map.picking { cursor: crosshair; }
@@ -130,34 +131,7 @@ html, body {
 .ow-card h3 { margin: 0; font-size: var(--ui-t3); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ow-meta { margin: 3px 0 0; font-size: 12px; color: var(--ui-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Expanded selected card: live 3D flyover stage + clean actions */
-.ow-card.sel .ow-card-mini { padding: 10px 12px 8px; }
-.ow-card.sel .ow-thumb { display: none; }
 .ow-card.sel h3 { white-space: normal; }
-.ow-stage-wrap {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  background: #0b1224;
-  border-top: 1px solid var(--ui-hush);
-  border-bottom: 1px solid var(--ui-hush);
-  overflow: hidden;
-}
-.ow-stage-img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: .92;
-}
-.ow-stage-fly {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.ow-fly-canvas { width: 100%; height: 100%; display: block; }
 .ow-card-foot { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .ow-route-pick {
   width: 100%;
@@ -300,13 +274,12 @@ html, body {
 .ow-card.sel h3 { font-size: var(--ui-t4); }
 .ow-thumb { border: 0; }
 .ow-meta { font-size: var(--ui-t2); }
-.ow-stage-wrap { border: 0; border-radius: var(--ui-round); }
 .ow-card-foot { padding: 12px 0 10px; }
 .ow-card-actions .ow-btn.primary { min-height: 48px; padding: 0 14px; border: 0; background: var(--ui-ink); color: rgb(var(--ui-deep)); font-size: var(--ui-t4); gap: 10px; }
 .ow-btn.primary svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .ow-btn.primary:hover:not(:disabled) { background: #dfe5f2; }
 .dot.start { background: #5ef2ff; }
-.ow-btn[hidden], .ow-chip[hidden] { display: none; }
+.ow-btn[hidden], .ow-chip[hidden], .ow-pill[hidden] { display: none; }
 .ow-batch { margin-top: 16px; }
 .ow-batch h2 { margin: 0; font-size: var(--ui-t4); font-weight: 600; }
 .ow-batch ul { margin: 0 0 12px; padding: 0; list-style: none; }
@@ -372,14 +345,46 @@ html, body {
 .lv-link { display: flex; gap: 10px; }
 .lv-link input { flex: 1; }
 
+/* The line between the map and the list: overworld.js, setSplit() */
+#ow-grip { position: absolute; z-index: 2; touch-action: none; outline-offset: -4px; }
+#ow-grip::after { content: ""; position: absolute; border-radius: 2px; background: var(--ui-line); transition: background .15s; }
+#ow-grip:hover::after, #ow-grip:active::after, #ow-grip:focus-visible::after { background: var(--ui-ink); }
+#ow-peek { display: none; align-items: center; gap: 12px; padding: 0 var(--ui-edge) 10px; }
+#ow-peek h3 { margin: 0; font-size: var(--ui-t3); font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ow-peek .ow-meta { margin: 0; }
+#ow-peek .ow-btn { flex: none; min-height: var(--ui-tap); padding: 0 14px; border: 0; background: var(--ui-ink); color: rgb(var(--ui-deep)); font-size: var(--ui-t3); gap: 8px; }
+.peek #ow-peek { display: flex; }
+.peek #ow-panel > :not(#ow-grip, #ow-peek) { display: none; }
+#ow-in3d { position: absolute; top: 100%; left: calc(var(--ow-side, 376px) + 28px); display: flex; gap: 18px; }
+#ow-in3d[hidden] { display: none; }
+#ow-in3d .ow-pill { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 6px; }
+.list-full #ow-in3d, .list-full #ow-zoom, .list-full #ow-credit { display: none; }
+@media (min-width: 721px) {
+  .list-full #ow-panel { bottom: var(--ui-edge); }
+  #ow-grip { top: 0; bottom: 0; right: -14px; width: 28px; cursor: col-resize; }
+  #ow-grip::after { top: calc(50% - 22px); right: 12px; width: 4px; height: 44px; }
+  .sized #ow-panel { width: var(--ow-size); }
+  .peek #ow-peek { padding: 12px 24px 12px var(--ui-edge); }
+  .sized:not(.peek) .ow-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); column-gap: 28px; align-items: start; }
+  .sized:not(.peek) .ow-card { border-top: 0; border-bottom: 1px solid var(--ui-hush); }
+}
+
 @media (max-width: 720px) {
+  #ow-in3d { left: 0; }
+  #ow-panel { height: 50vh; height: 50dvh; }
+  .sized #ow-panel { height: var(--ow-size); max-height: none; }
+  .peek #ow-panel { height: auto; }
+  #ow-grip { left: 0; right: 0; top: -20px; height: 44px; cursor: row-resize; }
+  #ow-grip::after { left: calc(50% - 24px); top: 28px; width: 48px; height: 4px; }
+  #ow-panel::before { content: ""; flex: none; height: 20px; }
+  .list-full #ow-glide { display: none; }
+  .list-full #ow-top { z-index: 16; }
   #ow-top { top: max(8px, env(safe-area-inset-top, 0px)); }
-  #ow-panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 56vh; border-radius: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #ow-panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: none; border-radius: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
   #ow-zoom { right: 6px; bottom: calc(var(--ow-panel, 50vh) + 6px); }
   #ow-credit { left: var(--ui-edge); right: 60px; bottom: calc(var(--ow-panel, 50vh) + 8px); text-align: left; }
   #ow-credit a { display: block; margin: 0; }
   .ow-layers { display: none; }
-  .ow-stage-wrap { aspect-ratio: auto; height: 17vh; } /* so that the button stands above the fold */
   .ow-search { flex: 1 1 100%; }
   .ow-search input { flex: 1; width: auto; }
 }
