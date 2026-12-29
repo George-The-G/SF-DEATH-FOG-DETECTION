@@ -10,7 +10,7 @@
    4. A wire across the street goes from a pole or a house to a pole or a house. What hangs over the lanes hangs from it.
    5. Streetcars: the contact wire follows the track. Measured hangers are kept where they cross it, gaps get new ones, bends get pull-offs to the outside.
    6. Trolley buses: a line that ends at a junction goes on to the one across it, or is tied to a pole or a house ahead. */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { resolve } from 'node:path';
@@ -26,7 +26,7 @@ const SITE = new URL('../../site/v3/', import.meta.url);
 const ASIDE = 8, TWICE = 1.2;             // m: how far a pole steps aside; two poles nearer than this are one
 const FACE = 0.1, SNAP = 0.35, JOIN = 0.5; // m: beside the middle of a pole, still on it; a wire nearer than SNAP is on the pole itself; an arm holds wires this much above or below it
 const OVER = 5.7, SPAN = 36, BOW = 0.3, REACH = 26, ALONG = 5, EDGE = 1.6; // m: contact wire over the track (the middle value measured); longest piece of it; how far it may leave the middle of the track; how far a hanger looks for a support, to the side too; what a pole keeps from the middle of a track
-const JUMP = 60;                          // m: across a junction from line to line
+const NAMES = Object.keys(KIND), JUMP = 60;                          // m: across a junction from line to line
 const hyp = Math.hypot, tenth = (v) => Math.round(v * 10) / 10; // as the file keeps places
 
 // @sec: places
@@ -43,7 +43,11 @@ export function surveyor(world, tracks) {
   return {
     track: (x, z, dx, dz, last) => { const u = world.surface(x, z, dx, dz, s, last), y = u.y - (u.lift || 0); return Math.abs(y - last) > 1 ? last : y; }, // the height it lies at, beside `last`: under a bridge it stays there
     ground: (x, z) => world.surface(x, z, 0, 0, s).y, roof, wall: (x, z, r = 0.1) => world.collide(x, z, r, h).hits > 0, street: (x, z) => world.surface(x, z, 0, 0, s).onRoad,
-    free: (x, z) => !world.surface(x, z, 0, 0, s).onRoad && !world.collide(x, z, 0.2, h).hits && !on.near(x, z, EDGE).length,
+    free: (x, z) => !world.surface(x, z, 0, 0, s).onRoad && !s.steps && !world.collide(x, z, 0.2, h).hits && !on.near(x, z, EDGE).length,
+    /// Where a rule puts a pole there is no driveway or curb ramp either. One that was measured there stays.
+    clear(x, z) { if (!this.free(x, z)) return false; world.surface(x, z, 0, 0, s); const e = s.edge, W = world.walks; if (e < 0 || !W || Math.abs(s.lat) - world.graph.edgeHalfW[e] > 3.5) return true; for (const d of [-0.4, 0, 0.4]) if (W.cutAt(e, s.s + d, s.lat < 0 ? -1 : 1) > 0) return false; return true; },
+    /// Is a wire at height y in the ground there? The ground is the one under it: a street on a bridge above does not count.
+    buried: (x, y, z) => world.surface(x, z, 0, 0, s, y - OVER).y > y,
     /// The nearest wall within r of a place that is high enough: [x, z] on its face, or null.
     face(x, z, y, r) { for (let d = 0; d <= r; d += 0.2) for (let k = 0; k < (d ? 24 : 1); k++) { const u = x + d * Math.cos(k * Math.PI / 12), v = z + d * Math.sin(k * Math.PI / 12); if (world.collide(u, v, 0.1, h).hits && roof(u, v) > y + 0.1) return [u, v]; } return null; },
   };
@@ -57,7 +61,7 @@ export function hang(measured, tracks, look) {
   const stand = (x, z, top, steel, angle, arms, seen) => { const p = { i: P.length, x, z, top, steel, angle, arms, seen, row: [], used: 0 }; P.push(p); by.put(x, z, p); return p; };
   // 1. poles
   measured.poles.forEach(([x, z, top, steel, angle, arms, seen], i) => {
-    was.put(x, z, i); let u = tenth(x), v = tenth(z); if (!look.free(u, v)) { let ok = false; for (let d = 0.3; d <= ASIDE && !ok; d += 0.3) for (let k = 0; k < 24 && !ok; k++) { u = tenth(x + d * Math.cos(k * Math.PI / 12)); v = tenth(z + d * Math.sin(k * Math.PI / 12)); ok = look.free(u, v); } if (!ok) { N.nowhere++; return; } N.aside++; }
+    was.put(x, z, i); let u = tenth(x), v = tenth(z); if (!(seen ? look.free(u, v) : look.clear(u, v))) { let ok = false; for (let d = 0.3; d <= ASIDE && !ok; d += 0.3) for (let k = 0; k < 24 && !ok; k++) { u = tenth(x + d * Math.cos(k * Math.PI / 12)); v = tenth(z + d * Math.sin(k * Math.PI / 12)); ok = look.clear(u, v); } if (!ok) { N.nowhere++; return; } N.aside++; }
     const same = by.near(u, v, TWICE)[0]; if (same) { N.twice++; same.top = Math.max(same.top, top); if (!steel && same.steel) Object.assign(same, { steel: 0, angle }); at[i] = same.i; return; } // its wires bring their arms along
     at[i] = stand(u, v, Math.max(top, look.ground(u, v) + 5), steel, angle, [], seen).i;
   });
@@ -94,11 +98,12 @@ export function hang(measured, tracks, look) {
   }
   // 4. what crosses the street
   /** Something beside a place that can hold a wire at height y, in the direction n: { p: pole } or { c: [x, z] on a wall }, or null. */
-  const support = (x, z, y, [nx, nz], along = ALONG, reach = REACH) => {
-    let wall = null, spot = null; for (let d = EDGE; d <= reach && !wall; d += 0.4) { const u = tenth(x + nx * d), v = tenth(z + nz * d); if (look.wall(u, v)) { if (look.roof(u, v) > y + 0.4) wall = [d, u, v]; break; } if (!spot && look.free(u, v)) spot = [d, u, v]; }
+  const support = (x, z, y, [nx, nz], along = ALONG, reach = REACH, beside = true) => {
+    let wall = null, spot = null; for (let d = EDGE; d <= reach && !wall; d += 0.4) { const u = tenth(x + nx * d), v = tenth(z + nz * d); if (look.wall(u, v)) { if (look.roof(u, v) > y + 0.4) wall = [d, u, v]; break; } if (!spot && look.clear(u, v)) spot = [d, u, v]; }
+    if (!spot && beside) for (const o of [1.5, -1.5, 3, -3, 4.5, -4.5]) { for (let d = EDGE; d <= Math.min(reach, 18) && !spot; d += 0.4) { const u = tenth(x + nx * d - nz * o), v = tenth(z + nz * d + nx * o); if (look.wall(u, v)) break; if (look.clear(u, v)) spot = [d, u, v]; } if (spot) break; } // beside a driveway
     let best = null, least = Infinity; for (const p of by.near(x, z, reach)) { const u = p.x - x, v = p.z - z, d = u * nx + v * nz, s = Math.abs(u * nz - v * nx); if (d < EDGE || s > along || s > d || (wall && d > wall[0] + 0.3)) continue; const c = d + s * 1.5; if (c < least) { least = c; best = p; } }
     if (best && (!spot || least < spot[0] + 8)) return { p: best };
-    if (spot && spot[0] <= 18) { const [d, u, v] = spot, far = [tenth(x + nx * (d + 0.4)), tenth(z + nz * (d + 0.4))], [px, pz] = look.free(...far) ? far : [u, v], there = by.near(px, pz, TWICE)[0]; if (there) return { p: there }; N.newPoles++; return { p: stand(px, pz, Math.max(look.ground(px, pz) + 8, y + 1), 1, 0, [], false) }; }
+    if (spot && spot[0] <= 18) { const [d, u, v] = spot, far = [tenth(x + nx * (d + 0.4)), tenth(z + nz * (d + 0.4))], [px, pz] = look.clear(...far) ? far : [u, v], there = by.near(px, pz, TWICE)[0]; if (there) return { p: there }; N.newPoles++; return { p: stand(px, pz, Math.max(look.ground(px, pz) + 8, y + 1), 1, 0, [], false) }; }
     return best ? { p: best } : wall ? { c: [wall[1], wall[2]] } : null;
   };
   const tie = (s, h, y, seen) => { // from a support to a hold, a little higher at the support
@@ -117,7 +122,10 @@ export function hang(measured, tracks, look) {
     const ends = [pts[0], pts.at(-1)].map((e) => poleHere(e[0], e[2])); chains.push({ pts, ends: ends.map((k) => (k === undefined || at[k] < 0 ? null : { p: P[at[k]] })), mid: pts.slice(ends[0] === undefined ? 0 : 1, ends[1] === undefined ? undefined : -1), seen: w[8] });
   });
   // the tracks, metre by metre
-  const T = tracks.filter((t) => t.kind === 0).map((t) => { const x = [], z = [], y = []; for (let i = 0; i + 1 < t.p.length; i++) { const [a, b] = [t.p[i], t.p[i + 1]], n = Math.max(1, Math.round(hyp(b[0] - a[0], b[1] - a[1]))); for (let q = 0; q < n; q++) { x.push(a[0] + (b[0] - a[0]) * q / n); z.push(a[1] + (b[1] - a[1]) * q / n); y.push(q ? look.track(x.at(-1), z.at(-1), b[0] - a[0], b[1] - a[1], y.at(-1)) : t.y[i]); } } // a track has points only where it bends, the street under it rises and falls between them
+  const runs = tracks.filter((t) => t.kind === 0).flatMap((t) => { const out = []; let a = 0; for (let i = 0; i < t.p.length; i++) if (i === t.p.length - 1 || (t.house && t.house[i])) { if (i > a) out.push({ p: t.p.slice(a, i + 1), y: t.y.slice(a, i + 1), off: (t.off || []).slice(a, i) }); a = i + 1; } for (const o of out) { while (o.off[0]) for (const l of [o.p, o.y, o.off]) l.shift(); while (o.off.at(-1)) for (const l of [o.p, o.y, o.off]) l.pop(); } return out.filter((o) => o.p.length > 1); }); // the wire ends at a house, and where the track's last pieces lie on a bank
+  const T = runs.map((t) => { const x = [], z = [], y = [], gap = []; for (let i = 0; i + 1 < t.p.length; i++) { const [a, b] = [t.p[i], t.p[i + 1]], n = Math.max(1, Math.round(hyp(b[0] - a[0], b[1] - a[1]))); for (let q = 0; q < n; q++) { x.push(a[0] + (b[0] - a[0]) * q / n); z.push(a[1] + (b[1] - a[1]) * q / n); y.push(q ? look.track(x.at(-1), z.at(-1), b[0] - a[0], b[1] - a[1], y.at(-1)) : t.y[i]); gap.push(!!t.off[i]); } }
+    for (let i = 0; i < gap.length; i++) if (gap[i]) { let j = i; while (gap[j]) j++; const l = i ? y[i - 1] : y[j], r = j < y.length ? y[j] : l; for (let q = i; q < j; q++) y[q] = l === undefined ? y[q] : l + (r - l) * (q - i + 1) / (j - i + 1); i = j; } // beside a bridge the ground falls away under a track, the wire goes straight on
+    // a track has points only where it bends, the street under it rises and falls between them
     return { x, z, y, n: x.length, at: [] }; }), rail = places(16);
   T.forEach((t, k) => { for (let i = 0; i < t.n; i++) rail.put(t.x[i], t.z[i], [k, i]); });
   const way = (t, i) => { const a = Math.max(0, i - 2), b = Math.min(t.n - 1, i + 2), u = t.x[b] - t.x[a], v = t.z[b] - t.z[a], l = hyp(u, v) || 1; return [u / l, v / l]; };
@@ -162,7 +170,7 @@ export function hang(measured, tracks, look) {
   const ends = [...bus.values()].filter((q) => q.h && q.to.length === 1), open = places(16), want = []; for (const q of ends) { q.u = dir(q); open.put(q.x, q.z, q); }
   for (const q of ends) for (const o of open.near(q.x, q.z, JUMP)) { if (o === q || o === q.to[0]) continue; const d = hyp(o.x - q.x, o.z - q.z), u = [(o.x - q.x) / d, (o.z - q.z) / d], a = u[0] * q.u[0] + u[1] * q.u[1], b = -(u[0] * o.u[0] + u[1] * o.u[1]); if (d < 1 || a < 0.9 || b < 0.9 || Math.abs(o.y - q.y) > d * 0.25 + 1) continue; want.push([d * (3 - a - b), q, o]); }
   want.sort((a, b) => a[0] - b[0]); for (const [, a, b] of want) if (!a.done && !b.done) { a.done = b.done = true; cat(a, b, false); N.joined++; }
-  for (const q of ends) if (!q.done) { const s = support(q.x, q.z, q.y, q.u); if (s) { tie(s, q.h, q.y, false); N.tied++; } }
+  for (const q of ends) if (!q.done) { const s = support(q.x, q.z, q.y, q.u, ALONG, REACH, false); if (s) { tie(s, q.h, q.y, false); N.tied++; } }
   // steel poles that hold nothing any more were Muni's
   const same = holds.map((_, i) => i), root = (i) => { while (same[i] !== i) i = same[i]; return i; }; for (const l of links) if (l.kind === KIND.span && l.a < 0 && l.b < 0) same[root(-1 - l.a)] = root(-1 - l.b);
   const once = new Set(), again = (l) => { if (l.kind !== KIND.drop && l.kind !== KIND.span) return false; const k = l.a < l.b ? `${l.a},${l.b}` : `${l.b},${l.a}`; return once.has(k) || !once.add(k); };
@@ -189,12 +197,13 @@ export function checkWires(N, look) {
   const base = objects.length, hung = new Map(), ofHold = (h) => { const i = -1 - h, r = root(i); if (!hung.has(r)) { hung.set(r, objects.length); objects.push({ parts: [], holds: {}, feet: [], used: new Set() }); } return hung.get(r); };
   const house = (o, [x, y, z]) => { const foot = [x, G(x, z, y) - ROOT, z]; o.parts.push({ a: foot, b: [x, y, z], w: 0.3, c: WOOD }); o.feet.push(foot); }; // the wall, which reaches the ground by a rule of its own
   N.holds.forEach((h, i) => { if (h[3] === 0) { if (!look.face(h[0], h[2], h[1], 0.5)) wrong.push(`hold ${i} at ${h[0]}, ${h[2]} is on no wall`); house(objects[ofHold(-1 - i)], h); } objects[ofHold(-1 - i)].holds[`h${i}`] = [h[0], h[1], h[2]]; });
-  const rest = []; for (const l of N.links) {
-    const [a, b] = [point(l, 0), point(l, 1)]; if (l[7] % 8 === KIND.span && (l[0] < 0 || l[1] < 0)) { const o = objects[ofHold(l[0] < 0 ? l[0] : l[1])]; o.parts.push({ a, b, w: 0.05, c: WOOD }); for (const e of [l[0], l[1]]) if (e >= 0 && !o.used.has(e)) { o.used.add(e); o.parts.push(objects[e].parts[0]); o.feet.push(objects[e].feet[0]); } } // a hanger is what holds it, and the wires across
+  const rest = []; for (const [i, l] of N.links.entries()) {
+    const [a, b] = [point(l, 0), point(l, 1)], n = Math.ceil(hyp(b[0] - a[0], b[2] - a[2]) / 3); for (let q = 1; q < n; q++) { const f = q / n, x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f - 4 * l[6] * f * (1 - f), z = a[2] + (b[2] - a[2]) * f; if (look.buried(x, y, z)) { wrong.push(`${NAMES[l[7] % 8]} ${i} is in the ground at ${x.toFixed(0)}, ${z.toFixed(0)}`); break; } }
+    if (l[7] % 8 === KIND.span && (l[0] < 0 || l[1] < 0)) { const o = objects[ofHold(l[0] < 0 ? l[0] : l[1])]; o.parts.push({ a, b, w: 0.05, c: WOOD }); for (const e of [l[0], l[1]]) if (e >= 0 && !o.used.has(e)) { o.used.add(e); o.parts.push(objects[e].parts[0]); o.feet.push(objects[e].feet[0]); } } // a hanger is what holds it, and the wires across
     else { const name = (e, k, p) => { if (e < 0) return [ofHold(e), `h${-1 - e}`]; const n = `${l[2 + k]}/${l[4 + k]}`; objects[e].holds[n] = p; return [e, n]; }; rest.push({ from: name(l[0], 0, a), to: name(l[1], 1, b) }); }
   }
   objects.forEach((o, i) => { const f = faults(o, (x, z) => (i < base ? G(x, z, N.poles[i][2] - 4) : Math.min(...o.feet.filter((q) => hyp(q[0] - x, q[2] - z) < 0.01).map((q) => q[1] + ROOT), look.ground(x, z)))); if (f.length) wrong.push(`${i < base ? `pole ${i} at ${N.poles[i].slice(0, 2)}` : `hanger at ${o.parts[0] ? o.parts[0].b.map((v) => v.toFixed(0)) : '?'}`}: ${f[0]}`); });
-  wrong.push(...linkFaults(rest, objects)); const by = places(); N.poles.forEach((p, i) => { if (look.street(p[0], p[1])) wrong.push(`pole ${i} at ${p[0]}, ${p[1]} stands on a street`); if (by.near(p[0], p[1], TWICE - 0.2).length) wrong.push(`pole ${i} at ${p[0]}, ${p[1]} stands twice`); by.put(p[0], p[1], i); }); return wrong;
+  wrong.push(...linkFaults(rest, objects)); const by = places(); N.poles.forEach((p, i) => { if (look.street(p[0], p[1])) wrong.push(`pole ${i} at ${p[0]}, ${p[1]} stands on a street`); if (!p[6] && !look.clear(p[0], p[1])) wrong.push(`pole ${i} at ${p[0]}, ${p[1]} stands in a driveway, on steps or on a track`); if (by.near(p[0], p[1], TWICE - 0.2).length) wrong.push(`pole ${i} at ${p[0]}, ${p[1]} stands twice`); by.put(p[0], p[1], i); }); return wrong;
 }
 
 // @sec: command
@@ -208,7 +217,7 @@ export async function siteOf(name) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [name, ...rest] = process.argv.slice(2), from = rest.indexOf('--from'), { tracks, look, poles } = await siteOf(name), json = new URL(`lasercity/try/${name}.json`, SITE);
   let file = poles[0]; if (!rest.includes('--check')) {
-    const seen = cut(open(from < 0 ? poles[0] : `lasercity/try/${rest[from + 1]}`)); if (new Int32Array(seen, 0, 1)[0] === 0x324e504c) throw new Error('this file is finished already: name the measured one with --from'); if (!tracks.length) throw new Error('the variant has no RAILS (tools/game/rails.py)');
+    const seen = cut(open(from < 0 ? poles[0] : [`lasercity/try/${rest[from + 1]}`, `lasercity/${rest[from + 1]}`].find((f) => existsSync(new URL(f, SITE))))); if (new Int32Array(seen, 0, 1)[0] === 0x324e504c) throw new Error('this file is finished already: name the measured one with --from'); if (!tracks.length) throw new Error('the variant has no RAILS (tools/game/rails.py)');
     const t0 = Date.now(), made = hang(parsePoles(seen), tracks, look), raw = pack(made); file = `lasercity/try/poles.${createHash('sha1').update(raw).digest('hex').slice(0, 10)}.bin`; const z = gzipSync(raw, { level: 9 }); writeFileSync(new URL(file, SITE), z);
     writeFileSync(json, JSON.stringify({ ...JSON.parse(readFileSync(json)), POLES: file, POLES_BYTES: raw.length })); console.log(file, `${(z.length / 1e6).toFixed(2)} MB, ${made.P.length} poles, ${made.links.length} wires, ${made.holds.length} holds, ${Date.now() - t0} ms`); console.log(JSON.stringify(made.stats));
   }

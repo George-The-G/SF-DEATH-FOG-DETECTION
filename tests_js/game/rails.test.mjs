@@ -51,3 +51,9 @@ test('a track does not climb an edge in the ground, and stays under a bridge', (
   assert.ok(Math.abs(length(made(() => 5)) - 60) < 0.01); const cliff = length(made((s) => (s < 30 ? 5 : 15))); assert.ok(cliff > 40 && cliff < 56, `${cliff}`);
   const under = made((s, hint) => (s > 25 && s < 35 && !(Math.abs(5 - hint) < 5) ? 15 : 5)); assert.ok(Math.abs(length(under) - 60) < 0.01); assert.ok(under.every(({ t }) => t.y.every((y) => y === 5)));
 });
+
+test('a track ends at a house and goes on behind it', () => {
+  const w = createWorld(data), [, , p] = some[0], [a, b] = p, L = Math.hypot(b[0] - a[0], b[1] - a[1]), end = [a[0] + (b[0] - a[0]) / L * 60, a[1] + (b[1] - a[1]) / L * 60], s = (x, z) => ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / L;
+  const v = { ...w, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { y: 5, lift: 0 }), roofAt: (x, z) => (s(x, z) > 20 && s(x, z) < 32 ? 12 : -Infinity) }, l = createRails(v, [{ kind: 0, p: [a, end] }]).of(0, g.nEdges), at = l.map(({ t, i }) => [s(...t.p[i]), s(...t.p[i + 1])]);
+  assert.ok(at.every(([u, q]) => q <= 20.01 || u >= 31.99), `${at}`); assert.ok(at.some(([u]) => u < 5) && at.some(([, q]) => q > 59));
+});

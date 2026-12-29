@@ -30,13 +30,13 @@ export function createRails(world, tracks) {
   let by = null, cells = null; const key = (i, j) => i * 65536 + j, U = {};
   /// The track with its heights, followed from one end to the other, and without the pieces that would climb an edge in the ground.
   const laid = (t) => {
-    const p = [], y = [], gone = []; let last; const look = (x, z, dx, dz) => { const u = world.surface(x, z, dx, dz, U, last); return u.y - (u.lift || 0); };
+    const p = [], y = [], gone = [], house = []; let last; const look = (x, z, dx, dz) => { const u = world.surface(x, z, dx, dz, U, last); return u.y - (u.lift || 0); };
     for (let i = 0; i + 1 < t.p.length; i++) {
-      const [ax, az] = t.p[i], dx = t.p[i + 1][0] - ax, dz = t.p[i + 1][1] - az, L = Math.sqrt(dx * dx + dz * dz), n = Math.max(1, Math.ceil(L / FOOT)), h = [], bad = [];
-      for (let q = 0; q <= n; q++) { const v = look(ax + dx * q / n, az + dz * q / n, dx, dz); bad.push(q > 0 && Math.abs(v - h[q - 1]) > Math.max(0.3, CLIFF * L / n)); h.push(v); last = v; }
-      if (!bad.includes(true)) { p.push(t.p[i]); y.push(h[0]); gone.push(false); } else for (let q = 0; q < n; q++) { p.push([ax + dx * q / n, az + dz * q / n]); y.push(h[q]); gone.push(bad[q + 1]); }
+      const [ax, az] = t.p[i], dx = t.p[i + 1][0] - ax, dz = t.p[i + 1][1] - az, L = Math.sqrt(dx * dx + dz * dz), n = Math.max(1, Math.ceil(L / FOOT)), h = [], bad = [], roof = [];
+      for (let q = 0; q <= n; q++) { const v = look(ax + dx * q / n, az + dz * q / n, dx, dz); bad.push(q > 0 && Math.abs(v - h[q - 1]) > Math.max(0.3, CLIFF * L / n)); h.push(v); last = v; roof.push(world.roofAt(ax + dx * q / n, az + dz * q / n) > v + 1); }
+      if (!bad.includes(true) && !roof.includes(true)) { p.push(t.p[i]); y.push(h[0]); gone.push(false); house.push(false); } else for (let q = 0; q < n; q++) { p.push([ax + dx * q / n, az + dz * q / n]); y.push(h[q]); gone.push(bad[q + 1]); house.push(roof[q] || roof[q + 1]); }
     }
-    p.push(t.p[t.p.length - 1]); y.push(last); const off = gone.map((_, i) => gone.slice(Math.max(0, i - 1), i + 2).includes(true)); return { kind: t.kind, p, y, off };
+    p.push(t.p[t.p.length - 1]); y.push(last); const off = gone.map((_, i) => house[i] || gone.slice(Math.max(0, i - 1), i + 2).includes(true)); return { kind: t.kind, p, y, off, house }; // house: a piece that would run through one
   };
   const sort = () => { by = new Map(); for (const o of tracks) { const t = laid(o); for (let i = 0; i + 1 < t.p.length; i++) { if (t.off[i]) continue; const [a, b] = [t.p[i], t.p[i + 1]], r = world.road.nearest((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, NEAR); if (!r) continue; const l = by.get(r.edge); if (l) l.push({ t, i }); else by.set(r.edge, [{ t, i }]); } } };
   const spread = () => { cells = new Map(); for (const t of tracks) for (let i = 0; i + 1 < t.p.length; i++) { const [a, b] = [t.p[i], t.p[i + 1]], n = Math.max(1, Math.ceil(Math.sqrt(sq(b[0] - a[0]) + sq(b[1] - a[1])) / 8)); let was = NaN; for (let q = 0; q <= n; q++) { const k = key(Math.floor((a[0] + (b[0] - a[0]) * q / n) / CELL), Math.floor((a[1] + (b[1] - a[1]) * q / n) / CELL)); if (k === was) continue; was = k; const l = cells.get(k); if (l) l.push(a, b); else cells.set(k, [a, b]); } } };
