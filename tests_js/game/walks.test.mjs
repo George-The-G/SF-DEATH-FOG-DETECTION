@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
-import { APRON, FLARE, LIP, createWalks, parseDriveways } from '../../site/v3/game/world/walks.js';
+import { APRON, FLARE, LIP, createWalks, parseDriveways, walkWidth } from '../../site/v3/game/world/walks.js';
 import { KERB_M } from '../../site/v3/game/world/roads.js';
 import { parkedOn } from '../../site/v3/game/world/parking.js';
 import { createBody } from '../../site/v3/game/skater/player2.js';
@@ -67,4 +67,11 @@ test('nobody parks across a driveway of the list, and the cars are there otherwi
   const L = g.edgeLen[e], all = []; for (let s = 20; s < L - 20; s += 12) { spot(s, hw); all.push([P.x, P.z, 4]); } const w = createWorld(data); createWalks(w, parseDriveways(file(all))); const c = w.walks.cutsOf(e).filter((o) => o.side === 1); assert.equal(c.length, all.length);
   const both = { l: true, r: true }, hits = (cars) => cars.filter((q) => { const r = w.road.at(q.x, q.z, 0, 0, q.y); return r.lat > 0 && c.some((o) => Math.abs(o.s - r.s) < o.half + q.halfL - 0.05) && Math.abs(r.lat) < hw + 1.5; }).length;
   assert.equal(hits(parkedOn(w, e, both)), 0); let n = 0; for (let k = 0; k < 40; k++) n += parkedOn(world, e + k, both).length; assert.ok(n > 20, `${n} cars`);
+});
+
+test('a sidewalk never hangs over the lower roadway of two on a slope, and both keep an edge for the wall between them', () => {
+  let near = 0; const road = plain.road; for (let k = 0; k < g.nEdges; k++) { if (g.edgeFlags[k] & 3) continue; for (let s = 4; s < g.edgeLen[k]; s += 12) for (const o of [-1, 1]) {
+    road.along(k, s, o * (g.edgeHalfW[k] + 3), P); if (!road.twin(P.x, P.z, P.tx, P.tz, P.y)) continue; const y = P.y, w = walkWidth(g, road)(k, s, o, 3); near++; if (!w) continue; // 0: a junction, or a street on the same level
+    road.along(k, s, o * (g.edgeHalfW[k] + w * 0.9), P); assert.ok(w <= 0.13 || !road.twin(P.x, P.z, P.tx, P.tz, P.y), `street ${k} at ${s}: ${w}`);
+  } } assert.ok(near > 200, `${near} places`);
 });

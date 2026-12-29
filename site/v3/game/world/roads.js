@@ -258,6 +258,12 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
     return O;
   }
 
+  /// Does another roadway lie here on another level, going about the same way as (tx, tz): the upper or lower one of two on a slope? What crosses, a bridge or a tunnel is none.
+  function twin(x, z, tx, tz, y) {
+    collect(x, z); for (let i = 0; i < n; i++) if (cE[i] >= 0 && cQ[i] >= 0 && !(g.edgeFlags[cE[i]] & 3) && Math.abs(cY[i] - y) >= LEVEL && Math.abs(cTx[i] * tx + cTz[i] * tz) > 0.7 * Math.sqrt(cTx[i] * cTx[i] + cTz[i] * cTz[i])) return true;
+    return false;
+  }
+
   /// Closest centre-line point within maxR.
   function nearest(x, z, maxR) {
     const ci = Math.floor((x - x0) / CELL), cj = Math.floor((z - z0) / CELL), rings = Math.ceil(maxR / CELL) + 1;
@@ -291,5 +297,5 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
     out.y = py[a] + u * (py[b] - py[a]) + lat * (pbank[a] + u * (pbank[b] - pbank[a])); out.tx = dx / l; out.tz = dz / l; out.grade = (py[b] - py[a]) / L;
     return out;
   }
-  return { side, last: O, at, nearest, along, mx, mz, grid, pads };
+  return { side, last: O, at, twin, nearest, along, mx, mz, grid, pads };
 }

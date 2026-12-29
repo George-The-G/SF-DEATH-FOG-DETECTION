@@ -294,6 +294,8 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       if (stations[stations.length - 1] < len - 1e-3) { stations.push(len); bend.push(true); }
       const full = bridge ? Math.min(W, 0.8) : W;
       for (const side of [-1, 1]) {
+        const line = []; for (let p = p0; p < p1; p++) { const q = Math.min(p, p1 - 2), L = g.ps[q + 1] - g.ps[q] || 1, lat = side * hw, y = g.py[p] + lat * g.pbank[p], r = height(g.px[p] + lat * road.mx[p], g.pz[p] + lat * road.mz[p], (g.px[q + 1] - g.px[q]) / L, (g.pz[q + 1] - g.pz[q]) / L, y); line.push(r ? r.y : y); } // the edge of the asphalt as buildRoad draws it
+        const edgeY = (s) => { let i = 0; while (i < line.length - 2 && g.ps[p0 + i + 1] < s) i++; const a = g.ps[p0 + i], t = Math.min(1, Math.max(0, (s - a) / (g.ps[p0 + i + 1] - a || 1))); return line[i] + t * (line[i + 1] - line[i]); };
         const secs = [], ss = [], openSeg = [], drives = walks ? walks.cutsOf(e).filter((o) => o.side === side) : [];
         let last = null, ls = 0, on = false;
         const cutsIn = (a, b) => { // the driveways between two places
@@ -302,10 +304,11 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         };
         const add = (s, w) => {
           road.along(e, s, side * hw, P); const c = [P.x, P.z, P.y, 0, 0, 0, w], wide = w || full; road.along(e, s, side * (hw + wide), P); c[3] = P.x; c[4] = P.z; c[5] = P.y;
-          if (!bridge) { const r = height(c[3], c[4], P.tx, P.tz, P.y); if (r) c[5] = r.y; const k = height(c[0], c[1], P.tx, P.tz, c[2]); if (k) c[2] = k.y; } // twin roadways at different heights are blended into each other, the kerb goes along
+          if (!bridge) { const r = height(c[3], c[4], P.tx, P.tz, P.y); if (r) c[5] = r.y; c[2] = edgeY(s); } // twin roadways at different heights are blended into each other, the kerb goes along
+          if (wantRails) { const f = (2 * w + 0.2) / wide; c[7] = w >= full * 0.85 || (w > 0.3 && road.twin(c[0] + (c[3] - c[0]) * f, c[1] + (c[4] - c[1]) * f, P.tx, P.tz, P.y)); } // room for a rail: also over a lower roadway
           secs.push(c); ss.push(s);
           if (last) {
-            const ok = last[6] > 0 && w > 0; openSeg.push(last[6] >= full * 0.85 && w >= full * 0.85);
+            const ok = last[6] > 0 && w > 0; openSeg.push(last[7] && c[7]);
             if (ok) { if (!on) cap(last, e, ls); strip(last, c, e, ls, s, side < 0, cutsIn(ls, s)); on = true; } else { if (on) cap(last, e, ls); on = false; }
           }
           last = c; ls = s;
@@ -361,6 +364,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       for (let i = 0; i <= K; i++) {
         const p = O[i % K], a = O[(i + K - 1) % K] || p, b = O[(i + 1) % K] || p; if (!p) { if (on) cap(last, e, l); on = false; last = null; continue; }
         const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[1] - a[1]) / d, nz = (a[0] - b[0]) / d, ox = p[0] + nx * W, oz = p[1] + nz * W;
+        if (road.twin(x + ox, z + oz, nz, -nx, y + gx * ox + gz * oz)) { if (on) cap(last, e, l); on = false; last = null; continue; } // the wall of the street beside it goes on here
         const q = [x + p[0], z + p[1], y + gx * p[0] + gz * p[1], x + ox, z + oz, y + gx * ox + gz * oz, W, p[2]], h = height(q[3], q[4], 0, 0, q[5]); if (h) q[5] = h.y; let made = false;
         if (last) {
           const mx = (last[0] + q[0]) / 2, mz = (last[1] + q[1]) / 2, ux = (last[3] + q[3]) / 2 - mx, uz = (last[4] + q[4]) / 2 - mz, at = (f) => free(mx + ux * f, mz + uz * f, q[2]), dl = Math.hypot(q[0] - last[0], q[1] - last[1]);

@@ -27,7 +27,7 @@ export const rise = (w) => Math.min(1, Math.max(0, (w - 0.25) / 0.35));
 /** Is no street at a place, at about this height? */
 export const isFree = (road) => (x, z, y) => { const r = road.at(x, z, 0, 0, y); return !(r.onRoad && Math.abs(r.y - y) < 1.6); };
 
-/** The rule for the width of a sidewalk: widthAt(e, s, side, full) beside a point of a kerb, as far as another street leaves room, and where that is less than both need, half of what is between the two kerbs, so that they meet in the middle. 0: no kerb here, the pavement goes on. */
+/** The rule for the width of a sidewalk: widthAt(e, s, side, full) beside a point of a kerb, as far as another street leaves room, and where that is less than both need, half of what is between the two kerbs, so that they meet in the middle. The same where the other roadway lies higher or lower on the slope: between them stands the wall. 0: no kerb here, the pavement goes on. */
 export function walkWidth(g, road) {
   const P = {}, free = isFree(road);
   /// Is this stretch of a street the only one that can matter around here? Saves most of the looking.
@@ -36,15 +36,20 @@ export function walkWidth(g, road) {
     const a = off[j * nx + i], b = off[j * nx + i + 1]; for (let k = a; k < b; k++) if (items[k] >= nP || segEdge[items[k]] !== e) return false;
     return a === b || g.ps[items[b - 1] + 1] - g.ps[items[a]] < 45;
   };
+  /// Half the room up to a roadway on another level, or full.
+  const beside = (e, x, z, y, ux, uz, full) => {
+    if (g.edgeFlags[e] & 3) return full; const tx = P.tx, tz = P.tz, there = (d) => road.twin(x + ux * d, z + uz * d, tx, tz, y); let lo = 0, hi = 0; for (let d = 0.3; d < full * 2 + 0.3; d += 0.9) { const at = Math.min(d, full * 2); if (there(at)) { hi = at; break; } lo = at; }
+    if (!hi) return full; for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (there(m)) hi = m; else lo = m; } return Math.min(full, Math.max(0.12, hi / 2)); // never without an edge: the wall hangs from it
+  };
   return (e, s, side, full) => {
     const hw = g.edgeHalfW[e]; road.along(e, s, side * hw, P); const x = P.x, z = P.z, y = P.y; road.along(e, s, side * (hw + 1), P); const ux = P.x - x, uz = P.z - z; if (alone(e, x, z) && alone(e, x + ux * full * 2.7, z + uz * full * 2.7)) return full;
-    const open = (d) => free(x + ux * d, z + uz * d, y);
+    const half = beside(e, x, z, y, ux, uz, full), open = (d) => free(x + ux * d, z + uz * d, y);
     if (!open(0.12) && !open(0.45)) return 0; // a junction may bulge a hand's width past the kerb
     const most = full * 2.7; let lo = 0.45, hi = 0; if (!open(lo)) { lo = 0.12; hi = 0.45; } else for (let d = 0.9; d < most + 0.9; d += 0.9) { const at = Math.min(d, most); if (!open(at)) { hi = at; break; } lo = at; }
-    if (!hi) return full;
+    if (!hi) return half;
     for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (open(m)) lo = m; else hi = m; }
     open(hi + 0.05); const r = road.last; // a street over there has a sidewalk of its own to meet; the round edge of a junction has none on this side
-    return r.edge >= 0 && Math.abs(r.lat) <= g.edgeHalfW[r.edge] ? hi / 2 + 0.03 : Math.min(full, hi + 0.03);
+    return r.edge >= 0 && Math.abs(r.lat) <= g.edgeHalfW[r.edge] ? Math.min(half, hi / 2 + 0.03) : Math.min(half, hi + 0.03);
   };
 }
 
