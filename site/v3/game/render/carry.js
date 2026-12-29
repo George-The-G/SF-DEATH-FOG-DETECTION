@@ -14,10 +14,10 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), soft = (t) => { const k 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (v) => { const l = Math.sqrt(dot(v, v)) || 1e-6; v[0] /= l; v[1] /= l; v[2] /= l; return v; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], sum = (o, ...r) => { const v = [...o]; for (let i = 0; i < r.length; i += 2) for (let n = 0; n < 3; n++) v[n] += r[i][n] * r[i + 1]; return v; };
 
-/** The size of the board a skater is drawn with, m from its middle. end: 1 the tail is pressed, -1 the nose. half: its width; tip: how far away the end is that he presses, and tipUp how much higher than the middle; axle: the wheels there. */
+/** The size of the board a skater is drawn with, m from its middle. end: 1 the tail is pressed, -1 the nose. half: its width; tip: how far away the end is that he presses, and tipUp how much higher its underside is than the middle; axle: the wheels there. */
 export function sizeOf(kit, end = 1) {
   const B = SHAPES[kit && kit.board] || SHAPES.plain, W = kit && kit.built, L = B.along, k = W ? Math.min(1.07, Math.max(0.86, W.long)) / (L[L.length - 1][0] - L[0][0]) : 1, t = end > 0 ? L[0] : L[L.length - 1];
-  return { half: W ? W.wide / 2 : Math.max(...L.map((q) => q[1])), tip: Math.abs(t[0]) * k, tipUp: t[2], axle: W ? (end > 0 ? W.rear.x : W.front.x) : B.axle };
+  return { half: W ? W.wide / 2 : Math.max(...L.map((q) => q[1])), tip: Math.abs(t[0]) * k, tipUp: t[2] - 0.013, axle: W ? (end > 0 ? W.rear.x : W.front.x) : B.axle };
 }
 
 /** Where the board is while he presses its end. q: w.q; f: the way from that end to the other, level; at: the middle of it, on the road under it. Gives { at, x, y }: its middle, the way from the pressed end to the other, and the way its grip faces. */
@@ -41,6 +41,9 @@ const between = (a, b, k) => { const x = unit(sum([0, 0, 0], a.x, 1 - k, b.x, k)
 /** Where the hand holds a board h. over 0: by the edge, as he catches it. 1: that edge is the lower one under his arm, his hand lies over the wheels' side and his fingers go round it. */
 const holdAt = (h, B, side) => sum(h.at, cross(h.x, h.y), -side * (B.half + mix(0.01, -0.045, h.over)) * S, h.y, -0.055 * S * h.over, h.x, h.g * S);
 
+/* how far the lowest corner of the pressed end is above the middle of a board h: its very end, or where it is widest, a hand's breadth before that */
+const lowest = (h, B) => { const z = Math.abs(cross(h.x, h.y)[1]) * B.half; return Math.min(h.y[1] * B.tipUp - h.x[1] * B.tip - z * 0.5, h.y[1] * B.tipUp * 0.5 - h.x[1] * (B.tip - 0.07) - z) * S; };
+
 /** The board in his hand. j: his joints, heading: the way he walks, side: 1 the hand is his right one, -1 left, K: his size, k: w.carry, from: where it left the road (pressed). Without from it is tucked. Gives { at, x, y, hand }. */
 export function held(j, heading, side, end, K, B, k = 1, from = null, floor = -1e9) {
   const F = frame(j, heading, side, end), up = [0, 1, 0], none = [0, 0, 0];
@@ -49,7 +52,8 @@ export function held(j, heading, side, end, K, B, k = 1, from = null, floor = -1
   let h = tuck; if (from && k < 1) {
     const take = { x: unit(sum(none, up, 1, F.ahead, 0.12)), g: 0.1, over: 0, at: none }; take.y = sum(none, F.out, -0.55, F.ahead, -0.85); take.y = unit(sum(take.y, take.x, -dot(take.x, take.y)));
     const at = sum(F.shoulder, F.ahead, 0.27 * K, F.out, 0.13 * K, up, -0.44 * K), off = holdAt(take, B, side); take.at = sum(at, off, -1); take.at[1] = Math.max(take.at[1], floor + (B.tip + 0.05) * S);
-    if (k < CATCH) { const u = k / CATCH; h = between(from, take, 1 - (1 - u) ** 2); h.at = sum(h.at, F.ahead, 0.09 * K * Math.sin(Math.PI * u), F.out, 0.05 * K * Math.sin(Math.PI * u)); } else { const u = soft((k - CATCH) / (1 - CATCH)); h = between(take, tuck, u); h.over = soft(u * 1.8); h.at = sum(h.at, F.out, 0.12 * K * Math.sin(Math.PI * u)); }
+    // it turns faster than it rises, so its end is kept on the road until it is off it
+    if (k < CATCH) { const u = k / CATCH; h = between(from, take, 1 - (1 - u) ** 2); h.at = sum(h.at, F.ahead, 0.09 * K * Math.sin(Math.PI * u), F.out, 0.05 * K * Math.sin(Math.PI * u)); h.at[1] = Math.max(h.at[1], from.at[1] + lowest(from, B) - lowest(h, B)); } else { const u = soft((k - CATCH) / (1 - CATCH)); h = between(take, tuck, u); h.over = soft(u * 1.8); h.at = sum(h.at, F.out, 0.12 * K * Math.sin(Math.PI * u)); }
   }
   h.hand = holdAt(h, B, side); h.F = F; return h;
 }
