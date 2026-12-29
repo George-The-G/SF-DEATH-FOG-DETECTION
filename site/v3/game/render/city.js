@@ -751,7 +751,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aRoad', new THREE.BufferAttribute(road, 1));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aFar', new THREE.BufferAttribute(low, 4)); g.setIndex(idx); g.computeBoundingSphere(); g.boundingSphere.radius += 60; // it may bend to the coarse ground
-    const mesh = new THREE.Mesh(g, gndMat); mesh.matrixAutoUpdate = false; group.add(mesh);
+    const mesh = new THREE.Mesh(g, gndMat); mesh.name = 'terrain-near'; mesh.matrixAutoUpdate = false; group.add(mesh);
     return mesh;
   }
   let chunkAt = null;
@@ -802,7 +802,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
       dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); im.setColorAt(n, tint(k, b.h)); seed[n] = seedOf(k);
     });
     g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1));
-    im.computeBoundingSphere(); im.matrixAutoUpdate = false; group.add(im);
+    im.computeBoundingSphere(); im.name = 'buildings'; im.matrixAutoUpdate = false; group.add(im);
     return im;
   }
   function polyMesh(polys) {
@@ -825,7 +825,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     const g = new THREE.BufferGeometry(), attr = (name, a, n) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
     attr('position', P, 3); attr('normal', N, 3); attr('aCol', C, 3); attr('aSeed', S, 1); attr('aUv', U, 2); attr('aTop', T, 1);
     g.computeBoundingSphere();
-    const mesh = new THREE.Mesh(g, polyMat); mesh.matrixAutoUpdate = false; group.add(mesh);
+    const mesh = new THREE.Mesh(g, polyMat); mesh.name = 'buildings'; mesh.matrixAutoUpdate = false; group.add(mesh);
     return mesh;
   }
   const built = new Map(); // tile key -> { big, small, poly }
