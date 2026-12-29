@@ -128,7 +128,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   const ensureTouch = () => {
     if (touch) return;
     touch = createTouch({ doc, root, state, onPause: pause, onFeet: () => { if (exit) onExit(); else if (slides) step(); }, respawn: !tidy, onHints }); // tidy: Back on the street is in the pause menu
-    thumb = createThumbUi({ doc, root: touch.el, win, onTouch, slides });
+    thumb = createThumbUi({ doc, root: touch.el, win, onTouch, slides, follow: sim2 });
     flick = createFlickUi({ doc, root: touch.el, state, win, onTouch });
     drive = createDriveUi({ doc, root: touch.el, win }); drive.setDeck(deck || 0.3);
     showTouch();

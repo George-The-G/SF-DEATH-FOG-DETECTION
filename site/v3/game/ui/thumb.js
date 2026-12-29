@@ -21,6 +21,7 @@
                                  up and back down again an impossible
      touch again in the air      turns the body too, so a flick then a hold is a flip with a 180
    A turn held into the swipe also carries into the air.
+   For the realistic skater the thumb keeps turning the board all through a slide: see api.follow.
    For the new skater (rise): while one thumb holds a slide, another finger anywhere on the screen is a hand on the board, for as long as it stays. */
 const B = { JUMP: 1, TRICK: 2, SLIDE: 4, KICK: 8, GRAB: 16, HOLD: 128 }; // on the ground GRAB is a push
 
@@ -343,7 +344,9 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
     free: 0.4,
     /** Trial, only with travel: up-and-down strokes leave the lean alone, the way to a full lean and the middle stay as they are once the thumb is out there, and a place on the glass is the same height whether leaning, sliding or neither. */
     steady: false,
-    /** Trial: in a slide the thumb is his shoulders. How far the first swipe goes sets the angle; after that the thumb moving on out turns him further, moving back holds against it. */
+    /** For the realistic skater (skater/sim2.js): in a slide the thumb is his shoulders, and intent() sends how fast they turn (`turn`, rad/s, + right). A swipe is a check. Where the thumb comes to rest is its middle: around it
+        twitches do little, on outward turns the board further, back closes the angle. Past square the thumb's place says how far round he is, up to rolling backwards at the edge of the screen; there a little back is a tighter
+        line and all the way home swings him round to regular. Lifting leaves him in switch. One sweep over nearly half the screen goes past square without a stop. docs/game/SKATING.md, "Control during a slide". */
     follow: false,
     side: 1, // the way the last flick went, for a hold that does not move
     /** The input for one tick. t in ms. */
@@ -424,8 +427,6 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
         if (!deck.set2 && (t - slidAt > T.enterMs || (t - slidAt > 50 && v * slide < 0.2))) { deck.set2 = true; rests(deck, t); }
         // Wherever the thumb comes to rest is a new middle: around it small twitches do little, and further away every px counts in full.
         if (deck.set2 && !past90()) { if (Math.abs(deck.x - deck.still) > T.restsPx) { deck.still = deck.x; deck.stillAt = t; } else if (t - deck.stillAt > T.restsMs && deck.x !== deck.nest) rests(deck, t); }
-        it.reach = Math.abs(deck.x - deck.base) / G();
-        it.entering = !deck.set2;
         // The thumb's way is an angle to turn. His shoulders can't go as fast as a flick, so what they still owe comes after it; the other way first takes that back.
         const dt = clamp((t - (deck.owedAt ?? t)) / 1000, 0, 0.05), dx = deck.x - (deck.wasX ?? deck.x); deck.owedAt = t; deck.wasX = deck.x;
         // New ground outwards can count for more than the way back and out again: a trembling thumb must not pump him round.
