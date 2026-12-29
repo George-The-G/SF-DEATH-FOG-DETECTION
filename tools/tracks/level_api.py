@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "game")]
 
+import features  # noqa: E402
 import sources  # noqa: E402
 from batch import ID, REPO_ROOT, _raw, not_building, only_builder, write_catalog  # noqa: E402
 from catalog import validate_waypoints  # noqa: E402
@@ -111,7 +112,7 @@ def view(tid: str, tracks_dir: Path = TRACKS_DIR, local: Path | None = None, roa
         "id": tid, "name": spec["track"]["name"], "online": meta.get("online") is True, "waypoints": own["waypoints"], "line": _line(meta, road["poly"]),
         "road": _fields(road), "top": own.get("start_label", ""), "bottom": own.get("end_label", ""), "roads": [_fields(r) for r in doc["routes"]], "lines": [{"id": r["id"], "line": _line(meta, r["poly"])} for r in doc["routes"]], "runs": [_fields(r) for r in doc.get("runs", [])], "without": without,
         "checkpoint": spec.get("checkpoint", []), "run": spec.get("run", []),
-        "sources": [{**s, "usable": sources.usable(s)} for s in sources.read(d)["sources"]], "built": sources.read(d)["built"], "lidar": bool(_json(d / "laser.json").get("url")) if (d / "laser.json").exists() else False,
+        "sources": [{**s, "usable": sources.usable(s)} for s in sources.read(d)["sources"]], "built": sources.read(d)["built"], "report": features.read_report(d), "lidar": bool(_json(d / "laser.json").get("url")) if (d / "laser.json").exists() else False,
         "found": sources.found(d, local or local_dir(tid)), "folder": str(local or local_dir(tid)), "bytes": size, "published": published(tid),
     }
 
