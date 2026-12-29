@@ -232,10 +232,10 @@ def beside_roads(X, Z, H, streets):
     return out
 
 
-def cliffs(pts, now, box, tmp):
+def cliffs(pts, now, box, tmp, error=ERROR_M):
     """-> (terrain_near.bin before gzip, the 10 m ground file whose corners it moved, its name, numbers)"""
     near.EDGE_M, near.RISE_M = SIDE + 0.4, SIDE + 0.7  # a city's street has a sidewalk, which has to lie on its ground
-    near.ERROR_M = ERROR_M
+    near.ERROR_M = error
     lines = []
     for s in now["streets"]:
         if "node" in s or s["tunnel"]:
@@ -271,7 +271,7 @@ def cliffs(pts, now, box, tmp):
     nz, nx = G["near"].shape
     J, I = np.meshgrid(np.arange(nz) * P, np.arange(nx) * P, indexing="ij")
     k = np.arange(P + 1)
-    far = off[(J[..., None, None] + k[:, None]), (I[..., None, None] + k)].max((2, 3)) > ERROR_M
+    far = off[(J[..., None, None] + k[:, None]), (I[..., None, None] + k)].max((2, 3)) > error
     wrong = G["near"] & far
     G["near"] = wrong
     inside = nd.minimum_filter(np.pad(wrong, 1), 2, origin=0)[1:, 1:]
@@ -281,7 +281,7 @@ def cliffs(pts, now, box, tmp):
     H = h.copy()
     H[j:j + nz + 1, i:i + nx + 1][inside] = corner[inside]
     near.write_terrain(tmp / "moved.bin", H, x0, z0, cell)
-    parts = near.choose_parts(G, ERROR_M)
+    parts = near.choose_parts(G, error)
     n = {p: int((parts == p).sum()) for p in (1, 2, 4, 8)}
     return near.pack_near(G, parts), (tmp / "moved.bin").read_bytes(), name, {"cells": int(nz * nx), "wrong": int(wrong.sum()), "parts": n, "triangles": 2 * sum(p * p * v for p, v in n.items())}
 
@@ -349,6 +349,7 @@ def main():
     a.add_argument("name")
     a.add_argument("--over", default="widths")
     a.add_argument("--box", default="6080,-8240,7360,-6320", help="x0,z0,x1,z1 in scene metres, multiples of 40")
+    a.add_argument("--error", type=float, default=ERROR_M, help="m the ground beside the streets may be off before its 10 m cell is divided")
     a.add_argument("--cache", type=Path, required=True)
     a = a.parse_args()
     box = tuple(float(v) for v in a.box.split(","))
@@ -378,7 +379,7 @@ def main():
     seen = ~nd.maximum_filter(roof, 5) & ~wide_road & ~crown
     sheet, share = ground_color(col, seen)
     say(f"{len(colors)} roofs have a color; {share:.0%} of the box is ground that the photo shows")
-    blob, moved, patch, info = cliffs(pts, now, box, tmp)
+    blob, moved, patch, info = cliffs(pts, now, box, tmp, a.error)
     say(f"cliffs: {info}")
     b, every = bushes(pts, now, box, plant, roof, np.where(roof, top, -1e9), ground)
     say(f"bushes: {every} beside streets, {len(b)} of them seen from one")

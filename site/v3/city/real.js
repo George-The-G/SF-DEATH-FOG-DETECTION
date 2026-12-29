@@ -33,8 +33,11 @@ export function standBushes(B, { at }) {
   const y = Float32Array.from(B.y, (v, i) => { const g = at(B.x[i], B.z[i]); return (g === g ? g : v) * VIEW_EX; }); return { ...B, y, h: B.h.map((v) => v * ENTITY_SCALE) }; // on the drawn ground, which follows the survey to about half a metre
 }
 
-/// Trees of the file stand on the ground of before: where a cliff moved it, they go along.
-export function seatTrees(S, { ground, before, bushes }) { for (let i = 0; i < S.n; i++) if (bushes.covers(S.x[i], S.z[i])) { const d = ground.at(S.x[i], S.z[i]) - before.at(S.x[i], S.z[i]); if (Math.abs(d) > .05) S.y[i] += d; } return S; }
+/// Trees of the file stand on the ground of before, or on a sidewalk over it. Where a cliff moved the ground they go along; one on a sidewalk stays, unless the ground is above it now.
+export function seatTrees(S, { ground, before, bushes }) {
+  for (let i = 0; i < S.n; i++) if (bushes.covers(S.x[i], S.z[i])) { const g = ground.at(S.x[i], S.z[i]), b = before.at(S.x[i], S.z[i]), d = g - b; if (Math.abs(d) > .05) S.y[i] = S.y[i] - b > .2 ? Math.max(S.y[i], g) : S.y[i] + d; }
+  return S;
+}
 
 // @sec: how it is drawn
 /// The ground's picture for the ground shader (GND_FS in game/render/city.js, PHOTO).

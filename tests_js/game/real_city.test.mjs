@@ -23,6 +23,8 @@ test('roof colors belong to their buildings', () => {
 test('trees go along with the ground, and only inside', () => {
   const S = { n: 3, x: [1, 2, 20], z: [1, 2, 20], y: Float32Array.of(5, 5, 5) };
   seatTrees(S, { before: { at: () => 5 }, ground: { at: (x) => (x === 1 ? 8 : 5.01) }, bushes: { covers: (x) => x < 10 } }); assert.deepEqual([...S.y], [8, 5, 5]);
+  const W = { n: 2, x: [1, 2], z: [1, 2], y: Float32Array.of(8, 8) }; // on a sidewalk 3 m over the ground of before
+  seatTrees(W, { before: { at: () => 5 }, ground: { at: (x) => (x === 1 ? 7.9 : 9) }, bushes: { covers: () => true } }); assert.deepEqual([...W.y], [8, 9]);
 });
 
 test('bushes stand on the drawn ground', () => { const B = standBushes({ x: [0], z: [0], y: Float32Array.of(3), h: Float32Array.of(1) }, { at: () => 10 }); assert.equal(B.y[0], 15); assert.ok(B.h[0] >= 1); });
