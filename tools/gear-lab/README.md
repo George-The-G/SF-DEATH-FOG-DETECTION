@@ -79,7 +79,7 @@ What it says, with that in mind:
 - **Fade with speed.** Sliding grip falls from about 0.74 at 4 m/s to 0.43 at 18 m/s, faster than in the live game (`lab.mjs live usual`: half speed 15 against 32 m/s). Recorded runs through `tools/physics-bench` should decide.
 - **Limit angle.** The limit comes at 12 to 25 degrees of slip, the live game has it near 9. Near straight the bench is softer than the live game (8.1 against 10.4 per radian).
 - **Rolling resistance** is 0.7 % for the usual wheel, the live game has 0.25 %.
-- The steps along the patch: limit and slide move by up to 4 % between 36 and 144 steps.
+- The steps along the patch: for the usual wheel the limit is 1.07, 1.06 and 1.04 with 18, 36 and 144 steps, the slide 0.54, 0.53 and 0.53.
 
 ## What is not in it yet
 
