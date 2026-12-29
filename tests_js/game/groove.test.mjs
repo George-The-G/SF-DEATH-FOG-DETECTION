@@ -36,6 +36,12 @@ test('narrow wheels are held along it; leaning on against the wall for long thro
   const q = { ...p, act: lean(20, 40) }, b = ride(world, q), c = ride(plain, q); assert.ok(b.fell && Math.abs(b.side.at(-1) - q.o) < 0.06); assert.ok(!c.fell && c.side.at(-1) - q.o > 1.5);
 });
 
+test('a short lean never throws him, however hard; a long one does, and he is told well before', () => {
+  for (const v of [5, 8, 11]) for (const d of [1, -1]) for (const steer of [50, 90, 127]) for (const len of [6, 12, 24]) assert.ok(!ride(world, { v, o: IN + 0.09, n: 140, act: (t) => ({ steer: t > 20 && t <= 20 + len ? steer * d : 0 }) }).fell, `${v} ${steer * d} ${len}`);
+  for (const v of [8, 11]) for (const steer of [50, -50, 127, -127]) { let told = 0; const r = ride(world, { v, o: IN + 0.09, n: 100, act: (t, b) => { if (!told && b.s.rail > 0.1) told = t; return { steer: t > 20 ? steer : 0 }; } }), b = r.b; assert.ok(r.fell, `${v} ${steer}`); assert.ok(told > 20 && told < 45, `${told}`); assert.equal(b.s.rail, 0); }
+  const r = ride(world, { v: 8, o: IN + 0.09, n: 46, act: lean(20, 60) }); assert.ok(r.b.s.wobble > 0.1 && r.b.s.load > 0.85); // the picture shakes and the wheels scrape
+});
+
 test('an ollie with a lean takes him out of it', () => {
   const r = ride(world, { o: IN + 0.09, act: (t) => ({ steer: t > 16 ? 127 : 0, btn: t > 14 && t < 26 ? BTN.JUMP : 0 }) }); assert.ok(!r.fell && r.side.at(-1) - IN > 1);
 });

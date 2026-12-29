@@ -11,7 +11,7 @@ import { DT, BTN } from '../core/const.js';
 import { persistence } from '../sim/body.js';
 import { onHeels } from '../sim/tricks.js';
 import { inputToIntent, isSlide } from './sim2.js';
-import { crossed, PULL, SLOWEST } from './groove.js';
+import { crossed, leaning } from './groove.js';
 import { readWish, endWish, sense } from './slide_sense.js';
 
 const G = 9.81;
@@ -44,7 +44,7 @@ export function legPush(hard, v, back, mass, strength, top = LEG.top) {
 
 const fresh = () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, h: 0, speed: 0, psi: 0, r: 0, slide: 0, fakie: false, on: false, edge: false, dir: 1, spent: false, low: 0, light: 0, up: 0, upV: 0, load: 1, bank: 0, swing: 0,
   push: 0, pushV: 0, lat: 0, astray: 0, risk: 0, turn: 0, near: 0, pop: 0, coil: 0, back: 0, turned: 0, hand: 0, own: false, // own: rider.js has moved his body since the last step
-  steer0: 0, gvy: 0, lift: 0, rise: 0, riseV: 0, loose: 0, knock: 0, kept: 0, late: 0, caught: 0 }); // the last steer, for how quickly it moves; how the road under him rises and bends; how fast a bump lifts the board, now and over the last tick, how loose that leaves his knees, 0..1, and what a kerb pushes them in, m/s; how hard the thumb swiped, and to which side, while he could not follow; ticks he still has to do it, once he can; ticks a rail's groove has held his wheels hard
+  steer0: 0, gvy: 0, lift: 0, rise: 0, riseV: 0, loose: 0, knock: 0, kept: 0, late: 0, caught: 0, rub: 0 }); // the last steer, for how quickly it moves; how the road under him rises and bends; how fast a bump lifts the board, now and over the last tick, how loose that leaves his knees, 0..1, and what a kerb pushes them in, m/s; how hard the thumb swiped, and to which side, while he could not follow; ticks he still has to do it, once he can; ticks he has leaned into the wall of a rail's groove, and how hard it rubs on the wheels, 0..1
 
 /** createRide(course, sim, wish): wish as freshWish() in slide_sense.js. asked(input): what the player wants this tick, before rider.js makes less of it. */
 export function createRide(course, sim, wish) {
@@ -120,7 +120,7 @@ export function createRide(course, sim, wish) {
     s.steer0 += (steer - s.steer0) * 0.35;
     readWish(wish, it, bs.speed); if (keys && !(whole.btn & BTN.SLIDE)) endWish(wish); // a thumb starts a slide with a swipe; on the keys it lasts as long as the key is held
     const vx = bs.vx, vz = bs.vz;
-    sim.stepIntent(sense(it, wish, sim.bio.s, bs), env); if (foot && !bs.speed && (vx || vz)) { bs.vx = vx; bs.vz = vz; bs.speed = Math.sqrt(vx * vx + vz * vz); } if (rails) bumpOver(rails, x0, z0, c0, n0); s.caught = rails && sim.board.held > PULL && bs.speed > SLOWEST ? s.caught + 1 : Math.max(0, s.caught - 1); give(); // the simulation stops a board that creeps; not one that a leg has just begun to shove
+    sim.stepIntent(sense(it, wish, sim.bio.s, bs), env); if (foot && !bs.speed && (vx || vz)) { bs.vx = vx; bs.vz = vz; bs.speed = Math.sqrt(vx * vx + vz * vz); } if (rails) bumpOver(rails, x0, z0, c0, n0); const wall = rails ? sim.board.held * (bs.fakie ? -1 : 1) : 0; s.caught = leaning(s.caught, steer, wall, bs.speed); s.rub += (Math.min(1, 2 * Math.abs(wall)) - s.rub) * 0.2; if (!rails && s.rub < 1e-3) s.rub = 0; give(); // the simulation stops a board that creeps; not one that a leg has just begun to shove
     const vy = (bs.y - y0) / DT;
     /* A bump lifts the board, not him: his body goes on as it went and his knees take it up. What reaches him is what his legs then push. The street's own bends are long, and lift him with it. */
     const back = DT / 4, x = bs.x - bs.vx * back, z = bs.z - bs.vz * back, c = cos(bs.psi), n = sin(bs.psi), { lf, lr } = sim.hw, laid = (l) => course.look(x + l * c, z + l * n, bs.h).bump || 0; // where the wheels were when the board's height was read: it is the mean of theirs
@@ -131,7 +131,7 @@ export function createRide(course, sim, wish) {
   /** The wheels carry nobody: his lean and twist go, and so does what the wheels remember. */
   function loosen() {
     const b = sim.bio.s, f = RIDE.fade; for (const k of ['thetaLat', 'thetaLatV', 'thetaLon', 'thetaLonV', 'lonErr', 'tipLon', 'tipLat', 'yOut', 'yOutV', 'psiPelvis', 'wPelvis', 'psiUpper', 'wUpper', 'armSide', 'armSideV', 'balFelt', 'balanceErr', 'risk', 'leanFilt', 'kickPulse', 'unweight', 'latDes', 'xComV', 'footRollTorque', 'footRollTorqueF', 'footRollTorqueR', 'footYawTorque', 'swingA', 'swingAV', 'swingS', 'swingSV', 'xCom']) b[k] *= f; b.share += (0.5 - b.share) * (1 - f);
-    b.gloveLoad = 0; for (const k of ['phiF', 'phiFV', 'phiR', 'phiRV', 'tilt', 'deltaF', 'deltaR', 'latA', 'lonA', 'eFL', 'eFR', 'eRL', 'eRR', 'mFL', 'mFR', 'mRL', 'mRR', 'fxBoard', 'fyBoard', 'tauYaw', 'uFL', 'uFR', 'uRL', 'uRR']) bs[k] *= f; endWish(wish); s.steer0 *= f; s.lift = s.rise = s.riseV = s.loose = 0;
+    b.gloveLoad = 0; for (const k of ['phiF', 'phiFV', 'phiR', 'phiRV', 'tilt', 'deltaF', 'deltaR', 'latA', 'lonA', 'eFL', 'eFR', 'eRL', 'eRR', 'mFL', 'mFR', 'mRL', 'mRR', 'fxBoard', 'fyBoard', 'tauYaw', 'uFL', 'uFR', 'uRL', 'uRR']) bs[k] *= f; endWish(wish); s.steer0 *= f; s.lift = s.rise = s.riseV = s.loose = s.caught = s.rub = 0;
   }
 
   function show(out) { const own = s.own; take(); s.own = own; out.on = s.on; sim.show(out); out.light = s.light; out.push = s.push; /* to the right of the nose, as slide.js has it */ out.slideV = s.r; return out; }

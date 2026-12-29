@@ -7,7 +7,8 @@ import { GROOVE } from '../world/rails.js';
 const DEEP = 0.03, AXLE = 0.012;   // m: the most a wheel can drop, and what stays above the street of it at least, where the hanger lies on the rail [ASSUMED]
 const DROP = 300;                  // m/s2 with which a loaded wheel is pressed down into a gap: about 225 N on 0.75 kg of wheel and half a hanger [ASSUMED]
 const STEEP = 2, RUB = 0.3;        // the wall pushes back with up to so many times the wheel's load; share of that which drags on the wheel's side [ASSUMED]
-export const PULL = 0.4, SLOWEST = 3; // of what the wheels carry: a wall that holds them harder than that, m/s: and faster than that, throws him when it lasts [ASSUMED]
+/// When he is thrown: he leans at least `lean` of the way into a wall that holds the wheels with at least `pull` of what they carry, faster than `speed` (m/s), for `ticks`. The warning grows meanwhile; a thumb that comes back takes `back` ticks off it each tick [ASSUMED]
+export const CAUGHT = { lean: 0.25, pull: 0.12, speed: 3, ticks: 45, back: 4 };
 const KNOCK = [0.04, 0.15];        // of the speed across it, what a crossing gives his knees, and at most (m/s) [ASSUMED]
 
 /** m a wheel (radius R, `wide` on the road) drops in. sn, cs: sine and cosine, both positive, of the angle between the wheel's way of rolling and the groove; across: m/s over it. */
@@ -29,6 +30,9 @@ export function wallOn(list, x, z, vx, vz, c, n, R, wide, N, out) {
   }
   return most;
 }
+
+/** The next count of ticks he has leaned into a wall. steer: -1 to 1, to the right of his way; push: what the walls push the board to that side with, of its load. Rattling between the walls keeps the count, as long as he leans. */
+export const leaning = (count, steer, push, v) => (Math.abs(steer) < CAUGHT.lean || v < CAUGHT.speed ? Math.max(0, count - CAUGHT.back) : push * (steer < 0 ? -1 : 1) < -CAUGHT.pull ? count + 1 : push ? count : Math.max(0, count - 1));
 
 /** An axle went from (x0, z0) to (x1, z1) in this tick. How deep its wheels dipped into the grooves it went over, m, all together; what that knocks his knees in goes to out.knock. c, n: the board's heading; v: m/s. */
 export function crossed(list, x0, z0, x1, z1, c, n, v, R, wide, out) {

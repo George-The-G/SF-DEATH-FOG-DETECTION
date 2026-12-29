@@ -375,7 +375,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
 
         let fx = fRoll * cw - fLat * sw;
         let fy = fRoll * sw + fLat * cw;
-        if (grooves) { const a = wallOn(grooves, s.x + wx * c - wy * n, s.z + wx * n + wy * c, vwx * c - vwy * n, vwx * n + vwy * c, c, n, hw.wheel.diameter * 0.5, hw.wheel.patch, Nw, wall); if (a) { fx += wall[0] * c + wall[1] * n; fy += wall[1] * c - wall[0] * n; held += a / (totalDeckN * SUB); } }
+        if (grooves) { const a = wallOn(grooves, s.x + wx * c - wy * n, s.z + wx * n + wy * c, vwx * c - vwy * n, vwx * n + vwy * c, c, n, hw.wheel.diameter * 0.5, hw.wheel.patch, Nw, wall); if (a) { fx += wall[0] * c + wall[1] * n; fy += wall[1] * c - wall[0] * n; held += (wall[1] * c - wall[0] * n) / (totalDeckN * SUB); } }
         fxSum += fx;
         fySum += fy;
         tauSum += rx * fy - wy * fx;
@@ -529,7 +529,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
   return {
     s,
     get hw() { return hw; },
-    /** How hard the walls of rail grooves held the wheels in the last tick, of what they carry. */
+    /** How hard the walls of rail grooves pushed the wheels to the right of the nose in the last tick, of what they carry. */
     get held() { return held; },
     setHardware,
     place,

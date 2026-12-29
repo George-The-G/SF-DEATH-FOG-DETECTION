@@ -20,6 +20,7 @@ import { persistence, nearestCar, KNEES } from '../sim/body.js';
 import { pickFlip, TRICKS, grabOf, canGrab, onHeels as heelside } from '../sim/tricks.js';
 import { STATE, BTN } from '../core/const.js';
 import { createSlider, BOARD } from './slide.js';
+import { CAUGHT } from './groove.js';
 
 const FLIPS = TRICKS.slice(0, 6).map((k) => (k ? [k.rollTurns, k.yawTurns, k.pitchTurns] : [0, 0, 0]));
 const G = 9.81, DT = 1 / 60, DECK = 0.115, FEET = 0.26, SIZE = 1.0625; // SIZE: the figure is drawn this much larger than life (SKATER_SCALE), and a foot on the road must stay where it is drawn
@@ -41,7 +42,6 @@ export const RIDER = {
   square: 0.1, turn: 9, crooked: 0.95, primo: 0.6,                  // s before landing by which a turn has to be round; rad/s the body can turn in the air; rad off the way it goes that can still be ridden out, and rad off flat that can still be stood on
   walk: 1.5, jog: 5.2, backwards: 0.9, halfway: 0.55, still: 0.15, go: 8, stop: 9, turnOn: [5, 4], turnIn: 12, plant: 16, bend: 0.32, climb: 1.6, off: 0.3, hop: 0.35, own: 0.7, // on foot: m/s walking, running, backwards; the share of the thumb's way where a walk becomes a run, and where nothing happens yet; m/s2 speeding up and slowing down; rad/s he turns standing and running, and how soon (1/s); m/s2 his feet hold him in a turn, so he slows for a sharp one by himself; rad he leans into it at most; how much a climb slows him; s to step off, to step on, and until he has forgotten which way round he rode
   runs: 6.5, run: 4.2, knees: 4, seat: 4.6, up: 0.95, on: 0.35, // m/s he can still run at; m/s2 lost running, on knee pads, sitting; s to get up, and to step back on
-  caught: 24,                                         // ticks a rail's groove may hold his wheels hard before it throws him: time for an ollie [ASSUMED]
   lost: 2.1, lostFor: 8,                              // risk (see slide.js) at which he is past saving, and for how many ticks
   wide0: 0.35, slow: 1.2, wall: 5, car: 4, drop: 9.5, safe: 150,   // m he takes up; m/s into a wall, from a car and on to the road that take him off the board; ticks in which cars pass through him after he got up
   kerb: [0.03, 0.9, 0.15, 0.9],         // up a kerb (m in a tick): m/s it costs straight into it, and of the speed; the most it pushes his knees in (m/s)
@@ -303,7 +303,7 @@ export function createRider(course, opt0 = {}, make = createSlider) {
     const was = s.on; sl.step(input1, tell); if (m.foot && !s.on && s.speed < RIDER.slow) turnBy(steer * 0.03 * (1 - s.speed / RIDER.slow)); // with a foot on the road he can still turn it
     if (m.move === MOVE.MANUAL) { manual(steer, thr); return; } if (m.move === MOVE.PIVOT) return; m.th *= 0.7; m.b *= 0.7;
     if (!m.foot && s.speed < 1.2 && was) s.vx = s.vz = s.speed = 0;
-    if (s.caught > RIDER.caught) { s.caught = 0; fall(4); return; } // skater/groove.js
+    if (s.caught > CAUGHT.ticks) { s.caught = 0; fall(4); return; } // skater/groove.js
     m.lost = opt.falls && s.risk > RIDER.lost && s.speed > 3 ? m.lost + 1 : 0; if (m.lost > RIDER.lostFor) fall(s.on ? 1 : 4);
   }
   const glide = (steer) => { input1.steer = clamp(steer * 40, -40, 40); input1.thr = 0; input1.btn = 0; const up = s.up, upV = s.upV, low = s.low; sl.step(input1, null); s.up = up; s.upV = upV; s.low = low; };
