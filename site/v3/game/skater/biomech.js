@@ -116,7 +116,7 @@ export const AHEAD = {
 };
 
 /** A stand-up check, when the thumb sets his body. Wound up against the board he can hold it nearly square to his way without it spinning on, and a square board
-    pushes him less to the side, so he drifts straighter; unwinding brings the board back [ASSUMED, the best of about twenty tried]. */
+    pushes him less to the side, so he drifts straighter; unwinding brings the board back [ASSUMED, tuned]. */
 export const CHECK = {
   steep: 1.6,  // rad further round he means to hold the board than he leans for
   most: 1.6,   // rad: and never further than that; the road holds the board some 15 degrees short of it

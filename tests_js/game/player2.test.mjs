@@ -274,7 +274,7 @@ test('counter-rotating holds a stand-up check: the board stays across without sp
   assert.ok(mean(now) < 0.65 * mean(before), `${mean(now).toFixed(1)} degrees a second, ${mean(before).toFixed(1)} held shallow without it`);
 });
 
-/* a body on an even hill, with the new swipes */
+/* a body on an even hill, on beta's skater */
 function onHill({ grade = 0.06, board = 'ryan_zm1', v = 12, skill = 0.55, back = false } = {}) {
   const ny = 1 / Math.sqrt(1 + grade * grade);
   const hill = { minute: 0, surface(x, z, a, b, o) { o.y = -x * grade; o.nx = grade * ny; o.ny = ny; o.nz = 0; o.wet = 0; o.onRoad = true; o.edge = 0; o.node = 0; return o; }, collide(x, z, r, o) { o.x = x; o.z = z; o.nx = o.nz = o.hits = 0; o.wedged = false; return o; }, nearestRoad: (x, z) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };

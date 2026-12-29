@@ -193,11 +193,12 @@ Falls from slides were tried and parked by George (SKATING.md section 6).
 
 **(G)** Beta's skater is a physics simulation: four wheels, real parts and a body with weight. It is the skater everybody rides on beta, and the live page is what to compare it with. The goal is hyper-realism: it looks lifelike and moves endlessly differently with the input. Where this differs from the bullets above, beta works this way:
 
-- Pushes, flips, grabs, walking and falls are the live page's moves on top of the simulation. The full circle (360) does nothing yet.
+- Pushes, flips, grabs, walking and falls are the live page's moves on top of the simulation.
 - **Top push speed is 20 mph (G)**, a setting of the skater from 10 to 30. Online everybody has 20.
 - **The thumb controls the body (G).** The board and its grip follow from how he stands, leans and kicks. A weak or badly timed swipe may not slide. Help for the player comes much later.
-- **One way to swipe (G, not built yet).** Today a skater page setting picks "Set the angle" or "Move the body". Only "Move the body" will remain, with the new body.
-- **A new body (G, planned).** The drawn body and the simulated one should be the same, with legs that work separately.
+- **One way to swipe (G).** The thumb always moves the body. The setting for the other way is gone.
+- **One body (G).** The drawn body is the simulated one, with a leg of its own for each foot and a back that bends.
+- **Pre-carve (G).** A small swing the other way first helps a swipe break the board loose. It follows from the physics.
 
 What makes a slide good, and the rest of the direction, are in [SKATING.md](SKATING.md).
 
