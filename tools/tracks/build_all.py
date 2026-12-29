@@ -210,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
             build_biome(spec_path, track_dir=track_dir, fetch_only=False)
             # 4. Pre-compute LTT4 parametric stand.bin via Node
             traits_file = lidar_dir / "tree_traits.bin"
-            cmd = ["node", str(REPO_ROOT / "tools" / "tracks" / "build_stand.mjs"), tid, str(traits_file)]
+            cmd = ["node", str(REPO_ROOT / "tools" / "tracks" / "build_stand.mjs"), tid, str(traits_file), str(track_dir)]
             subprocess.run(cmd, check=True)
             # 5. Take every plant off the road
             _clear_road(track_dir)
