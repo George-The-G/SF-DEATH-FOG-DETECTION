@@ -123,7 +123,7 @@ export async function loadTrackLaser(read, manifest, prefix = '') {
 export async function loadLaser(read, name = '') {
   const get = fetcher(read), F = await filesOf(read, name);
   const city = parse(await get(F.FILE, F.BYTES)); let walls = null;
-  return { ...city, name, parts: () => partsOf(F, get), poles: F.POLES && [F.POLES, F.POLES_BYTES], walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
+  return { ...city, name, files: F, parts: () => partsOf(F, get), poles: F.POLES && [F.POLES, F.POLES_BYTES], walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
     const stand = F.STAND ? [F.STAND, F.STAND_BYTES] : STAND_FOR.join() === [F.FILE, F.GROUND, F.TREES].join() && [STAND, STAND_BYTES];
     if (world.greens && stand) try { return { stand: readStand(await get(...stand).catch(() => get(...stand))) }; // tried twice: working it out here takes long
     } catch (e) { console.warn('standing trees left out:', e); }

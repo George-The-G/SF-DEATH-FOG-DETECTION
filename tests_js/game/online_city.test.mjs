@@ -8,6 +8,7 @@ import { loadGround } from '../../site/v3/city/ground.js';
 import { filesOf, loadLaser, loadLaserGround } from '../../site/v3/city/laser.js';
 import { makeCity, partsOf, PARTS, riddenFiles } from '../../site/v3/city/made.js';
 import { DEFAULT, HOSTED, placeOf, withOthers } from '../../site/v3/city/cities.js';
+import { loadedWhole, mayReload } from '../../site/v3/game/net/switch.js';
 import { cityUrl } from '../../site/v3/game/net/server.js';
 import { createCityClock, cityHash } from '../../site/v3/game/net/sync.js';
 import { createEventQueue } from '../../site/v3/game/core/events.js';
@@ -29,7 +30,7 @@ let seed = 7; const rnd = () => (seed = Math.imul(seed ^ (seed >>> 15), 22468225
 const g = phone.data.graph, spot = () => { const p = Math.floor(rnd() * g.px.length); return [g.px[p] + 60 * (rnd() - 0.5), g.pz[p] + 60 * (rnd() - 0.5), 0.3 + 1.7 * rnd()]; };
 
 test('phone, server and checker give the city the same name, the old city another, and all can be had at once', () => {
-  assert.ok(phone.whole); assert.equal(checker.data.worldId, phone.data.worldId); assert.equal(relay.data.worldId, phone.data.worldId); assert.match(phone.data.worldId, /-land-laser-\w+.*-cars$/);
+  assert.ok(phone.whole); assert.equal(checker.data.worldId, phone.data.worldId); assert.equal(relay.data.worldId, phone.data.worldId); assert.match(phone.data.worldId, /-land-laser-\w+-[0-9a-f]{10}\.[0-9a-f]{10}.*-cars$/);
   assert.notEqual(old.data.worldId, phone.data.worldId); assert.ok(!old.data.worldId.includes('-')); assert.notEqual(old.data.graph, relay.data.graph);
 });
 
@@ -58,9 +59,16 @@ test('a part of the city: its version is in the name, and without it the city is
   const good = await partsOf(F1, async () => { if (!asked++) throw new Error('once'); return raw; }, { parts }); assert.deepEqual([good.whole, good.list.length, good.list[0].version, good.list[0].what], [true, 1, '00aa11bb22', 3]);
   const warn = console.warn; console.warn = () => {}; const bad = await partsOf(F1, async () => { throw new Error('404'); }, { parts }); console.warn = warn; assert.deepEqual(bad, { whole: false, list: [] });
   const named = await partsOf(F1, () => assert.fail('read'), { parts, ridden: false }); assert.deepEqual([named.whole, named.list[0].version], [true, '00aa11bb22']); assert.equal((await partsOf(F1, async () => raw, { parts: [{ ...parts[0], traffic: true }], ridden: false })).list[0].what, 3);
-  const make = (l) => { const data = { worldId: 'a', graph: {} }; return makeCity({ F: { createWorld: () => ({}) }, data, measured: true, laser: { name: 'n', walls: () => null, passages: null, parts: async () => l } }).then(() => data.worldId); };
-  assert.equal(await make(good), 'a-land-laser-n-x.00aa11bb22'); assert.equal(await make(bad), 'a-land-laser-n');
+  const make = (l, files = { FILE: 'lasercity/city.0a.bin', GROUND: 'lasercity/ground.0b.bin' }) => { const data = { worldId: 'a', graph: {} }; return makeCity({ F: { createWorld: () => ({}) }, data, measured: true, laser: { name: 'n', files, walls: () => null, passages: null, parts: async () => l } }).then(() => data.worldId); };
+  assert.equal(await make(good), 'a-land-laser-n-0a.0b-x.00aa11bb22'); assert.equal(await make(bad), 'a-land-laser-n-0a.0b');
+  assert.equal(await make(bad, { FILE: 'lasercity/city.0c.bin', GROUND: 'lasercity/ground.0b.bin', TREES: 'lasercity/trees.0d.bin' }), 'a-land-laser-n-0c.0b'); // other houses, or another ground: another city
   const files = await filesOf(read, NAME); assert.ok(riddenFiles(files).includes(files.FILE) && riddenFiles(files).includes(files.GROUND) && !riddenFiles(files).includes(files.TREES)); assert.equal(new Set(PARTS.map((p) => p.id)).size, PARTS.length);
+});
+
+test('a city that did not load whole is loaded again by itself only once', () => {
+  const kept = new Map(), tab = () => ({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }), blocked = () => { throw new Error('blocked'); };
+  assert.deepEqual([mayReload(tab), mayReload(tab)], [true, false]); loadedWhole(tab); assert.equal(mayReload(tab), true); assert.equal(mayReload(blocked), false); loadedWhole(blocked);
+  assert.equal(mayReload(() => ({ getItem: () => null, setItem() {} })), false); // a browser that forgets
 });
 
 test('where one meets others: on beta in its own city, on the normal page in the old one', () => {

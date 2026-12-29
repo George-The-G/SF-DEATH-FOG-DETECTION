@@ -15,7 +15,7 @@ import { createGuide } from './guide.js';
 import { makeLevels, spotRoute, runWet, wetWord, fogWord } from './levels.js';
 import { withOthers } from './cities.js';
 import { makeCity } from './made.js';
-import { keepWanted } from '../game/net/switch.js';
+import { keepWanted, loadedWhole, mayReload } from '../game/net/switch.js';
 
 const DROP = 72, REARM = 260;      // zoomed in closer than DROP metres you land; after coming back up you must first be REARM away
 const NEAR_BY = 3500;              // camera nearer than this (m): what moves is drawn on every frame
@@ -33,7 +33,7 @@ export async function createCityView(host, { show = true } = {}) {
   const [F, , , data] = await Promise.all([loadParts({ newSkater: !!host.newSkater, sim2: !!host.sim2 }), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
   const { world, whole } = await makeCity({ F, data, measured: !!host.ground().measured, laser, parking: !!host.parking }), laid = []; await pause(); // everything that can be felt, as the server makes it
-  if (host.place === null || (host.place && !whole)) data.solo = true; // nobody to meet in this city, or a part of it did not load
+  if (host.place === null || (host.place && !whole)) data.solo = true; else loadedWhole(() => sessionStorage); // nobody to meet in this city, or a part of it did not load
   if (laser && host.greens) world.greens = true; // the trees of game/render/trees.js
   if (laser) laid.push(laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e))); // they come after the city, and only for the eye
   if (laser) laid.push((host.poles ? import('./poles.js').then((m) => m.loadPoles((f) => fetched(BASE + f), world, laser.poles)).catch((e) => { console.warn('real poles left out:', e); return laser.overhead(world); }) : laser.overhead(world)).then((w) => { world.overhead = w; host.invalidate(4); }).catch((e) => console.warn('measured wires left out:', e)));
@@ -136,9 +136,10 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
   /* online play in another city than this page's: the page opens again in it, or back in its own, on the same street (trail.js) */
-  function others(on) {
+  function others(on, byItself = false) {
     if (!on && (host.ownCity || !new URLSearchParams(location.search).has('city'))) return false; // already in the page's own city
-    keepWanted(() => localStorage, on); const to = withOthers(location.search, on, host.ownCity); if (to === location.search) location.reload(); else location.search = to; return true; // the same address: a part of the city had not loaded
+    const to = withOthers(location.search, on, host.ownCity), again = to === location.search; if (again && byItself && !mayReload(() => sessionStorage)) return false; // the same address: a part of the city had not loaded
+    keepWanted(() => localStorage, on); if (again) location.reload(); else location.search = to; return true;
   }
   function dropIn() { const t = controls.target, route = spotRoute(world, t.x, t.z); if (route) land(route); else guide.message('No street here. Move the map over a street and try again.'); }
 
