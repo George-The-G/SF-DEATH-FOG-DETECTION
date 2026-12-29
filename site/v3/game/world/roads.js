@@ -186,7 +186,7 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
     const c = cj * nx + ci;
     let lastE = -1, lastAt = -1, lastLoose = false;
     for (let k = start(c), k1 = start(c + 1), p = 0, end = 0; ; p++) {
-      if (p >= end) { if (k === k1) break; const r = items[k++]; p = r & IDS; end = p + (r >>> ID) + 1; }
+      if (p >= end) { if (!(k < k1)) break; const r = items[k++]; p = r & IDS; end = p + (r >>> ID) + 1; } // written like this it also ends for a place that is not a number
       if (p >= nP) {
         const v = p - nP, dx = x - nodeX[v], dz = z - nodeZ[v], q = pads.inside(v, dx, dz);
         if (q <= -reach || n >= MAXC) continue;
@@ -288,7 +288,7 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
         for (let i = ci - r; i <= ci + r; i += step) { if (i < 0 || i >= nx) continue;
           const c = j * nx + i;
           for (let k = start(c), k1 = start(c + 1), p = 0, end = 0; ; p++) {
-            if (p >= end) { if (k === k1) break; const r = items[k++]; p = r & IDS; end = p + (r >>> ID) + 1; } if (p >= nP) continue;
+            if (p >= end) { if (!(k < k1)) break; const r = items[k++]; p = r & IDS; end = p + (r >>> ID) + 1; } if (p >= nP) continue;
             const dx = px[p + 1] - px[p], dz = pz[p + 1] - pz[p], t = Math.min(1, Math.max(0, ((x - px[p]) * dx + (z - pz[p]) * dz) / (dx * dx + dz * dz || 1e-9)));
             const ex = px[p] + t * dx - x, ez = pz[p] + t * dz - z, d2 = ex * ex + ez * ez;
             if (d2 < b2) { b2 = d2; bp = p; bt = t; }
