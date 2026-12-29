@@ -209,7 +209,7 @@ export function createBody(world, kind = 'skater') {
   function show(still = false) {
     const bs = sim.s, b = sim.bio.s, m = r.m, u = course.look(ride.s.x, ride.s.z, ride.s.h), air = m.move === MOVE.AIR, riding = m.move === MOVE.RIDE && m.foot !== FOOT.REST;
     r.show(s); s.on = d.on; s.free.steady = true; // his arms steady him in the air (pose.js, feelAir)
-    const phys = s.bio; if (m.move !== MOVE.RIDE) s.bio = null; // nobody is on the wheels, so the simulation says nothing about his body: the drawing goes by where rider.js has his feet and weight
+    const phys = s.bio; if (m.move !== MOVE.RIDE && !(m.move === MOVE.PIVOT && m.t < 3)) s.bio = null; // (letting go of the thumb nearly standing asks for a pivot for one tick: he doesn't jump up and down again for it) nobody is on the wheels, so the simulation says nothing about his body: the drawing goes by where rider.js has his feet and weight
     else { // with a foot off the deck his height counts from standing easy, as rider.js means it, and his weight is where rider.js puts it; reaching for the tail he sits back over it
       const w = s.free.off, back = Math.max(w, s.grab === T.TAIL ? 1 : 0); s.deep += (clamp(ride.s.low, 0, 1) - s.deep) * w; s.low += (ride.s.low - s.low) * w; s.bio.xCop -= (s.bio.xCop + 0.15 * (1 - w)) * back;
     }
