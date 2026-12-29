@@ -9,6 +9,7 @@ import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
 import { faults, linkFaults, reachFaults, stripFaults } from '../../site/v3/game/world/build.js';
 import { createEdge, curbBack, post, postFoot, STEP, CURB_W } from '../../site/v3/game/world/edge.js';
 import { createFences } from '../../site/v3/game/world/fence.js';
+import { createSigns, signObject } from '../../site/v3/game/world/signs.js';
 import { lines, strands } from '../../site/v3/game/world/power.js';
 import { farGround, footOf } from '../../site/v3/game/render/farground.js';
 import { QUALITY } from '../../site/v3/game/render/city.js';
@@ -50,6 +51,14 @@ export function checkBuild(data, houses = null) {
     }
     checked.fence = first.length; wrong.push(...said);
   }
+  if (data.signs) {
+    let first = null; const said = new Set();
+    for (const f of seen) {
+      world.foot = f; const s = createSigns(world, data.signs), list = s.near(0, 0, 1e5); first ||= { list, stats: { ...s.stats } };
+      list.forEach((o, i) => { for (const w of faults(signObject(o), f)) said.add(`${o.kind === 'stop' ? 'stop sign' : 'traffic light'} ${i}: ${w}`); if (world.surface(o.x, o.z, 0, 0, sf, o.y).onRoad) said.add(`${o.kind === 'stop' ? 'stop sign' : 'traffic light'} ${i}: it stands on a street`); });
+    }
+    checked.stop = first.stats.stops; checked.light = first.stats.lights; checked.lightByRule = first.stats.guessed; wrong.push(...said);
+  }
   look('wall', data.barriers || [], (b) => each((f) => {
     const dip = dips(b, f), w = WIDTH[b.kind], out = [];
     for (let i = 1; i < b.pts.length; i++) for (const u of [0, 0.5, 1]) for (const q of [0, w]) { // between its points too
@@ -80,6 +89,6 @@ export async function housesOf(dir, read) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const dir = `${pathToFileURL(resolve(process.argv[2])).href}/`, read = async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
   const data = await loadWorld({ base: '', dataDir: dir, buildings: null, drawn: true, read }), { checked, wrong } = checkBuild(data, await housesOf(dir, read)), named = JSON.parse(readFileSync(new URL('roads.json', dir), 'utf8'));
-  for (const k of ['edge', 'power', 'barriers', 'overhead', 'paint', 'fences']) if (named[k] && !data[k]) wrong.push(`${named[k]} cannot be read`); // the game would open the level without it
+  for (const k of ['edge', 'power', 'barriers', 'overhead', 'paint', 'fences', 'signs']) if (named[k] && !data[k]) wrong.push(`${named[k]} cannot be read`); // the game would open the level without it
   console.log(JSON.stringify(checked)); for (const w of wrong.slice(0, 40)) console.error(w); if (wrong.length) { console.error(`${wrong.length} faults`); process.exit(1); }
 }

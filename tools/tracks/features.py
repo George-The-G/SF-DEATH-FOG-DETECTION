@@ -86,6 +86,11 @@ def _humps(f: Path) -> tuple[str, str]:
     return _many(len(_json(f)["humps"]) - rule, "speed hump"), _many(rule, "speed hump")
 
 
+def _signs(f: Path) -> tuple[str, str]:
+    stops, lights, rule = _json(f)["placed"]
+    return _and(_many(stops, "stop sign"), _many(lights - rule, "traffic light")), _many(rule, "traffic light")
+
+
 # @sec: the list
 @dataclass(frozen=True)
 class Step:
@@ -120,6 +125,7 @@ STEPS = (  # in the order they need each other
     Step("fences", "Fences and gates", "fences:add_fences", "fences", "fences.json", f"{PHOTOS}, the open map's gates", "Likely ones by rule", _fences, photos=True),
     Step("surface", "Dirt and bad pavement", "surface:add_surface", "surface", "surface.json", "The open map, and people who know the road", "Good pavement all the way", _surface, laser=False),
     Step("humps", "Speed humps", "road_humps:add_humps", "humps", "humps.json", f"{LASER}, the open map", "Those the open map has, as high as they usually are", _humps),
+    Step("signs", "Stop signs and traffic lights", "road_signs:add_signs", "signs", "signs.json", f"The open map, {PHOTOS[0].lower()}{PHOTOS[1:]}", "None", _signs),
 )
 
 # San Francisco's own files (NAME_BYTES in site/v3/city/): the id of the step that does the same for every other place, or "base:" what the rest of the build does for it,
@@ -137,7 +143,7 @@ CITY = {
     "BUSHES": "brush",
     "WIRES": "overhead",
     "POLES": "overhead",
-    "SIGNS": "open: stop signs and traffic lights from the open map and street photos",
+    "SIGNS": "signs",
     "HUMPS": "humps",
     "DRIVES": "open: sidewalks and driveways on town streets",
     "STAIRS": "open: public stairways from the open map and the laser survey",
