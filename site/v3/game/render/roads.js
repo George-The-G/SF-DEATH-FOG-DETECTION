@@ -268,9 +268,8 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     const free = (x, z, y) => { const r = road.at(x, z, 0, 0, y); return !(r.onRoad && Math.abs(r.y - y) < 1.6); };
     /// Is this stretch of a street the only one that can matter around here? Saves most of the looking.
     const alone = (e, x, z) => {
-      const { x0, z0, nx, nz, off, items, nP, segEdge } = road.grid, i = Math.floor((x - x0) / 16), j = Math.floor((z - z0) / 16); if (i < 0 || j < 0 || i >= nx || j >= nz) return false;
-      const a = off[j * nx + i], b = off[j * nx + i + 1]; for (let k = a; k < b; k++) if (items[k] >= nP || segEdge[items[k]] !== e) return false;
-      return a === b || g.ps[items[b - 1] + 1] - g.ps[items[a]] < 45;
+      const { x0, z0, nx, nz } = road.grid, i = Math.floor((x - x0) / 16), j = Math.floor((z - z0) / 16); if (i < 0 || j < 0 || i >= nx || j >= nz) return false;
+      return road.grid.only(j * nx + i, e) < 45;
     };
     /// Width of the sidewalk beside a point of a kerb: as far as another street leaves room, and where that is less than both need, half of what is between the two kerbs, so that they meet in the middle. 0: no kerb here, the pavement goes on.
     const widthAt = (e, s, side, full) => {
