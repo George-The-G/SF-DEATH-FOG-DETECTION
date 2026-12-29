@@ -33,18 +33,18 @@ function legs(setup) {
   const b = mount(setup, 0, 1); let pushMph = 0, most = 0; for (let k = 0; k < 1800; k++) { keys(b, 0, 0.79, k % 45 < 6 ? BTN.GRAB : 0); most = Math.max(most, b.s.speed * MPH); if (k === 239) pushMph = b.s.speed * MPH; }
   const c = mount(setup, 0, 5); let up = 0; for (let k = 0; k < 150; k++) { keys(c, 0, k < 50 ? 0.8 : k === 50 ? 1 : 0, k >= 20 && k < 50 ? BTN.JUMP : 0); up = Math.max(up, c.s.air); } return { pushMph, pushTopMph: most, ollieCm: up * 100 };
 }
-/** One lean held: how tight it goes, how far the deck leans, how far behind the lean the turn comes (InMs) and how long it goes on after letting go (UprightMs), both as the area of what is missing or left over, so that no single tick decides. Road level, so speed hardly changes. */
+/** One lean held: how tight it goes, how far the deck leans, how far behind the lean the turn comes (InMs) and how long it goes on after letting go (UprightMs), both as the area of what is missing or left over, so that no single tick decides. He rolls into it at `v` on a 2 % hill and the turn slows him: by the time the radius is read, 2 to 3 s in, 4, 8 and 14 m/s have become about 3.3, 7 and 12. SpeedMs is the speed it is read at (not a measure a rider is asked about, so not in MEASURES). */
 function carve(name, v, lean) {
   return (setup) => {
-    const r = [], tilt = [], soon = [], over = [], off = [], slip = [];
+    const r = [], tilt = [], soon = [], over = [], off = [], slip = [], at = [];
     for (const side of [name === 'mid' ? -1 : 1]) {
       const b = mount(setup, 0.02, v), bs = b.sim.s, log = []; let h = b.s.h;
       for (let k = 0; k < 300; k++) { keys(b, k < 180 ? lean * side : 0); const now = b.sim.s.h; log.push([turnBy(now, h) * 60 * side, bs.tilt * side * DEG, bs.speed, Math.abs(bs.slide) * DEG]); h = now; }
       const held = log.slice(120, 180), rate = mean(held.map((q) => q[0])), sp = mean(held.map((q) => q[2]));
-      r.push(rate > 1e-3 ? sp / rate : 999); tilt.push(mean(held.map((q) => q[1]))); soon.push(log.slice(0, 180).reduce((n, q) => n + Math.max(-1, 1 - q[0] / rate), 0) / 60 * 1000); slip.push(Math.max(...log.slice(0, 180).map((q) => q[3])));
+      r.push(rate > 1e-3 ? sp / rate : 999); at.push(sp); tilt.push(mean(held.map((q) => q[1]))); soon.push(log.slice(0, 180).reduce((n, q) => n + Math.max(-1, 1 - q[0] / rate), 0) / 60 * 1000); slip.push(Math.max(...log.slice(0, 180).map((q) => q[3])));
       const after = log.slice(180); off.push(after.reduce((n, q) => n + Math.abs(q[0] / rate), 0) / 60 * 1000); over.push(100 * Math.max(0, ...after.map((q) => -q[0])) / Math.max(1e-6, rate));
     }
-    return { [`${name}RadiusM`]: r, [`${name}LeanDeg`]: tilt, [`${name}InMs`]: soon, [`${name}UprightMs`]: off, [`${name}OverPct`]: over, [`${name}CreepDeg`]: slip };
+    return { [`${name}RadiusM`]: r, [`${name}LeanDeg`]: tilt, [`${name}InMs`]: soon, [`${name}UprightMs`]: off, [`${name}OverPct`]: over, [`${name}CreepDeg`]: slip, [`${name}SpeedMs`]: at };
   };
 }
 /** The hardest turn the wheels hold: full lean at 9 to 17 m/s. gripG: the most sideways g before the board slips past 12.6 degrees. */
