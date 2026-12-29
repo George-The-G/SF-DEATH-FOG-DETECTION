@@ -23,9 +23,10 @@ export async function buildCity({ F, base, read, town = false, walls = true, lev
 /* as app.js and city/join.js of the page make it, but nothing that is only drawn, and the walls just where somebody rides: all 500,000 of them take 50 MB */
 async function buildMeasured({ F, base, read, walls, city }) {
   if (!HOSTED.includes(city)) throw new Error(`no city ${city}`);
-  const mine = (f) => read(base + f), get = fetcher(mine), files = await filesOf(mine, city), land = await loadLaserGround(mine, city), from = (f) => (land.has(f) ? Promise.resolve(land.get(f)) : mine(f));
-  const data = await F.loadWorld({ base, read: (u) => from(u.slice(base.length)), buildings: null, keep: false, ground: (await loadGround(from)).terrain });
-  const near = walls ? nearParts(await get(files.FILE, files.BYTES)) : null, { world, whole } = await makeCity({ F, data, measured: true, laser: { name: city, files, walls: () => near, passages: null, parts: () => partsOf(files, get, { ridden: walls }) }, parking: true });
+  const mine = (f) => read(base + f), get = fetcher(mine), files = await filesOf(mine, city), land = await loadLaserGround(mine, city, { ridden: walls }), from = (f) => (land.has(f) ? Promise.resolve(land.get(f)) : mine(f));
+  const ground = (await loadGround(from, land.get('near'), { lazy: true })).terrain; land.delete('near'); // the finer ground takes 53 MB when all of it is laid, 12 like this
+  const data = await F.loadWorld({ base, read: (u) => from(u.slice(base.length)), buildings: null, keep: false, ground });
+  const near = walls ? nearParts(await get(files.FILE, files.BYTES)) : null, { world, whole } = await makeCity({ F, data, measured: true, fine: land.fine, plain: land.plain, laser: { name: city, files, walls: () => near, passages: null, parts: () => partsOf(files, get, { ridden: walls }) }, parking: true });
   if (!whole) throw new Error(`the city ${city} is not complete`); return { F, data, world, city, weatherId: weatherIdOf(null), routes: new Map(data.routes.map((r) => [r.id, makeRoute(r)])) };
 }
 /* as app.js loads a level: the walls of its measured buildings, where it has them */

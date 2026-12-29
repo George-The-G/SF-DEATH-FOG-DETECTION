@@ -106,6 +106,32 @@
    "decision": "Replaced by the laser city with tapered shapes. Kept in the playground as a comparison.",
    "file": "docs/journal/city/boxes.md"
   },
+  "ground": {
+   "name": "Finer ground beside the streets",
+   "where": "Playground only, one part of the city: Golden Gate Heights, 1.3 by 1.9 km",
+   "date": "2026-12-29",
+   "status": "open",
+   "how": "The street heights from closer laser points, the roof and ground colors, and ground beside the streets that follows the laser survey as well. Before, it was a grid with one point every 10 m. Now every square that is more than half a meter off is divided, down to 1.25 m where needed, by the same step as on our mountain roads.",
+   "good": "Banks, terraces and the wall between the two roadways of 15th Avenue stand where they really are, right behind the sidewalk. Sidewalks no longer end over a hole. Trees on a sidewalk stay on it.",
+   "bad": "More triangles. Only this part of the city so far. Where a house stands on a terrace, the ground is hidden behind the house's front.",
+   "score": "4 to 10 m from a street the ground is 10 cm off the survey (middle value), 44 cm before; over 1 m off in 3 % of places, 20 % before. At three places 1 to 6 % more triangles in a picture than with the colors alone and the same number of drawing steps, give or take 1 %. 0.13 MB more to load. Not timed on a phone.",
+   "looks": "George has not seen it yet.",
+   "decision": "Part of George's request of 2026-12-29 for a more realistic San Francisco. Playground first.",
+   "file": "docs/journal/city/ground.md"
+  },
+  "heights": {
+   "name": "Street heights from closer laser points",
+   "where": "Playground only, one part of the city: Golden Gate Heights, 1.3 by 1.9 km",
+   "date": "2026-12-29",
+   "status": "open",
+   "how": "The city with real street widths, and streets that take their height straight from the laser survey every 1.5 m, eased over 3 m. Before, they took it from a ground grid with one point every 10 m, eased over 9 m. Junctions may tilt as much as they do in reality, up to 18 %. Along the edge of the area it fades into the streets of today.",
+   "good": "Flat turns steep as suddenly as in reality, crests and blocks have their true shape, and two roadways side by side have their true difference in height with a wall between them. 14th Avenue loses a steep stretch that was never there.",
+   "bad": "Only this part of the city so far; the rest needs a pass over the laser survey for every street. The ground beside the streets is still the 10 m grid.",
+   "score": "Streets lie 1 cm off the survey (middle value), 10 cm before; 95 % within 11 cm, 75 cm before. Where flat turns steep, the slope changes by 9.4 points, 5.7 before, 9.7 in reality. No bigger street file.",
+   "looks": "George has not seen it yet.",
+   "decision": "George, 2026-12-29, asked whether closer laser points can bring out San Francisco's sudden changes from flat to steep. Playground first.",
+   "file": "docs/journal/city/heights.md"
+  },
   "laser": {
    "name": "Laser city",
    "where": "On the live site and beta since 2026-12-25, with \"More shapes\" and \"Joined freeways\"",
@@ -118,6 +144,19 @@
    "looks": "2026-12-23, before \"Joined freeways\": freeways and telephone poles still need work.",
    "decision": "2026-12-25, George: \"let's push beta to live\", world geometry is \"in a much better spot\". Online play stays in the old city until its server has this one.",
    "file": "docs/journal/city/laser.md"
+  },
+  "photo": {
+   "name": "Level generator's steps",
+   "where": "Playground only, one part of the city: Golden Gate Heights, 1.3 by 1.9 km",
+   "date": "2026-12-29",
+   "status": "open",
+   "how": "The city with real street widths, and on top of it what the generator of our mountain roads has learned. Every roof has the color of the aerial photo, yards and parks have the photo's ground, the cliffs around the parks follow the laser survey, and bushes stand where the survey has them, if they can be seen from a street.",
+   "good": "Pale roofs beside dark ones, sandy slopes and brown and green yards as in reality, instead of made-up tones. The steep edges of Grandview Park, Hawk Hill and Laguna Honda are where they really are; the city's 10 m ground was off by over 4 m there. Roofs and ground color add no triangles.",
+   "bad": "The photo shows only 10 % of the area as open ground; under trees and in the shade the color is guessed from around it. Bushes add triangles. On steep banks the color is only a rough one, or the photo would smear.",
+   "score": "Along the five hill runs there 3 to 5 % more triangles, 11 to 18 % more drawing steps, 0.6 MB more to load, 13 MB more pictures in memory. 5,258 buildings have a measured roof color. Not timed on a phone yet.",
+   "looks": "George has not seen it yet.",
+   "decision": "George, 2026-12-29: in a playground first, San Francisco before and after, because of what it may cost in speed.",
+   "file": "docs/journal/city/photo.md"
   },
   "roads": {
    "name": "Joined freeways",
@@ -145,6 +184,19 @@
    "decision": "2026-12-24: George chose to prepare it for beta.",
    "file": "docs/journal/city/shapes.md"
   },
+  "smooth": {
+   "name": "Round bends",
+   "where": "Playground only, the whole city",
+   "date": "2026-12-29",
+   "status": "open",
+   "how": "The city with real street widths, and every bend of a street made as wide as it can be without moving more than 0.4 m from its corner, in fine steps. Before, a slight bend was a corner in the street. One general rule, no street is edited by hand.",
+   "good": "Slight bends, as on Pacheco and Ortega Street, are curves and no longer corners. Curbs lie as near to the real ones as before, and hill runs keep their length, drop and width.",
+   "bad": "Sharp bends look the same as before. On the hill runs it is a small change to see. Streets have 6 % more points and 1 to 5 % more triangles.",
+   "score": "Corners over 8 degrees along the streets: 9,220 before, 544 now. Real curb within 1 m at bends: 67 % both. No more drawing steps. Not timed on a phone.",
+   "looks": "George has not seen it yet.",
+   "decision": "Playground first; nothing goes to beta before George has judged it.",
+   "file": "docs/journal/city/smooth.md"
+  },
   "today": {
    "name": "Old city",
    "where": "On the live site until 2026-12-25; since then only for online play (?city=today)",
@@ -157,6 +209,19 @@
    "looks": "None recorded.",
    "decision": "Replaced on the live site by the laser city on 2026-12-25 (George, \"let's push beta to live\"). Stays for online play, whose server has no laser city yet, and as the fallback when the laser files do not load.",
    "file": "docs/journal/city/today.md"
+  },
+  "whole": {
+   "name": "Whole city on closer laser points",
+   "where": "Beta after the review of PR 353, the whole city; the normal page keeps `widths`; roof and ground colors and bushes only in Golden Gate Heights",
+   "date": "2026-12-29",
+   "status": "open",
+   "how": "What George liked on the hills of 14th Avenue, for all of San Francisco. Every street takes its height from the laser survey every 1.5 m instead of every 10 m, and the ground beside every street and under every stairway follows the survey too, down to 1.25 m where it needs to. Speed humps are left out of the heights, because they get a shape of their own.",
+   "good": "Steep blocks are as steep as in reality and flat crossings are flat. The rock faces on Twin Peaks Boulevard and O'Shaughnessy Boulevard stand where they stand on street photos. Stairs and sidewalks no longer end over a hole.",
+   "bad": "5 MB more to load than the city of today, and 10 to 13 % more triangles in a picture. Behind the houses the ground is only roughly right. A few junctions beside tunnels are still 1 to 2 m off. Banks are plain gray outside Golden Gate Heights.",
+   "score": "Streets 1 cm off the survey (middle value; 7 cm before), 95 % within 8 cm (38 before). Ground 9 to 18 m from the middle of a street 19 cm off (42 before), 95 % within 0.73 m (2.92 before). It stands above a street at none of 1,975,116 places. Not timed on a phone.",
+   "looks": "George on the hills of Golden Gate Heights, 2026-12-29, \"Looks good, proceed\". The whole city he has seen on three before and after pictures.",
+   "decision": "George, 2026-12-29: \"Yes, beta after the review\". The normal page needs a yes of its own.",
+   "file": "docs/journal/city/whole.md"
   },
   "widths": {
    "name": "Real street widths",

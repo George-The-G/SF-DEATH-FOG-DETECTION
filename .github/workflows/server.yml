@@ -28,6 +28,7 @@ on:
       - "site/v3/city/laser_files.js"
       - "site/v3/city/laser_parts.js"   # the walls, also those of a level
       - "site/v3/city/laser_roads.js"
+      - "site/v3/city/real.js"
       - "site/v3/city/sets.js"
       - "site/v3/city/stand_files.js"
       - "site/v3/lasercity/**"
