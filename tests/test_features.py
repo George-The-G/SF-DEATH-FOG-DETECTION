@@ -86,6 +86,11 @@ class Report(unittest.TestCase):
         self.assertIn("No street photos", self.rows(photos=0)["edge"]["missing"])
         self.assertIn("curbs, marker posts and turnouts", features.in_short(self.level))
 
+    def test_a_source_too_poor_to_tell_is_not_nothing_found(self):
+        r = self.rows(said={"humps": [f"humps: {features.UNSURE}too few points", "humps: 0 measured"]})["humps"]
+        self.assertEqual((r["missing"], r["said"]), ("Cannot tell: too few points", "humps: 0 measured"))
+        self.assertIn("speed humps", features.in_short(self.level))
+
     def test_a_build_without_the_survey_says_so(self):
         (self.level / "surface.json").write_text(json.dumps({"v": 1, "streets": {"0": [[0, 1195, "dirt"], [1195, 1300, "bad"]]}}))
         (self.level / "roads.json").write_text(json.dumps({"surface": "surface.json"}))

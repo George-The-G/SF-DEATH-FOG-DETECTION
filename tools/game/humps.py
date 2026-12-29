@@ -137,6 +137,16 @@ def middle(y):
     return lat, lat[np.argmin(np.where(np.abs(lat) < 6, k, 9) + 0.0003 * np.abs(lat))]
 
 
+def seen_across(band):
+    """Which places along a block have enough points across them to give its height there."""
+    return np.isfinite(band).sum(0) >= 7
+
+
+def readable(seen):
+    """Is enough of a block seen to look for humps? seen: as seen_across() says it."""
+    return seen.sum() >= len(seen) * 0.6
+
+
 def find(y, kinds):
     """Everything on a block that has the shape of a hump: [{ s, h, flat, fit, wide }]."""
     from scipy import ndimage as nd
@@ -158,9 +168,8 @@ def find(y, kinds):
         prof = np.sum(np.where(seen, filled - side, 0), 0) / np.maximum(many, 1)
         side = near(np.where(seen, filled - prof, 0)) / share
     level = np.where(seen, filled - side, np.nan)
-    prof = np.where(many >= 7, prof, np.nan)
-    ok = np.isfinite(prof)
-    if ok.sum() < nx * 0.6:
+    ok = seen_across(band)
+    if not readable(ok):
         return [], mid
     prof = np.interp(np.arange(nx), np.flatnonzero(ok), prof[ok])
     for i in range(max(R, int(ENDS / CELL)), nx - max(R, int(ENDS / CELL))):

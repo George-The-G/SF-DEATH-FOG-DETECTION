@@ -60,7 +60,7 @@ def fetch_track_osm(
     force: bool = False,
     log: Callable[[str], None] = print,
 ) -> dict:
-    """Fetch OSM highways, signals, crossings, gates, and optional buildings in bbox (s, w, n, e) with local JSON caching."""
+    """Fetch OSM highways, signals, crossings, speed humps, gates, and optional buildings in bbox (s, w, n, e) with local JSON caching."""
     import requests
 
     cache_path = Path(cache_path)
@@ -72,6 +72,7 @@ def fetch_track_osm(
         f'way["highway"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});',
         f'node["highway"="traffic_signals"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});',
         f'node["barrier"~"gate"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});',
+        f'node["traffic_calming"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});',
     ]
     if include_buildings:
         parts.append(f'way["building"]({s:.5f},{w:.5f},{n:.5f},{e:.5f});')
