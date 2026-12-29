@@ -24,7 +24,7 @@ On George's iPhone (2026-12-24) the laser city runs at 59 to 60 frames a second,
 
 How the streets show the weather: [street weather](city/2026-12-26-street-weather.md).
 
-Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](city/boxes.md), [shapes (More shapes)](city/shapes.md), [roads (Joined freeways)](city/roads.md), [widths (Real street widths)](city/widths.md), [photo (Level generator's steps)](city/photo.md), [walks (Sidewalks to skate on)](city/walks.md).
+Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](city/boxes.md), [shapes (More shapes)](city/shapes.md), [roads (Joined freeways)](city/roads.md), [widths (Real street widths)](city/widths.md), [photo (Level generator's steps)](city/photo.md), [smooth (Round bends)](city/smooth.md), [heights (Street heights from closer laser points)](city/heights.md), [walks (Sidewalks to skate on)](city/walks.md).
 
 ## Buildings and landmarks
 | Method | State (numbers: RESEARCH.md #) |
