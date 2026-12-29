@@ -1,4 +1,4 @@
-/* One truck in 3D under load: baseplate with kingpin, and hanger, as rigid parts. They touch through the pivot cup, the two bushings, the kingpin in its hole and the rim of the seats against washer and baseplate. All six ways the hanger can move are solved for; nothing is pinned to an ideal axis.
+/* One truck in 3D under load: baseplate with kingpin, and hanger, as rigid parts. They touch through the pivot cup, the two bushings, the kingpin in its hole and the rim of the seats against washer and baseplate; seated bushings hold a new hanger on its kingpin sideways (`HOLD`), past whatever `play` it is given. All six ways the hanger can move are solved for; nothing is pinned to an ideal axis.
      const t = truckOf(spec)              the geometry, from a build's truck as the tuning page keeps it (mm, degrees) and the deck and wheels around it
      sweep(t, { load, side, leans })      the truck at each lean: steer, height, what holds it, how the hanger sits, what touches
      limits(t, { load, side })            the lean at which a wheel touches the deck, and at which metal touches metal
@@ -16,6 +16,7 @@ const HOLE = 15;                       // mm across the kingpin's hole in the ha
 const RIM = 1.0e-3;                    // m, middle of the seat's rim outside the bushing [GUESS]
 const METAL = 4e7;                     // N/m, how hard metal stops metal: a number for the solver, stiff against everything else [GUESS]
 const BALL = 1.5e8;                    // N/m, a spherical bearing in its housing [GUESS; ten times more or less changes nothing]. The pivot's pin slides in its bearing where the kingpin has one too, or the hanger would jam between them
+const HOLD = 5e6;                      // N/m, how firmly seated bushings hold a new hanger on its kingpin, sideways [RIDER: George, 2026-12-29: a new truck leans and turns as its geometry says, cast or precision, and one with identical tolerances behaves the same; the number itself is a GUESS, firm against everything a rider puts in: 200 N move it 0.04 mm]. Before that day the hanger was held by the bushings' own shear alone (130 to 160 N per mm), which let it shift 1 to 2 mm and lose a third of its turn: `play` brings that back
 const FACE = { small_flat: -1.5e-3, large_flat: 2.5e-3, cup: 1.5e-3, large_cup: 3e-3 }; // washer's radius past the bushing's [GUESS]
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -29,7 +30,7 @@ const turn = (R, p) => [dot(R[0], p), dot(R[1], p), dot(R[2], p)];
 
 // @sec: geometry
 /** What a truck needs that the tuning page may not say. */
-export const USUAL = { angle: 50, rake: 3, hanger: 165, riser: 0, offset: 17, kpb: 40, bpa: 19, gap: 5, seat: 'chamfer', kpo: 3, seatDepth: 2, piv: 52, pivot: 'cup', cupDepth: 12.5, cupDia: 17.8, cupWall: 2.5, cupDuro: 92, cupPlay: 0, guide: 'hole', bias: 0, nut: 8 };
+export const USUAL = { angle: 50, rake: 3, hanger: 165, riser: 0, offset: 17, kpb: 40, bpa: 19, gap: 5, seat: 'chamfer', kpo: 3, seatDepth: 2, piv: 52, pivot: 'cup', cupDepth: 12.5, cupDia: 17.8, cupWall: 2.5, cupDuro: 92, cupPlay: 0, play: 0, guide: 'hole', bias: 0, nut: 8 }; // play: mm the hanger can shift sideways on its kingpin before the seated bushings hold it firmly: 0 on a new truck, a little on a worn one or one made to looser tolerances; within it only the bushings' own shear holds
 const STACK = { duro: 87, shape: 'barrel', dia: 24, reb: 65, high: 14, washer: 'large_flat', cupH: 4 };
 const AROUND = { width: 9.5, concave: 12, flush: 0, micro: 0, wheelDia: 72, wheelWidth: 52, coreW: 30, set: 0 }; // in, then mm; set as in wheel.mjs: 1 core at the inner lip, 0 center, -1 core at the outer lip
 
@@ -43,7 +44,7 @@ export function truckOf(spec = {}, around = {}) {
     axle: [(c * axle[0] - s * axle[1]) * MM, 0, (s * axle[0] + c * axle[1]) * MM], half: t.hanger / 2 * MM,                       // the axle's middle, on the hanger
     low: -(gap / 2 + bs.high * MM), high: gap / 2 + rs.high * MM - t.nut / 8 * PITCH, // the faces the bushings stand against; the nut counts eighths of a turn
     nose: { z: -t.bias * MM, slides: t.guide === 'ball', r: noseR, tip: t.piv * MM, mouth: (t.piv - t.cupDepth) * MM, room: t.cupPlay * MM, ball: t.pivot === 'ball', hard: t.ballStiff ?? BALL, points: t.pivot === 'ball' ? [] : cupPoints(t, noseR) },
-    hole: { r: t.guide === 'ball' ? 0 : max(0, (t.hole ?? HOLE) * MM - KINGPIN) / 2, ball: t.guide === 'ball', hard: t.ballStiff ?? BALL }, rims: rimPoints(bs, rs, gap, deep * MM), wheel: { r: w.wheelDia / 2 * MM, wide: w.wheelWidth * MM, out: (w.coreW / 2 + w.set * (w.wheelWidth - w.coreW) / 2) * MM } };
+    hole: { r: t.guide === 'ball' ? 0 : max(0, (t.hole ?? HOLE) * MM - KINGPIN) / 2, ball: t.guide === 'ball', hard: t.ballStiff ?? BALL, play: max(0, t.play ?? 0) * MM, hold: (t.hold ?? HOLD / 1e3) * 1e3 }, rims: rimPoints(bs, rs, gap, deep * MM), wheel: { r: w.wheelDia / 2 * MM, wide: w.wheelWidth * MM, out: (w.coreW / 2 + w.set * (w.wheelWidth - w.coreW) / 2) * MM } };
 }
 /* The pivot's nose is a round-ended pin. Each bit of its skin squeezes the urethane behind it, which can only push. The urethane is a thin layer between metal faces and can bulge little, so it is stiffer than its durometer: 4/3 E (1 + S^2) for a long strip, S = its width over twice its thickness [LIT: Gent and Lindley 1959]. The strip's width: half the pin's diameter [GUESS]. */
 function cupPoints(t, r) {
@@ -90,7 +91,8 @@ function contacts(t, d, R) {
   if (t.nose.ball) { let x = place([end, 0, t.nose.z]), e = [x[0] - end, x[1], x[2] - t.nose.z]; if (t.nose.slides) { const u = [R[0][0], R[1][0], R[2][0]], l = dot(e, u); e = e.map((v, i) => v - l * u[i]); x = x.map((v, i) => v - l * u[i]); } push(x, e.map((v) => -t.nose.hard * v)); U += t.nose.hard * dot(e, e) / 2; touch.cup = t.nose.hard * hypot(...e); }
   for (const q of t.nose.points) { const x = place(q.p), e = [x[0] - min(x[0], end), x[1], x[2] - t.nose.z], l = hypot(...e), g = l - room; if (g <= 0) continue; const f = q.k * g * (1 + 4 * (g / t.nose.r) ** 2); push(x, e.map((v) => -f * v / l)); U += q.k * (g * g / 2 + g ** 4 / t.nose.r ** 2); touch.cup += f; }
   if (t.hole.ball) { push(d, [-t.hole.hard * d[0], -t.hole.hard * d[1], 0]); U += t.hole.hard * (d[0] ** 2 + d[1] ** 2) / 2; }
-  else for (const z of [-t.gap / 2, t.gap / 2]) { const x = place([0, 0, z]), l = hypot(x[0], x[1]), g = l - t.hole.r; if (g <= 0) continue; const f = METAL * g; push(x, [-f * x[0] / l, -f * x[1] / l, 0]); U += METAL * g * g / 2; touch.waist += f; }
+  else { const l = hypot(d[0], d[1]), g = l - t.hole.play; if (g > 0 && l > 0) { const f = t.hole.hold * g; push(d, [-f * d[0] / l, -f * d[1] / l, 0]); U += t.hole.hold * g * g / 2; } } // seated bushings hold a hanger on its kingpin, past whatever play it has
+  if (!t.hole.ball) for (const z of [-t.gap / 2, t.gap / 2]) { const x = place([0, 0, z]), l = hypot(x[0], x[1]), g = l - t.hole.r; if (g <= 0) continue; const f = METAL * g; push(x, [-f * x[0] / l, -f * x[1] / l, 0]); U += METAL * g * g / 2; touch.waist += f; }
   for (const q of t.rims) { const x = place(q.p), g = q.sign < 0 ? t.low - x[2] : x[2] - (t.high - q.cup); if (g <= 0) continue; const f = METAL / 8 * g; push(x, [0, 0, -q.sign * f]); U += METAL / 16 * g * g; touch.rim += f; }
   return { F, M, U, touch };
 }

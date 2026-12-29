@@ -3,7 +3,7 @@
      node tools/gear-lab/wobble_lab.mjs rider [board]    the same board under other riders: ankles tense or loose, weight forward or back, standing or low
      node tools/gear-lab/wobble_lab.mjs what [board]     one setting changed at a time
    board: none, single or double (the tuning page's start boards; none is the race board) or a build as JSON. --lb 200, --share 0.6, --high 0.9, --speed 15 (for rider and what).
-   Cast trucks answer slowly: the first line of single or double takes about a minute. */
+   A run takes about 7 seconds. */
 import { boardOf } from './board.mjs';
 import { wobbleOf, modes, worst, onset, shape, backwards, holdsUpFrom } from './wobble.mjs';
 import { partsOf } from './mass.mjs';

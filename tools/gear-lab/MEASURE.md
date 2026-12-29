@@ -43,19 +43,20 @@ Replaces: how stiff the wheel is under load, and how its lips carry.
 
 ## 5. Slop of a truck
 
-Replaces: how firmly seat and pivot cup hold the hanger sideways (the truck model's weakest guess).
+Replaces: how firmly seated bushings and the pivot cup hold the hanger sideways on its kingpin, and how much play it has. The model takes a new truck as firm, 5,000 N per mm and no play, on George's word that a new truck turns as its geometry says; the number is a guess, and a rough estimate from the urethane alone says softer.
 
 1. Board upside down, deck held firmly.
 2. Hook the scale to one axle end. Pull along the axle, then forward, with 5, 10 and 20 kg.
-3. Read with a ruler how far the axle end moves each time.
+3. Read how far the axle end moves each time, with a calliper if you can. Free movement before it firms up is play. Past that, the model says 20 kg move the hanger 0.04 mm, less than a ruler shows; held as softly as the model had it before, 1.3 mm. So anything a ruler can see at 20 kg says the hold is softer than taken.
+4. Note whether the truck is new or worn, and the bushings and how tight the nut is.
 
 ## 6. Turn for a lean
 
-Replaces: how much a loaded truck really steers, the truck model's least certain result. By its angle alone a 44 degree truck steers 9.5 degrees at 10 of lean, the model says 6.7 to 8.3.
+Replaces: how much a loaded truck really steers, the truck model's least certain result. By its angle alone a 44 degree truck steers 9.5 degrees at 10 of lean; the model says 8.6 for a new one, 8.3 if its hanger is held five times less firmly, and 6.7 if only its bushings' shear holds it, as the model had it before 2026-12-29.
 
 1. Same truck front and rear. Stand still on the board, holding on to something, with a phone's angle meter across the deck. Lean to 5, 10 and 15 degrees and hold.
 2. At each, someone else measures from the front axle's end to the rear axle's end, along the left side and along the right side.
-3. Note both lengths, the width from axle end to axle end, truck, bushings, nut and the rider's weight. Steer of each truck: sin(steer) = (long side - short side) / (2 x width). With axles 250 mm wide, 9.5 degrees makes a difference of 83 mm, 6.7 degrees 58 mm.
+3. Note both lengths, the width from axle end to axle end, truck, bushings, nut and the rider's weight. Steer of each truck: sin(steer) = (long side - short side) / (2 x width). With axles 250 mm wide, 9.5 degrees makes a difference of 83 mm, 8.6 degrees 75 mm, 6.7 degrees 58 mm.
 4. Note the lean at which a wheel touches the deck, or metal touches metal.
 
 ## 7. Truck sizes with a calliper
