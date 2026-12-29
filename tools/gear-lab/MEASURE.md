@@ -105,4 +105,15 @@ Replaces: the guessed core (40 mm across, 30 mm wide) and side walls of every wh
 3. After a session of slides: how far up the lip's rounding the surface is scuffed, measured from where the flat ends. Says how much of the lip a slide really rides.
 4. If you ever cut up a dead wheel: a photo of the cut face beside a ruler.
 
-Most valuable first: 1 (wheel grip), 6 (turn for a lean: a tape measure and a phone), 3 (rebound), 10 (ring-down), 5 (slop), 2 (bushing torque), 8 (deck). Quickest: 12 (a kitchen scale) and 13 (a ruler).
+## 14. How warm the wheels get
+
+Needs an infrared thermometer (the cheap kitchen or workshop kind). Without one, the back of a finger and a note of "cool, warm, hot" already helps.
+
+1. Before riding: the road, and a wheel's running surface.
+2. Right after a run with several slides, within ten seconds of stopping: the running surface of a front and a rear wheel, and the side wall near the core. Again after one minute.
+3. Right after a long fast run without slides.
+4. If you can: the same after hard carving without slides.
+
+Says whether wheels run 10 or 40 C warm, which the model turns into 6 to 25 % of sliding grip, and whether carving warms them as the model claims.
+
+Most valuable first: 1 (wheel grip), 6 (turn for a lean: a tape measure and a phone), 3 (rebound), 10 (ring-down), 5 (slop), 2 (bushing torque), 8 (deck). Quickest: 12 (a kitchen scale), 13 (a ruler) and 14 (a thermometer after a run).

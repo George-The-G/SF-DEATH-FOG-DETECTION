@@ -8,7 +8,7 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { GRID, MESH, shapeOf, path, gather } from './wheel3d.mjs';
 
-const DIR = fileURLToPath(new URL('./tables/wheels3d/', import.meta.url)), seen = new Map(), VERSION = 1; // raise it when solid.mjs or wheel3d.mjs would answer differently
+const DIR = fileURLToPath(new URL('./tables/wheels3d/', import.meta.url)), seen = new Map(), VERSION = 2; // raise it when solid.mjs or wheel3d.mjs would answer differently. 2: the core sits by the wheel's whole width; shapes whose rounding reaches the whole width were not solved again, for them nothing changed
 const fileOf = (shape) => { const key = JSON.stringify([VERSION, shape, GRID, MESH]); return { key, file: `${DIR}${createHash('sha256').update(key).digest('hex').slice(0, 12)}.json` }; };
 export const hasSolved = (w) => existsSync(fileOf(shapeOf(w)).file);
 export function solvedOf(w) { const { key, file } = fileOf(shapeOf(w)); if (!seen.has(key)) seen.set(key, existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null); return seen.get(key); }
