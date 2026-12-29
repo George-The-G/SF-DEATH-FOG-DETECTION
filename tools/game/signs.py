@@ -36,7 +36,7 @@ def rows(path, dataset):
 
 
 KINDS = {"general-upright": 0, "general-single": 0, "general-horizontal": 0, "pedestrians": 1}  # 0 for drivers, 1 for walkers
-HIGH = 5.5  # m: a drivers' light over this hangs on an arm (kind 2); on posts they are at about 4 m, on arms at 7, and few between
+HIGH = 5.5  # m: a drivers' light over this hangs on an arm (kind 2); on posts they are at about 4 m, on arms at about 7
 NEAR, TURN, SEEN, SINCE = 3.0, 50, 1.4, "2019"  # m and degrees within which two sightings are one light; how much must have been seen of it; older ones are often of lights since replaced
 
 
