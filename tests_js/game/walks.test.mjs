@@ -132,3 +132,16 @@ test('the file of widths comes back as written, and a broken one is refused', ()
   const l = parseWidths(v.buffer); assert.deepEqual([...l.p], [1, 3, 5, 7, -2, 4, 6, 8]); assert.deepEqual([...l.w[0], ...l.w[1]], [37, 0, 255, 21]);
   assert.throws(() => parseWidths(v.buffer.slice(0, 40))); assert.throws(() => parseWidths(new ArrayBuffer(3)));
 });
+
+test('a level with sidewalks.json has a kerb where the list says so, for rider, checker and server alike, under a name of its own', async () => {
+  const { readyLevel } = await import('../../site/v3/game/world/level.js');
+  const base = new URL('../../site/v3/', import.meta.url), dir = 'game/tracks/jamison-creek/', read = async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }, enc = (o) => new TextEncoder().encode(JSON.stringify(o)).buffer;
+  const bare = await loadWorld({ base, dataDir: dir, buildings: null, read }), g = bare.graph, plain = readyLevel({ createWorld }, bare).world, r = plain.nearestRoad(bare.routes[0].poly[200][0], bare.routes[0].poly[200][2], 30), P = {};
+  const lines = []; for (let p = g.polyOff[r.edge]; p < g.polyOff[r.edge + 1] - 1; p++) lines.push([g.px[p], g.pz[p], g.px[p + 1], g.pz[p + 1], 0, 1.5]); // on the right only
+  const list = async (u) => { const s = String(u); if (s.endsWith('/sidewalks.json')) return enc({ v: 1, id: 'abc', lines, rest: 0 }); const b = await read(u); return s.endsWith(`${dir}roads.json`) ? enc({ ...JSON.parse(new TextDecoder().decode(b)), sidewalks: 'sidewalks.json' }) : b; };
+  const data = await loadWorld({ base, dataDir: dir, buildings: null, read: list, keep: false }), world = readyLevel({ createWorld }, data).world, s = g.edgeLen[r.edge] / 2; // drawn is off, as on the server
+  assert.equal(world.walks.fullAt(r.edge, 1), 1.5); assert.equal(world.walks.fullAt(r.edge, -1), 0);
+  const lift = (w, side) => { plain.road.along(r.edge, s, side * (g.edgeHalfW[r.edge] + 0.8), P); return w.surface(P.x, P.z, 0, 0, {}, P.y).lift || 0; };
+  assert.ok(lift(world, 1) > 0.05 && lift(world, -1) === 0 && lift(plain, 1) === 0, `${lift(world, 1)} ${lift(world, -1)}`);
+  assert.match(data.worldId, /-walks\.abc/); assert.ok(!/walks/.test(bare.worldId));
+});
