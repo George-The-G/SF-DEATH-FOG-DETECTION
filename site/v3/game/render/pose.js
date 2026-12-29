@@ -236,7 +236,7 @@ export function createPose(style = {}) {
 
   /* sim2 only: leaning far back into a low slide a leg lies almost level, and then which way its knee points can change from one frame to the next. The knee swings round the line from hip to ankle instead, no
      faster than a knee can. The same for an elbow, when a hand comes close by its shoulder. Remembered for the end of the board it is on: the way it points out from that line */
-  const jointWay = new Float64Array(12), KNEES = 14, ELBOWS = 14, armWas = new Float64Array(12), ARMSPEED = 4.5; let armSeen = false; // rad/s, and m/s from the shoulder [ASSUMED]
+  const jointWay = new Float64Array(12), KNEES = 14, ELBOWS = 14, armWas = new Float64Array(12), ARMSPEED = 3; let armSeen = false; // rad/s, and m/s from the shoulder [ASSUMED]
   /** The bone from joint h to joint k swings round to where it should be, no faster than ARMSPEED at its end. Remembers where it pointed at armWas[m]. Returns how far short its end stays, or null. */
   const short = [0, 0, 0];
   function swing(o, h, k, m, still, dt) {
