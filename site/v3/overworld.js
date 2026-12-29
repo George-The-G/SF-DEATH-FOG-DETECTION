@@ -123,10 +123,11 @@ function getTile(layer, z, x, y, ask = true) {
   if (cached || !ask) return cached || { ok: false };
   for (const old of tileCache.keys()) { if (tileCache.size <= 640) break; tileCache.delete(old); } // the oldest first
   const entry = { img: null, ok: false };
-  Promise.all(LAYERS[layer].map((at) => loadTile(at(z, wx, y)))).then((all) => {
+  entry.coming = Promise.all(LAYERS[layer].map((at) => loadTile(at(z, wx, y)))).then((all) => {
     entry.img = layer === 'dark' ? darkTile(all) : all[0];
     entry.ok = !!entry.img;
     if (entry.ok) queueDraw(); else setTimeout(() => { if (tileCache.get(key) === entry) { tileCache.delete(key); queueDraw(); } }, 15000); // asked for again, for when the signal was gone
+    return entry.img;
   });
   tileCache.set(key, entry);
   return entry;
@@ -322,7 +323,7 @@ function drawMap() {
   const MERGE_PX = 48;
   const ordered = [...state.tracks].sort((a, b) => (a.id === state.selectedId) - (b.id === state.selectedId));
   for (const t of ordered) {
-    if (stage?.on && t.id === state.selectedId) continue; // the ground has it
+    if (stage?.on && !stage.flat && t.id === state.selectedId) continue; // the ground has it
     if (state.tab === 'level' && t.id === state.level?.id) continue;
     const sel = t.id === state.selectedId && state.tab === 'tracks';
     const g = trackScreenGeometry(t, w, h);
@@ -475,10 +476,12 @@ function selectTrack(trackId, { frameMap = true, how = 'tour' } = {}) {
 
 // @sec: from the flat map to the ground of a road and back
 const air = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : loadTile(LAYERS.aerial[0](z, x, y)));
+/** The flat map one comes from, for the ground of a place until it is built: mostly here already. */
+const flatTile = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : getTile(state.layer, z, x, y)?.coming ?? Promise.resolve(null));
 /** The picture as the ground's camera needs it, see createStage(). */
 function groundView() { const f = free(), w = canvas.clientWidth, h = canvas.clientHeight, m = phone() ? 16 : 40; return { w, h, cx: (f.x0 + f.x1) / 2, cy: (f.y0 + f.y1) / 2, wide: Math.max(120, f.x1 - f.x0 - 2 * m), high: Math.max(90, f.y1 - f.y0 - 2 * m), seen: phone() ? { x: 0, y: 0, w, h: Math.max(1, Math.min(h, $('ow-panel').getBoundingClientRect().top + 1)) } : null }; }
 const BUILDS = BETA && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-buildup'); // on beta: a place builds itself while one flies there (overworld_build.js); ?feat=-buildup shows the map's own ground only
-const needStage = () => (stageOnce ||= import('./overworld_flyover.js').then((m) => { stage = m.createStage({ canvas: $('ow-ground'), sparing: spared, builds: BUILDS, frame: drawMap, soon: queueDraw, tile: air, view: groundView, lying: (v) => { Object.assign(state, viewUnder(v)); askTiles(state); } }); return stage; }).catch(() => { stageOnce = null; return null; }));
+const needStage = () => (stageOnce ||= import('./overworld_flyover.js').then((m) => { stage = m.createStage({ canvas: $('ow-ground'), sparing: spared, builds: BUILDS, frame: drawMap, soon: queueDraw, tile: air, flatTile, view: groundView, lying: (v) => { Object.assign(state, viewUnder(v)); askTiles(state); } }); return stage; }).catch(() => { stageOnce = null; return null; }));
 /** The flat view with the place of v in the middle of what one sees, and the other way round. */
 const viewUnder = (v) => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2; return { zoom: v.zoom, lon: clamp(x2lon(lon2x(v.lon, v.zoom) - dx, v.zoom), -179.9, 179.9), lat: clamp(y2lat(lat2y(v.lat, v.zoom) - dy, v.zoom), -84, 84) }; };
 const viewSeen = () => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2, z = state.zoom; return { zoom: z, lat: y2lat(lat2y(state.lat, z) + dy, z), lon: x2lon(lon2x(state.lon, z) + dx, z) }; };

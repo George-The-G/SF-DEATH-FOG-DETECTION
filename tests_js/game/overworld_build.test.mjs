@@ -18,7 +18,7 @@ const quiet = async (f) => { const w = console.warn; console.warn = () => {}; tr
 
 test('the city comes in part by part and goes again', { skip }, async () => {
   const { b, parent, until } = await site({ sf: true, dir: 'game/data/', ex: 1.5 }); await until(() => b.state.left === 0);
-  assert.deepEqual(b.state, { done: ['ground', 'streets', 'freeways', 'buildings', 'trees', 'poles'], left: 0, failed: [] }); assert.ok(parent.children[0].children.length >= 6); b.end(); assert.equal(parent.children.length, 0);
+  assert.deepEqual(b.state, { done: ['ground', 'streets', 'buildings', 'freeways', 'trees', 'poles'], left: 0, failed: [], beside: false }); assert.ok(parent.children[0].children.length >= 6); b.end(); assert.equal(parent.children.length, 0);
 });
 test('a generated road goes through the same list', { skip }, async () => {
   const dir = 'game/tracks/tuna-canyon/', { b, until } = await site({ sf: false, dir, meta: JSON.parse(readFileSync(new URL(`${dir}meta.json`, V3))) }); await until(() => b.state.left === 0); assert.deepEqual(b.state.done, ['streets', 'buildings', 'trees']); b.end();
