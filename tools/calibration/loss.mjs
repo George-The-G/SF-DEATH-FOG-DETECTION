@@ -35,14 +35,14 @@ export function envForRun(windMap, runId) {
 
 /** Load a Death Fog track's road surface & route polyline for headless Node simulation. `smooth` is how many metres its
     joints are smoothed over (smooth_road.mjs); 0 leaves the flat pieces the game rides on. */
-export function loadTrackCourse(trackId = 'san-jose-r4w', { smooth = 1.5 } = {}) {
+export function loadTrackCourse(trackId = 'san-jose-r4w', { smooth = 1.5, route = '' } = {}) {
   const tdir = resolve(ROOT, 'site', 'v3', 'game', 'tracks', trackId);
   const bin = readFileSync(resolve(tdir, 'roads.bin'));
   const ab = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength);
   const graph = parseRoads(ab);
   const surf = createRoadSurface(graph);
   const routes = JSON.parse(readFileSync(resolve(tdir, 'routes.json'), 'utf8')).routes;
-  const poly = routes[0].poly; // [[x, y, z], ...]
+  const poly = (routes.find((r) => r.id === route) || routes[0]).poly; // [[x, y, z], ...]
   const { x0, y0 } = JSON.parse(readFileSync(resolve(tdir, 'meta.json'), 'utf8')); // the level's zero point, UTM metres
 
   // Precompute arc lengths & unit tangents along route polyline for fast off-road fallback & projection

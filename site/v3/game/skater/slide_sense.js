@@ -18,7 +18,7 @@ export const KICK = 14; // ticks one swipe is worth [ASSUMED]
 const CROSS = 0.42;
 // Bringing the board all the way round: ticks he keeps at it at most, the slide it can start from (rad), his lean while it comes round, how far his
 // shoulders lead, and how straight the board has to be again before he just rides on (rad) [ASSUMED]
-const ROUND = { ticks: 90, from: 0.35, lean: 0.5, twist: 1, done: 0.6 };
+const ROUND = { ticks: 90, from: 0.35, lean: 0.5, twist: 1, done: 0.2 };
 const BACK = 0.3; // rad, how far the board has come back from one slide when he swings over for the next [ASSUMED]
 const LOOSE = [0.16, 0.12]; // rad, slide from which he has a say in how he stands over it, and over how much more he gets all of it [ASSUMED]
 const READY = [0, 0.1]; // rad, lean into the slide from which he starts to kick, and how much further until he kicks fully [ASSUMED]

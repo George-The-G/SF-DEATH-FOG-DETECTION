@@ -198,7 +198,7 @@ Falls from slides were tried and parked by George (SKATING.md section 6).
 - **The thumb controls the body (G).** The board and its grip follow from how he stands, leans and kicks. A weak or badly timed swipe may not slide. Help for the player comes much later.
 - **One way to swipe (G).** The thumb always moves the body. The setting for the other way is gone.
 - **One body (G).** The drawn body is the simulated one, with a leg of its own for each foot and a back that bends.
-- **Pre-carve (G).** A small swing the other way first helps a swipe break the board loose. It follows from the physics.
+- **Pre-carve (G, not right yet).** A small swing the other way should set up the slide and loosen the board. Today it only helps because the thumb travels further.
 
 What makes a slide good, and the rest of the direction, are in [SKATING.md](SKATING.md).
 

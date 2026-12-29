@@ -82,6 +82,9 @@ const LEAVES = `
     if (l.a < mix(.5, .3, far)) discard;
     diffuseColor.rgb = vTint * (.35 + 1.15 * l.r) * mix(.38, 1.18, smoothstep(.25, 1.25, vIn)); }`;
 
+/// The survey is finer than the ground the game draws: at the edge of a cliff it can be metres higher, and a bush would hang in the air. at(x, z) = the ground of the level.
+export function setDown({ x, y, z }, at) { for (let i = 0; i < y.length; i++) { const g = at(x[i], z[i]); if (g < y[i]) y[i] = g; } }
+
 /// Bushes of a level around the camera. data: readBrush(). ground: world.farGround (render/city.js). update(eye) once a frame, eye = the camera in drawn space.
 export function createBrush({ THREE, data, ground = null, quality = 'med' }) {
   const group = new THREE.Group(); group.name = 'brush';
@@ -96,6 +99,7 @@ export function createBrush({ THREE, data, ground = null, quality = 'med' }) {
   const { x, y, z, r, h } = data, A = THREE.InstancedBufferAttribute;
   /// On a bank a bush goes down toward the ground at its lower side, or that side hangs in the air. (m, at most half its height)
   const sunk = (i) => { if (!ground) return 0; const q = 0.7 * r[i], low = Math.min(ground.at(x[i] - q, z[i]), ground.at(x[i] + q, z[i]), ground.at(x[i], z[i] - q), ground.at(x[i], z[i] + q)); return low < y[i] ? Math.min(0.5 * h[i], 0.7 * (y[i] - low)) : 0; };
+  if (ground) setDown(data, ground.at);
   const squares = data.squares.map((s) => {
     const n = s.count, bush = new Float32Array(n * 4), tint = new Float32Array(n * 4), more = new Float32Array(n * 3), goes = new Float32Array(n); let lo = Infinity, hi = -Infinity;
     const list = Array.from({ length: n }, (_, k) => { const i = s.from + k, last = 1 / Math.sqrt(Math.max(rnd(x[i], z[i], 4), 1 / 64)); return [Math.sqrt(r[i] * h[i] * 1.12) * last, last, i]; }).sort((a, b) => b[0] - a[0]); // the ones that stay longest first

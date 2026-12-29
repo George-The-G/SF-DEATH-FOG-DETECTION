@@ -9,7 +9,7 @@
      use(id, side)           may return a promise; nothing is flipped or measured before it is done
      id(side) set(side, values) values(side) show('A' | 'B' | 'both', cut 0..1), which may return a promise
                              the base adds restart(change): the app starts again with the same camera, hour and choice, and these words in its address
-     optional: updates(side) = pictures drawn since the last call, measure(side) = rows [label, value], waiting(side), options [{ label, hint, get, set }] for both sides, extra(element, side)
+     optional: clock: false = no clock to set, updates(side) = pictures drawn since the last call, measure(side) = rows [label, value], waiting(side), options [{ label, hint, get, set }] for both sides, extra(element, side)
                              extra(element, side) adds to the panel of side 'A' or 'B', or, with side undefined, to the one panel a phone has. One that takes no side is shown once.
    play/notes.json, when it is there, brings the explanations and results from the research journal (tools/play/journal.mjs), instead of texts in the list: { <name>: { <technique id>: { name, how, good, bad, where, score, looks, decision, file } } }.
    Published as a private page by tools/play/build.mjs. */
@@ -68,9 +68,10 @@ body.play-wide #playp .body>label.row{grid-template-columns:1fr 24px;min-height:
 body.play-wide:not(.play-hide) #rail{right:calc(320px + 2*var(--ui-edge))}
 @media (min-width:1400px){body.play-wide .playside{max-height:calc(100dvh - 2*var(--ui-edge))}}`;
 
-export async function start(name, host) {
-  if (!GROUNDS[name]) throw new Error('no such playground');
-  const G = await (await GROUNDS[name](host)).default(host), list = await (typeof G.list === 'function' ? G.list() : G.list);
+/// ground: the playground itself, (host) => playground, for one that is a page of its own (stage.js) and not in GROUNDS.
+export async function start(name, host, ground = null) {
+  if (!ground && !GROUNDS[name]) throw new Error('no such playground');
+  const G = await (ground || (await GROUNDS[name](host)).default)(host), list = await (typeof G.list === 'function' ? G.list() : G.list);
   const by = (id) => list.find((x) => x.id === id), q = host.q, one = list.length === 1; // one: nothing to compare yet, so no choosers
   let wide = innerWidth >= WIDE;
   let chose = false, mode = ['A', 'B', G.both && 'both'].find((m) => m && m === q.get('side')) || (G.both && wide && !host.isTouch ? 'both' : 'A'), cut = .5, edit = 'A', busy = '', speed = -1; const rows = {}, failed = {};
@@ -141,9 +142,9 @@ export async function start(name, host) {
   const modes = () => el('div', { className: 'seg', hidden: one, style: one ? 'display:none' : '' }, chip('Only A', mode === 'A', () => setMode('A'), busy), ...(G.both ? [chip('Side by side', mode === 'both', () => setMode('both'), busy)] : []), chip('Only B', mode === 'B', () => setMode('B'), busy));
   function shared() { // what goes for both sides
     const out = [], opts = (G.options || []).flatMap((o) => { const i = el('input', { type: 'checkbox', checked: o.get() }); i.onchange = () => o.set(i.checked); const l = el('label', { className: 'row two', title: o.hint }, el('span', { textContent: o.label }), i); return wide ? [l] : [l, el('div', { className: 'hint', textContent: o.hint })]; });
-    if (wide) out.push(modes(), menu('View', [['', 'Go to a view', true], ...G.views.map((v) => [v.id, v.name])], (id, s) => { goTo(G.views.find((v) => v.id === id)); s.value = ''; }), menu('Clock', SPEEDS.map(([n, i]) => [String(i), `Clock: ${n}`, i === speed]), (v) => setClock(+v)), ...opts);
+    if (wide) out.push(modes(), menu('View', [['', 'Go to a view', true], ...G.views.map((v) => [v.id, v.name])], (id, s) => { goTo(G.views.find((v) => v.id === id)); s.value = ''; }), ...(G.clock === false ? [] : [menu('Clock', SPEEDS.map(([n, i]) => [String(i), `Clock: ${n}`, i === speed]), (v) => setClock(+v))]), ...opts);
     else out.push(el('p', { textContent: G.intro }), ...(one ? [] : [chooser('A'), chooser('B')]), modes(), el('h3', { textContent: 'View' }), el('div', { className: 'chips' }, ...G.views.map((v) => chip(v.name, false, () => goTo(v)))),
-      el('h3', { textContent: 'Clock' }), el('div', { className: 'chips' }, ...SPEEDS.map(([n, i]) => chip(n, speed === i, () => setClock(i)))), ...opts);
+      ...(G.clock === false ? [] : [el('h3', { textContent: 'Clock' }), el('div', { className: 'chips' }, ...SPEEDS.map(([n, i]) => chip(n, speed === i, () => setClock(i))))]), ...opts);
     return out;
   }
   const more = (side) => { const x = el('div'); G.extra(x, side); return x; }, perSide = G.extra && G.extra.length > 1;
