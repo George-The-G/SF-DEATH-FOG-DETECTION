@@ -5,7 +5,7 @@ where: Beta after the review of PR 353, the whole city; the normal page keeps `w
 date: 2026-12-29
 status: open
 how: What George liked on the hills of 14th Avenue, for all of San Francisco. Every street takes its height from the laser survey every 1.5 m instead of every 10 m, and the ground beside every street and under every stairway follows the survey too, down to 1.25 m where it needs to. Speed humps are left out of the heights, because they get a shape of their own.
-good: Steep blocks are as steep as in reality and flat crossings are flat. The rock faces on Twin Peaks Boulevard and O'Shaughnessy Boulevard stand where they stand on street photos. Stairs and sidewalks no longer end over a hole.
+good: Steep blocks are as steep as in reality and flat crossings are flat. The rock faces on Twin Peaks Boulevard and O'Shaughnessy Boulevard stand where they stand on street photos. Stairs and sidewalks no longer end over a hole. Sidewalks are as wide as the city's own list says (`walks`).
 bad: 5 MB more to load than the city of today, and 10 to 13 % more triangles in a picture. Behind the houses the ground is only roughly right. A few junctions beside tunnels are still 1 to 2 m off. Banks are plain gray outside Golden Gate Heights.
 score: Streets 1 cm off the survey (middle value; 7 cm before), 95 % within 8 cm (38 before). Ground 9 to 18 m from the middle of a street 19 cm off (42 before), 95 % within 0.73 m (2.92 before). It stands above a street at none of 1,975,116 places. Not timed on a phone.
 looks: George on the hills of Golden Gate Heights, 2026-12-29, "Looks good, proceed". The whole city he has seen on three before and after pictures.
@@ -68,6 +68,6 @@ The ground adds triangles but no drawing steps. On Moffitt Street I counted by l
 **Build**, on top of each other:
 1. `city_points.py <cells> --humps humps.json --depth 8 --over widths`
 2. `widths.mjs hills --heights <cells>`, 4 minutes; `hills` is only a step and has no page
-3. `city_near.py <near file> --over hills --points <cells> --stairs stairs-survey.json --error 0.5 --step 0.1`, 4 minutes
+3. `city_near.py <near file> --over hills --points <cells> --stairs stairs-survey.json --error 0.5 --step 0.1`, 4 minutes; `hills` needs the line WALKS of `whole`, or the ground is fitted to sidewalks of 3 m
 4. `photo.py whole --over hills --near <near file> --box=6080,-8240,7360,-6320 --cache <folder>`, 1.5 minutes
 5. `variant.mjs --ship whole` puts its files in git

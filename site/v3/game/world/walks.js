@@ -3,7 +3,7 @@
    Height: a kerb above the street. At a driveway or a corner ramp the kerb goes down to a lip and the pavement rises behind it, over the apron; to both sides it comes up again over the flare.
    Driveways are kept by place, not by street number, so a new build of the streets needs no new file: each finds the kerb it lies on when somebody first comes near.
    world.walks exists only where createWalks() was called. Without it the sidewalk is ridden at the height of the street, and drawn a kerb higher (surface().kerb). */
-import { atan2 } from '../core/dmath.js';
+import { PI, atan2 } from '../core/dmath.js';
 import { KERB_M, MOST_W } from './roads.js';
 import { GAUGE } from './rails.js';
 
@@ -61,7 +61,7 @@ export function sidewalkWidths(g, road, list = null) {
   const arms = new Map(), around = (n) => { let l = arms.get(n); if (l) return l; arms.set(n, l = []); for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) { const e = g.nodeEdge[k], a = g.edgeA[e] === n, L = g.edgeLen[e], r = Math.min(9, L); road.along(e, a ? r : L - r, 0, P); l.push([atan2(P.z - g.nodeZ[n], P.x - g.nodeX[n]), own[e * 2 + (a ? 1 : 0)], own[e * 2 + (a ? 0 : 1)]]); } l.sort((p, q) => p[0] - q[0]); return l; }; // angle, width on its far side (growing angle) and on its near side
   return {
     own, of: (e, side) => own[e * 2 + (side > 0 ? 1 : 0)],
-    corner(n, dx, dz) { const l = around(n), T = 2 * Math.PI; if (!l.length) return USUAL[0]; const h = atan2(dz, dx); let i = l.length - 1; for (let k = 0; k < l.length; k++) if (l[k][0] <= h) i = k; if (h < l[0][0]) i = l.length - 1; const a = l[i], b = l[(i + 1) % l.length], gap = ((b[0] - a[0]) % T + T) % T || T, f = (((h - a[0]) % T + T) % T) / gap; return a[1] && b[2] && a[1] + (b[2] - a[1]) * Math.min(1, f); },
+    corner(n, dx, dz) { const l = around(n), T = 2 * PI; if (!l.length) return USUAL[0]; const h = atan2(dz, dx); let i = l.length - 1; for (let k = 0; k < l.length; k++) if (l[k][0] <= h) i = k; if (h < l[0][0]) i = l.length - 1; const a = l[i], b = l[(i + 1) % l.length], gap = ((b[0] - a[0]) % T + T) % T || T, f = (((h - a[0]) % T + T) % T) / gap; return a[1] && b[2] && a[1] + (b[2] - a[1]) * Math.min(1, f); },
   };
 }
 
