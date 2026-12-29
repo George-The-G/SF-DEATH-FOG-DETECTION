@@ -118,7 +118,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   const upOf = (q) => { const on = go.run?.(); return (on && (q.find((a) => a.level === on.id) || q.find((a) => (a.route.from?.id || 'top') === (on.from?.id || 'top')))) || q[0]; };
   /* a checkpoint's cars go to every one above it: which, the one dropped in at first */
   function driveTo(q) {
-    const own = upOf(q), at = go.run?.()?.from?.id || 'top', all = [own, ...q.filter((a) => a !== own)], nameOf = (r) => (r.from ? r.from.name : routes.find((o) => o.of === r.id && o.from.id === 'top')?.from.name || 'The top');
+    const own = upOf(q), at = go.run?.()?.from?.id || 'top', all = [own, ...q.filter((a) => a !== own).sort((a, b) => b.route.length - a.route.length)], nameOf = (r) => (r.from ? r.from.name : routes.find((o) => o.of === r.id && o.from.id === 'top')?.from.name || 'The top');
     offer(''); go.hold();
     menu.showPanel({ head: 'Drive up to', sections: [{ title: '', kind: 'act', cards: all.map((a) => ({ id: a.id, name: nameOf(a.route), blurb: `${(a.route.length / 1000).toFixed(1)} km, ${Math.round(a.route.drop)} m up`, note: (a.route.from?.id || 'top') === at ? 'Where you dropped in' : '' })) }], buttons: [{ id: 'back', label: 'Back' }],
       onPick: (_, id) => { menu.hide(); go.resume(); begin(list.find((a) => a.id === id)); }, onButton: go.resume, onBack: go.resume }, '.df-card');

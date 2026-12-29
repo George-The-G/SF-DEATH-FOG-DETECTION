@@ -164,6 +164,11 @@ def _label(text: str, fallback: str) -> str:
     return fallback if not text or re.fullmatch(r"[-\d.,\s]+", text) else text
 
 
+def ends_of(route: dict, total: float) -> dict[str, tuple[float, str]]:
+    """The top and the bottom of a built road: {id: (metres down it, name)}."""
+    return {TOP: (0.0, _label(route.get("start", ""), "Top")), BOTTOM: (total, _label(route.get("end", ""), "Bottom"))}
+
+
 def of_road(spec: dict, rid: str) -> dict:
     """The spec with the checkpoints and named runs of one road only. Those that name no road (`route`) are on the first."""
     first = spec["route"][0]["id"] if spec.get("route") else rid
@@ -196,7 +201,7 @@ def make_runs(spec: dict, route: dict, to_scene, prefix: str = "") -> tuple[list
     total, tid, rows = far[-1], prefix or spec["track"]["id"], spec.get("checkpoint") or []
     if len(rows) > MOST:
         raise ValueError(f"A road has at most {MOST} checkpoints beside its top and bottom")
-    spots = [{"id": TOP, "name": _label(route.get("start", ""), "Top"), "s": 0.0}, {"id": BOTTOM, "name": _label(route.get("end", ""), "Bottom"), "s": total}]
+    spots = [{"id": i, "name": name, "s": s} for i, (s, name) in ends_of(route, total).items()]
     for r in rows:
         rid, name = str(r.get("id", "")), str(r.get("name") or "").strip()
         if not SPOT_ID.fullmatch(rid) or any(q["id"] == rid for q in spots):
@@ -218,7 +223,10 @@ def make_runs(spec: dict, route: dict, to_scene, prefix: str = "") -> tuple[list
         if not {*key} <= {q["id"] for q in spots}:
             raise ValueError(f"The run {r.get('name') or r.get('id')} names a checkpoint that is not there")
         named[key] = r
-    runs, without, ids = [], [], {route["id"]}
+    runs, without, ids, at = [], [], {route["id"]}, {q["id"]: q for q in spots}
+    for (a, b), r in named.items():
+        if at[a]["s"] >= at[b]["s"]:  # its best scores wait for it under its id
+            without.append(f"{r.get('name') or 'A run kept from before'}: {at[a]['name']} is below {at[b]['name']} now")
     for n, a in enumerate(spots):
         for b in reversed(spots[n + 1:]):
             if a["id"] == TOP and b["id"] == BOTTOM:

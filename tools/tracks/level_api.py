@@ -16,7 +16,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "game")]
 import sources  # noqa: E402
 from batch import ID, REPO_ROOT, _raw, not_building, only_builder, write_catalog  # noqa: E402
 from catalog import validate_waypoints  # noqa: E402
-from levels import KEYS, SAME_M, TRACKS_DIR, all_runs, distances, local_dir, read_spec, save_spots, scene_of, spec_path, spec_text  # noqa: E402
+from levels import KEYS, MOST, SAME_M, TRACKS_DIR, all_runs, distances, local_dir, of_road, read_spec, save_spots, scene_of, spec_path, spec_text  # noqa: E402
 
 LINE_M = 15.0  # metres between the points of the road that the page draws
 
@@ -227,6 +227,9 @@ def changed(tid: str, changes: list[dict], tracks_dir: Path = TRACKS_DIR) -> str
             spec = with_road(spec, c["add"], c["waypoints"])
         else:
             spec = without_road(spec, c["road"]) if c.get("drop") else another_road(spec, c["road"], c["waypoints"], c["keep"])
+    for r in spec["route"]:
+        if len(of_road(spec, r["id"])["checkpoint"]) > MOST:
+            raise ValueError(f"A road has at most {MOST} checkpoints beside its top and bottom, and today's top and bottom would be more of them. Remove some first, or do not keep today's run.")
     return spec_text(spec)
 
 

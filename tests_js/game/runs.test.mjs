@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as W from '../../site/v3/game/world/index.js';
 import { cutRuns, runsId, choices } from '../../site/v3/game/world/runs.js';
+import { inEndZone } from '../../site/v3/game/world/endzone.js';
 import { readyLevel } from '../../site/v3/game/world/level.js';
 import { createActivities, activitiesAt } from '../../site/v3/game/world/activities.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
@@ -62,6 +63,8 @@ test('checkpoints of a real level: parked cars at each, from which one drives up
     assert.deepEqual(new Set(up.map((a) => a.route.from?.id || 'top')), new Set(stops.slice(0, k + 1).map((q) => q.id)), e.name);
   });
   for (const s of c.starts) { const r = s.run, p = r.start; for (const q of w.endZones.flatMap((z) => z.cars)) assert.ok(Math.hypot(q.x - p.x, q.z - p.z) > 5, `${s.name} starts clear of the cars`); }
+  const mid = w.endZones.find((z) => z.runs.includes(c.ends[0].run.id)); // who only passes a checkpoint's cars is still put back on the road there
+  for (const q of mid.cars) { assert.ok(inEndZone(w.endZones, q.x, q.z, c.ends[0].run.id)); assert.ok(!inEndZone(w.endZones, q.x, q.z, full.id)); }
 });
 test('a drive up says where it goes', async () => {
   const { wayUp } = await import('../../site/v3/game/modes/drive_up.js');

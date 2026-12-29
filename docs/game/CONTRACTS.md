@@ -134,7 +134,7 @@ Gravity first is George's rule ([DESIGN.md](DESIGN.md) section 1). There are two
 
 **Outside San Francisco** a level is a folder, `site/v3/game/tracks/<id>/`, built from real data by `tools/tracks/build_all.py` ([LEVELS.md](../runbooks/LEVELS.md)). No bus is needed: the way back up is a car (section 12).
 
-- **One generator (George).** `source/level.toml` says where the road is, its drop-ins, ends and named runs. Any other setting stops the build, and nothing in the code is written for one road.
+- **One generator (George).** `source/level.toml` says where the road is, its checkpoints and named runs. Any other setting stops the build, and nothing in the code is written for one road.
 - Every run goes down: it climbs at most 4 m above its start and ends within 4 m of its lowest point (`tools/tracks/levels.py`, `tests_js/game/beyond.test.mjs`).
 - After a build the level tool runs `beyond`, `endzone`, `hilltop` and `level_events` from `tests_js/game/` over every level, and takes a new one that fails out.
 - Made objects follow rules that hold on any road (George).

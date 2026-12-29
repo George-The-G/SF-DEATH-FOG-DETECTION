@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools" / "tracks"))
 
 import batch  # noqa: E402
+import catalog  # noqa: E402
 import level_api  # noqa: E402
 import levels  # noqa: E402
 import sources  # noqa: E402
@@ -77,6 +78,29 @@ def test_a_longer_road_keeps_todays_run_and_its_id() -> None:
     assert out["run"] == [{"id": "hill-run", "start": "first-top", "end": "first-bottom"}]
     assert level_api.another_road(spec, "hill-run", ways, False)["run"] == [] and spec["route"][0]["id"] == "hill-run"
     assert level_api.another_road(spec, "hill-run", spec["route"][0]["waypoints"], True)["route"][0]["id"] == "hill-run", "the same road is the same run"
+
+
+def test_a_checkpoint_near_the_top_leaves_the_top_on_the_map(tracks: Path, tmp_path: Path) -> None:
+    v = level_api.view(TID, tracks, tmp_path)
+    level_api.save(TID, {"checkpoint": [{"id": "near", "name": "Near top", "at": at(v, 200 / v["line"][-1][3])}]}, tracks)
+    road = next(t for t in catalog.build_catalog(tracks)["tracks"] if t["id"] == TID)["routes"][0]
+    assert [q["id"] for q in road["checkpoints"]] == ["top", "near", "bottom"]
+
+
+def test_a_kept_run_that_is_upside_down_now_is_named(tracks: Path, tmp_path: Path) -> None:
+    v = level_api.view(TID, tracks, tmp_path)
+    level_api.save(TID, {"checkpoint": [{"id": "a", "name": "Bend", "at": at(v, 0.7)}, {"id": "b", "name": "Gate", "at": at(v, 0.4)}], "run": [{"id": "old", "name": "Old run", "start": "a", "end": "b"}]}, tracks)
+    v = level_api.view(TID, tracks, tmp_path)
+    assert "Old run: Bend is below Gate now" in v["without"] and "old" not in [r["id"] for r in v["runs"]]
+
+
+def test_todays_run_is_kept_only_where_there_is_room_for_it(tracks: Path, tmp_path: Path) -> None:
+    v = level_api.view(TID, tracks, tmp_path)
+    level_api.save(TID, {"checkpoint": [{"id": f"c{k}", "name": f"C{k}", "at": at(v, 0.2 + k * 0.1)} for k in range(levels.MOST - 1)]}, tracks)
+    change = {"road": v["road"]["id"], "waypoints": [at(v, 0.1), at(v, 0.9)], "keep": True}
+    with pytest.raises(ValueError, match="at most"):
+        level_api.changed(TID, [change], tracks)
+    assert level_api.changed(TID, [{**change, "keep": False}], tracks)
 
 
 def test_a_film_is_used_only_once_its_maker_agrees(tracks: Path, tmp_path: Path) -> None:
