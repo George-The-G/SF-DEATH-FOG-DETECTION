@@ -28,7 +28,7 @@ export const RIDE = {
   slow: 1.6, turn: 2.4, // m/s below which he helps the board round with his feet, and rad/s he does it with, standing
   low: 0.3,            // height (0..1) from which he reaches the board with a hand
   pivot: 34, hinge: 0.29, scrub: 0.4, // on the back wheels, as in slide.js (BOARD)
-  late: 12, kick: 0.55, // ticks after a push or a landing in which a swipe that was already there still counts, and how hard at least
+  late: 12, kick: 0.75, // ticks after a push or a landing in which a swipe that was already there still counts, and how hard at least
   fade: 0.9,           // what is left each tick of lean and twist when the wheels carry nobody
 };
 /** m/s2 a leg gives him. hard 0..1, v m/s, back: m the foot is behind the middle of the board, mass: kg, strength: 1 as people are, top: m/s at which his leg can go no faster. */
