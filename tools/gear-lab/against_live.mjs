@@ -14,9 +14,9 @@ const args = process.argv.slice(2), cmd = args.shift(), only = (() => { const i 
 const DEG = Math.PI / 180, MPH = 2.23694, G = 9.81, f = (v, n = 2, w = 0) => (v == null || !Number.isFinite(v) ? '-' : v.toFixed(n)).padStart(w), one = (v) => (Array.isArray(v) ? v.reduce((a, x) => a + x, 0) / v.length : v);
 if (!['boards', 'settings'].includes(cmd) || !args[0]) { console.error('against_live.mjs boards|settings <file saved by tools/gear-test/gear.mjs run --save>'); process.exit(2); }
 const saved = JSON.parse(readFileSync(args[0], 'utf8')), live = saved.bases, NAMES = { none: 'race board', single: 'single kick', double: 'double kick' };
-/** The deck lean at which the bench turns with `g` at V: null when it never does. */
 /** The speed the game's board has when its radius is read: it slows in the held turn. Files saved before 2026-12-29 19:00 UTC don't have it. */
 const held = (L, name) => { const v = one(L[`${name}SpeedMs`]); if (!Number.isFinite(v)) { console.error('This file has no speeds of the held turns: save it again with today\'s tools/gear-test/gear.mjs.'); process.exit(2); } return v; };
+/** The deck lean at which the bench turns with `g` at V: null when it never does. */
 const leanFor = (b, V, g, most) => { if (most.g < g) return null; let lo = 0, hi = most.lean; for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (turn(b, { lean: m, V }).g < g) lo = m; else hi = m; } return hi; };
 
 if (cmd === 'boards') for (const k of Object.keys(NAMES)) { const L = live?.[k]; if (!L) continue; const b = boardOf(freshBuild(k), { lb, share, high });
