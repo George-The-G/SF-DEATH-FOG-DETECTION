@@ -34,7 +34,7 @@ export async function loadWorld({ base = './', dataDir = 'game/data/', buildings
 export function createWorld({ graph, terrain, walls = null, wet = null, barriers = null, brush = null, overhead = null, paint = null }) {
   const road = createRoadSurface(graph, terrain && terrain.near && !terrain.near.walks ? { side: 1, fade: 1.5 } : {}), g = graph; // the measured ground begins 1 m beside the asphalt (EDGE_M in tools/tracks/near.py)
   const ground = (x, z) => { const y = terrain ? terrain.at(x, z) : 0; return y === y ? y : 0; };
-  const hit = walls && walls.find ? createNearWalls(walls, terrain ? ground : null) : walls ? createWalls(terrain ? groundWalls(walls, ground) : walls, g.passages) : null;
+  const W = {}, hit = walls && walls.find ? createNearWalls(walls, terrain ? ground : null) : walls ? createWalls(terrain ? groundWalls(walls, ground) : walls, g.passages) : null;
 
   const world = { graph, terrain, kerbs: true /* sidewalks beside the streets? A mountain road has none (app.js) */, barriers, brush, poles: overhead, paint, minute: 0, road, hasWalls: !!hit, real: true }; // real speeds (REAL in sim/body.js), for everyone; a saved ride sets what it was ridden with (core/game.js)
 
@@ -68,7 +68,10 @@ export function createWorld({ graph, terrain, walls = null, wet = null, barriers
     const l = Math.sqrt(1 + gx * gx + gz * gz), near = r.found;
     out.y = y; out.nx = -gx / l; out.ny = 1 / l; out.nz = -gz / l; out.onRoad = r.onRoad; out.edge = near ? r.edge : -1; out.s = r.s; out.lat = r.lat;
     out.halfW = out.edge >= 0 ? g.edgeHalfW[out.edge] : 0; out.tx = r.tx; out.tz = r.tz; out.grade = gx * r.tx + gz * r.tz; out.node = r.node;
-    const f = near ? g.edgeFlags[out.edge] : 2; out.kerb = world.kerbs && near && !r.onRoad && !(f & 2) && r.past < (f & 1 ? 0.8 : SIDEWALK_M) ? KERB_M : 0; // how much higher than y the sidewalk is drawn (render/roads.js); the physics leaves it out
+    out.paved = r.onRoad; out.lift = 0;
+    if (world.walks) { // sidewalks as they are drawn (walks.js)
+      out.kerb = 0; if (near && !r.onRoad) { const o = r.lat < 0 ? -1 : 1, wx = -r.tz * o, wz = r.tx * o; world.walks.at(r.edge, r.s, r.side, r.past, W); out.paved = W.on; out.lift = W.y; if (W.y) { out.y += W.y; if (W.slope) { gx += wx * W.slope; gz += wz * W.slope; if ('bump' in out) out.bump += W.slope * (wx * hx + wz * hz); const m = Math.sqrt(1 + gx * gx + gz * gz); out.nx = -gx / m; out.ny = 1 / m; out.nz = -gz / m; } } }
+    } else { const f = near ? g.edgeFlags[out.edge] : 2; out.kerb = world.kerbs && near && !r.onRoad && !(f & 2) && r.past < (f & 1 ? 0.8 : SIDEWALK_M) ? KERB_M : 0; } // how much higher than y the sidewalk is drawn (render/roads.js) where the physics leaves it out
     out.wet = out.edge >= 0 ? world.wetAt(out.edge, out.s, world.minute) : 0;
     return out;
   };

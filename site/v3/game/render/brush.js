@@ -88,6 +88,11 @@ const LEAVES = `
 /// The survey is finer than the ground the game draws: at the edge of a cliff it can be metres higher, and a bush would hang in the air. at(x, z) = the ground of the level.
 export function setDown({ x, y, z }, at) { for (let i = 0; i < y.length; i++) { const g = at(x[i], z[i]); if (g < y[i]) y[i] = g; } }
 
+/// Nothing grows over a public stairway (world/stairs.js): such a bush gets no size either.
+export function clearStairs(data, world) {
+  if (world.stairs) for (let i = 0; i < data.n; i++) { const x = data.x[i], z = data.z[i], r = data.r[i]; if ([[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => world.stairs.at(x + a, z + b))) data.r[i] = data.h[i] = 0; } return data;
+}
+
 /// Bushes in the way of a parked car or in a turnout get no size, so they are never drawn; their place in the file stays.
 export function makeRoom(data, world) {
   const S = clearTurnouts(clearTrees({ n: data.n, x: data.x, z: data.z, i: Uint32Array.from({ length: data.n }, (_, i) => i) }, world.endZones || [], 1.5), world); if (S.n === data.n) return data;
