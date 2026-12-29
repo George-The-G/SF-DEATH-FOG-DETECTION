@@ -31,13 +31,19 @@ import lights as photo_lights  # noqa: E402
 from roadgraph import RIDE_HIGHWAYS  # noqa: E402
 from signs import SINCE, heads  # noqa: E402
 
-from tools.tracks.foliage import _TrackTerrain  # noqa: E402
+from tools.tracks.foliage import _read_roads_bin, _TrackTerrain  # noqa: E402
+from tools.tracks.pavement import resample  # noqa: E402
 
 REACH = 350.0  # m from the runs: farther posts are never drawn (QUALITY in render/signs.js)
 SIGHT = 60.0  # m from the runs within which photos are asked for stop signs
 BOX = 200.0  # m: a larger question makes Mapillary time out
 SAME, TURN = 15.0, 45.0  # m and degrees within which the map and the photos mean the same sign
 STOP = "regulatory--stop--g1"
+OFF_ROAD = {"footway", "path", "steps", "cycleway", "pedestrian", "bridleway", "corridor", "construction", "proposed", "platform", "elevator", "raceway"}
+RANK = {"motorway": 7, "trunk": 6, "primary": 5, "secondary": 4, "tertiary": 3, "service": 0, "track": 0, "driveway": 0}  # of a way: what is not named here is an ordinary street, 1
+BEFORE, KERB, OFF = 25.0, 4.5, 9.0  # m before a junction in which a sign stops for it; from the middle of its street to the sign; how far from there a photo may have it
+UNLIKE = 0.6  # by so much another street must fit a photo's sign worse
+IN_LEVEL = 9.0  # m from a street of the map to the one of the level that it is: the survey moves them
 
 
 # @sec: the open map
@@ -128,6 +134,119 @@ def seen(runs: np.ndarray, signals: list[tuple], away: Callable[[float, float], 
     return got
 
 
+class Approaches:
+    """Every way into every junction of the map, those from driveways and parking lots too."""
+
+    def __init__(self, osm: dict, scene: Callable[[float, float], tuple[float, float]]):
+        P = _nodes(osm)
+        ways = [q for q in osm["elements"] if q["type"] == "way" and q.get("tags", {}).get("highway", "footway") not in OFF_ROAD and len(q["nodes"]) > 1 and all(n in P for n in q["nodes"])]
+        at = {n: np.array(scene(P[n]["lon"], P[n]["lat"]), float) for w in ways for n in w["nodes"]}
+        out = collections.defaultdict(list)  # point -> [(way, index, step away from it)]
+        for w in ways:
+            for i, n in enumerate(w["nodes"]):
+                out[n] += [(w, i, s) for s in (1, -1) if 0 <= i + s < len(w["nodes"])]
+        self.all: list[dict] = []
+        self.at: dict[int, list[dict]] = {}
+        self.every = {n for n, q in P.items() if q.get("tags", {}).get("stop") == "all" or q.get("tags", {}).get("highway") == "stop" and q["tags"].get("stop") == "all"}
+        for n, arms in out.items():
+            if len(arms) < 3:
+                continue
+            for w, i, s in arms:
+                line, d, k, near = [at[n]], 0.0, i, {n}
+                while d < BEFORE and 0 <= k + s < len(w["nodes"]):
+                    k += s
+                    d += float(np.hypot(*(at[w["nodes"][k]] - line[-1])))
+                    line.append(at[w["nodes"][k]])
+                    near.add(w["nodes"][k])
+                    if len(out[w["nodes"][k]]) >= 3:
+                        break
+                t = w["tags"]
+                one = {"yes": 1, "true": 1, "1": 1, "-1": -1}.get(t.get("oneway", ""), 1 if t.get("junction") == "roundabout" else 0)
+                if d < 1:
+                    continue
+                self.all.append({"n": n, "line": np.array(line), "name": t.get("name", ""), "rank": RANK.get(t["highway"].removesuffix("_link"), 1), "in": one != s, "every": bool(near & self.every)})
+                self.at.setdefault(n, []).append(self.all[-1])
+        self.tree = cKDTree([a["line"][0] for a in self.all]) if self.all else None
+
+    @staticmethod
+    def way_in(a: dict, back: float) -> tuple[np.ndarray, np.ndarray]:
+        """The place so many metres before the junction, and the way one travels there."""
+        size = np.hypot(*np.diff(a["line"], axis=0).T)
+        s = np.r_[0, np.cumsum(size)]
+        back = min(back, float(s[-1]))
+        k = min(int(np.searchsorted(s, back, side="right")) - 1, len(size) - 1)
+        u = (a["line"][k + 1] - a["line"][k]) / max(size[k], 1e-9)
+        return a["line"][k] + u * (back - s[k]), -u
+
+    def misfit(self, a: dict, q: np.ndarray, way: float) -> float:
+        """How badly a sign at q for those who travel this way (degrees) fits the right kerb of a way in: 0 perfect, inf not at all."""
+        v = np.array([math.sin(math.radians(way)), -math.cos(math.radians(way))])
+        best = math.inf
+        for back in np.arange(0.0, float(np.hypot(*np.diff(a["line"], axis=0).T).sum()) + 0.1, 1.0):
+            p, u = self.way_in(a, back)
+            off = float(np.hypot(*(p + KERB * np.array([-u[1], u[0]]) - q)))
+            turn = math.degrees(math.acos(float(np.clip(u @ v, -1, 1))))
+            if off < OFF and turn < TURN:
+                best = min(best, off / 4 + turn / 25 + back / 50)
+        return best
+
+    def main(self, a: dict) -> bool:
+        """Does it go on through the junction as the larger street, or as the one that others only end at?"""
+        rest = [b for b in self.at[a["n"]] if b is not a]
+        u = self.way_in(a, 8.0)[1]
+        ahead = [b for b in rest if -(self.way_in(b, 8.0)[1] @ u) > 0.7]
+        if not ahead:
+            return False
+        on = max(ahead, key=lambda b: (b["name"] == a["name"] != "", -(self.way_in(b, 8.0)[1] @ u)))
+        side = [b for b in rest if b is not on]
+        return any(b["rank"] < a["rank"] for b in side) or len(side) == 1 and side[0]["rank"] <= a["rank"]
+
+
+def placed(photos: list[tuple], ways: Approaches, stops: list[tuple], in_level: Callable[[np.ndarray, np.ndarray], bool]) -> tuple[list[tuple], int]:
+    """Photos show a sign but not whose it is: give each to the way in at whose right kerb it stands. photos, stops: x, z, way, name; stops: the map's. in_level: is there a street of the level at a
+    place, going this way? -> (signs as in stops, how many were left out: on no street of the level, two streets fit alike, or on the main street with no sign that the others have to stop too)"""
+    got: dict[int, dict] = {}
+    lost = 0
+    for x, z, way, _ in photos:
+        q, fits = np.array([x, z]), []
+        for i in ways.tree.query_ball_point(q, BEFORE + OFF + KERB) if ways.tree else []:
+            if ways.all[i]["in"] and (m := ways.misfit(ways.all[i], q, way)) < math.inf:
+                fits.append((m, i))
+        fits.sort()
+        lost += 1  # until it is told whose it is
+        if not fits:
+            continue
+        a = ways.all[fits[0][1]]
+        same = [i for m, i in fits if a["name"] and ways.all[i]["name"] == a["name"]]  # two junctions of one street close to each other are no doubt
+        if any(m - fits[0][0] < UNLIKE for m, i in fits[1:] if i not in same):
+            continue
+        p, u = ways.way_in(a, 6.0)
+        if in_level(p, u):
+            lost -= 1
+            got.setdefault(id(a), {"a": a, "sign": (float(p[0]), float(p[1]), math.degrees(math.atan2(u[0], -u[1])) % 360, a["name"])})
+
+    def stopped(b: dict) -> bool:
+        p, u = ways.way_in(b, 6.0)
+        w = math.degrees(math.atan2(u[0], -u[1]))
+        return id(b) in got or any(math.hypot(s[0] - p[0], s[1] - p[1]) < SAME and abs((s[2] - w + 180) % 360 - 180) < TURN for s in stops)
+
+    out = []
+    for g in got.values():
+        a = g["a"]
+        rest = [b for b in ways.at[a["n"]] if b is not a and b["in"] and b["rank"] > 0]
+        if not ways.main(a) or a["every"] or rest and sum(map(stopped, rest)) >= min(2, len(rest)):
+            out.append(g["sign"])
+        else:
+            lost += 1
+    return out, lost
+
+
+def _way(p: np.ndarray) -> np.ndarray:
+    """The way a line goes at each of its points."""
+    t = np.gradient(p, axis=0)
+    return t / np.maximum(np.hypot(*t.T), 1e-9)[:, None]
+
+
 def together(stops: list[tuple], photos: list[tuple]) -> list[tuple]:
     """The map's signs and those only photos show."""
     out = list(stops)
@@ -170,7 +289,16 @@ def add_signs(level: Path, lidar_dir: Path, *, log: Callable[[str], None] = prin
         log(f"signs: street photos could not be read ({err}); from the map alone")
         photos = {"stops": [], "lights": []}
     known = [(*spot(f["geometry"]), (f["aligned_direction"] + 180) % 360, "") for f in sorted(photos["stops"], key=lambda f: f["id"]) if "aligned_direction" in f and (f.get("last_seen_at") or "") >= SINCE]  # a sign faces the drivers it stops
-    both = together(stops, close(known))
+    level_lines = [resample(xy, 2.0)[1] for xy, _ in _read_roads_bin(level / "roads.bin")[0]]
+    level_at, level_way = cKDTree(np.concatenate(level_lines)), np.concatenate([_way(p) for p in level_lines])
+
+    def in_level(p: np.ndarray, u: np.ndarray) -> bool:
+        return any(abs(level_way[i] @ u) > 0.8 for i in level_at.query_ball_point(p, IN_LEVEL))
+
+    own, lost = placed(close(known), Approaches(osm, scene), stops, in_level)
+    both = together(stops, own)
+    if lost:
+        log(f"signs: {lost} stop signs in photos left out: on no street of the level, not clear whose, or on the main street with none for the others")
     names: dict[str, int] = {}
     out = {
         "v": 1,
