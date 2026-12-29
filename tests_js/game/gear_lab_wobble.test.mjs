@@ -83,3 +83,14 @@ test('a rider who rights himself late: damping at once calms the shake, the same
   const q = best(p, 15, 0.2); assert.ok(q.holds && q.grows < -1, 'the best that late holds it'); assert.ok(Math.abs(q.P) < 0.5 * mgh && Math.abs(q.D) < 40 && Math.abs(h.D) > 3 * Math.abs(q.D), `by doing little: P ${q.P / mgh} m g h, D ${q.D} against his habit's ${h.D}`);
   assert.ok(best(tense(p, 2), 15, 0.2).grows > q.grows + 1, 'tense ankles leave even the best reaction less');
 });
+
+test('tighter kingpin nuts: nothing for a passenger, a little for every rider who keeps one way of reacting; a late push toward upright that also damps holds nothing at 10 to 20 m/s', () => {
+  /* review of PR 449: six riders, [P as a share of m g h, D, seconds late]; both nuts two turns tighter, which the tuning page allows */
+  const build = freshBuild('none'), tight = wobbleOf(boardOf({ ...build, front: { ...build.front, nut: build.front.nut + 16 }, rear: { ...build.rear, nut: build.rear.nut + 16 } })), mgh = p.rider.kg * G * p.rider.high;
+  assert.ok(tight.ends.every((e, i) => e.bush > 1.3 * p.ends[i].bush), 'the bushings\' spring grows'); near(worst(tight, 15).grows, worst(p, 15).grows, 0.05, 'a passenger\'s shake at 15 m/s');
+  for (const [P, D, tau] of [[0.1, 20, 0.1], [0.1, 20, 0.2], [0.2, 50, 0.1], [0.2, 50, 0.2], [0.19, 166, 0.2], [0.5, 100, 0.15]]) { const r = { P: P * mgh, D, tau }, a = onsetWith(p, r), c = onsetWith(tight, r), who = `P ${P} D ${D}, ${tau} s late`;
+    assert.ok(a && c && c.V >= a.V + 0.1 && c.V < a.V + 1, `${who}: the shake starts a little later, ${a?.V} then ${c?.V} m/s`);
+    for (const V of [8, 15]) { const g0 = grows(p, V, r), g1 = grows(tight, V, r); assert.ok(g1 < g0 && g1 > g0 - 0.8, `${who}: at ${V} m/s it grows a little slower, ${g0} then ${g1}`); } }
+  for (const tau of [0.1, 0.2]) for (const V of [10, 15, 20]) for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) { if (!i && !j) continue; const P = 0.9 * i / 12, D = 240 * (j / 12) ** 2; assert.ok(grows(p, V, { P: P * mgh, D, tau }) > 0, `P ${P} m g h, D ${D}, ${tau} s late holds at ${V} m/s`); }
+  assert.ok(grows(p, 30, { P: 0.25 * mgh, D: 2, tau: 0.2 }) < -0.5, 'from 26 m/s a faint push 0.2 s late does hold: there it comes half a swing late');
+});

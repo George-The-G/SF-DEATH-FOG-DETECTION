@@ -4,6 +4,7 @@
      node tools/gear-lab/wobble_lab.mjs what [board]     one setting changed at a time
      node tools/gear-lab/wobble_lab.mjs reacts [board] [--late 0.2]   by speed, under a rider who rights himself with his ankles, that many seconds late: with the habits that hold him at walking pace, and the best anyone that late can do
      node tools/gear-lab/wobble_lab.mjs reacts-rider [board], reacts-what [board]   the same two riders on the lists of `rider` and `what` (about 5 seconds a line; `reacts` itself takes 4 minutes)
+     node tools/gear-lab/wobble_lab.mjs reacts-tight [board]                          both kingpin nuts tightened by one, two and three turns, under six riders who each keep one way of reacting
    board: none, single or double (the tuning page's start boards; none is the race board) or a build as JSON. --lb 200, --share 0.6, --high 0.9, --speed 15 (for rider and what).
    A run takes about 7 seconds. */
 import { boardOf } from './board.mjs';
@@ -53,4 +54,11 @@ if (cmd === 'show') {
   console.log(`${title}. At ${at} m/s (${f(at * MPH, 0)} mph): how fast the shake grows, its swings a second, and in how many swings it doubles; then the speed at which it starts to grow, and at which it doubles within one swing.`);
   console.log(`${''.padEnd(48)}${HEAD}   starts to grow at                 doubles within a swing at         switch: grows 1/s at ${at} m/s`);
   for (const [label, make] of cmd === 'rider' ? riders : gear) { const q = make(), m = worst(q, at), mb = worst(backwards(q), at); console.log(`${label.padEnd(48).slice(0, 48)}${grow(m)}       ${where(onset(q)).padEnd(34)}${where(onset(q, { per: Math.LN2 })).padEnd(34)}${f(mb?.grows, 2, 6)}`); }
-} else { console.error('show, rider, what, reacts, reacts-rider or reacts-what'); process.exit(2); }
+} else if (cmd === 'reacts-tight') {
+  /* Riders who keep one way of reacting, whatever the board: [P as a share of m g h, D in Nm s per rad, seconds late]. The first four are mild, the fifth is the walking-pace habit of the race board, the sixth a strong one. */
+  const FIXED = [[0.1, 20, 0.1], [0.1, 20, 0.2], [0.2, 50, 0.1], [0.2, 50, 0.2], [0.19, 166, 0.2], [0.5, 100, 0.15]], tight = (n) => ({ ...build, front: { ...build.front, nut: build.front.nut + n }, rear: { ...build.rear, nut: build.rear.nut + n } });
+  console.log(`${title}. Both kingpin nuts tightened, under riders who each keep one way of reacting. For each rider: the speed from which a shake grows, m/s, and how fast it grows at 8 and at 15 m/s, 1/s.`);
+  console.log(`${''.padEnd(22)}bushings' spring   passenger           ${FIXED.map(([P, D, tau]) => `P ${P} D ${D}, ${tau} s`.padEnd(24)).join('')}`);
+  for (const n of [0, 8, 16, 24]) { const q = mk(tight(n)), mgh = q.rider.kg * 9.81 * q.rider.high, o = onset(q);
+    console.log(`${(n ? `${n / 8} turn${n > 8 ? 's' : ''} tighter` : 'as it is').padEnd(22)}${q.ends.map((e) => f(e.bush, 0)).join(' + ').padEnd(19)}${`${f(o ? o.V : null, 1)}  ${f(worst(q, 8)?.grows, 2)}  ${f(worst(q, 15)?.grows, 2)}`.padEnd(20)}${FIXED.map(([P, D, tau]) => { const r = { P: P * mgh, D, tau }, w = onsetWith(q, r); return `${w ? (w.from ? 'start' : f(w.V, 1)) : '-'}  ${f(grows(q, 8, r), 2)}  ${f(grows(q, 15, r), 2)}`.padEnd(24); }).join('')}`); }
+} else { console.error('show, rider, what, reacts, reacts-rider, reacts-what or reacts-tight'); process.exit(2); }
