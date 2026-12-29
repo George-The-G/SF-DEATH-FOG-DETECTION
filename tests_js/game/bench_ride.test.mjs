@@ -46,7 +46,7 @@ test('the made-up weather answers as the service does', async () => {
 
 test('nothing the game keeps changes while the benchmark has the page, and its results do get through', () => {
   class Store { #m = new Map(); getItem(k) { return this.#m.get(k) ?? null; } setItem(k, v) { this.#m.set(k, String(v)); } removeItem(k) { this.#m.delete(k); } }
-  const local = new Store(), session = new Store(); local.setItem('deathfog.me', 'his'); guard(local);
+  const local = new Store(), session = new Store(); local.setItem('deathfog.me', 'his'); local.setItem('deathfog.hilltop', '{"company":"rider"}'); guard(local); assert.equal(local.getItem('deathfog.hilltop'), null, 'his crowd and company stay out of the picture'); assert.equal(local.getItem('deathfog.me'), 'his');
   local.setItem('deathfog.me', 'moved'); local.setItem('deathfog.hintsOffered', '1'); local.removeItem('deathfog.me'); local.setItem('deathfog.benchride.last', 'R'); session.setItem('q', '1'); session.removeItem('q');
   assert.deepEqual(['deathfog.me', 'deathfog.hintsOffered', 'deathfog.benchride.last'].map((k) => local.getItem(k)), ['his', null, 'R']); assert.equal(session.getItem('q'), null);
 });

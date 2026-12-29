@@ -115,9 +115,11 @@ export async function measure(host, opt = {}) {
 }
 
 // @sec: the player's own things
-/** The ride is not the player's: from now until this page is left, nothing the game keeps in the browser changes (his metres, his place in the city, hints he was offered). Only the results are let through. */
+/** The ride is not the player's: from now until this page is left, nothing the game keeps in the browser changes (his metres, his place in the city, hints he was offered). Only the results are let through.
+    And what he chose for the levels (crowd, traffic, a computer rider beside him) is not seen: it would change what is drawn from one visit to the next. */
+const OWN = ['deathfog.hilltop']; // game/open/hilltop.js
 export function guard(storage, proto = Object.getPrototypeOf(storage)) {
-  const { setItem, removeItem } = proto; proto.setItem = function (k, v) { if (this !== storage || k === LAST) setItem.call(this, k, v); }; proto.removeItem = function (k) { if (this !== storage) removeItem.call(this, k); };
+  const { getItem, setItem, removeItem } = proto; proto.getItem = function (k) { return this === storage && OWN.includes(k) ? null : getItem.call(this, k); }; proto.setItem = function (k, v) { if (this !== storage || k === LAST) setItem.call(this, k, v); }; proto.removeItem = function (k) { if (this !== storage) removeItem.call(this, k); };
 }
 const guarded = () => { try { guard(localStorage); } catch { /* no storage, nothing to lose */ } };
 
