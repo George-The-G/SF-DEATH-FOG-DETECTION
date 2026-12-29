@@ -28,6 +28,7 @@ export const STYLE = {
   swingAt: 0.5, minSwing: 12, // the same for the swing the other way
   hurry: 12,           // how much he minds a kick without a pre-carve, unless he comes out of another slide
   quit: 6,             // how much better rolling on has to look before he gives up a slide he is setting up
+  rest: 0.9, restFor: 5, // how much he sits up while rolling (0 never), and how long he stays that way, s
   ahead: 3.2, see: 4,  // s: how far he looks for a corner that is too fast, and how far he imagines a plan
   edge: 2.6, fear: 80, // m from the middle where he gets worried, and how much
 };
@@ -47,13 +48,20 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
   me.thumb.down(1, X, Y, 0);
   let nextThought = 0;
 
+  /* how far he sits up while rolling, 0 a full tuck to 1 upright: some seconds this, some seconds that, more when slow. Fitted to what holds a
+     recorded rider back while he rolls. The same at the same moment of a ride, so that he can imagine it too */
+  function sitUp(t, speed) {
+    if (!style.rest) return 0;
+    const n = Math.floor(t / style.restFor), mood = (i) => { const h = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453; return h - Math.floor(h); }, u = mood(n) + (mood(n + 1) - mood(n)) * ease((t - n * style.restFor) / 1.2 - style.restFor / 1.2 + 1);
+    const fast = clamp((speed - 12.5) / 2.5, 0, 1); return style.rest * clamp(1.5 * u * (1 - fast) + 1.2 * (u - 0.3) * fast, 0, 1);
+  }
   /* where the thumb goes this tick: his plain riding, or the stroke he is in. Out of a stroke it goes to the middle until the wheels grip:
      steering on would hold the slide */
   function aim(c) {
     const b = c.sim.s, p = c.plan, t = c.k * DT, look = clamp(b.speed * 0.75, 5, 14), i = row(c.s + look), q = road[i], to = line[i], tx = q.x - Math.sin(q.h) * to - b.x, tz = q.z + Math.cos(q.h) * to - b.z;
     const going = Math.atan2(b.vz, b.vx), err = wrap(Math.atan2(tz, tx) - going), d = Math.hypot(tx, tz), g = 2 * b.speed ** 2 * Math.sin(err) / Math.max(4, d) / G;
     const a = c.wish.side || Math.abs(b.slide) > 0.2 ? 0 : clamp(g / 1.05 - 0.06 * (b.r || 0), -0.9, 0.9), m = Math.abs(a) < 0.02 ? 0 : Math.sign(a) * (0.07 + 0.93 * Math.abs(a) ** (1 / 1.35)) * 100;
-    const over = b.speed - vRef[row(c.s + b.speed * 0.4)], low = over > 1 ? -clamp((over - 1) * 25, 0, 50) : over > -0.8 ? 20 : 68; // tall when too fast, a full tuck when not
+    const over = b.speed - vRef[row(c.s + b.speed * 0.4)], low = over > 1 ? -clamp((over - 1) * 25, 0, 50) : Math.min(over > -0.8 ? 20 : 68, 68 - 118 * sitUp(t, b.speed)); // tall when too fast, otherwise as deep in the tuck as he feels like
     const mid = c.thumb.view.deck ? c.thumb.view.deck.ox : X; // a slide can move the middle of the ball, and the player sees where it is
     let x = mid + m, y = Y - low;
     if (p) {
