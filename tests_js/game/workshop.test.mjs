@@ -185,3 +185,17 @@ test('a new weight goes where there is room, clear of the trucks', async () => {
   const { createBench } = await import('../../site/v3/game/open/bench.js'), garage = createGarage(null), bench = createBench({ garage, redraw() {} }), DO = (d, v) => bench.click({ dataset: { do: d, v } }), at = () => garage.bench.build.weights.map((w) => w.behind);
   DO('new'); bench.tap({ shape: 'double' }); DO('part', 'deck'); DO('load'); bench.input({ dataset: { b: 'behind', at: 'weights.0' }, value: '-2' }, true); DO('load'); assert.deepEqual(at(), [-2, 4]); DO('load'); assert.deepEqual(at(), [-2, 4, 9]); DO('unload', '0'); DO('unload', '0'); DO('load'); assert.deepEqual(at(), [9, 4]);
 });
+
+test('the truck drawn is the truck ridden, and a reverse kingpin one: axle, bushings, pivot in that order, the pivot up at the plate', async () => {
+  const { truckPoints } = await import('../../site/v3/game/skater/truck_points.js');
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-6, `${what}: ${a} is not ${b}`);
+  for (const shape of ['none', 'single', 'double']) for (const angle of [20, 35, 50, 60]) for (const more of [{}, { rake: 6, offset: -5, riser: 3 }, { piv: 25, cupDepth: 12, kpo: 10 }]) {
+    const b = W.freshBuild(shape); Object.assign(b.front, { angle }, more); Object.assign(b.rear, { angle }, more); const board = mountBoard(W.specOf(b, 160));
+    for (const e of ['front', 'rear']) {
+      const p = truckPoints(b[e]), m = board[e];
+      near(p.axle[0], m.dxAxle * 1000, 'axle, outward'); near(p.axle[1], m.rideHeight * 1000, 'axle, below the deck');
+      assert.ok(p.foot[0] < p.tip[0] && p.tip[0] > p.hub[0], 'the pivot is on the outside of the bushings'); assert.ok(p.tip[1] < p.hub[1] && p.hub[1] < p.nut[1], 'the pivot is up, the nut is down');
+      near(p.out[0] * p.down[0] + p.out[1] * p.down[1], 0, 'kingpin square to the pivot line');
+    }
+  }
+});
