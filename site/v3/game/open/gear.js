@@ -85,9 +85,9 @@ export function wearOf(g) {
 export const DRAWN = { ryan_zm1: 'race', adrien_ap1: 'race', freeride: 'kick', cruiser: 'plain' };
 /** And for each shape of deck in the workshop. */
 export const DRAWN_AS = { none: 'race', single: 'kick', double: 'plain' };
-/** A board from the workshop for the drawing (render/kit.js), in metres: deck, where the axles are from its middle, wheels, half the track, and how much each axle steers beside the other. */
+/** A board from the workshop for the drawing (render/kit.js), in metres: deck, where the axles are from its middle, wheels, half the track, and tan of each truck's angle: how much its axle steers for a lean. */
 export function builtOf(b, lb) {
-  const { hw } = facts(b, lb), most = Math.max(hw.front.tanTheta, hw.rear.tanTheta), end = (t, x) => ({ x, half: t.trackWidth / 2, steer: t.tanTheta / most });
+  const { hw } = facts(b, lb), end = (t, x) => ({ x, half: t.trackWidth / 2, steer: t.tanTheta });
   return { long: b.length * 0.0254, wide: b.width * 0.0254, front: end(hw.front, hw.lf), rear: end(hw.rear, hw.lr), wheel: [hw.wheel.diameter, hw.wheel.patch] };
 }
 /** Which real board he rides (PRESETS in skater/hardware.js), null for his own. Only with sim2. */
