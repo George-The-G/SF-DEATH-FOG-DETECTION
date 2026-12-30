@@ -72,8 +72,17 @@ Found 2026-12-30 (made-up rides, nothing measured on a real board; over what peo
 - **Deck twist does little.** From 60 to 1825 Nm per rad (plain maple is at about 130, DECK.md; the page's softest deck at 400) nothing changes by more than 12 %, gradually, without a threshold.
 - **Firm ankles hide part of the wobble.** `CALM` in `board_sim.js` calms every board. As it is, 35 to 85 % of bushing rebound leaves 38 to 45 % of each swing at 35 mph on the double kick, 28 to 31 on the single, 19 to 21 without a kick. With `CALM` off in a scratch copy: 84 to 101, 58 to 67, 30 to 32. Weight counts either way (at 55 mph, 140 to 260 lb: 25 more points on average).
 - **Not even.** Softer bushings let a slide hook up more suddenly, and faster the softer they are: +19 % at 5A under the start board's own, +45 % at 8A; harder than that changes little on average. Most other settings act evenly over what people use.
-- **Little in both the game and the detailed models:** space between bushings, bolts to kingpin, bushing seat, seat depth, the pivot cup's sizes, contour and concave (for the board's own motion; concave is about how the feet hold).
+- **Little in both the game and the detailed models:** space between bushings, bolts to kingpin, bushing seat, seat depth, the pivot cup's sizes, contour.
 - **Wheelbase, truck angle, ride height, length** (measured with the geometry of PR 460): a longer wheelbase shimmies more on bad pavement at 22 mph (4.2 to 9.3 deg/s from 17 to 26 in) but calms a nudge (at 35 mph 39 down to 25 % of a swing is left). Steeper trucks shimmy much more there, and unevenly (8 degrees flatter -45 %, steeper +90 %), and calm a nudge less (19 to 43 %). Taller trucks turn less (-16 to -19 %) and hardly change the road's part. Length alone changes next to nothing. At 40 mph the wheelbase with the most shimmy lies in the middle, elsewhere for each board and speed. The detailed models agree on angle over bumps and on wheelbase turning less per bump, not on shimmy. On the single kick they do not agree that a longer wheelbase is calmer either: quick bumps swing it more (5.3 to 6.7), its shake at 56 mph grows faster (1.44 to 1.97 a second), and only slow bumps fall.
+
+### Deck shape and weights
+
+In the ride since 2026-12-30 (`skater/deck_ride.js`), measured both ways, mean of three boards over what people use:
+
+- **Concave:** 6 % less shimmy on bad pavement from 6 to 20 mm, 6 % less knocked round by a stone, slides begin a touch sooner. Evenly.
+- **Drop length:** only counts where it reaches a foot: turns begun at 18 mph get 5 % tighter on the kick boards between 19 and 24 in and do not change below 14.
+- **Weights:** a stone knocks the board round 4 % less at 4 lb than at 1. 3 lb out at the tail (40 in) delay a slide by 28 ms, between the trucks by no more than 5 on average.
+- **Little everywhere:** contour, rocker and camber, their place and reach, the drop's place, how low a weight hangs, deck stiffness.
 
 ### Rough road and wheel shape
 
