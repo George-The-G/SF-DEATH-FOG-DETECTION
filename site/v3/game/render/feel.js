@@ -1,10 +1,12 @@
 /** How fast it looks: the follow cam at speed and the blur over the whole picture. Drawing only; the simulation never reads any of it.
-      FEEL: the seven sliders of Settings > Speed, each 0 (off) to 1.5, 1 as designed. What stands here is what everybody starts with, set by George on his phone (2026-12-29); LIKED is the same for his Camera angle, Field of view and Distance.
+      FEEL: the sliders of the Camera screen, each 0 (off) to 1.5, 1 as designed; the two timings run from quick to slow (timeOf). What stands here is what everybody starts with, set by George on his phone (2026-12-29); LIKED is the same for his Camera angle, Field of view and Distance.
       blur = createSpeedBlur({ THREE, renderer, camera }); blur.draw(riders)   // last of all, over the finished picture of whichever page drew it
     The picture comes without depth, so the blur works it out from what a road looks like: a flat street under the lens and walls some metres to either side. What is far
     ahead therefore stays sharp, the asphalt under the lens and the roadside run, and the riders (`riders`: spots in drawn space) are left sharp like in a film shot at their own speed.
     camera.userData.rush, left by camera.js, says how much. */
-export const FEEL = { rush: 1.05, blur: 1, shake: 0.5, wind: 1.5, ahead: 0.5, bank: 0.65, slide: 0.65 }, LIKED = { tilt: -0.7, lens: 0.8, reach: -0.8 }, FEEL_KEYS = Object.keys(FEEL), FEEL_MOST = 1.5;
+export const FEEL = { rush: 1.05, blur: 1, shake: 0.5, wind: 1.5, ahead: 0.5, bank: 0.65, slide: 0.65, turnTime: 1, headTime: 1 }, LIKED = { tilt: -0.7, lens: 0.8, reach: -0.8 }, FEEL_KEYS = Object.keys(FEEL), FEEL_MOST = 1.5;
+/** How many times as long the new camera (camera.setFollow) takes over a turn or a change of height as its first preview did, from the slider: half at 0, the same at 0.5, twice at 1 (where it starts), four times at 1.5. */
+export const timeOf = (v) => 2 ** (2 * (v - 0.5));
 /** Choices with everything missing or odd made good. */
 export const feelOf = (f) => Object.fromEntries(FEEL_KEYS.map((k) => [k, typeof f?.[k] === 'number' && Number.isFinite(f[k]) ? Math.min(FEEL_MOST, Math.max(0, f[k])) : FEEL[k]]));
 
