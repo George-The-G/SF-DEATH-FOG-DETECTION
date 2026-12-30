@@ -1,0 +1,60 @@
+/* One trip and one map screen for every place (?feat=-onetrip switches it off): what the map of a level says, where its camera goes, and the ways between Overworld, map and street without a cut. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { clockOf, readWeather, runsOf, weatherAt } from '../../site/v3/game/open/mapframe.js';
+import { createDrop } from '../../site/v3/overworld_drop.js';
+import { createLift } from '../../site/v3/overworld_lift.js';
+
+const road = (id, more = {}) => ({ id, name: `${id} (test)`, length: 1609.344, drop: 100, color: '#fff', ...more });
+test('the list has every place to drop in with the longest way down from it, and names roads only where there are several', () => {
+  const one = [road('a')], choices = (all, r) => ({ starts: [{ id: 'top', name: 'Top', run: r }, ...all.filter((q) => q.of === r.id && q.from).map((q) => ({ id: q.from.id, name: q.from.name, run: q }))], ends: [{ id: 'end', name: 'End', run: r }] }), short = (n) => n.replace(/ \(.*/, '');
+  assert.deepEqual(runsOf(one, choices, short).map((r) => [r.name, r.stats, r.group]), [['a', '1.0 mi · 328 ft drop', '']]);
+  const mid = [...one, road('a2', { of: 'a', from: { id: 'm', name: 'Mid' }, length: 800 })];
+  assert.deepEqual(runsOf(mid, choices, short).map((r) => [r.id, r.name, r.group]), [['a', 'Top', ''], ['a2', 'Mid', '']]);
+  assert.deepEqual(runsOf([...mid, road('b')], choices, short).map((r) => r.group), ['a', 'a', '']);
+});
+test('weather and clock are written as San Francisco has them, in the time zone of the level', async () => {
+  const answer = { timezone: 'America/Los_Angeles', current: { temperature_2m: 58.4, dew_point_2m: 44, wind_speed_10m: 6, wind_direction_10m: 270, cloud_cover: 20, precipitation: 0 } }, w = readWeather(answer);
+  assert.deepEqual([w.temp, w.zone, w.rest], [58, 'America/Los_Angeles', [['dew', '44°'], ['', 'W 6 mph'], ['cloud', '20%'], ['rain', '0 mm/h']]]); assert.equal(readWeather({}), null);
+  assert.deepEqual(clockOf(Date.UTC(2026, 9, 2, 11), w.zone), { time: '04:00', day: 'Fri Oct 2 PDT' });
+  let asked = 0, now = 0; const ask = weatherAt({ lat: 37, lon: -122, now: () => now, get: async () => { asked++; return { ok: true, json: async () => answer }; } }); await ask(); await ask(); assert.equal(asked, 1); now = 1e6; await ask(); assert.equal(asked, 2);
+  assert.equal(await weatherAt({})(), null);
+});
+
+const tick = () => new Promise((ok) => setTimeout(ok, 5));
+/** A window that keeps its addresses, with one frame at a time. */
+function page(url) {
+  const states = [{ url, state: null }], heard = [], went = [], win = { went, heard, focus() {}, frames: [], addEventListener: (k, f) => k === 'popstate' && heard.push(f), location: { get href() { return states.at(-1).url; }, set href(v) { went.push(v); }, replace: (v) => went.push(v), reload: () => went.push('reload') },
+    history: { get state() { return states.at(-1).state; }, pushState(state, _, to) { states.push({ state, url: new URL(to, states.at(-1).url).href }); }, back() { states.pop(); for (const f of heard) f(); } } };
+  win.document = { title: 'Map', body: { append() {} }, createElement: () => { const f = { style: {}, contentDocument: { title: 'In' }, contentWindow: { focus() {}, location: { href: '' } }, remove() { this.gone = true; } }; win.frames.push(f); return f; } }; return win;
+}
+function map({ nav = null, ready = true, calm = false } = {}) {
+  const win = page('http://x/v3/overworld.html'), classes = new Set(), back = [], wrap = { style: {}, append() {}, before() {}, classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } }, stage = { on: true, id: 'a', rest() { stage.rested = true; }, hide() { stage.hidden = true; }, dive(light, pose) { return stage.dove = { pose, meet(...a) { this.met = a; }, up() {} }; }, rise(...a) { stage.rose = a; return true; } };
+  Object.assign(globalThis, { window: globalThis, location: win.location, history: win.history, document: win.document, addEventListener: win.addEventListener, matchMedia: () => ({ matches: true }) }); Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });
+  const said = [], game = { eye: { p: [0, 9, 0], t: [0, 0, 0], q: [0, 0, 0, 1], fov: 50 }, fly: (v) => said.push(v ? 'fly' : 'own'), land: () => said.push('land'), above: async (v) => { said.push(['above', v]); }, out: async () => { said.push('out'); return true; }, skate: () => said.push('skate') };
+  const drop = createDrop({ wrap, stage: () => stage, stay() {}, back: (...a) => back.push(a), soft: { ready: async () => ready, calm: () => calm }, nav }); return { win, wrap, classes, stage, drop, game, said, back };
+}
+test('Explore goes down to the map of the level at the view one had, and its address leads there again', async () => {
+  const b = map(), view = { p: [1, 2, 3], t: [0, 0, 0] }, pose = { half: 5 }; b.drop.open('game.html?track=a', 'a', false, null, '', view, pose); globalThis.__drop.here(); assert.ok(globalThis.__drop.soft); globalThis.__drop.ready(b.game); await tick();
+  assert.equal(b.stage.dove.pose, pose); assert.deepEqual(b.said[0], ['above', view]); assert.equal(b.win.location.href, 'http://x/v3/game.html?track=a&above=1'); b.stage.dove.met[3](); assert.deepEqual(b.said.slice(1), ['own', 'land']); assert.ok(b.stage.rested);
+});
+test('the way back up: the game draws back, the ground stands where its camera is, the map fades in, then the frame goes', async () => {
+  const b = map(); b.drop.open('game.html?track=a', 'a', true); globalThis.__drop.here(); globalThis.__drop.ready(b.game); await tick(); assert.equal(b.wrap.style.visibility, 'hidden'); globalThis.__drop.leave(); await tick();
+  assert.equal(b.win.location.href, 'http://x/v3/overworld.html'); assert.ok(b.said.includes('out')); const [eye, each, show, then] = b.stage.rose; assert.equal(eye, b.game.eye); assert.equal(b.wrap.style.opacity, '0'); assert.equal(b.wrap.style.visibility, ''); assert.ok(!b.win.frames[0].gone);
+  each({}); assert.equal(b.said.at(-1), 'fly'); show(900); assert.equal(b.wrap.style.opacity, '1'); then(true); assert.ok(b.win.frames[0].gone); assert.deepEqual(b.back, [['a', true]]); assert.equal(b.drop.on, false);
+});
+test('where the ground does not come the way up is a cut, as before', async () => {
+  const b = map({ ready: false }); b.drop.open('game.html?track=a', 'a', true); globalThis.__drop.here(); globalThis.__drop.ready(b.game); await tick(); globalThis.__drop.leave(); await tick(); assert.ok(b.win.frames[0].gone); assert.deepEqual(b.back, [['a']]);
+});
+test('skating from the Overworld in San Francisco goes over its map and on to the street', async () => { const b = map(); b.drop.open('index.html', 'sf', true, null, '', 'skate'); globalThis.__drop.here(); globalThis.__drop.ready(b.game); await tick(); assert.deepEqual(b.said, ['own', 'land', 'skate']); });
+
+const city = () => { const said = []; return { said, game: { out: async () => { said.push('out'); return true; }, back: () => said.push('back'), rest: (v) => said.push(['rest', v]), fly: () => said.push('own'), land: () => said.push('land'), skate: () => said.push('skate'), free: () => said.push('free') } }; };
+test('from San Francisco up: the city rests under the Overworld, and Back wakes it again', async () => {
+  const win = page('http://x/v3/index.html'), { said, game } = city(), lift = createLift({ game, url: 'overworld.html', win }); lift.open(); lift.open(); assert.equal(win.frames.length, 1); const up = win.__lift; await up.out; up.home = () => { up.wake(); up.landed(); };
+  assert.equal(win.location.href, 'http://x/v3/index.html'); up.show(900); assert.equal(win.location.href, 'http://x/v3/overworld.html'); up.up(); up.skate = true; win.history.back(); assert.deepEqual(said, ['out', ['rest', true], 'back', ['rest', false], 'own', 'land', 'skate']); assert.ok(win.frames[0].gone && !win.__lift && !lift.on); assert.deepEqual(win.went, []);
+});
+test('a level opened from up there has its address on the outer page, and takes the city\'s memory where there is little', async () => {
+  const win = page('http://x/v3/index.html'), { said, game } = city(), lift = createLift({ game, url: 'overworld.html', win }); lift.open(); const up = win.__lift; up.show(0); up.up(); const b = map({ nav: up }); b.drop.open('http://x/v3/game.html?track=a', 'a', true); globalThis.__drop.here(); globalThis.__drop.ready(b.game); await tick();
+  assert.equal(win.location.href, 'http://x/v3/game.html?track=a'); assert.ok(said.includes('free') && !up.alive); globalThis.__drop.leave(); await tick(); assert.equal(win.location.href, 'http://x/v3/overworld.html'); assert.ok(b.stage.rose); b.stage.rose[3](true); win.history.back(); assert.deepEqual(win.went, ['reload']); // the city was given away: its page starts anew
+});
+test('an Overworld that does not come opens as a page', () => { const win = page('http://x/v3/index.html'), lift = createLift({ game: city().game, url: 'overworld.html', win }); lift.open(); win.__lift.failed(); assert.deepEqual(win.went, ['overworld.html']); });

@@ -56,7 +56,7 @@ export function createDrop({ wrap, stage, stay, back, soft = null, nav = null })
   function warm(href, id, key = '') { const url = full(href); if ((now && !now.warm) || bad === url + key || (now && now.url === url && now.key === key)) return; close(); load(url, id, key, true); }
   /** Up from where one is, without a cut. */
   async function rise(me) {
-    me.leaving = true; const { id, game, frame } = me, late = new Promise((ok) => setTimeout(ok, LATE, false)), ok = await Promise.race([Promise.all([game.out(), soft.ready(id)]).then((a) => a.every(Boolean)), late]).catch(() => false); if (now !== me) return; const s = stage();
+    me.leaving = true; const { id, game, frame } = me, late = new Promise((ok) => { me.late = setTimeout(ok, LATE, false); }), ok = await Promise.race([Promise.all([game.out(), soft.ready(id)]).then((a) => a.every(Boolean)), late]).catch(() => false); clearTimeout(me.late); if (now !== me) return; const s = stage();
     if (!ok || !s) { cut(); return; } frame.inert = true; Object.assign(wrap.style, { visibility: '', opacity: '0' }); wrap.classList.add('dropping');
     const up = s.rise(game.eye, (v) => { if (now === me) game.fly(v); }, (ms) => { wrap.style.transition = `opacity ${ms}ms ease-in-out`; wrap.style.opacity = '1'; }, (there) => { if (now !== me) return; if (!there) { cut(); return; } wrap.classList.add('rising'); close(); setTimeout(() => wrap.classList.remove('rising'), 700); top.document.title = title; back(id, true); }, soft.calm()); if (!up) cut();
   }

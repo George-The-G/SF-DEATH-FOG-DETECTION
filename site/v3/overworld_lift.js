@@ -9,7 +9,7 @@ const LATE = 30000; // ms: given up after
 export function createLift({ game, url, win = window }) {
   const doc = win.document, title = doc.title; let frame = null, dead = false, shown = false, late = 0, pops = [], me = null;
   const plain = () => { clearTimeout(late); win.location.href = url; };
-  function close() { frame?.remove(); frame = null; pops = []; shown = false; me = null; delete win.__lift; doc.title = title; }
+  function close() { clearTimeout(late); frame?.remove(); frame = null; pops = []; shown = false; me = null; delete win.__lift; doc.title = title; }
   function open() {
     if (frame) return; if (dead) { plain(); return; }
     frame = doc.createElement('iframe'); frame.title = 'Overworld'; frame.inert = true; frame.allow = 'autoplay; fullscreen; gamepad; accelerometer; gyroscope; clipboard-write; screen-wake-lock'; frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;z-index:2147483000;background:none';
