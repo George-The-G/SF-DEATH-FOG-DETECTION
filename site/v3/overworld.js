@@ -13,7 +13,7 @@ import {
   trackSpec,
 } from './game/tracks/registry.js';
 import { choices } from './game/world/runs.js';
-import { WEATHERS, TIMES, momentOf, readOutlook, keepOutlook } from './game/open/outlook.js';
+import { weathersOf, TIMES, momentOf, readOutlook, keepOutlook } from './game/open/outlook.js';
 import { flight } from './overworld_fly.js';
 import { placeLabels, around } from './overworld_labels.js';
 import { layout as standAt, grown, dot, dusk, callout, NAME_FONT, FIG_FONT } from './overworld_callout.js';
@@ -29,7 +29,7 @@ const USGS = (name) => (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest
 const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], topo: [USGS('USGSTopo')] }, MAX_TILE_Z = 16;
 /* Building roads needs a build server: the one of tools/preview.py on this computer, or a deployed one. Without it "New road" is left out. "Manage" is on this computer only. */
 const BETA = !['0', null].includes(new URLSearchParams(location.search).get('beta')), SIM2 = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-sim2'), SF_PAGE = buildPlayUrl(null, { beta: BETA, sim2: SIM2 }); // the city this page came from
-const OUTLOOK = BETA && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-outlook'), store = (() => { try { return localStorage; } catch { return null; } })();
+const OUTLOOK = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-outlook'), store = (() => { try { return localStorage; } catch { return null; } })();
 const phone = () => innerWidth <= 720; // as overworld.css has it
 const HOME = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
@@ -554,7 +554,7 @@ const air = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : loadTile(LAYE
 const flatTile = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : getTile(state.layer, z, x, y)?.coming ?? Promise.resolve(null));
 /** The picture as the ground's camera needs it, see createStage(). */
 function groundView() { const f = free(), w = canvas.clientWidth, h = canvas.clientHeight, m = phone() ? 16 : 40; return { w, h, cx: (f.x0 + f.x1) / 2, cy: (f.y0 + f.y1) / 2, wide: Math.max(120, f.x1 - f.x0 - 2 * m), high: Math.max(90, f.y1 - f.y0 - 2 * m), seen: phone() ? { x: 0, y: 0, w, h: Math.max(1, Math.min(h, $('ow-panel').getBoundingClientRect().top + 1)) } : null }; }
-const BUILDS = BETA && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-buildup'); // on beta: a place builds itself while one flies there (overworld_build.js); ?feat=-buildup shows the map's own ground only
+const BUILDS = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-buildup'); // a place builds itself while one flies there (overworld_build.js); ?feat=-buildup shows the map's own ground only
 const needStage = () => (stageOnce ||= import('./overworld_flyover.js').then((m) => { stage = m.createStage({ canvas: $('ow-ground'), sparing: spared, builds: BUILDS, frame: drawMap, soon: queueDraw, tile: air, flatTile, view: groundView, lying: (v) => { Object.assign(state, viewUnder(v)); askTiles(state); } }); return stage; }).catch(() => { stageOnce = null; return null; }));
 /** The flat view with the place of v in the middle of what one sees, and the other way round. */
 const viewUnder = (v) => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2; return { zoom: v.zoom, lon: clamp(x2lon(lon2x(v.lon, v.zoom) - dx, v.zoom), -179.9, 179.9), lat: clamp(y2lat(lat2y(v.lat, v.zoom) - dy, v.zoom), -84, 84) }; };
@@ -562,8 +562,8 @@ const viewSeen = (s = state) => { const f = free(), dx = (f.x0 + f.x1 - canvas.c
 const LOADING = 'Loading the road…';
 /** Somewhere else to go to, or a hand on the map: a road that is still loading no longer opens by itself. -> the number of this visit. */
 function newVisit() { if ($('ow-coords').textContent === LOADING) $('ow-coords').textContent = 'Pick a road'; return ++visit; }
-/* on beta the road one looks at is loaded ahead, so that Skate opens it at once: held.js */
-const ahead = BETA && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-ahead') ? createAhead({ calm: () => !move.until && !drag && !pinch && (stage?.on ? stage.idle : !$('ow-coords').textContent.startsWith(LOADING)) }) : null;
+/* the road one looks at is loaded ahead, so that Skate opens it at once: held.js */
+const ahead = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-ahead') ? createAhead({ calm: () => !move.until && !drag && !pinch && (stage?.on ? stage.idle : !$('ow-coords').textContent.startsWith(LOADING)) }) : null;
 const loadAhead = (t) => ahead?.want(t && t.id !== 'sf' && !t.baseUrl ? t.id : null);
 /** The map is flat again over the place one leaves, or one has chosen something else. */
 const gone = (s, mine) => new Promise((done) => { const look = () => { if (s.on && mine === visit) requestAnimationFrame(look); else done(); }; look(); });
@@ -627,7 +627,7 @@ function renderTrackList() {
 
     const playHref = t.id === 'sf'
       ? SF_PAGE
-      : buildPlayUrl(t, { routeId: r?.id || '', beta: BETA, sim2: SIM2, outlook: OUTLOOK || !BETA });
+      : buildPlayUrl(t, { routeId: r?.id || '', beta: BETA, sim2: SIM2, outlook: OUTLOOK });
     const ways = r && choices(t.routes, r), pick = (k, label, all, sel) => (all.length > 1 ? `<label class="ow-field"><span>${label}</span><select class="ow-route-pick" data-pick="${k}">${all.map((q) => `<option value="${esc(q.run.id)}"${q.id === sel ? ' selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : '');
 
     card.innerHTML = `${headHtml}
@@ -643,7 +643,7 @@ function renderTrackList() {
     const manage = card.querySelector('[data-action="manage"]');
     if (manage) manage.onclick = () => openLevel(t.id);
     card.querySelectorAll('[data-pick]').forEach((q) => { q.onchange = () => { state.selectedRouteId[t.id] = q.value; tookRun(t); renderTrackList(); queueDraw(); $('ow-list').querySelector(`[data-pick="${q.dataset.pick}"]`)?.focus(); }; });
-    card.querySelectorAll('[data-sky]').forEach((q) => { q.onchange = () => { keepOutlook(store, { [q.dataset.sky]: q.value }); }; });
+    card.querySelectorAll('[data-sky]').forEach((q) => { q.onchange = () => { keepOutlook(store, { [q.dataset.sky]: q.value }, BETA); }; });
     card.querySelector('.ow-card-mini').onclick = () => goTo(t, 'tour');
     $('ow-peek').innerHTML = `<div class="ow-card-body"><h3>${esc(t.name)}</h3><div class="ow-meta">${esc(summary)}</div></div><a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' ? 'Go' : 'Skate'}</a>`;
     box.appendChild(card);
@@ -651,13 +651,13 @@ function renderTrackList() {
   }
 }
 /** The weather and the hour one drops into, the same choice as at the top of a road (game/open/outlook.js). */
-const skyRow = () => { const v = readOutlook(store), one = (k, label, list) => `<label class="ow-field"><span>${label}</span><select class="ow-route-pick" data-sky="${k}">${list.map((q) => `<option value="${q.id}"${q.id === v[k] ? ' selected' : ''}>${q.id === 'real' ? 'Real, as it is now' : q.name}</option>`).join('')}</select></label>`; return `<div class="ow-sky">${one('weather', 'Weather', WEATHERS)}${one('time', 'Time of day', TIMES)}</div>`; };
+const skyRow = () => { const v = readOutlook(store, BETA), one = (k, label, list) => `<label class="ow-field"><span>${label}</span><select class="ow-route-pick" data-sky="${k}">${list.map((q) => `<option value="${q.id}"${q.id === v[k] ? ' selected' : ''}>${q.id === 'real' ? 'Real, as it is now' : q.name}</option>`).join('')}</select></label>`; return `<div class="ow-sky">${one('weather', 'Weather', weathersOf(BETA))}${one('time', 'Time of day', TIMES)}</div>`; };
 const tookRun = (t) => { if (stage?.on && stage.id === t.id) stage.choose(primaryRoute(t)); };
 
 // @sec: managing one level, on this computer only
 async function openLevel(id) {
   const { createLevelTool } = await import('./overworld_level.js');
-  state.level?.close(); state.level = createLevelTool({ id, pane: $('pane-level'), post, showBatch, fitPoints, queueDraw, worldToScreen, reload: loadCatalog, leave: () => setTab('tracks'), play: (routeId) => buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2, outlook: OUTLOOK || !BETA }), look: (routeId) => buildViewUrl(id, routeId) });
+  state.level?.close(); state.level = createLevelTool({ id, pane: $('pane-level'), post, showBatch, fitPoints, queueDraw, worldToScreen, reload: loadCatalog, leave: () => setTab('tracks'), play: (routeId) => buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2, outlook: OUTLOOK }), look: (routeId) => buildViewUrl(id, routeId) });
   state.selectedId = id; setTab('level'); await state.level.open();
 }
 
@@ -826,7 +826,7 @@ async function generateDrop() {
       const builtId = res.id || id;
       await loadCatalog();
       st.textContent = 'Ready! Launching skate world…';
-      location.href = buildPlayUrl({ id: builtId, baseUrl: res.baseUrl || '' }, { beta: BETA, sim2: SIM2, outlook: OUTLOOK || !BETA });
+      location.href = buildPlayUrl({ id: builtId, baseUrl: res.baseUrl || '' }, { beta: BETA, sim2: SIM2, outlook: OUTLOOK });
       return;
     }
     st.textContent = 'Build queued on GitHub Actions (~20–60s). Polling for completion…';
@@ -838,7 +838,7 @@ async function generateDrop() {
         const sj = await sr.json();
         if (sj.status === 'ready') {
           st.textContent = 'Track ready! Opening…';
-          location.href = buildPlayUrl({ id: sj.id || id, baseUrl: sj.baseUrl || '' }, { beta: BETA, sim2: SIM2, outlook: OUTLOOK || !BETA });
+          location.href = buildPlayUrl({ id: sj.id || id, baseUrl: sj.baseUrl || '' }, { beta: BETA, sim2: SIM2, outlook: OUTLOOK });
           return;
         }
       }
@@ -1031,16 +1031,16 @@ const intoCity = (px, py) => {
   if (la > s && la < n && lo > w && lo < e) toCity();
 };
 let leaving = false;
-/* on beta Skate goes down into the street without a new page: overworld_drop.js */
-const DROPS = BETA && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-drop') && !spared(); let drop = null, going = null;
+/* Skate goes down into the street without a new page: overworld_drop.js */
+const DROPS = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-drop') && !spared(); let drop = null, going = null;
 const DROPPING = 'Dropping in…', stayUp = () => { if (!going || drop?.state?.in) return; going = null; drop?.cancel(); leaving = false; if ($('ow-coords').textContent === DROPPING) $('ow-coords').textContent = 'Pick a road'; }; // another place was chosen meanwhile, or none
 /** The light of the hour one drops into, for the ground on the way there: that of the sky above it (game/render/sky.js). San Francisco keeps its own. */
 const hourAt = (t) => (!t || t.id === 'sf' || !Number.isFinite(t.lat) ? null : Promise.all([import('./sky.js'), import('./game/render/light.js')]).then(([{ ephemeris }, { lightFor }]) => {
-  const now = Date.now(), at = (ms) => ephemeris(ms, t), e = at(OUTLOOK ? momentOf(readOutlook(store).time, now, (ms) => at(ms).sun.alt) : now), d = e.sun.alt > -4 ? e.sunDir : e.moonDir; return { ...lightFor(e.sun.alt, 0.1, 0, true), dir: [d[0], Math.max(d[1], 0.25), d[2]] };
+  const now = Date.now(), at = (ms) => ephemeris(ms, t), e = at(OUTLOOK ? momentOf(readOutlook(store, BETA).time, now, (ms) => at(ms).sun.alt) : now), d = e.sun.alt > -4 ? e.sunDir : e.moonDir; return { ...lightFor(e.sun.alt, 0.1, 0, true), dir: [d[0], Math.max(d[1], 0.25), d[2]] };
 }).catch(() => null));
 const dropOf = (m) => (drop ||= m.createDrop({ wrap: $('ow-wrap'), stage: () => stage, stay: stayUp, back: (id) => { leaving = false; going = null; $('ow-coords').textContent = 'Pick a road'; if (OUTLOOK) renderTrackList(); selectTrack(id, { how: 'cut' }); } }));
 /* While one looks at a place its game gets ready under the map, once the place stands. Not where memory is short, and not when playing online is on: it would join there. */
-const PREPARES = DROPS && !(navigator.deviceMemory < 4), skyKey = () => (OUTLOOK ? JSON.stringify(readOutlook(store)) : '') + Math.floor(Date.now() / 18e5); // the light of half an hour ago is not today's any more
+const PREPARES = DROPS && !(navigator.deviceMemory < 4), skyKey = () => (OUTLOOK ? JSON.stringify(readOutlook(store, BETA)) : '') + Math.floor(Date.now() / 18e5); // the light of half an hour ago is not today's any more
 function getReady() {
   if (leaving || going || drop?.on) return; const a = $('ow-panel').querySelector('a.primary'), id = state.selectedId; let online = false; try { online = store?.getItem('deathfog.online') === '1'; } catch { /* blocked */ }
   if (document.hidden || online || !a || state.tab !== 'tracks' || !stage?.on || stage.id !== id) { drop?.cool(); return; } if (!stage.resting || stage.build?.done === false) return;

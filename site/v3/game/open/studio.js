@@ -53,7 +53,7 @@ export function boardShown(me, real) {
 
 export function createStudio({ THREE, renderer, me, F, still = false }) {
   const { scene, ground, dispose } = makeRoom(THREE), camera = new THREE.PerspectiveCamera(FOV, 1, 0.02, 60), at = new THREE.Vector3();
-  const ents = createEntities({ THREE, scene, groundAt: () => 0, maxSkaters: 3, maxFar: 1, maxVehicles: 1, morePoses: true });
+  const ents = createEntities({ THREE, scene, groundAt: () => 0, maxSkaters: 3, maxFar: 1, maxVehicles: 1, morePoses: true, fabric: !!F.cloth }); ents.setAir(still ? { wx: 0, wz: 0, rain: 0 } : { wx: -2.6, wz: 1.6, rain: 0 }); // a breeze, so that the clothes show what they are
   /* flat, and it goes on for ever; along x there is a street to line up with */
   const world = { minute: 0, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, onRoad: true, edge: 0, s: x, lat: 0, halfW: 500, tx: hx < 0 ? -1 : 1, tz: 0, grade: 0, node: -1, wet: 0 }), collide: (x, z, r, o = {}) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x, z) => ({ x, z, tx: 1, tz: 0, edge: 0, s: x }) };
   let tab = 'look', key = null, view = VIEWS.look, body = null, owed = 0, clock = 0, yaw = view.yaw, up = view.up, facing = 0, tall = view.tall, mid = view.at, ahead = 0, wide = view.wide, calm = 0, cut = true;

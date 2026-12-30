@@ -1,4 +1,4 @@
-/* The switch to WebGPU. gpu/map.js has decided which three.js the page gets: WebGPU for beta where it works, and by the word gpu= in the address. Without it nothing in this folder is loaded but this file. */
+/* The switch to WebGPU. gpu/map.js has decided which three.js the page gets: WebGPU where it works, and by the word gpu= in the address. Without it nothing in this folder is loaded but this file. */
 const way = globalThis.__gpu || ''; export const GPU = !!way;
 const START = 8000; // ms a graphics chip may take to answer
 const NO = 'deathfog.nogpu'; let leaving = false;
@@ -7,11 +7,11 @@ function again(v, word) {
   leaving = true; let kept = false; if (v !== undefined) try { if (v === null) localStorage.removeItem(NO); else localStorage.setItem(NO, v); kept = localStorage.getItem(NO) === v; } catch { /* blocked */ }
   const u = new URL(location.href), was = u.searchParams.get('gpu'); if (kept) u.searchParams.delete('gpu'); else u.searchParams.set('gpu', word); if (u.searchParams.get('gpu') === was) location.reload(); else location.replace(u.href);
 }
-/// Beta chose WebGPU by itself and it does not work here: the page starts again with today's renderer, and does so for a week, or only for this visit (once). False when WebGPU was asked for in the address, or is not in use: then nothing happens.
+/// The page chose WebGPU by itself and it does not work here: the page starts again with today's renderer, and does so for a week, or only for this visit (once). False when WebGPU was asked for in the address, or is not in use: then nothing happens.
 export function fallBack(why, once = false) {
   if (way !== 'auto') return false; if (leaving) return true; console.warn('WebGPU does not work here, back to WebGL:', why); again(once ? undefined : String(Date.now()), '0'); return true;
 }
-/// The player's own choice, in the settings of the map and of the pause menu, on beta where the browser has WebGPU; else null. set() starts the page again.
+/// The player's own choice, in the settings of the map and of the pause menu, where the browser has WebGPU; else null. set() starts the page again.
 export const engine = globalThis.__gpuPick ? { get: () => (GPU ? 'new' : 'old'), set: (v) => { if (!leaving && v !== engine.get()) again(v === 'old' ? 'chosen' : null, v === 'old' ? '0' : '1'); } } : null;
 /// Counts pictures that could not be drawn. bad(e) -> true when it was the last straw and the page changes over; good() after each picture that was drawn.
 export function straws(most = 60) { let n = 0; return { good() { n = 0; }, bad: (e) => ++n > most && fallBack(e) }; }

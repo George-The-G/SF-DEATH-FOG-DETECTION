@@ -68,6 +68,7 @@ export const EFFECTS = {
   'gear.helmet': 'In a tuck a full face is about 1 mph faster than a beanie or cap.',
   'gear.top': 'Top speed in a tuck: hoodie 48 mph, T-shirt 51, race leathers 55.',
   'gear.legs': 'Shorts are about 1 mph faster in a tuck.',
+  'gear.fabric': 'The ride stays the same.',
   'gear.glasses': 'The ride stays the same.',
   'gear.stance': 'Rides nearly the same either way.',
   'gear.width': 'The ride stays the same.',
