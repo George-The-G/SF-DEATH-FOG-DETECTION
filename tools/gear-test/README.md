@@ -84,6 +84,16 @@ In the ride since 2026-12-30 (`skater/deck_ride.js`), measured both ways, mean o
 - **Weights:** a stone knocks the board round 4 % less at 4 lb than at 1. 3 lb out at the tail (40 in) delay a slide by 28 ms, between the trucks by no more than 5 on average.
 - **Little everywhere:** contour, rocker and camber, their place and reach, the drop's place, how low a weight hangs, deck stiffness.
 
+### All of it together
+
+Rough road, wheels, trucks, bushings, deck and weights in one ride (2026-12-30), against rough road and wheels alone. Made up, nothing measured on a real board:
+
+- **Hard slides:** 1,296 of them (three boards, good and bad pavement and dirt, 150 to 260 lb, 20 to 45 mph). Nobody fell in either. He leans past 25 degrees off balance in 36 % of them, 32 % before; the middle slide goes 1 to 3 degrees further on good pavement. Trucks and deck share this about equally.
+- **Light swipes** (192, 56 to 68 px, 18 to 49 mph) begin a slide as before: 97, 98 before. Without a kick 29 of 64, 28 before.
+- **Shimmy on bad pavement** is about 7 to 13 % more on every board. Longest wheelbase and heaviest rider shake most: 17 to 26 in gives 5.8 to 11.4 deg/s, 140 to 260 lb 8.2 to 12.6. What the other settings change of it, in percent, stayed about the same.
+- **The double kick** wobbles sooner, most with the front foot back (4 in: from 73 mph, was 80).
+- **Added weights** need nothing more against rough road. The 15 % less shaking of `tools/gear-lab/MASS.md` is for a stutter above about 60 Hz; the short bumps here come at 22 to 58 Hz at 22 mph, where a heavier board moves the same.
+
 ### Rough road and wheel shape
 
 `gear.mjs` rides two things on rough roads: `shimmyDeg`, straight over bad pavement at 18, 22 and 27 mph from four places each, and `dirtMph`, half a minute down a dirt road. Before and after the short bumps and the wheel's shape (2026-12-30, mean of three boards, over what people use; nothing measured on a real road):
