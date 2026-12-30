@@ -95,6 +95,14 @@ Rough road, wheels, trucks, bushings, deck and weights in one ride (2026-12-30),
 - **Got worse:** a light rider (140 lb) riding switch on the no kick board loses his balance for 0.2 s in about 6 % of hard slides, 2.4 % before (500 slides, two seeds; found in the review of PR 472). It comes from the truck table; at 200 and 350 lb nothing clear changes.
 - **Added weights** need nothing more against rough road. The 15 % less shaking of `tools/gear-lab/MASS.md` is for a stutter above about 60 Hz; the short bumps here come at 22 to 58 Hz at 22 mph, where a heavier board moves the same.
 
+### Speed wobble
+
+Until 2026-12-30 firm ankles (`CALM` in `board_sim.js`) hid what gear does here. On own boards they now firm up half as much while the board rolls, so every setting that riders name shows, and the way they say it: steeper trucks, sharper edges, livelier bushings, a front foot further back and more weight wobble sooner; harder bushings, a tighter nut and round lips later. On the double kick, mph at which a nudge begins to grow: trucks 8 degrees flatter or steeper 78 or 53, front foot 0 or 4 in back 70 or 58, rider 140, 200, 260 lb 90, 65, 58.
+
+- With half of it in slides too, the kick boards ended hard slides far off balance more often, so sliding keeps all of it (`CALM.slides`).
+- Of 1,296 hard slides nobody fell; past 25 degrees off balance 147 of 432 without a kick (160 before), 117 (119) on the single, 213 (187) on the double.
+- Bad pavement shakes own boards 15 to 25 % more than before. Set up to shake (double kick, 8 degrees steeper, 200 lb), 5 of 24 fast slides leave the board shaking after them.
+
 ### Rough road and wheel shape
 
 `gear.mjs` rides two things on rough roads: `shimmyDeg`, straight over bad pavement at 18, 22 and 27 mph from four places each, and `dirtMph`, half a minute down a dirt road. Before and after the short bumps and the wheel's shape (2026-12-30, mean of three boards, over what people use; nothing measured on a real road):
