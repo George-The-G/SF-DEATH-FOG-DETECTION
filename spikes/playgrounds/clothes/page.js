@@ -1,5 +1,5 @@
 /* Clothes in the wind: the player's skater as he is on beta beside the same one in cloth (render/garments.js), in the same ride and the same wind. All of it is the app's own code: the figure, the ride (skater/player2.js), the rain (render/fx.js).
-   ?scene=&show=&top=&legs=&wind=&from= open it on a choice. window.__play is for taking pictures. */
+   ?scene=&show=&top=&legs=&wind=&from= open it on a choice; hold=1&weave=1 or 2 shows the simpler clothes a slow phone gets. window.__play is for taking pictures. */
 import * as THREE from 'three';
 import { createEntities } from '../../../site/v3/game/render/entities.js';
 import { createFx } from '../../../site/v3/game/render/fx.js';
@@ -19,7 +19,7 @@ const TOPS = { hoodie: 'Hoodie', tee: 'T-shirt', open: 'Open jacket' }, LEGS = {
 const has = (list, id, d) => (id in list ? id : d), pick = { scene: has(SCENES, q.get('scene'), 'storm'), show: has(SHOW, q.get('show'), 'new'), top: has(TOPS, q.get('top'), 'hoodie'), legs: has(LEGS, q.get('legs'), 'long'), wind: 0, from: +(q.get('from') ?? 60) };
 
 const canvas = document.querySelector('canvas'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true }), room = makeRoom(THREE), { scene } = room, camera = new THREE.PerspectiveCamera(32, 1, 0.05, 80);
-const make = (cloth) => createEntities({ THREE, scene, groundAt: () => 0, maxSkaters: 2, maxFar: 1, maxVehicles: 1, morePoses: true, cloth }), now = make(false), next = make(true), fx = createFx({ THREE, scene, camera, quality: 'high' }), air = { wx: 0, wz: 0, rain: 0, real: 0 }; next.setAir(air); fx.setWeather(air);
+const make = (cloth) => createEntities({ THREE, scene, groundAt: () => 0, maxSkaters: 2, maxFar: 1, maxVehicles: 1, morePoses: true, fabric: cloth && (q.has('hold') ? { budget: 1e9, level: Math.max(0, Math.min(2, +q.get('weave') || 0)) } : true) }), now = make(false), next = make(true), fx = createFx({ THREE, scene, camera, quality: 'high' }), air = { wx: 0, wz: 0, rain: 0, real: 0 }; next.setAir(air); fx.setWeather(air);
 const world = { minute: 0, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, onRoad: true, edge: 0, s: x, lat: 0, halfW: 500, tx: hx < 0 ? -1 : 1, tz: 0, grade: 0, node: -1, wet: 0 }), collide: (x, z, r, o = {}) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x, z) => ({ x, z, tx: 1, tz: 0, edge: 0, s: x }) };
 
 let body = null, step = 0, left = 0, owed = 0, yaw = +(q.get('yaw') ?? 0.7), up = 0.12, near = +(q.get('near') ?? 1), facing = 0, cut = true, tick0 = 0; const pose = {}, stood = { id: 'me', x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, speed: 0, air: 0, lean: 0, pitch: 0, state: 0, trick: 0, kick: 0, tuck: 0, bare: true, stance: 1, move: 'wait' }, gear = { ...FRESH }, at = new THREE.Vector3();

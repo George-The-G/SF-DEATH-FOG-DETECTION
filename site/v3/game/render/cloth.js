@@ -2,12 +2,15 @@
    Drawing only. Nothing here is saved or sent: after a jump in time or place the clothes start from how they lie on the body (reset), and from then on they follow whatever wind there is.
 
    Where the look comes from, so that nobody has to animate it:
-     air      what counts is the wind he feels: the street's wind less his own speed. Air presses the cloth to the side it hits and sucks it off the flanks and the back, as round any post (Cp below), and blows into open
-              hems. The gusts in it are lumps of air that travel along with the flow (`noise`), so cloth ripples downwind, faster the faster the air, up to what a screen can show
-     threads  a net can fold but hardly stretch, so slack gathers in folds, and a hem snaps back when it runs out of slack
+     air      what counts is the wind he feels: the street's wind less his own speed. Air presses the cloth to the side it hits and sucks it off the flanks and the back, as round any post (pressure below), and blows into
+              open hems. The gusts in it are lumps of air that travel along with the flow (`noise`), so cloth ripples downwind, faster the faster the air, up to what a screen can show
+     threads  a net hardly stretches and hardly shrinks either: where a sleeve or a belly gets shorter than its cloth, the cloth has to go somewhere, so it buckles into folds
+     touch    cloth stays off the limbs, off itself and off what is worn over or under it. Every point looks for cloth near it that is not its own neighbour and stays on the outer side of it. Which side that is follows from
+              which way both face, not from where they were before, so cloth that did get through finds its way back out. The idea of keeping a skin of air on the outside of every surface is from Offset Geometric Contact
+              (Chen and others, SIGGRAPH 2025); many small steps with one round of threads each is from Macklin and others, Small Steps in Physics Simulation, 2019
      weight   grams a square metre: a shell flutters, a wet hoodie swings
    Lengths in metres of the usual figure, upright y, in a frame that moves along with the skater but does not turn. */
-const RHO = 1.2, G = 9.81, { sqrt, exp, floor, min, max, abs, cos, sin, PI } = Math;
+const RHO = 1.2, G = 9.81, { sqrt, exp, floor, min, max, abs, cos, sin } = Math;
 
 // @sec: the air
 /* smooth noise from -1 to 1 in a box that repeats every N */
@@ -24,88 +27,132 @@ export function gust(mean, t, out = {}) {
   out.x = mean.wx * c - mean.wz * s; out.y = 0.12 * U * noise(t / 0.9, 5.5, 7.5); out.z = mean.wx * s + mean.wz * c; return out;
 }
 /* pressure on the outside of a round body, in shares of the wind's own (q), by how squarely the wind hits it: 1 faces it, 0 is the flank, -1 the back */
-const pressure = (c) => (c > 0 ? -0.9 + 1.9 * c * sqrt(c) : -0.9 - 0.5 * c);
+const pressure = (c) => (c > 0 ? -0.6 + 1.6 * c * sqrt(c) : -0.6 - 0.3 * c);
 
 // @sec: the net
-/** Numbers of a ring (one row of a tube) in piece.rings: middle, two axes across the limb, one along it, the cloth's half axes, the body's. */
-export const RING = 16;
-/** pieces: [{ rows, cols, closed, gsm (kg a square metre), hold (how much it keeps its cut), vent (0..1, air that gets in at the hem), loose(r, c) metres a point may leave its place, 0 is sewn on; free(r, c) 0..1: 1 hangs in the wind with both sides, 0 lies round the body;
-    rings: Float64Array(rows * RING) for tubes, or away: Float64Array(3 * rows * cols), the way out of the body at each point; legs: true, kept off the thighs }]
-    fill(X): puts every point where it is cut to be, for the body of the moment; once here for the body standing straight, from which the threads get their lengths. */
-export function createCloth(pieces, fill, { slack = [1.05, 1.03] } = {}) {
-  let n = 0; for (const p of pieces) { p.at = n; n += p.rows * p.cols; }
-  const X = new Float64Array(3 * n), V = new Float64Array(3 * n), T = new Float64Array(3 * n), T0 = new Float64Array(3 * n), TT = new Float64Array(3 * n), P = new Float64Array(3 * n), nor = new Float64Array(3 * n), A = new Float64Array(3 * n), loose = new Float64Array(n), free = new Float64Array(n);
-  const I = [], L = [];
-  fill(T);
-  const tie = (i, j, k) => { I.push(3 * i, 3 * j); L.push(k * sqrt((T[3 * i] - T[3 * j]) ** 2 + (T[3 * i + 1] - T[3 * j + 1]) ** 2 + (T[3 * i + 2] - T[3 * j + 2]) ** 2)); };
-  for (const p of pieces) for (let r = 0; r < p.rows; r++) for (let c = 0; c < p.cols; c++) { // from where it is sewn on down to the hem, so that one pass carries the pull all the way
-    const i = p.at + r * p.cols + c, next = c + 1 < p.cols ? i + 1 : p.closed ? i + 1 - p.cols : -1; loose[i] = p.loose(r, c); free[i] = p.free(r, c);
-    if (r) { tie(i - p.cols, i, slack[1]); if (next >= 0) { tie(next - p.cols, i, slack[1] * 1.02); tie(i - p.cols, next, slack[1] * 1.02); } }
-    if (next >= 0) tie(i, next, slack[0]);
-  }
-  const pair = Int32Array.from(I), rest = Float64Array.from(L), off = [new Float64Array(3), new Float64Array(3)]; X.set(T); T0.set(T);
-  /* which way is out, from the points themselves */
+const OVER = 0.02; // metres a layer of clothes takes up
+/** Numbers of a limb in the body: its two ends, the radius at each, the axis along which it is flatter, and how much flatter (1 is round). */
+export const LIMB = 12;
+/** net: { n, quads: [a, b, c, d] a face, seen from outside a, b, c, d go round to the left; bends: [i, j] points two threads apart; gsm, hold, vent, loose, free, layer: Float64Array(n) of what each point is like:
+      gsm kg a square metre; hold how much it keeps its place; vent 0..1 air that gets in at the hem; loose metres it may leave its place, 0 is sewn on; free 0..1, 1 hangs in the wind with both sides; layer what is worn over what: higher is further out;
+      tube: which tube of cloth a point is part of, and place: how many metres along it: two walls of one tube face each other with their inner sides, everything else with its outer side; snug: metres a point may stand off the limbs, 0 for any: so that what is worn over it always has room; own: Int8Array(n) the limb a point lies round; touch: Int32Array(n) bits of the limbs it may touch, slack: [round, along] or null, along: Uint8Array of the threads, see garments.js }
+    limbs: how many limbs. fill(X, B): puts every point where it is cut to be and every limb where it is, for the body of the moment; once here for the body standing straight, from which the threads get their lengths. */
+export function createCloth(net, limbs, fill, { gap = 0.03, stretch = () => 1 } = {}) {
+  const { n, quads, gsm, hold, vent, loose, free, layer, own, touch, tube, place, snug } = net, A3 = () => new Float64Array(3 * n), X = A3(), V = A3(), T = A3(), T0 = A3(), TT = A3(), P = A3(), nor = A3(), A = A3();
+  const B = new Float64Array(limbs * LIMB), B0 = new Float64Array(limbs * LIMB), BB = new Float64Array(limbs * LIMB), nq = quads.length / 4; fill(T, B); B0.set(B);
+  /* threads: along the weave stiff, across it (what lets cloth hang round a body) softer, two apart softest: that is what gives a fold its size */
+  const pair = [], rest = [], pull = [], push = [], seen = new Set(), tie = (i, j, a, b) => { const key = i < j ? i * n + j : j * n + i; if (i === j || seen.has(key) || (loose[i] <= 0 && loose[j] <= 0)) return; seen.add(key); pair.push(3 * i, 3 * j); rest.push(sqrt((T[3 * i] - T[3 * j]) ** 2 + (T[3 * i + 1] - T[3 * j + 1]) ** 2 + (T[3 * i + 2] - T[3 * j + 2]) ** 2) * stretch(i, j)); pull.push(a); push.push(b); };
+  for (let q = 0; q < nq; q++) for (let k = 0; k < 4; k++) tie(quads[4 * q + k], quads[4 * q + ((k + 1) & 3)], 0.95, 0.3);
+  const weave = rest.length; for (let q = 0; q < nq; q++) { tie(quads[4 * q], quads[4 * q + 2], 0.35, 0.12); tie(quads[4 * q + 1], quads[4 * q + 3], 0.35, 0.12); }
+  for (let b = 0; b < net.bends.length; b += 2) tie(net.bends[b], net.bends[b + 1], 0, 0.2 * (layer[net.bends[b]] > 1 ? 3 : 1));
+  const I = Int32Array.from(pair), L = Float64Array.from(rest), PULL = Float64Array.from(pull), PUSH = Float64Array.from(push), m = L.length, free1 = Float64Array.from(loose, (l) => (l > 0 ? 1 : 0)), share2 = (k) => Float64Array.from(L, (_, t) => { const a = free1[I[2 * t] / 3], b = free1[I[2 * t + 1] / 3]; return (k ? b : a) / (a + b); }), WI = share2(0), WJ = share2(1), home = T.slice(), off = [new Float64Array(3), new Float64Array(3)];
+  /* what a point may touch right now, looked up once a picture: limbs near it, and cloth near it */
+  const near = new Int8Array(n * 7), many = new Uint8Array(n), hitI = new Int32Array(3 * n), hitJ = new Int32Array(3 * n), hitS = new Float64Array(3 * n), hitA = new Float64Array(3 * n), hitB = new Float64Array(3 * n), where = new Int32Array(n), who1 = new Int32Array(n), near6 = new Float64Array(6 * n), cover = new Float32Array(n), sink = new Float32Array(3 * n), away = new Float32Array(3 * n); let hits = 0, box = new Int32Array(0), turn = 0;
+  const cell = gap * 1.35;
+
+  /* which way is out, from the faces round a point */
   function normals() {
-    for (const p of pieces) { const { rows: R, cols: C, closed, at } = p, way = p.flip ? -1 : 1; for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
-      const i = 3 * (at + r * C + c), a = 3 * (at + (r ? r - 1 : 0) * C + c), b = 3 * (at + (r + 1 < R ? r + 1 : r) * C + c), d = 3 * (at + r * C + (c ? c - 1 : closed ? C - 1 : 0)), e = 3 * (at + r * C + (c + 1 < C ? c + 1 : closed ? 0 : c));
-      const ax = X[b] - X[a], ay = X[b + 1] - X[a + 1], az = X[b + 2] - X[a + 2], bx = X[e] - X[d], by = X[e + 1] - X[d + 1], bz = X[e + 2] - X[d + 2]; let x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; const l = way / (sqrt(x * x + y * y + z * z) || 1e-9); nor[i] = x * l; nor[i + 1] = y * l; nor[i + 2] = z * l;
-    } }
+    nor.fill(0); for (let q = 0; q < quads.length; q += 4) {
+      const a = 3 * quads[q], b = 3 * quads[q + 1], c = 3 * quads[q + 2], d = 3 * quads[q + 3], ux = X[c] - X[a], uy = X[c + 1] - X[a + 1], uz = X[c + 2] - X[a + 2], vx = X[d] - X[b], vy = X[d + 1] - X[b + 1], vz = X[d + 2] - X[b + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+      nor[a] += x; nor[a + 1] += y; nor[a + 2] += z; nor[b] += x; nor[b + 1] += y; nor[b + 2] += z; nor[c] += x; nor[c + 1] += y; nor[c + 2] += z; nor[d] += x; nor[d + 1] += y; nor[d + 2] += z;
+    }
+    for (let k = 0; k < nor.length; k += 3) { const l = 1 / (sqrt(nor[k] * nor[k] + nor[k + 1] * nor[k + 1] + nor[k + 2] * nor[k + 2]) || 1e-12); nor[k] *= l; nor[k + 1] *= l; nor[k + 2] *= l; }
   }
+  /* cloth against cloth: the nearest point of other cloth, beside the point rather than under it, that is not a neighbour in the weave. The points are sorted into boxes first, so that only near ones are looked at */
+  function find() {
+    let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9; for (let k = 0; k < X.length; k += 3) { x0 = min(x0, X[k]); x1 = max(x1, X[k]); y0 = min(y0, X[k + 1]); y1 = max(y1, X[k + 1]); z0 = min(z0, X[k + 2]); z1 = max(z1, X[k + 2]); }
+    const W = floor((x1 - x0) / cell) + 3, H = floor((y1 - y0) / cell) + 3, D = floor((z1 - z0) / cell) + 3, all = W * H * D; if (!(all < 4e5)) { hits = 0; return; } if (box.length < all + 1) box = new Int32Array(all + 1024); box.fill(0, 0, all + 1); x0 -= cell; y0 -= cell; z0 -= cell;
+    for (let i = 0, k = 0; i < n; i++, k += 3) { const b = floor((X[k] - x0) / cell) + W * (floor((X[k + 1] - y0) / cell) + H * floor((X[k + 2] - z0) / cell)); where[i] = b; box[b + 1]++; } for (let b = 0; b < all; b++) box[b + 1] += box[b];
+    for (let i = n - 1; i >= 0; i--) { const s = --box[where[i] + 1], q = 6 * s, k = 3 * i; who1[s] = i; near6[q] = X[k]; near6[q + 1] = X[k + 1]; near6[q + 2] = X[k + 2]; near6[q + 3] = nor[k]; near6[q + 4] = nor[k + 1]; near6[q + 5] = nor[k + 2]; } // from here on box[b + 1] is where box b begins
+    const wide = (0.85 * gap) ** 2, apart = (2.6 * gap) ** 2, deep = cell, reach2 = wide + deep * deep; hits = 0; for (let i = 0; i < n; i++) cover[i] *= 0.5;
+    for (let i = 0; i < n; i++) {
+      if (!free1[i]) continue; const k = 3 * i, x = X[k], y = X[k + 1], z = X[k + 2], nx = nor[k], ny = nor[k + 1], nz = nor[k + 2], mine = layer[i]; let best = wide, who = -1, sign = 1, best2 = wide, who2 = -1, lid = false;
+      for (let c = -1; c <= 1; c++) for (let b = -1; b <= 1; b++) { const b0 = where[i] + W * (b + H * c) - 1; for (let t = box[b0 + 1], end = b0 + 4 <= all ? box[b0 + 4] : n; t < end; t++) {
+        const q = 6 * t, dx = x - near6[q], dy = y - near6[q + 1], dz = z - near6[q + 2], d2 = dx * dx + dy * dy + dz * dz; if (d2 > reach2) continue; const j = who1[t], up = mine - layer[j], face = nx * near6[q + 3] + ny * near6[q + 4] + nz * near6[q + 5];
+        if (up < 0) { if (d2 < (face > 0.1 ? 3 : 1.7) * wide) lid = true; continue; } if (up === 0 && face > -0.15) continue;
+        const d = dx * near6[q + 3] + dy * near6[q + 4] + dz * near6[q + 5], wall = up === 0 && tube[i] === tube[j] && abs(place[i] - place[j]) < 0.4, e = wall ? abs(d) : d; if (e > 0.5 * gap || e < -deep) continue; const side = d2 - d * d; if (side > (up ? best2 : best)) continue;
+        if (up === 0) { const o = 3 * j, hx = home[k] - home[o], hy = home[k + 1] - home[o + 1], hz = home[k + 2] - home[o + 2]; if (hx * hx + hy * hy + hz * hz < apart) continue; best = side; who = j; sign = wall && d < 0 ? -1 : 1; } else { best2 = side; who2 = j; }
+      } }
+      if (who >= 0) { hitI[hits] = k; hitS[hits] = sign; hitA[hits] = 0.5; hitB[hits] = 0.5 * free1[who]; hitJ[hits++] = 3 * who; } if (who2 >= 0) { hitI[hits] = k; hitS[hits] = 1; hitB[hits] = 0.65 * free1[who2]; hitA[hits] = 0.35; hitJ[hits++] = 3 * who2; } if (lid) cover[i] += 0.5;
+    }
+  }
+  /* the limbs near a point, its own last, so that it always wins */
+  function reach() {
+    for (let i = 0; i < n; i++) { many[i] = 0; if (!free1[i]) continue; const k = 3 * i; let c = 0; for (let b = 0; b < limbs && c < 6; b++) { if (b === own[i] || !(touch[i] & (1 << b))) continue; const o = b * LIMB, r = max(B[o + 6], B[o + 7]) + 0.07; if (far2(X[k], X[k + 1], X[k + 2], o) < r * r) near[7 * i + c++] = b; } if (own[i] >= 0) { near[7 * i + c++] = own[i]; facing(k, own[i] * LIMB); } many[i] = c; }
+  }
+  /* the way from its own limb to where a point is cut to be: it never gets round to the other side of the limb, so an arm or a leg stays inside its tube */
+  function facing(k, o) {
+    const ax = B[o], ay = B[o + 1], az = B[o + 2], bx = B[o + 3] - ax, by = B[o + 4] - ay, bz = B[o + 5] - az, px = T[k] - ax, py = T[k + 1] - ay, pz = T[k + 2] - az, u = (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz + 1e-9), x = px - bx * u, y = py - by * u, z = pz - bz * u, l = 1 / (sqrt(x * x + y * y + z * z) + 1e-9); away[k] = x * l; away[k + 1] = y * l; away[k + 2] = z * l;
+  }
+  const far2 = (x, y, z, o) => { const ax = B[o], ay = B[o + 1], az = B[o + 2], bx = B[o + 3] - ax, by = B[o + 4] - ay, bz = B[o + 5] - az, u = min(1, max(0, ((x - ax) * bx + (y - ay) * by + (z - az) * bz) / (bx * bx + by * by + bz * bz + 1e-9))); return (x - ax - bx * u) ** 2 + (y - ay - by * u) ** 2 + (z - az - bz * u) ** 2; };
+
+  let share = 1; // of a picture, how much one step is
   const self = {
-    n, X, T, normal: nor, pieces, threads: rest.length,
+    n, X, T, normal: nor, quads, threads: m, home, tube, place, own, cover, sink, // cover: 0..1, how much a point lies under other clothes; sink: how far it is drawn from where it is because of that
+    get touching() { return hits; }, limbs: B,
     /** Everything lies where it is cut to be, and still. */
-    reset() { fill(T); X.set(T); T0.set(T); V.fill(0); normals(); },
+    reset() { cover.fill(0); sink.fill(0); hits = 0; turn = 0; fill(T, B); B0.set(B); X.set(T); T0.set(T); V.fill(0); normals(); },
     /** Only where it is cut to be, without any working out: for somebody far off. */
     lay() { self.reset(); },
-    /** dt: seconds since the last picture. air: { x, y, z } the wind he feels, m/s. gravity: m/s2, less while he falls. wet 0..1. knees: [hip, knee, hip, knee] of the thighs as 12 numbers, or null. head: [x, y, z, radius], which a hood stays off, or null. floor: height nothing goes below. */
-    step(dt, air, { gravity = G, wet = 0, thighs = null, head = null, floor: low = -1e9 } = {}) {
-      if (!(dt > 0)) return; dt = min(dt, 0.05); T0.set(T); fill(T); normals();
-      const U0 = sqrt(air.x * air.x + air.y * air.y + air.z * air.z), steps = min(5, max(2, Math.ceil(dt * 115))), h = dt / steps;
+    /** dt: seconds since the last picture. air: { x, y, z } the wind he feels, m/s. gravity: m/s2, less while he falls. wet 0..1. floor: height nothing goes below. most: at most this many steps a picture. */
+    step(dt, air, { gravity = G, wet = 0, floor: low = -1e9, most: cap = 14 } = {}) {
+      if (!(dt > 0)) return; dt = min(dt, 0.05); T0.set(T); B0.set(B); fill(T, B); normals(); reach(); if (!(turn++ & 1)) find();
+      const U0 = sqrt(air.x * air.x + air.y * air.y + air.z * air.z), steps = min(cap, max(3, Math.ceil(dt * 300))), h = dt / steps, soak = 1 + 1.1 * wet, calm = exp(-1.6 * h); share = 1 / steps;
       /* lumps of air as large as a chest and as a hand go by at about 0.6 of the wind, but no faster than a screen can show without flicker */
       const o1 = off[0], o2 = off[1], go = (o, size, most) => { const u = (0.6 * U0) / sqrt(1 + ((0.6 * U0) / most) ** 2), k = U0 > 1e-6 ? (u * dt) / (size * U0) : 0; o[0] = (o[0] + air.x * k) % N; o[1] = (o[1] + air.y * k) % N; o[2] = (o[2] + air.z * k) % N; }; go(o1, 0.3, 6.5); go(o2, 0.13, 3);
-      for (const p of pieces) { // the push of the air on every point, once a picture
-        const m = p.gsm * (1 + 1.1 * wet); for (let i = p.at, end = p.at + p.rows * p.cols; i < end; i++) {
-          if (loose[i] <= 0) continue; const k = 3 * i, nx = nor[k], ny = nor[k + 1], nz = nor[k + 2], ax = air.x - V[k], ay = air.y - V[k + 1], az = air.z - V[k + 2], U = sqrt(ax * ax + ay * ay + az * az) + 1e-6, un = ax * nx + ay * ny + az * nz, c = -un / U, q = 0.5 * RHO * U * U, f = free[i];
-          const x = X[k], y = X[k + 1], z = X[k + 2], lump = noise(x / 0.3 - o1[0], y / 0.3 - o1[1], z / 0.3 - o1[2]) + 0.6 * noise(x / 0.13 - o2[0], y / 0.13 - o2[1], z / 0.13 - o2[2]);
-          const lee = c > 0.6 ? 0.35 : c > 0 ? 0.35 + 1.25 * (0.6 - c) : 1.1, out = q * ((1 - f) * (p.vent - pressure(c)) + lump * lee * 2.1 * (1 + 0.5 * f)) / m;
-          A[k] = nx * out; A[k + 1] = ny * out; A[k + 2] = nz * out;
-        }
+      for (let i = 0; i < n; i++) { // the push of the air on every point, once a picture
+        if (!free1[i]) continue; const k = 3 * i, nx = nor[k], ny = nor[k + 1], nz = nor[k + 2], ax = air.x - V[k], ay = air.y - V[k + 1], az = air.z - V[k + 2], U = sqrt(ax * ax + ay * ay + az * az) + 1e-6, un = ax * nx + ay * ny + az * nz, c = -un / U, q = 0.5 * RHO * U * U, f = free[i];
+        const x = X[k], y = X[k + 1], z = X[k + 2], lump = noise(x / 0.3 - o1[0], y / 0.3 - o1[1], z / 0.3 - o1[2]) + 0.6 * noise(x / 0.13 - o2[0], y / 0.13 - o2[1], z / 0.13 - o2[2]);
+        const lee = c > 0.6 ? 0.35 : c > 0 ? 0.35 + 1.25 * (0.6 - c) : 1.1, out = (q * ((1 - f) * (vent[i] - pressure(c)) + lump * lee * 2.1 * (1 + 0.5 * f))) / (gsm[i] * soak); const open = 1 - cover[i]; A[k] = nx * out * open; A[k + 1] = ny * out * open; A[k + 2] = nz * out * open;
       }
       for (let s = 1; s <= steps; s++) {
-        const u = s / steps; for (let k = 0; k < TT.length; k++) TT[k] = T0[k] + (T[k] - T0[k]) * u;
-        for (const p of pieces) {
-          const m = p.gsm * (1 + 1.1 * wet), pull = p.hold * (1 - 0.5 * wet) * h, calm = exp(-2.2 * h); for (let i = p.at, end = p.at + p.rows * p.cols; i < end; i++) {
-            const k = 3 * i; P[k] = X[k]; P[k + 1] = X[k + 1]; P[k + 2] = X[k + 2]; if (loose[i] <= 0) { X[k] = TT[k]; X[k + 1] = TT[k + 1]; X[k + 2] = TT[k + 2]; continue; }
-            const nx = nor[k], ny = nor[k + 1], nz = nor[k + 2], f = free[i]; let vx = V[k] * calm + A[k] * h + (TT[k] - X[k]) * pull, vy = V[k + 1] * calm + (A[k + 1] - gravity) * h + (TT[k + 1] - X[k + 1]) * pull, vz = V[k + 2] * calm + A[k + 2] * h + (TT[k + 2] - X[k + 2]) * pull;
-            // a flap goes with the wind that hits it; cloth round a body has to shove air aside to move at all; both are dragged along a little
-            const gx = (T[k] - T0[k]) / dt, gy = (T[k + 1] - T0[k + 1]) / dt, gz = (T[k + 2] - T0[k + 2]) / dt, w0 = (0.5 * RHO * (U0 + 1.5)) / m, sail = (air.x - vx) * nx + (air.y - vy) * ny + (air.z - vz) * nz, shell = (gx - vx) * nx + (gy - vy) * ny + (gz - vz) * nz, kick = f * sail * (1 - exp(-1.5 * w0 * h)) + (1 - f) * shell * (1 - exp(-w0 * h));
-            const along = (1 - exp(-0.07 * w0 * h)) * (0.4 + 0.6 * f); vx += nx * kick + (air.x - vx - nx * sail) * along; vy += ny * kick + (air.y - vy - ny * sail) * along; vz += nz * kick + (air.z - vz - nz * sail) * along;
-            const v = sqrt(vx * vx + vy * vy + vz * vz), most = 0.05 / h, b = v > most ? most / v : 1; X[k] += vx * b * h; X[k + 1] += vy * b * h; X[k + 2] += vz * b * h;
-          }
+        const u = s / steps; for (let k = 0; k < TT.length; k++) TT[k] = T0[k] + (T[k] - T0[k]) * u; for (let k = 0; k < BB.length; k++) BB[k] = B0[k] + (B[k] - B0[k]) * u;
+        for (let i = 0; i < n; i++) {
+          const k = 3 * i; P[k] = X[k]; P[k + 1] = X[k + 1]; P[k + 2] = X[k + 2]; if (!free1[i]) { X[k] = TT[k]; X[k + 1] = TT[k + 1]; X[k + 2] = TT[k + 2]; continue; }
+          const nx = nor[k], ny = nor[k + 1], nz = nor[k + 2], f = free[i], mass = gsm[i] * soak, keep1 = hold[i] * (1 - 0.5 * wet) * h; let vx = V[k] * calm + A[k] * h + (TT[k] - X[k]) * keep1, vy = V[k + 1] * calm + (A[k + 1] - gravity) * h + (TT[k + 1] - X[k + 1]) * keep1, vz = V[k + 2] * calm + A[k + 2] * h + (TT[k + 2] - X[k + 2]) * keep1;
+          // a flap goes with the wind that hits it; cloth round a body has to shove air aside to move at all; both are dragged along a little
+          const gx = (T[k] - T0[k]) / dt, gy = (T[k + 1] - T0[k + 1]) / dt, gz = (T[k + 2] - T0[k + 2]) / dt, w0 = ((0.5 * RHO * (U0 + 1.5)) / mass) * h, sail = (air.x - vx) * nx + (air.y - vy) * ny + (air.z - vz) * nz, shell = (gx - vx) * nx + (gy - vy) * ny + (gz - vz) * nz, kick = (f * sail * 1.5 * w0) / (1 + 1.5 * w0) + ((1 - f) * shell * w0) / (1 + w0);
+          const along = ((0.07 * w0) / (1 + 0.07 * w0)) * (0.4 + 0.6 * f); vx += nx * kick + (air.x - vx - nx * sail) * along; vy += ny * kick + (air.y - vy - ny * sail) * along; vz += nz * kick + (air.z - vz - nz * sail) * along;
+          const v = sqrt(vx * vx + vy * vy + vz * vz), most = (0.4 * gap) / h, b = v > most ? most / v : 1; X[k] += vx * b * h; X[k + 1] += vy * b * h; X[k + 2] += vz * b * h;
         }
-        for (let turn = 0; turn < 3; turn++) for (let t = 0; t < rest.length; t++) { // threads: stiff when pulled, soft when pushed together
-          const i = pair[2 * t], j = pair[2 * t + 1], dx = X[j] - X[i], dy = X[j + 1] - X[i + 1], dz = X[j + 2] - X[i + 2], d2 = dx * dx + dy * dy + dz * dz, l = rest[t], a = loose[i / 3] > 0 ? 1 : 0, b = loose[j / 3] > 0 ? 1 : 0; if (!(a + b)) continue;
-          const d = sqrt(d2) || 1e-9, e = ((d - l) / d) * (d > l ? 0.95 : 0.06) / (a + b); X[i] += dx * e * a; X[i + 1] += dy * e * a; X[i + 2] += dz * e * a; X[j] -= dx * e * b; X[j + 1] -= dy * e * b; X[j + 2] -= dz * e * b;
+        for (let t = 0, all = s & 1 ? m : weave; t < all; t++) { // threads; every second time only those along the weave
+          const i = I[2 * t], j = I[2 * t + 1], dx = X[j] - X[i], dy = X[j + 1] - X[i + 1], dz = X[j + 2] - X[i + 2], d2 = dx * dx + dy * dy + dz * dz, l = L[t], way = d2 > l * l ? PULL[t] : PUSH[t]; if (way === 0) continue;
+          const e = (1 - l / sqrt(d2 + 1e-18)) * way, p = e * WI[t], q = e * WJ[t]; X[i] += dx * p; X[i + 1] += dy * p; X[i + 2] += dz * p; X[j] -= dx * q; X[j + 1] -= dy * q; X[j + 2] -= dz * q;
         }
-        keep(thighs, head, low, 1 / h);
+        for (let c = 0; c < hits; c++) { // cloth on cloth: apart, and slowed where it rubs
+          const i = hitI[c], j = hitJ[c], g = hitS[c], nx = nor[j] * g, ny = nor[j + 1] * g, nz = nor[j + 2] * g, d = (X[i] - X[j]) * nx + (X[i + 1] - X[j + 1]) * ny + (X[i + 2] - X[j + 2]) * nz, t = 0.4 * gap; if (d >= t) continue;
+          const a = hitA[c], b = hitB[c], e = b > 0.5 ? (t - d) * 0.6 : min(t - d, 0.12 * gap + 0.25 * (t - d)), rx = ((X[i] - P[i]) - (X[j] - P[j])) * 0.2, ry = ((X[i + 1] - P[i + 1]) - (X[j + 1] - P[j + 1])) * 0.2, rz = ((X[i + 2] - P[i + 2]) - (X[j + 2] - P[j + 2])) * 0.2, r = rx * nx + ry * ny + rz * nz, mx = nx * (e + r) - rx, my = ny * (e + r) - ry, mz = nz * (e + r) - rz;
+          X[i] += mx * a; X[i + 1] += my * a; X[i + 2] += mz * a; X[j] -= mx * b; X[j + 1] -= my * b; X[j + 2] -= mz * b;
+        }
+        keep(low, 1 / h);
       }
+      normals(); sinkIn();
     },
   };
-  /* no point goes further from its place than it may, nor into the body, the thighs or the road; what it does on the way is its speed */
-  function keep(thighs, head, low, per) {
-    for (const p of pieces) { const R = p.rings, C = p.cols; for (let i = p.at, end = p.at + p.rows * C, j = 0; i < end; i++, j++) {
-      if (loose[i] <= 0) { V[3 * i] = V[3 * i + 1] = V[3 * i + 2] = 0; continue; } const k = 3 * i; let dx = X[k] - TT[k], dy = X[k + 1] - TT[k + 1], dz = X[k + 2] - TT[k + 2]; const d = sqrt(dx * dx + dy * dy + dz * dz), most = loose[i]; if (d > most) { const s = most / d; X[k] = TT[k] + dx * s; X[k + 1] = TT[k + 1] + dy * s; X[k + 2] = TT[k + 2] + dz * s; } let hit = 0;
-      if (R) { const r = floor(j / C) * RING, x = X[k] - R[r], y = X[k + 1] - R[r + 1], z = X[k + 2] - R[r + 2], a = x * R[r + 3] + y * R[r + 4] + z * R[r + 5], b = x * R[r + 6] + y * R[r + 7] + z * R[r + 8], e = sqrt((a / R[r + 14]) ** 2 + (b / R[r + 15]) ** 2);
-        if (e < 1 && e > 0.02) { const g = 1 / e - 1; X[k] += (R[r + 3] * a + R[r + 6] * b) * g; X[k + 1] += (R[r + 4] * a + R[r + 7] * b) * g; X[k + 2] += (R[r + 5] * a + R[r + 8] * b) * g; hit = 1; }
-      } else { const W = p.away, q = 3 * j; dx = X[k] - TT[k]; dy = X[k + 1] - TT[k + 1]; dz = X[k + 2] - TT[k + 2]; const in1 = dx * W[q] + dy * W[q + 1] + dz * W[q + 2]; if (in1 < -0.02) { const g = -0.02 - in1; X[k] += W[q] * g; X[k + 1] += W[q + 1] * g; X[k + 2] += W[q + 2] * g; hit = 1; }
-        if (head) { const x = X[k] - head[0], y = X[k + 1] - head[1], z = X[k + 2] - head[2], l = sqrt(x * x + y * y + z * z); if (l < head[3] && l > 1e-6) { const s = head[3] / l - 1; X[k] += x * s; X[k + 1] += y * s; X[k + 2] += z * s; hit = 1; } } }
-      if (thighs && p.legs) for (let t = 0; t < 12; t += 6) {
-        const ax = thighs[t], ay = thighs[t + 1], az = thighs[t + 2], bx = thighs[t + 3] - ax, by = thighs[t + 4] - ay, bz = thighs[t + 5] - az, u = min(1, max(0, ((X[k] - ax) * bx + (X[k + 1] - ay) * by + (X[k + 2] - az) * bz) / (bx * bx + by * by + bz * bz || 1))), x = X[k] - ax - bx * u, y = X[k + 1] - ay - by * u, z = X[k + 2] - az - bz * u, l = sqrt(x * x + y * y + z * z), g = 0.132 - 0.02 * u;
-        if (l < g && l > 1e-6) { const s = g / l - 1; X[k] += x * s; X[k + 1] += y * s; X[k + 2] += z * s; hit = 1; }
+  /* what lies under other clothes is drawn a little inside the limb it covers, so that it never shows through them */
+  function sinkIn() {
+    for (let i = 0; i < n; i++) {
+      const k = 3 * i, w = cover[i]; sink[k] = sink[k + 1] = sink[k + 2] = 0; if (w < 0.02) continue; let best = 9;
+      for (let c = 0; c < many[i]; c++) {
+        const o = near[7 * i + c] * LIMB, ax = B[o], ay = B[o + 1], az = B[o + 2], bx = B[o + 3] - ax, by = B[o + 4] - ay, bz = B[o + 5] - az, px = X[k] - ax, py = X[k + 1] - ay, pz = X[k + 2] - az, u = min(1, max(0, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz + 1e-9))), r = B[o + 6] + (B[o + 7] - B[o + 6]) * u, qx = px - bx * u, qy = py - by * u, qz = pz - bz * u, flat = B[o + 11], v = flat === 1 ? 0 : qx * B[o + 8] + qy * B[o + 9] + qz * B[o + 10], l = sqrt(qx * qx + qy * qy + qz * qz + v * v * (flat * flat - 1)) + 1e-9, g = l - r;
+        if (g < best) { best = g; const s = min(0, (r * 0.86) / l - 1) * w; sink[k] = qx * s; sink[k + 1] = qy * s; sink[k + 2] = qz * s; }
       }
-      if (X[k + 1] < low) { X[k + 1] = low; hit = 1; }
-      const rub = hit ? 0.55 : 1; V[k] = (X[k] - P[k]) * per * rub; V[k + 1] = (X[k + 1] - P[k + 1]) * per * rub; V[k + 2] = (X[k + 2] - P[k + 2]) * per * rub;
-    } }
+    }
+  }
+  /* no point goes further from its place than it may, nor into a limb or the road; what it does on the way is its speed */
+  function keep(low, per) {
+    for (let i = 0; i < n; i++) {
+      const k = 3 * i; if (!free1[i]) { V[k] = V[k + 1] = V[k + 2] = 0; continue; }
+      let x = X[k], y = X[k + 1], z = X[k + 2]; const ex = x - TT[k], ey = y - TT[k + 1], ez = z - TT[k + 2], d2 = ex * ex + ey * ey + ez * ez, far = loose[i]; if (d2 > far * far) { const s = far / sqrt(d2); x = TT[k] + ex * s; y = TT[k + 1] + ey * s; z = TT[k + 2] + ez * s; } let rub = 1, off1 = 9, wx = 0, wy = 0, wz = 0; const tight = cover[i] > 0.1 && layer[i] === 0 ? 0.014 : snug[i];
+      for (let c = 0; c < many[i]; c++) {
+        const o = near[7 * i + c] * LIMB, ax = BB[o], ay = BB[o + 1], az = BB[o + 2], bx = BB[o + 3] - ax, by = BB[o + 4] - ay, bz = BB[o + 5] - az, px = x - ax, py = y - ay, pz = z - az, u = min(1, max(0, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz + 1e-9))), r = OVER * layer[i] + BB[o + 6] + (BB[o + 7] - BB[o + 6]) * u, flat = BB[o + 11]; let qx = px - bx * u, qy = py - by * u, qz = pz - bz * u;
+        if (c === many[i] - 1) { const g = 0.3 * r - (qx * away[k] + qy * away[k + 1] + qz * away[k + 2]); if (g > 0) { const gx = away[k] * g, gy = away[k + 1] * g, gz = away[k + 2] * g; x += gx; y += gy; z += gz; qx += gx; qy += gy; qz += gz; } }
+        const v = flat === 1 ? 0 : qx * BB[o + 8] + qy * BB[o + 9] + qz * BB[o + 10], l2 = qx * qx + qy * qy + qz * qz + v * v * (flat * flat - 1); if (l2 < 1e-8) continue; if (l2 >= r * r) { if (tight) { const l = sqrt(l2), g = l - r; if (g < off1) { off1 = g; const s = g > tight ? (tight - g) / l : 0; wx = qx * s; wy = qy * s; wz = qz * s; } } continue; } off1 = 0; wx = wy = wz = 0; const s = r / sqrt(l2) - 1; x += qx * s; y += qy * s; z += qz * s; rub = 0.6;
+      }
+      if (tight) { x += wx; y += wy; z += wz; }
+      if (y < low) { y = low; rub = 0.6; } X[k] = x; X[k + 1] = y; X[k + 2] = z;
+      const gx = (T[k] - T0[k]) * share, gy = (T[k + 1] - T0[k + 1]) * share, gz = (T[k + 2] - T0[k + 2]) * share, sx = x - P[k], sy = y - P[k + 1], sz = z - P[k + 2]; V[k] = (gx + (sx - gx) * rub) * per; V[k + 1] = (gy + (sy - gy) * rub) * per; V[k + 2] = (gz + (sz - gz) * rub) * per; // rubbing along a limb drags it along with the limb
+    }
   }
   self.reset(); return self;
 }

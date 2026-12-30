@@ -11,7 +11,7 @@
       Looks, fixed per person: pants, hat, skin (colours) and tall (1 is the usual size; his board stays as it is, tall.js). Skaters far from the camera are drawn from a few boxes and moved less often.
       Optional from the caller: id, color, deck (board colour), aim (heading the blocking gesture faces). Without the sim's fields, push and tuck are guessed.
       kit (the player's own skater and the other players online, open/gear.js; at most KITS at once, the rest in the same colours without it): { helmet, hair, glasses, top, legs, gloves, pads, shoes, board, wheels, trucks }: what they wear and ride, in more detail. Not drawn far away.
-    fabric (createEntities): the clothes of those with a kit are real cloth, moved by the wind and by his speed (garments.js); setAir says what weather there is. Without it they are part of the body as before.
+    fabric (createEntities): the clothes of those with a kit are real cloth, moved by the wind and by his speed (garments.js); setAir says what weather there is. { budget, level } as in garments.js. Without it they are part of the body as before.
     filming = { x, y, z, air } of somebody: the near hand holds a camera out toward them, and lensOf(id) says where its lens is.
     vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional yaw, pitch, air.
     cloth, kits (render/echoes.js): f(opts) -> the material of everything drawn here, and how many may wear a kit at once. With cloth only bodies are drawn, without shadows, smoke or marks, and every part
@@ -98,7 +98,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const own = (x) => { owned.push(x); return x; };
 
   /* ------------------------------------------------------------------ people */
-  const wear = fabric ? createGarments({ THREE, group, material: () => (clothes ||= lit({ vertexColors: true, side: THREE.DoubleSide })) }) : null; let clothes = null;
+  const wear = fabric ? createGarments({ THREE, group, material: () => (clothes ||= lit({ vertexColors: true, side: THREE.DoubleSide })), ...(fabric === true ? {} : fabric) }) : null; let clothes = null;
   const cube = own(new THREE.BoxGeometry(1, 1, 1));
   const ball = own(new THREE.SphereGeometry(0.5, 10, 8));
   const shell = own(new THREE.SphereGeometry(0.5, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.6)); // helmet
@@ -449,7 +449,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const at = Array.from({ length: JOINTS }, v), fwd = v(), out = v(), spine = v(), look = v(), mid = v(), low = v();
   function figure(w, mem, p, name, facing, hoodie, pants, away = 0, jumped = false) {
     const K = mem.scale, SKIN = p.skin ?? 0xe2a77a, kit = mem.kit, suit = kit && kit.top === 'suit', shins = kit && !suit && kit.legs === 'shorts' ? SKIN : null, sleeves = kit && kit.top === 'tee' ? SKIN : null, gloves = (kit && kit.gloves) ?? SKIN, G = kit ? own1.shapes() : P; if (suit) pants = hoodie; for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
-    const worn = !!(wear && kit && !suit) && clothe(w, mem, p, away, hoodie, pants, jumped), T = worn ? 0.8 : 1, A = worn ? (sleeves === null ? 0.64 : 0.9) : 1; if (worn && kit.top === 'open') hoodie = 0xe4e2dc; // under cloth the body is slimmer; under an open jacket, a shirt
+    const worn = !!(wear && kit && !suit) && clothe(w, mem, p, away, hoodie, pants, jumped), T = worn ? 0.74 : 1, A = worn ? (sleeves === null ? 0.64 : 0.9) : 1; if (worn && kit.top === 'open') hoodie = 0xe4e2dc; // under cloth the body is slimmer; under an open jacket, a shirt
     const L = (from, to, w0, hex) => bone(G.limbs, at[from], at[to], w0 * K, w0 * K, hex);
     for (const [hip, knee, ank, toe] of LEGS) {
       L(hip, knee, suit ? 0.17 : 0.185 * (worn ? 0.68 : 1), pants); L(knee, ank, shins === null ? (suit ? 0.13 : 0.145 * (worn ? 0.64 : 1)) : 0.115, shins ?? pants); if (kit) own1.leg(kit, at[hip], at[knee], at[ank], K, pants, shins !== null && !worn, worn ? 0.045 : 0);
@@ -462,9 +462,9 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     if (bow) { // a back that bends in the middle: two halves that overlap there
       fwd.crossVectors(spine, out).multiplyScalar(stanceOf(p)).normalize(); mid.copy(at[J.HIPS]).add(at[J.CHEST]).multiplyScalar(0.5).addScaledVector(out, bow[0] * K).addScaledVector(fwd, bow[1] * K); Z.subVectors(mid, at[J.HIPS]).normalize(); spine.subVectors(at[J.CHEST], mid).normalize();
       a.copy(at[J.HIPS]).addScaledVector(Z, 0.05 * K); b.copy(mid).addScaledVector(Z, 0.09 * K); low.copy(Z); bone(G.torso, a, b, 0.235 * K * T, 0.4 * K * T, hoodie, out);
-      a.copy(mid).addScaledVector(spine, -0.09 * K); b.copy(at[J.CHEST]).addScaledVector(spine, 0.09 * K); bone(G.torso, a, b, 0.25 * K * T, 0.45 * K * T, hoodie, out);
-    } else { low.copy(spine); a.copy(at[J.HIPS]).addScaledVector(spine, 0.10 * K); b.copy(at[J.CHEST]).addScaledVector(spine, 0.09 * K); bone(G.torso, a, b, 0.25 * K * T, 0.45 * K * T, hoodie, out); }
-    c.subVectors(at[J.HIPN], at[J.HIPT]).normalize(); a.copy(at[J.HIPS]).addScaledVector(low, -0.10 * K); b.copy(at[J.HIPS]).addScaledVector(low, 0.16 * K); bone(G.hips, a, b, 0.235 * K * (worn ? 0.76 : 1), 0.35 * K * (worn ? 0.8 : 1), pants, c);
+      a.copy(mid).addScaledVector(spine, -0.09 * K); b.copy(at[J.CHEST]).addScaledVector(spine, (worn ? 0.045 : 0.09) * K); bone(G.torso, a, b, 0.25 * K * T, 0.45 * K * T, hoodie, out);
+    } else { low.copy(spine); a.copy(at[J.HIPS]).addScaledVector(spine, 0.10 * K); b.copy(at[J.CHEST]).addScaledVector(spine, (worn ? 0.045 : 0.09) * K); bone(G.torso, a, b, 0.25 * K * T, 0.45 * K * T, hoodie, out); }
+    c.subVectors(at[J.HIPN], at[J.HIPT]).normalize(); a.copy(at[J.HIPS]).addScaledVector(low, -0.10 * K); b.copy(at[J.HIPS]).addScaledVector(low, 0.16 * K); if (!worn) bone(G.hips, a, b, 0.235 * K, 0.35 * K, pants, c); // trousers of cloth have a seat of their own
     const arm = (sleeves === null ? 0.135 : 0.105) * A, fore = (sleeves === null ? 0.115 : 0.095) * A, armC = sleeves ?? (worn ? p.color ?? hoodie : hoodie);
     L(J.SHN, J.ELBN, arm, armC); L(J.ELBN, J.HANDN, fore, armC); L(J.SHT, J.ELBT, arm, armC); L(J.ELBT, J.HANDT, fore, armC);
 
