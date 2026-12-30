@@ -513,7 +513,7 @@ body[data-df-pad="on"] .df-touch { display: none !important; }
 body[data-df-pad="on"] .df-menu::after { content: 'A  Select      B  Back'; white-space: pre; position: fixed; right: max(var(--ui-edge), env(safe-area-inset-right, 0px)); bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 32px); color: var(--ui-soft); font-size: var(--ui-t2); pointer-events: none; }
 
 /* ---------- back in time (ui/rewind.js): the button beside Pause, and the few words while one chooses. The timeline itself is out in the world */
-.df-rewind { position: fixed; z-index: 11; top: calc(env(safe-area-inset-top, 0px) + 8px); right: calc(max(6px, env(safe-area-inset-right, 0px)) + 48px); width: var(--ui-tap); height: var(--ui-tap); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ui-ink); cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.df-rewind { position: fixed; z-index: 13; top: calc(env(safe-area-inset-top, 0px) + 8px); right: calc(max(6px, env(safe-area-inset-right, 0px)) + 48px); width: var(--ui-tap); height: var(--ui-tap); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ui-ink); cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
 .df-rewind[hidden], .df-time-back[hidden] { display: none; }
 .df-rewind:disabled { opacity: .35; }
 .df-rewind:active { background: rgba(255, 255, 255, .4); }
