@@ -38,6 +38,8 @@ function get(keys, from, a, to, b, f, out) {
 }
 
 export const putSelf = (s, to, at) => put(SELF, s, to, at);
+/// The row of SELF at `a`, moved toward the one at `b` by f (b < 0: nothing to move to), on out.
+export const readSelf = (from, a, b, f, out) => get(SELF, from, a, from, b, f, out);
 
 /* the nearest of a kind, as rows. Nothing is made anew for those that are too far or too many, because this runs ten times a second */
 function bag(keys, most) {

@@ -34,6 +34,7 @@ const BASICS = [
   ['Grab', 'Rest your other thumb on the screen, then slide. Still is Melon, up Nose, down Tail, left Indy, right Stalefish'],
   ['Walk', 'The Walk button, once you are slow enough'], ['Stuck', 'Tap the message at the top, or Pause, then Reset'],
 ];
+const BACK_IN_TIME = ['Go back in time', 'The arrow beside Pause. Drag along your way to a moment, then Skate from here, and touch the screen to ride on'];
 /* the realistic skater (skater/player2.js): the thumb keeps turning him all through a slide */
 const IN_A_SLIDE = [
   ['Turn the slide', 'In a slide, thumb further out turns the board further, back closes it. Small moves near where the thumb rests do little'],
@@ -62,10 +63,11 @@ export function formatTime(ms) {
 }
 
 /** Best score and best time per mode and route. Storage may be missing or blocked; then nothing is kept. */
-export function recordBest(storage, key, { score, timeMs, rank, failed }) {
+export function recordBest(storage, key, { score, timeMs, rank, failed, rewinds }) {
   if (failed) timeMs = 0; // a run that did not finish sets no best time
   let old = null;
   try { old = JSON.parse(storage.getItem(key)); } catch { /* none */ }
+  if (rewinds > 0) return { score: 0, timeMs: 0, ...old, newScore: false, newTime: false }; // time was turned back in it (open/rewind.js), so it does not count against a run in one go
   const best = { score: Math.max(old?.score || 0, score || 0), timeMs: timeMs > 0 ? Math.min(old?.timeMs || Infinity, timeMs) : old?.timeMs || 0 };
   const top = failed ? old?.rank : betterRank(old?.rank, typeof rank === 'string' && /^[SABCD]$/.test(rank) ? rank : undefined);
   if (top) best.rank = top;
@@ -73,7 +75,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, onHold = null, audio = null, input = null, newSkater = false, real = false, tidy = false, onPractise = null, onRespawn = null, camera = null, graphics = null, fps = null, onSkater = null, canSkater = () => true } = {}) { // onHold: stop the game, to look at a result
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, onHold = null, audio = null, input = null, newSkater = false, real = false, rewind = false, tidy = false, onPractise = null, onRespawn = null, camera = null, engine = null, graphics = null, fps = null, onSkater = null, canSkater = () => true } = {}) { // onHold: stop the game, to look at a result
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -113,7 +115,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   /* a flip and its swipe: a dot where the thumb goes down, an arrow where it lets go */
   const flipRow = (q) => { const i = stance() < 0 ? 1 : 0; return [q.name, `<span class="df-swipe"><svg viewBox="0 0 24 24" aria-hidden="true"><g${i ? ' transform="matrix(-1 0 0 1 24 0)"' : ''}><path d="${q.path}" marker-start="url(#df-dot)" marker-end="url(#df-tip)"/></g></svg>Above the line, swipe ${q.say[i]}, and let go</span>`]; };
   const MARKS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="df-dot" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="3" markerHeight="3"><circle cx="3" cy="3" r="3" fill="currentColor"/></marker><marker id="df-tip" viewBox="0 0 8 8" refX="5" refY="4" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="currentColor" stroke="none"/></marker></defs></svg>';
-  const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows((newSkater ? newThumb : TOUCH_CONTROLS[input.scheme()]).flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...(newSkater ? NEW_KEYS : CONTROLS).map((r) => (tidy && r[3] === '↻' ? [...r.slice(0, 3), 'In Pause'] : r))]));
+  const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows((newSkater ? newThumb : TOUCH_CONTROLS[input.scheme()]).flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...(newSkater ? NEW_KEYS : CONTROLS), ...(rewind ? [['Go back in time', 'Z', 'D-pad left', 'Beside Pause']] : [])].map((r) => (tidy && r[3] === '↻' ? [...r.slice(0, 3), 'In Pause'] : r))));
   const controlsTable = () => '<details class="df-help"><summary>How to play</summary>' + MARKS + '<table>' + controlRows() + '</table></details>';
 
   const focusables = () => [...el.querySelectorAll(tidy ? 'button, summary, a[href], input[type=range], [data-name]' : 'button, summary, a[href], [data-slide], [data-name]')];
@@ -146,18 +148,21 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   };
   /* what can be set, under the buttons while paused. Nothing on the pause screen sticks to the bottom: it used to cover the sliders on a phone */
   const switches = (hints = true, net = true) => `<div class="df-row">${soundBtn()}${musicBtn()}${hints ? hintsBtn() : ''}${touchBtn()}${net ? onlineBtn() : ''}</div>${onSkater ? '' : nameField()}`; // the skater page has the name
-  /* graphics = { get() -> 'auto' | 'sharp' | 'saver' | 'custom' or null, set(v) }: the map's own choice. fps = { on(), set(v) } */
+  /* graphics = { get() -> 'auto' | 'sharp' | 'saver' | 'custom' or null, set(v) }: the map's own choice. fps = { on(), set(v) }. engine = { get() -> 'new' | 'old', set(v) }: gpu/index.js */
   const PICTURE = { auto: 'Automatic', sharp: 'Sharpest', saver: 'Save battery', custom: 'Custom' };
   const performanceRow = () => {
     const q = graphics?.get(), row = (q ? `<button type="button" class="df-btn" data-a="picture">Picture: ${PICTURE[q]}</button>` : '') +
       (fps ? `<button type="button" class="df-btn" data-a="fps" aria-pressed="${fps.on()}">Frame rate: ${fps.on() ? 'on' : 'off'}</button>` : '');
-    return row && `<div class="df-row">${row}</div>`;
+    const how = engine ? `<button type="button" class="df-btn" data-a="engine">Graphics: ${engine.get() === 'new' ? 'New (WebGPU)' : 'Classic'}</button>` : ''; // tapped: the other one, and the page starts again
+    return (row || how) && `<div class="df-row">${row}${how}</div>`;
   };
   /* camera = { get() -> { tilt, lens, reach } each -1 to 1, set(key, v), reset() } */
   const CAMERA = [['tilt', 'Camera angle', 'Low', 'High', 'Camera angle, from low behind the skater to high above'], ['lens', 'Field of view', 'Narrow', 'Wide', 'Field of view, from narrow to wide'], ['reach', 'Distance', 'Near', 'Far', 'How far behind the camera follows']];
   /* camera.feel, where there is one: the same three for the sliders of render/feel.js, 0 to 1.5 */
   const SPEED = [['ahead', 'Look ahead', 'How far the camera looks into a bend at most: little on a straight, all of it in a hairpin'], ['bank', 'Lean', 'Camera leans into turns'], ['slide', 'Slide zoom', 'How close the camera comes in a slide'], ['rush', 'Rush', 'How much lower, closer and wider the view gets with speed'], ['blur', 'Blur', 'Motion blur at speed'], ['wind', 'Wind', 'Wind streaks at speed'], ['shake', 'Shake', 'Camera shake near the edge of grip, in slides and on rough road']];
-  const cameraRows = () => (camera ? `<div class="df-tune df-cam">${CAMERA.map(([k, name, lo, hi, say]) => slider(`cam-${k}`, name, lo, hi, -100, 100, 5, camera.get()[k], say)).join('')}${camera.feel ? SPEED.map(([k, name, say]) => slider(`cam-feel-${k}`, name, 'Off', 'Max', 0, 150, 5, camera.feel.get()[k], say)).join('') : ''}<button type="button" class="df-btn ghost" data-a="cam-reset">Reset camera</button></div>` : '');
+  /* camera.follow, where there is one: the preview that goes by the skater (their turn and head) instead of the road */
+  const followBtn = () => (camera.follow ? `<button type="button" class="df-btn" data-a="cam-follow" aria-pressed="${camera.follow.get()}">New camera preview: ${camera.follow.get() ? 'on' : 'off'}</button>` : '');
+  const cameraRows = () => (camera ? `<div class="df-tune df-cam">${followBtn()}${CAMERA.map(([k, name, lo, hi, say]) => slider(`cam-${k}`, name, lo, hi, -100, 100, 5, camera.get()[k], say)).join('')}${camera.feel ? SPEED.map(([k, name, say]) => slider(`cam-feel-${k}`, name, 'Off', 'Max', 0, 150, 5, camera.feel.get()[k], say)).join('') : ''}<button type="button" class="df-btn ghost" data-a="cam-reset">Reset camera</button></div>` : '');
   /* tidy (beta): Settings and How to play, side by side; everything that is set stands behind the first. How the fog is made is left to the map's About */
   const settings = (p) => (tidy ? (p.wheels || p.settings ? `<div class="df-row"><button type="button" class="df-btn ghost" data-a="settings"${p.wheels ? ' data-wheels' : ''}>${icon('settings')}<span>Settings</span></button>${p.settings ? howBtn() : ''}</div>` : '') : (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `${switches()}${storyLink}${controlsTable()}` : ''));
   let leaveSub = null;
@@ -180,9 +185,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const openSettings = (paused) => openSub('settings', 'settings', `<h2 class="df-head">Settings</h2>${performanceRow()}${cameraRows()}${paused ? `<div class="df-tune">${wheelRow()}</div>` : ''}<div class="df-row">${hintsBtn()}</div>${rumbleBtn()}${switches(false, !paused)}${paused && onRideFile ? '<div class="df-row"><button type="button" class="df-btn ghost" data-a="ride-file">Share ride file for a problem report</button></div>' : ''}`); // paused, Online is on the pause screen itself
   /* one thumb: the basics, and on to Tricks for the rest; any other controls: their table */
   const openHow = () => {
-    if (padInUse(doc)) { openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${kindOf() === 'skater' ? rows(padHelp(stance())) : rows(DRIVING.filter((r) => !r[4] || r[4] === kindOf()).map((r) => [r[0], PAD_DRIVING[r[0]]]))}</table></div>`); return; }
+    if (padInUse(doc)) { openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${kindOf() === 'skater' ? rows([...padHelp(stance()), ...(rewind ? [['Go back in time', 'D-pad left. Then a stick or the D-pad, and A']] : [])]) : rows(DRIVING.filter((r) => !r[4] || r[4] === kindOf()).map((r) => [r[0], PAD_DRIVING[r[0]]]))}</table></div>`); return; }
     const short = newSkater && teaches(), tricksToo = short && !!el.querySelector('[data-a="tricks"], [data-custom="tricks"]');
-    openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${short ? rows(real ? [...BASICS, ...IN_A_SLIDE] : BASICS) : kindOf() !== 'skater' ? rows(DRIVING.filter((r) => !r[4] || (r[4] === kindOf() && !(input?.schemes?.() && input.scheme() !== 'thumb'))).map((r) => (input?.schemes?.() ? [r[0], input.scheme() === 'thumb' ? r[1] : DRIVING_STICK[r[0]] || r[1]] : [r[0], r[2], r[3]]))) : controlRows()}</table></div>` +
+    openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${short ? rows([...BASICS, ...(real ? IN_A_SLIDE : []), ...(rewind ? [BACK_IN_TIME] : [])]) : kindOf() !== 'skater' ? rows(DRIVING.filter((r) => !r[4] || (r[4] === kindOf() && !(input?.schemes?.() && input.scheme() !== 'thumb'))).map((r) => (input?.schemes?.() ? [r[0], input.scheme() === 'thumb' ? r[1] : DRIVING_STICK[r[0]] || r[1]] : [r[0], r[2], r[3]]))) : controlRows()}</table></div>` +
       (short ? '<p class="df-tag">Flips, spins and slides are taught one at a time under Tricks, where you can practise each.</p>' : '') +
       (tricksToo ? '<div class="df-row"><button type="button" class="df-btn" data-a="how-tricks">Tricks</button></div>' : ''));
   };
@@ -212,11 +217,12 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     `${up ? btn('restart', 'top', 'To the top') : btn('restart', 'again', 'Restart')}${teaches() ? btn('tricks', 'tricks', 'Tricks') : ''}${onSkater && kind === 'skater' && canSkater() ? btn('me', 'skater', 'Skater') : ''}${rideBtn()}${tidy ? onlineBtn() + nameBtn() : ''}${quitLabel ? btn('quit', 'out', quitLabel) : ''}</div>${settings({ wheels: true, settings: true })}`); };
   const finish = (r = {}) => { const best = recordBest(storage, bestKey(routeId), r); open('finish', sheet(r, best) +
       `<div class="df-foot"><button type="button" class="df-btn primary" data-a="restart">${esc(againLabel)}</button>${rideBtn()}<button type="button" class="df-btn" data-a="quit">${esc(quitLabel || 'Back to the street')}</button></div>`); };
+  const rewound = (r) => (r.rewinds === 1 ? '1 rewind' : `${r.rewinds} rewinds`);
   /* a result with everything there is to say about it */
   const sheet = (r, best) => {
     const next = nextRank(r.ranks, r.score || 0);
     const chase = r.failed ? '' : next ? `${next.need.toLocaleString('en-US')} more points for rank ${next.letter}` : r.ranks ? 'Top rank. Beat your best score.' : r.next || '';
-    const hill = modeId === GOAL_MODE && r.stats ? goalList(best.goals || recordGoals(storage, routeId, r)) : '';
+    const hill = modeId === GOAL_MODE && r.stats && !r.rewinds ? goalList(best.goals || recordGoals(storage, routeId, r)) : '';
     const stat = (label, value, isNew) => `<div class="df-stat"><span>${label}</span><b>${value}</b>${isNew ? '<em>New best</em>' : ''}</div>`;
     const tricks = (r.tricks || []).slice(-8).map((t) => `<li>${esc(t.name ?? t)}${t.points ? ` <b>${Math.round(t.points)}</b>` : ''}</li>`).join('');
     return `<h2 class="df-head">${esc(r.title || 'Finished')}</h2><div class="df-stats">` +
@@ -224,7 +230,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       (r.bestCombo ? stat('Best combo', Math.round(r.bestCombo).toLocaleString('en-US')) : '') +
       (r.rank != null ? stat('Rank', esc(r.rank)) : '') + (r.rows || []).map(([label, value]) => stat(esc(label), esc(value))).join('') + '</div>' +
       (tricks ? `<ul class="df-tricks">${tricks}</ul>` : '') +
-      (chase ? `<p class="df-chase">${esc(chase)}</p>` : '') + hill +
+      (r.rewinds ? `<p class="df-tag">With ${rewound(r)}, so it does not count as a best.</p>` : '') + (chase ? `<p class="df-chase">${esc(chase)}</p>` : '') + hill +
       `<p class="df-tag">Best: ${Math.round(best.score).toLocaleString('en-US')}${best.timeMs ? ` · ${formatTime(best.timeMs)}` : ''}</p>`;
   };
 
@@ -234,10 +240,10 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const replace = () => { const lost = onLost; endPassing(); lost?.(); };
   /* a line of news with one thing to do about it: { title, words, label }, or nothing without a label. stay: ms until it goes by itself. lost(): other news took its place before it was answered */
   const notice = (title, words, label, go, stay = 12000, lost = null) => { done.innerHTML = `<span><b>${esc(title)}</b><small>${esc(words)}</small></span>${label ? `<button type="button" class="df-again">${esc(label)}</button>` : ''}<button type="button" aria-label="Close">×</button>`; replace(); onAgain = go; onLost = lost; done.hidden = false; doneTimer = setTimeout(endPassing, stay); };
-  const keepBest = (r) => { const best = recordBest(storage, bestKey(routeId), r); return modeId === GOAL_MODE && r.stats ? { ...best, goals: recordGoals(storage, routeId, r) } : best; };
+  const keepBest = (r) => { const best = recordBest(storage, bestKey(routeId), r); return modeId === GOAL_MODE && r.stats && !r.rewinds ? { ...best, goals: recordGoals(storage, routeId, r) } : best; };
   const passing = (r, again, label, watch = null) => {
     const best = keepBest(r), full = onHold && (r.rows || r.stats) ? sheet(r, best) : '', next = nextRank(r.ranks, r.score || 0);
-    const facts = [r.timeMs > 0 ? formatTime(r.timeMs) : '', `${Math.round(r.score || 0).toLocaleString('en-US')} points`, best.newScore || best.newTime ? 'New best' : next && !r.failed ? `${next.need.toLocaleString('en-US')} more for ${next.letter}` : ''];
+    const facts = [r.timeMs > 0 ? formatTime(r.timeMs) : '', `${Math.round(r.score || 0).toLocaleString('en-US')} points`, r.rewinds ? rewound(r) : best.newScore || best.newTime ? 'New best' : next && !r.failed ? `${next.need.toLocaleString('en-US')} more for ${next.letter}` : ''];
     const line = `<b>${esc(r.title || 'Finished')}${r.rank != null ? `, rank ${esc(r.rank)}` : ''}${full ? ' <i aria-hidden="true">›</i>' : ''}</b><small>${facts.filter(Boolean).map(esc).join(' · ')}</small>`;
     done.innerHTML = `${full ? `<button type="button" class="df-more">${line}</button>` : `<span>${line}</span>`}${watch ? '<button type="button" class="df-again watch">Watch clip</button>' : ''}<button type="button" class="df-again">${esc(label)}</button><button type="button" aria-label="Close">×</button>`;
     replace(); onAgain = again; onWatch = watch; onMore = full ? () => { onHold(); open('result', `${full}<div class="df-foot">${btn('resume', 'resume', 'Resume', ' primary')}${btn('once-more', 'again', label)}</div>`); onceMore = again; } : null; done.hidden = false; doneTimer = setTimeout(endPassing, 12000);
@@ -269,8 +275,10 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'touch') { const all = Object.keys(input.schemes()); input.setScheme(all[(all.indexOf(input.scheme()) + 1) % all.length]); b.textContent = `Controls: ${input.schemes()[input.scheme()]}`; const table = el.querySelector('.df-help tbody'); if (table) table.innerHTML = controlRows(); return; }
     if (b.dataset.a === 'music') { audio.setMusicMuted(!audio.musicMuted()); b.textContent = `Music: ${audio.musicMuted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.musicMuted())); return; }
     if (b.dataset.a === 'me') { onSkater(pauseScreen); return; }
+    if (b.dataset.a === 'engine') { b.textContent = 'Starting again'; engine.set(engine.get() === 'new' ? 'old' : 'new'); return; }
     if (b.dataset.a === 'picture') { const all = ['auto', 'sharp', 'saver']; graphics.set(all[(all.indexOf(graphics.get()) + 1) % all.length]); b.textContent = `Picture: ${PICTURE[graphics.get()]}`; return; }
     if (b.dataset.a === 'fps') { fps.set(!fps.on()); b.textContent = `Frame rate: ${fps.on() ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(fps.on())); return; }
+    if (b.dataset.a === 'cam-follow') { const on = !camera.follow.get(); camera.follow.set(on); b.textContent = `New camera preview: ${on ? 'on' : 'off'}`; b.setAttribute('aria-pressed', on); return; }
     if (b.dataset.a === 'cam-reset') { camera.reset(); camera.feel?.reset(); for (const i of el.querySelectorAll('[data-tune^="cam-"]')) { const k = i.dataset.tune.slice(4); i.value = Math.round((k.startsWith('feel-') ? camera.feel.get()[k.slice(5)] : camera.get()[k]) * 100); } return; }
     if (b.dataset.a === 'online') { online.toggle(); refreshOnline(); return; }
     if (b.dataset.a === 'name') { openName(); return; }

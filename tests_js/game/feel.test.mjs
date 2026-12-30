@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FAST, FEEL, FEEL_MOST, LIKED, feelOf, nearing, paceAt, steepAt, trouble } from '../../site/v3/game/render/feel.js';
+import { STATE } from '../../site/v3/game/core/const.js';
 import { createMe } from '../../site/v3/game/open/me.js';
 
 let THREE = null;
@@ -108,10 +109,35 @@ test('looking ahead: the road begins it, his lean into the bend brings the rest,
   assert.ok(eye(mild, 0.6) > 2 * eye(mild, 0) && eye(mild, 0.6) < eye(hairpin, 0.6)); assert.ok(Math.abs(eye(hairpin, -0.6) - eye(hairpin, 0)) < 1e-6, 'leaning away takes nothing and adds nothing');
   assert.ok(Math.abs(eye(hairpin, 1, 0)) < 1e-6 && eye(hairpin, 1, 1) > eye(hairpin, 1)); assert.ok(eye({ ...hairpin, turn: -2.5, bear: -0.9 }, -0.6) < -0.2);
 });
+/** A skater at 12 m/s whose carve (-1 to 1) is `carve(t)`; the board comes round a moment after the lean. `each(t, eye, heading)` sees every frame. */
+function carveRide(carve, seconds, each, ahead = 0.5) { // with the preview on
+  const camera = new THREE.PerspectiveCamera(60, PHONE, 0.3, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0 }), s = { x: 0, y: 0, z: 0, h: 0, vx: 12, vz: 0, speed: 12, air: 0, state: 0, kind: 'skater', carve: 0 }; let rate = 0; cam.setFeel({ ahead }); cam.setFollow(true);
+  for (let i = -240; i < seconds * 60; i++) { const t = i / 60; s.carve = t < 0 ? 0 : carve(t); rate += (s.carve * 0.6 - rate) * (1 - Math.exp(-5 / 60)); s.h += rate / 60; s.vx = Math.cos(s.h) * 12; s.vz = Math.sin(s.h) * 12; s.x += s.vx / 60; s.z += s.vz / 60; cam.update(s, 1 / 60); if (i >= 0) { camera.updateMatrixWorld(); each(t, Math.atan2(Math.sin(cam.eye - s.h), Math.cos(cam.eye - s.h))); } }
+}
+test('looking ahead follows his turn: nothing before he turns, into it as he holds it, more the harder he leans, and little for weaving', { skip }, () => {
+  const held = (c, ahead) => { let early = 0, late = 0; carveRide((t) => (t < 2 ? 0 : c), 5, (t, eye) => { if (t < 2) early = Math.max(early, Math.abs(eye)); else late = eye; }, ahead); return [early, late]; };
+  const [before, hard] = held(0.8), [, soft] = held(0.3), [, left] = held(-0.8);
+  assert.ok(before < 1e-6, `${before}`); assert.ok(hard > 0.15 && soft > 0.02 && soft < 0.7 * hard && Math.abs(left + hard) < 0.02, `${soft} ${hard} ${left}`);
+  assert.ok(Math.abs(held(0.8, 0)[1]) < hard - 0.1 && held(0.8, 1)[1] > hard);
+  let weave = 0; carveRide((t) => 0.6 * Math.sin((t * 2 * Math.PI) / 1.6), 8, (t, eye) => { if (t > 2) weave = Math.max(weave, Math.abs(eye)); }); assert.ok(weave < 0.5 * hard, `${weave} against ${hard}`);
+});
 test('stepping off the board and on again in a turn does not jerk the picture', { skip }, () => {
   for (const aspect of [PHONE, 16 / 9]) for (const [turn, v] of [[0.6, 5], [0.9, 5], [-0.9, 5]]) {
     const worst = (steps, feel = {}) => { const camera = new THREE.PerspectiveCamera(60, aspect, 0.3, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0 }), s = { x: 0, y: 0, z: 0, h: 0, air: 0, state: 0, kind: 'skater', speed: v }, was = new THREE.Quaternion(); let most = 0; cam.setFeel(feel && { shake: 0, ...feel }); cam.setView(LIKED);
       for (let i = 0; i < 720; i++) { s.afoot = steps && i >= 300 && i < 480; s.h += turn / 60; s.vx = Math.cos(s.h) * v; s.vz = Math.sin(s.h) * v; s.x += s.vx / 60; s.z += s.vz / 60; cam.update(s, 1 / 60); if (i > 240) most = Math.max(most, was.angleTo(camera.quaternion) * 180 / Math.PI); was.copy(camera.quaternion); } return most; };
     assert.ok(worst(true) < worst(false) + 2, `${aspect} ${turn}: ${worst(true)} against ${worst(false)}`);
   }
+});
+test('the fast view goes down with his head in a tuck and up as he stands, not with each bob, not in a fall, and the plain view ignores it', { skip }, () => {
+  const height = (more, feel = {}, follow = true) => { const camera = new THREE.PerspectiveCamera(60, PHONE, 0.3, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0 }), s = { x: 0, y: 0, z: 0, h: 0, vx: 14, vz: 0, speed: 14, air: 0, state: 0, kind: 'skater' }; if (feel) cam.setFeel(feel); cam.setFollow(follow); for (let i = 0; i < 360; i++) { s.x += 14 / 60; Object.assign(s, more(i)); cam.update(s, 1 / 60); } return camera.position.y; };
+  const at = (head, o) => height(() => ({ head, ...o })), easy = at(FAST.head.usual), tuck = at(0.67), stand = at(1.63);
+  assert.ok(easy - tuck > 0.25 && easy - tuck < 0.5 && stand - easy > 0.12 && stand - easy < 0.3, `${tuck} ${easy} ${stand}`);
+  assert.ok(Math.abs(at(0.2, { state: STATE.BAIL }) - easy) < 0.01 && Math.abs(height((i) => ({ head: FAST.head.usual + 0.1 * Math.sin(i / 2) })) - easy) < 0.03);
+  /* pushing every 1.2 s: the head dips and rises with each stride, and the camera stays where it was; a tuck after the pushes is still followed */
+  const stride = (i) => (i % 72 < 36 ? { feetOff: true, head: 0.9 + 0.5 * Math.sin((i % 72) / 6) } : { feetOff: false, head: FAST.head.usual });
+  const swing = (() => { const camera = new THREE.PerspectiveCamera(60, PHONE, 0.3, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0 }), s = { x: 0, y: 0, z: 0, h: 0, vx: 10, vz: 0, speed: 10, air: 0, state: 0, kind: 'skater' }; cam.setFeel({}); cam.setFollow(true); let low = 1e9, high = -1e9; for (let i = 0; i < 720; i++) { s.x += 10 / 60; Object.assign(s, stride(i)); cam.update(s, 1 / 60); if (i > 360) { low = Math.min(low, camera.position.y); high = Math.max(high, camera.position.y); } } return high - low; })();
+  assert.ok(swing < 0.02, `bobs ${swing}`);
+  assert.ok(easy - height((i) => (i < 180 ? stride(i) : { feetOff: false, head: 0.67 })) > 0.25, 'the tuck after pushing');
+  assert.equal(height(() => ({ head: 0.67 }), null), height(() => ({}), null));
+  assert.equal(height(() => ({ head: 0.67 }), {}, false), height(() => ({}), {}, false), 'with the preview off the head is not asked');
 });

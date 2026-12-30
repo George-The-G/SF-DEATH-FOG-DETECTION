@@ -2,7 +2,7 @@
      key      as in the table of descriptions (site/v3/game/open/effects.js)
      usual    from where to where people really set it; the slider's ends are tried as well
      real     what riders and makers say more of it does: { measure: +1 more, -1 less }. For a list: [the choice, against this one, { ... }]. Sources in README.md; `guess` marks what is our own reasoning */
-import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, freshBuild, shortest, setDeck, setAngle, withHeight, heightOf } from '../../site/v3/game/skater/workshop.js';
+import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, freshBuild, lipped, shortest, setDeck, setAngle, withHeight, heightOf } from '../../site/v3/game/skater/workshop.js';
 import { TABS } from '../../site/v3/game/open/gear.js';
 
 /* what no ride knows yet [GUESS: the range makers sell] */
@@ -40,7 +40,7 @@ export function settings({ fine = 0, all = false } = {}) { // fine: so many even
   const truck = (group, list) => { for (const f of live(list)) { const put = (ends) => (b, q) => { for (const e of ends) if (f.key === 'height') b[e].bpa = withHeight(b[e], cut(heightOf(b[e]) + q.v, f)); else if (f.key === 'angle') setAngle(b[e], val(b[e], f, q)); else b[e][f.key] = val(b[e], f, q); }; add(`${group}.${f.key}`, f, { both: put(ENDS), front: put(['front']), rear: put(['rear']) }); } };
   truck('truck', TRUCK); truck('measure', MEASURES); truck('stack', STACK);
   for (const f of live(BUSHING)) { const put = (ends, sides) => (b, q) => { for (const e of ends) for (const s of sides) b[e][s][f.key] = val(b[e][s], f, q); }; add(`bushing.${f.key}`, f, { both: put(ENDS, SIDES), front: put(['front'], SIDES), rear: put(['rear'], SIDES), bs: put(ENDS, ['bs']), rs: put(ENDS, ['rs']) }); }
-  for (const f of live(WHEELS)) add(`wheels.${f.key}`, f, { '': (b, q) => { b.wheels[f.key] = q.v; } });
+  for (const f of live(WHEELS)) add(`wheels.${f.key}`, f, { '': (b, q) => { const w = b.wheels, rim = w.width - w.patch; w[f.key] = q.v; if (f.key === 'lip') Object.assign(w, lipped(w)); if (f.key === 'patch') w.width = Math.min(WHEELS.find((o) => o.key === 'width').max, w.patch + rim); if (f.key === 'width') w.width = Math.max(w.width, w.patch); } }); // as the page does it (open/bench.js `along`): other lips are another edge, a wider patch a wider wheel
   out.push({ key: 'weight', name: 'Your weight', unit: 'lb', ways: [{ way: '', at: [90, 140, 200, 260, 350].map((v) => ({ v, usual: v >= 140 && v <= 260, setup: (base) => ({ ...copy(base), lb: v }) })) }] });
   /* the skater page. Rows that belong to a board of the sliders are tried on one */
   for (const r of TABS.flatMap((t) => t.rows)) {
