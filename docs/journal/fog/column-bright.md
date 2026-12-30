@@ -1,15 +1,15 @@
 ---
 id: column-bright
 name: Bright overcast
-where: On a branch, not on beta
+where: Beta; the live page keeps column-glide
 date: 2026-12-30
-status: open
+status: keep
 how: The beta clouds, with the underside lit as bright next to the street as in real photos by day, and thicker and thinner parts showing from below. It also turns the brown afternoon overcast gray.
 good: The difference shows at a glance. On the street the sky is about 8 times as bright as the ground, 4 times before; most real photos have 5 to 10. From above the clouds look nearly the same.
 bad: Under very low cloud, as in rain, the sky is bright but still plain, with hardly any patches.
 score: Not timed. A few more sums for each step through the cloud, seen from below.
-looks: Not judged by George yet.
-decision: Open. George asked on 2026-12-30 for pictures that are noticeably better, or to drop the cloud work.
+looks: George saw before and after pictures beside real photos.
+decision: 2026-12-30, by George after the pictures: put it on beta.
 ---
 
 # Bright overcast
@@ -27,4 +27,6 @@ decision: Open. George asked on 2026-12-30 for pictures that are noticeably bett
 
 **How.** `bright` in `site/v3/skydeck.js` (`lightIn`) raises the light by day in the lower half of a cloud. `belly` and `under` make the patches, `close` takes the brown out.
 
-**Checked** in a software renderer with one recorded winter day. Not checked: a real phone, WebGPU, sunset, summer fog.
+The brightening fades out as the sun gets low; at sunset it only made the red stronger.
+
+**Checked** in a software renderer: one recorded winter day in San Francisco (day, sunset, night), and Old San Marcos Road with broken clouds and rain, with WebGPU too. Not checked: a real phone, summer fog, speed.

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { start } from './play.js';
 import { buildPlayUrl } from '../game/tracks/registry.js';
-import { DAYS, madeUp, seaTop } from '../clouds/madeup.js';
+import { DAYS, madeUp } from '../clouds/madeup.js';
 import { mapCamera } from './camera.js';
 import { routeOf } from './road.js';
 import { go } from './go.js';
@@ -25,10 +25,9 @@ export async function levelGround(app, q, isTouch, name = 'clouds') {
     { id: 'wide', name: 'Everything around', p: [mid[0] + 9000, 6500, mid[2] + 9000], t: [mid[0], 600, mid[2]] },
   ];
   const day0 = new Date(); day0.setHours(0, 0, 0, 0); let ms = Date.now(), playing = false, speed = 0, last = performance.now(), day = DAYS[q.get('day')] ? q.get('day') : 'now';
-  const ys = Array.from({ length: 41 }, (_, i) => at(i / 40)[1]), high = Math.max(...ys), low = Math.min(...ys); let sea = +q.get('sea') || Math.round(seaTop(high, low)); // how high the fog of the made-up sea of fog reaches (m), first as in the game
-  const real = clouds.source, choose = (d) => { day = d; clouds.swap(d === 'now' ? real : madeUp(d, { ...clouds.place, sea })); };
+  const real = clouds.source, choose = (d) => { day = d; clouds.swap(d === 'now' ? real : madeUp(d, clouds.place)); };
   const host = {
-    THREE, scene: app.scene, camera: eye, controls, renderer, EX: 1, isTouch, q, fog: clouds.fog, fogCtx: clouds.ctx, cloud: clouds.id, heightAt: up, views, level: name === 'world' ? q.get('track') : null, start: { A: clouds.id, B: 'column-hills' },
+    THREE, scene: app.scene, camera: eye, controls, renderer, EX: 1, isTouch, q, fog: clouds.fog, fogCtx: clouds.ctx, cloud: clouds.id, heightAt: up, views, level: name === 'world' ? q.get('track') : null, start: { A: clouds.id, B: 'column-even' },
     invalidate() {}, setPlaying: (v) => { playing = v; }, setSpeed: (i) => { speed = i; }, get hour() { return (ms - day0) / HOUR; }, set hour(h) { ms = +day0 + h * HOUR; },
     fly: look.fly, route: run.id, ground: app.ground,
     ride(id) { go(buildPlayUrl({ id }, { routeId: run.id, beta: true, from: '' }).split('?')[1]); },
@@ -36,12 +35,11 @@ export async function levelGround(app, q, isTouch, name = 'clouds') {
       const sheet = app.scene.getObjectByName('haze-band')?.userData.setFlat, lap = app.scene.getObjectByName('terrain-far')?.material.uniforms.uLap, on = lap?.value; // game/render/sky.js, game/render/city.js LAP
       const tick = (text, set) => { const box1 = document.createElement('input'), label = document.createElement('label'); box1.type = 'checkbox'; box1.checked = true; label.style.display = 'block'; box1.onchange = () => { set(box1.checked); host.invalidate(); }; label.append(box1, ` ${text}`); box.append(label); };
       const h2 = document.createElement('h3'); h2.textContent = 'White line'; box.append(h2); if (sheet) tick('Haze grows with distance (off: the flat sheet)', (v) => sheet(!v)); if (lap) tick('Close the cracks at the edge of the fine ground', (v) => { lap.value = v ? on : 0; });
-      const day1 = document.createElement('select'), hour = document.createElement('input'), top1 = document.createElement('input'), told = document.createElement('p'), said = document.createElement('p'), h = document.createElement('h3'); h.textContent = 'Weather and hour';
+      const day1 = document.createElement('select'), hour = document.createElement('input'), said = document.createElement('p'), h = document.createElement('h3'); h.textContent = 'Weather and hour';
       for (const [id, name] of [['now', 'The real forecast'], ...Object.entries(DAYS).map(([k, d]) => [k, `Made up: ${d.name.toLowerCase()}`])]) day1.append(new Option(name, id, false, id === day));
-      day1.setAttribute('aria-label', 'Weather'); const tell = () => { told.textContent = `Fog up to ${Math.round(sea)} m, the road goes from ${Math.round(high)} down to ${Math.round(low)} m`; told.hidden = top1.hidden = day !== 'sea'; }; day1.onchange = () => { choose(day1.value); tell(); };
-      Object.assign(top1, { type: 'range', min: 60, max: Math.max(Math.round(high) + 100, sea), step: 10, value: sea, oninput: () => { sea = +top1.value; tell(); }, onchange: () => choose(day) }); top1.style.width = '100%'; top1.setAttribute('aria-label', 'How high the fog reaches'); tell();
+      day1.setAttribute('aria-label', 'Weather'); day1.onchange = () => choose(day1.value);
       hour.type = 'range'; hour.min = 0; hour.max = 24; hour.step = .25; hour.value = host.hour; hour.style.width = '100%'; hour.setAttribute('aria-label', 'Hour of the day');
-      const say = () => { said.textContent = `${new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, your clock`; }; hour.oninput = () => { host.hour = +hour.value; say(); }; say(); box.append(h, day1, told, top1, hour, said);
+      const say = () => { said.textContent = `${new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, your clock`; }; hour.oninput = () => { host.hour = +hour.value; say(); }; say(); box.append(h, day1, hour, said);
     },
   };
   app.fly((cam) => { // each frame, once the game has placed its own camera

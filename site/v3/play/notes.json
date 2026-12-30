@@ -15,15 +15,15 @@
   },
   "column-bright": {
    "name": "Bright overcast",
-   "where": "On a branch, not on beta",
+   "where": "Beta; the live page keeps column-glide",
    "date": "2026-12-30",
-   "status": "open",
+   "status": "keep",
    "how": "The beta clouds, with the underside lit as bright next to the street as in real photos by day, and thicker and thinner parts showing from below. It also turns the brown afternoon overcast gray.",
    "good": "The difference shows at a glance. On the street the sky is about 8 times as bright as the ground, 4 times before; most real photos have 5 to 10. From above the clouds look nearly the same.",
    "bad": "Under very low cloud, as in rain, the sky is bright but still plain, with hardly any patches.",
    "score": "Not timed. A few more sums for each step through the cloud, seen from below.",
-   "looks": "Not judged by George yet.",
-   "decision": "Open. George asked on 2026-12-30 for pictures that are noticeably better, or to drop the cloud work.",
+   "looks": "George saw before and after pictures beside real photos.",
+   "decision": "2026-12-30, by George after the pictures: put it on beta.",
    "file": "docs/journal/fog/column-bright.md"
   },
   "column-even": {
@@ -64,19 +64,6 @@
    "looks": "Not picked. George chose the same with smooth motion (2026-12-25).",
    "decision": "2026-12-25: stays in the playground.",
    "file": "docs/journal/fog/column-haze.md"
-  },
-  "column-hills": {
-   "name": "Fog that runs over the hills",
-   "where": "In the clouds playground, not on beta",
-   "date": "2026-12-30",
-   "status": "open",
-   "how": "Low cloud is treated as heavy air on the real ground. It climbs the canyons, pours through the low gaps and dries up behind the crest. It only shows fog the weather has. In San Francisco the wind simulation says where fog is, and this adds what runs out of it.",
-   "good": "From the road, fog slides over the next crest. In San Francisco it pours past both sides of Twin Peaks. It moves with the wind.",
-   "bad": "Seen from above, fog in a canyon can look like one round blob. Power lines in front of it get a jagged edge.",
-   "score": "Not timed on a phone yet. The clouds are drawn on every frame, as with smooth motion.",
-   "looks": "Not judged by George yet. He asked for it on 2026-12-30 (finger wisps over the next crest, also in San Francisco).",
-   "decision": "2026-12-30: George chose to see it in the clouds playground before beta.",
-   "file": "docs/journal/fog/column-hills.md"
   },
   "column-next": {
    "name": "Beta clouds, improved",

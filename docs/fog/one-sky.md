@@ -59,18 +59,6 @@ While only the camera moves it is 15 against 5 plus a full-screen repair pass 60
 
 The fog menu on beta has two settings: how far you see through the clouds (100 % = as measured) and quality. The old ones shaped a cloud that is no longer drawn, or made the measured one less true.
 
-## Fog that runs over the hills (`clouds/spill.js`, a trial: `?beta=1&clouds=column-hills`, or the clouds playground)
-George, 2026-12-30: be above the clouds at Old San Marcos Road, or level with them and see fingers come over the next hill crest; it must be generic and work in San Francisco, steered by the wind simulation.
-
-- **What it is**: a low cloud is treated as heavy air on the real ground. A window of 384 x 384 cells of 16 m follows the camera; each cell keeps a depth, a speed and how much dry air has mixed in. It climbs canyons, pours
-  through the low gaps and dries up on the far side. Two steps a second, blended in between; the first 800 steps run over some pictures and the fog then grows in.
-- **Where the fog comes from**: only from the weather. On a level that is the forecast's cloud and wind. In San Francisco the wind simulation's fog volume says where fog is; there it is drawn as before, and the flow
-  adds only what runs out of it. Clouds above every hill in the window cost nothing.
-- **How it is drawn**: by the same march as the deck (`SPILL_MARCH`, `laid()` in `skydeck.js`): each column has its own lower edge and top. For every other entry of the registry the shader is letter for letter the one before.
-- **Needs**: `landAt(x, z)` in metres and `landVersion()` in the context the clouds are made with. Plain fragment shaders, so today's renderer, WebGPU and its fallback all draw it.
-- **Cost on a phone**: `index.html?beta=1&bench=ride&ways=hills`; not timed yet. The clouds are drawn on every frame while it moves.
-- **Traps**: the time step must stay at .5 s (checkerboard at fast wind above that); more drying than `.35` empties every canyon; the search for the cloud's top must skip empty columns quickly (`above`), otherwise stripes at eye level.
-
 ## The ground under it
 `site/v3/macro.js` draws the land and sea out to about 60 km (400 m cells). A strip of 1 km round the city's map, the apron, goes over from the map's own edge to the wide terrain, so there is one surface
 everywhere and no overlap. Both use the water of `city/water.js` with the same time of day and the same clock for the ripples, set for every picture. The shore between the 400 m cells is drawn from a

@@ -91,10 +91,6 @@ test('the test of the moving fog: one page with WebGPU and the fog on; every oth
   const pages = (w) => waysOf(new URLSearchParams(`ways=${w}`)).map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.deepEqual(pages('air').map((u) => [u.get('gpu'), u.get('air'), u.get('cost'), u.get('bare')]), [['1', '1', '1', '1']]);
   for (const w of ['1', 'cost', 'parts', 'corners']) for (const u of pages(w)) assert.equal(u.get('air'), u.get('gpu') !== '0' ? '0' : null);
 });
-test('the test of the fog on the hills: a sea of fog on Old San Marcos Road, both renderers; no other test turns it on', () => {
-  const pages = (w) => waysOf(new URLSearchParams(`ways=${w}`)).map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.deepEqual(pages('hills').map((u) => [u.get('gpu'), u.get('track'), u.get('clouds'), u.get('hills'), u.get('cost'), u.get('bare')]), [['1', 'old-san-marcos', 'column-hills', '1', '1', null], ['0', 'old-san-marcos', 'column-hills', '1', '1', null]]);
-  for (const w of ['1', 'cost', 'parts', 'corners', 'air']) for (const u of pages(w)) assert.equal(u.get('clouds') || u.get('hills'), null);
-});
 let T3 = null; for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) try { T3 = await import(p); break; } catch { /* not installed */ }
 test('building parts are sorted: in the picture, too small, outside; every part keeps its own numbers', { skip: !T3 && 'three is not installed (set THREE_PATH)' }, () => {
   const cam = new T3.PerspectiveCamera(60, .5, .3, 12000), scene = new T3.Scene(), g = new T3.BufferGeometry(), at = [[0, 0, 5300], [0, 0, -4000], [0, 0, 4900], [900, 0, 4900], [5, 0, 4800]], m = new T3.InstancedMesh(g, new T3.MeshBasicMaterial(), 5), M = new T3.Matrix4();

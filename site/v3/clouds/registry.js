@@ -8,7 +8,8 @@
    near: 'clear' = near the street the air is as clear as measured and the clouds stay overhead; near: 'weather' = the same with a haze as thick as the humidity and the rain make it (city/weather.js sightKm); without either the view there ends in haze after 1 to 2 km in any weather, and the clouds are hidden unless there is fog on the ground (city/oneworld.js). */
 import { createFogVol } from '../fog2.js';
 
-export const DEFAULT = { live: 'column-glide', beta: 'column-glide' };
+const BRIGHT = { close: 1, belly: .8, under: 1, bright: 1.4 }; // what sets column-bright apart: the settings `own`, which the playground puts back on top of the usual ones
+export const DEFAULT = { live: 'column-glide', beta: 'column-bright' };
 
 const LIGHT = [
   ['Light'],
@@ -52,19 +53,11 @@ export const CLOUDS = [
     create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, starts: .25, spread: ctx.isTouch ? 3 : 2 }, soft: true, tech }),
   },
   {
-    id: 'column-hills', name: 'Fog that runs over the hills', density: 1, near: 'weather', // needs ctx.landAt (spill.js); without it the same as column-glide
-    controls: [['Fog on the hills'], ['hillFar', 'How far it runs', 'range', 0.4, 2.5, 0.1, 'How long it lasts on the far side of a crest before the dry air eats it'], ['hillWisp', 'Threads', 'range', 0, 2, 0.1, 'How much thin fog tears into threads along the flow'], ['hillBulge', 'Billows', 'range', 0, 1.6, 0.1, 'How deep the hollows between the billows are'],
-      ['Speed'], SPREAD, ...COLUMN.slice(3)],
-    presets: { phone: { tier: 1, spread: 3, hillFar: 1, hillWisp: 1, hillBulge: 1 }, strong: { tier: 3, spread: 2, hillFar: 1, hillWisp: 1, hillBulge: 1 } },
-    load: () => Promise.all([import('./steady.js'), import('./spill.js')]).then(([m, spill]) => ({ steady: m.steady, spill })),
-    create: (ctx, { steady, spill }) => createFogVol({ ...ctx, params: { ...ctx.params, starts: .25, spread: ctx.isTouch ? 3 : 2 }, soft: true, tech: steady, spill }),
-  },
-  {
-    id: 'column-bright', name: 'Bright overcast', density: 1, near: 'weather',
+    id: 'column-bright', name: 'Bright overcast', density: 1, near: 'weather', own: BRIGHT,
     controls: [['Speed'], SPREAD, ...COLUMN.slice(3), ['Overcast from below'], ['bright', 'Brightness', 'range', 0, 3, 0.1, 'How bright the underside of the clouds is by day'], ['belly', 'Patches underneath', 'range', 0, 1.5, 0.05, 'How much thick and thin parts show from below']],
-    presets: { phone: { tier: 1, spread: 3, close: 1, belly: .8, under: 1, bright: 1.4 }, strong: { tier: 3, spread: 2, close: 1, belly: .8, under: 1, bright: 1.4 } },
+    presets: { phone: { tier: 1, spread: 3, ...BRIGHT }, strong: { tier: 3, spread: 2, ...BRIGHT } },
     load: () => import('./steady.js').then((m) => m.steady),
-    create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, starts: .25, spread: ctx.isTouch ? 3 : 2, close: 1, belly: .8, under: 1, bright: 1.4 }, soft: true, tech }),
+    create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, starts: .25, spread: ctx.isTouch ? 3 : 2, ...BRIGHT }, soft: true, tech }),
   },
   {
     id: 'column-next', name: 'Beta clouds, improved', density: 1, near: 'weather',
