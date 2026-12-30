@@ -95,6 +95,10 @@ Rough road, wheels, trucks, bushings, deck and weights in one ride (2026-12-30),
 - **Got worse:** a light rider (140 lb) riding switch on the no kick board loses his balance for 0.2 s in about 6 % of hard slides, 2.4 % before (500 slides, two seeds; found in the review of PR 472). It comes from the truck table; at 200 and 350 lb nothing clear changes.
 - **Added weights** need nothing more against rough road. The 15 % less shaking of `tools/gear-lab/MASS.md` is for a stutter above about 60 Hz; the short bumps here come at 22 to 58 Hz at 22 mph, where a heavier board moves the same.
 
+### Flex along the length
+
+`deck.flex`, own boards, since 2026-12-31: mm that 200 lb in the middle press the deck down. The softest deck of the bench (plain maple, seven plies) gives about 2 mm under his feet, so a carving deck of thin bamboo and glass could not be set at all. From 0 to 45 mm, mean of three boards: a slow turn 2.43 to 2.07 m, one begun at 18 mph 10.3 to 9.2 m, shimmy on bad pavement 9.4 to 12.3 degrees per second, wobble 78 to 75 mph (double kick 60 to 55). On the double kick at 13 mph his middle rises 0.8 cm in linked carves on a stiff deck, 4.2 on one of 40 mm. How far real decks give, how firm riders hold their knees on them and how much they play along are guesses.
+
 ### Speed wobble
 
 Until 2026-12-30 firm ankles (`CALM` in `board_sim.js`) hid what gear does here. On own boards they now firm up less, but sooner, while the board rolls, so the settings riders name show, the way they say it: a steep rear truck, sharper edges, livelier bushings, a front foot further back and more weight wobble sooner; a steeper front truck and round lips later. On the double kick, mph at which a nudge begins to grow: as it comes 60, both trucks 8 degrees flatter or steeper 70 or 50, only the rear one 73 or 48, front foot 0 or 4 in back 63 or 55, rider 140, 200, 260 lb 68, 60, 58.

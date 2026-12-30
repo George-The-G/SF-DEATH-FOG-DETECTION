@@ -16,6 +16,7 @@
 import { PI, sin, cos, atan, clamp } from '../core/dmath.js';
 import { persistence } from '../sim/body.js';
 import { G, RHO_AIR } from './board_sim.js';
+import { FLEX } from './deck_ride.js';
 import { ARMS, swapArms, freshArms, wantArms, stepArms, armTarget } from './arms.js';
 
 const DT = 1 / 60;
@@ -351,7 +352,9 @@ export function createBiomech(opts = {}) {
     pushAx: 0,
   };
 
+  const flex = { z: 0, v: 0 }; // m his feet have pressed a flexy deck down, and how fast (springOf in deck_ride.js). player2.js saves it with the board it belongs to
   function reset(hCom = 0.78) {
+    flex.z = flex.v = 0;
     Object.assign(s, fresh());
     s.hCom = clamp(hCom, RIDER_BODY.hMin, RIDER_BODY.hMax);
     s.legForceN = cfg.mass * G;
@@ -402,8 +405,10 @@ export function createBiomech(opts = {}) {
     // Normal tucking/standing keeps wheels planted (>= 0.78 g); ONLY active kickIn drops normal load down to ~0.32-0.48 g!
     const hDesBase = RIDER_BODY.hMin + heightIn * (RIDER_BODY.hMax - RIDER_BODY.hMin);
     const unweightDip = clamp(kickIn * 0.20 + kickRise * 0.22, 0, 0.28) * (1 - 0.65 * sliding);
-    const hDes = clamp(hDesBase - unweightDip, RIDER_BODY.hMin, RIDER_BODY.hMax);
-    const loose = env.loose || 0, wnV = (8.0 + 7.0 * kickIn) * (1 - 0.5 * loose); // loose: 0..1, over a bump he lets his knees go: they take it up, and he comes down behind it instead of being pushed off
+    const spring = hw.ride ? hw.ride.spring : null, firm = spring ? clamp(m * G / spring.k / FLEX.full, 0, 1) * (1 - kickIn) * (1 - sliding * clamp((absSlide - 0.17) / 0.2, 0, 1)) : 0; // on a deck that gives he lets the deck work, not his knees
+    const play = firm * FLEX.work * clamp(Math.abs(bs.latA || 0) / FLEX.hard, 0, 1) * clamp((FLEX.until[1] - sp) / (FLEX.until[1] - FLEX.until[0]), 0, 1);
+    const hDes = clamp(hDesBase - unweightDip - play, RIDER_BODY.hMin, RIDER_BODY.hMax);
+    const loose = env.loose || 0, wnV = (8.0 + 7.0 * kickIn) * (1 - 0.5 * loose) * (1 + (FLEX.legs - 1) * firm); // loose: 0..1, over a bump he lets his knees go: they take it up, and he comes down behind it instead of being pushed off
     let kLegs = 1, cLegs = 1, kWaist = 1, cWaist = 1, kArms = 1, cArms = 1;
     if (CHEST.on) {
       const to = intent.tense;
@@ -412,7 +417,7 @@ export function createBiomech(opts = {}) {
       braceAt(feel, styleOn(1, cfg.damp), s.tenseWaist); kWaist = feel[0]; cWaist = feel[1]; braceAt(feel, styleOn(2, cfg.damp), s.tenseArms); kArms = feel[0]; cArms = feel[1];
     }
     s.roadG = CHEST.on ? s.roadG + (gEff - s.roadG) * TENSE.used : gEff; const gLegs = CHEST.on ? s.roadG + (gEff - s.roadG) * clamp(TENSE.road * kLegs, 0.2, 1) : gEff; // what his legs hold up: a bump comes before he has answered it
-    let azCmd = wnV * wnV * kLegs * (hDes - s.hCom) - (2 * 0.88 * wnV) * cLegs * s.hComV;
+    let azCmd = wnV * wnV * kLegs * (hDes - s.hCom) - (2 * 0.88 * wnV) * (1 - (1 - FLEX.calm) * firm) * cLegs * s.hComV;
     // The kick: he pulls his knees up and is light (feet stay on the board). He drops only as fast as he can still stop gently above his lowest crouch: `stop` is what that takes.
     // Afterwards he stays low and light until the board has come round. Catching himself hard pressed the wheels with 1.6 times his weight: they gripped, threw him out of the turn, and the light tail whipped round past him. This holds too when the light wheels already slip.
     const stop = s.hComV < 0 ? s.hComV * s.hComV / (2 * Math.max(0.01, s.hCom - RIDER_BODY.hMin)) : 0, comes = intent.wish && !kickIn && absSlide < 0.7;
@@ -454,6 +459,11 @@ export function createBiomech(opts = {}) {
     const legTop = LEGS.most / RIDER_BODY.fLegIso * (LEGS.squat + (1 - LEGS.squat) * clamp((s.hCom - RIDER_BODY.hMin) / 0.3, 0, 1));
     const both = hillLegForce(fLegCmd, s.hComV, str, massScale), oneMost = hillLegForce(9e9, s.hComV, str * legTop, massScale);
     s.legF0 = Math.min(both * s.share, oneMost); s.legF1 = Math.min(both * (1 - s.share), oneMost);
+    if (spring) { // The deck sinks by what his legs press it with along his lean, and his legs give way as it comes back. Solved for the end of the tick, or so light a thing between his feet and the road would shake.
+      const F = s.legF0 + s.legF1, a = (m * (bs.latA || 0)) / Math.max(50, F), slant = Math.sqrt(1 + clamp(a * a, 0, 1.5)), D = m * 2 * 0.88 * wnV * (1 - (1 - FLEX.calm) * firm) * cLegs * slant, c = 2 * FLEX.loss * Math.sqrt(spring.k * m);
+      const v = clamp((F * slant + D * flex.v - spring.k * flex.z) / (c + D + spring.k * DT), -1.5, 1.5), z = Math.max(0, flex.z + v * DT), by = z > 0 ? clamp((spring.k * z + c * v) / slant / Math.max(1, F), 0, 2.5) : 0;
+      s.hComV += v - flex.v; flex.v = v; flex.z = z; hw.ride.bent = z; s.legF0 *= by; s.legF1 *= by;
+    } else flex.z = flex.v = 0;
     const fLeg = s.legF0 + s.legF1;
     s.legForceN = fLeg;
     const azActual = (fLeg + s.gloveLoad) / m - gEff - swung;
@@ -867,6 +877,7 @@ export function createBiomech(opts = {}) {
 
   return {
     s,
+    flex,
     cfg,
     reset,
     step,

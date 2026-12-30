@@ -12,7 +12,7 @@ const HAS = { 'deck.rockAt': { rocker: 10 }, 'deck.rockF': { rocker: 10 }, 'deck
 const USUAL = {
   'weights.lb': [1, 4], 'weights.behind': [4, 14], 'weights.below': [10, 50],
   ...UNRIDDEN,
-  'deck.length': [35, 41], 'deck.width': [8, 10], 'deck.wb': [17, 26], 'deck.micro': [0, 10], 'deck.flush': [0, 5], 'deck.stiff': [0, 95], 'deck.footF': [0, 4], 'deck.footR': [0, 4],
+  'deck.length': [35, 41], 'deck.width': [8, 10], 'deck.wb': [17, 26], 'deck.micro': [0, 10], 'deck.flush': [0, 5], 'deck.stiff': [0, 95], 'deck.flex': [0, 45], 'deck.footF': [0, 4], 'deck.footR': [0, 4],
   'truck.angle': [-8, 8], 'truck.height': [-10, 10], 'truck.rake': [0, 12], 'truck.hanger': [105, 180], 'truck.riser': [0, 3],
   'measure.offset': [0, 15], 'measure.kpb': [24, 40], 'measure.bpa': [15, 30], 'measure.gap': [4, 11], 'measure.kpo': [-3, 7], 'stack.nut': [0, 10],
   'bushing.duro': [-8, 8], 'bushing.dia': [22, 26.5], 'bushing.reb': [35, 85], 'wheels.dia': [65, 80], 'wheels.patch': [36, 65], 'wheels.duro': [75, 86], 'wheels.core': [-60, 100], 'wheels.reb': [55, 90],
@@ -20,7 +20,7 @@ const USUAL = {
 /* these are moved by so much from where the board has them, so that front and back keep their difference */
 const BY = new Set(['truck.angle', 'truck.height', 'bushing.duro']);
 const REAL = {
-  'deck.width': { slowLeanDeg: 1, midLeanDeg: 1 }, 'deck.wb': { slowRadiusM: 1, midRadiusM: 1, wobbleMph: 1 }, 'deck.stiff': { midInMs: -1 },
+  'deck.width': { slowLeanDeg: 1, midLeanDeg: 1 }, 'deck.wb': { slowRadiusM: 1, midRadiusM: 1, wobbleMph: 1 }, 'deck.stiff': { midInMs: -1 }, 'deck.flex': { midRadiusM: -1, shimmyDeg: 1, wobbleMph: -1 },
   'truck.angle': { slowRadiusM: -1, midRadiusM: -1, wobbleMph: -1 }, 'truck.height': { slowRadiusM: -1, midRadiusM: -1, wobbleMph: -1 }, 'truck.rake': { slowRadiusM: -1 }, 'truck.hanger': { midInMs: 1, gripG: -1, wobbleMph: 1 }, 'truck.riser': { slowRadiusM: -1, wobbleMph: -1 },
   'stack.nut': { slowLeanDeg: -1 }, 'bushing.duro': { slowLeanDeg: -1, wobbleMph: 1 }, 'bushing.dia': { slowLeanDeg: -1 }, 'bushing.reb': { midUprightMs: -1 },
   'bushing.shape': ['barrel', 'cone', { slowLeanDeg: -1 }], 'bushing.washer': ['cup', 'small_flat', { slowLeanDeg: -1 }], 'measure.seat': ['flat', 'cb', { slowLeanDeg: 1 }],
