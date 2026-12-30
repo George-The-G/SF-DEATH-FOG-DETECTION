@@ -174,7 +174,7 @@ export function soundOwn(a) {
     The usual wheel of its size has the core below and is as wide as its contact and lips make it, so a wheel left alone rides as before [ASSUMED, not measured]. */
 const CORE = { coreDia: 34, coreW: 28 };
 export function wheelShape(w) {
-  const wide = Math.max(w.width, w.patch), usual = lipped(w).width, ring = (core) => Math.max(5, (w.dia - core) / 2), deep = ring(w.coreDia) / ring(CORE.coreDia), core = Math.min(w.coreW, wide - 2), vol = (d, c, l) => (d * d - Math.min(d - 10, c) ** 2) * l;
+  const wide = Math.max(w.width, w.patch), usual = lipped(w).width, ring = (core) => Math.max(5, (w.dia - core) / 2), deep = ring(w.coreDia) / ring(CORE.coreDia), core = Math.min(w.coreW, wide - 2), vol = (d, c, l) => { const inner = Math.min(d - 10, c); return (d * d - inner * inner) * l; };
   return { centerOut: (core + w.core / 100 * (wide - core)) / 2 * MM, deep, flex: deep * (usual + CORE.coreW) / (wide + core), lipR: w.lipR, heavy: vol(w.dia, w.coreDia, wide) / vol(w.dia, CORE.coreDia, usual) };
 }
 /** The board as hardware.js mounts it. Weights of the parts come from their size, fitted to the ready-made ones. */
