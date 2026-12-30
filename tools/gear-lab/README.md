@@ -30,6 +30,7 @@ node tools/gear-lab/calibrate.mjs                       where the three calibrat
 | `moving_lab.mjs` | Every setting, the drawn ones too, through linked carves, bumps under one wheel and a shake, as small swings of the board in `wobble.mjs`. Bushings and wheels in their quick forms. What it found beside the game: `tools/gear-test/README.md`, "While things change" | |
 | `against_live.mjs` | The bench beside the game as it rides today: the same boards and rides, read from a file `tools/gear-test` saved | |
 | `live_wheels.mjs` | The wheel table the live game rides on: makes it, writes the game's copy, shows wheels by the game's rules and as ridden, and rides the far ends | |
+| `live_trucks.mjs` | The solved bushings the live game puts its trucks together from: writes the game's copy, shows what each setting does | |
 | `reference.mjs` | Wheels George knows, with makers' sizes, and his reports as checks | Makers' pages, George |
 | `table.mjs` | The shared form of every result table, and its reader | |
 
@@ -555,6 +556,45 @@ Hardness from 75A to 86A takes 20 % off the limit by the rules and 26 % as ridde
 
 **Not known.** Neither the rules' sizes nor the bench's are measured on a real wheel; the bench's size for rebound is George's report fed back through one fitted number (`perLoss`). 0.5 is a middle between two unmeasured sizes, not a finding. What would settle it: the highest sideways g carved without a slide on the race board in the recorded runs (the game says 1.05, now 0.98; the bench's whole board 0.8 with 0.1 g of doubt), MEASURE.md for rebound and wheel stiffness, and George's own feel on beta between a lively and a dead wheel of one hardness. The skater was trained on the rules' wheels; a later training on the table's would let the share rise.
 
+## The truck table the game rides on
+
+```
+node tools/gear-lab/live_trucks.mjs game                 writes the game's copy of the solved bushings, site/v3/game/skater/bench_trucks_table.js
+node tools/gear-lab/live_trucks.mjs show [single] [200]  what each truck and bushing setting does to that board's trucks under a rider of that weight (lb)
+```
+
+The game does not read finished trucks but the solved bushings themselves, and puts each truck together when a board is mounted (`site/v3/game/skater/bench_trucks.js`, `benchMount` in `hardware.js`, 0.1 ms a truck). Only boards from the workshop use it; ready-made boards, which the skater was trained on, ride bit for bit as before.
+
+**What is taken.**
+
+| | What it is | Settings that reach the ride by it |
+|---|---|---|
+| `K` | How hard a truck pushes back at each lean of the deck: the hanger comes to rest between its two bushings under the rider, and leans 1 / cos(angle) as far as the deck | bushing height, width, shape, hardness; washers, their height and wall; seat and its depth; nut; space between bushings; baseplate angle; the rider's weight |
+| `sag` | The rider squeezes the boardside bushing, so the line the hanger turns about gets flatter and the truck turns less for the same lean. The same for cast and precision trucks | pivot length, soft or tall bushings, nut, weight |
+| `give` | The road's side force presses the pivot into its cup and the axle steers out of the turn. Trucks on bearings have none | pivot cup's depth, width, hardness; pivot length |
+| `reach` | How far the deck can lean before a bushing's edge is squeezed too flat | bushing height and width, baseplate angle |
+
+**Only differences are taken.** The usual truck (44 degrees, barrels of 90 and 88A, 460 N on it) pushes back exactly as the game's rules say, because the skater was trained on that and no truck was ever measured. Every other truck differs from it as much as on the bench (`BENCH_T.share` 1; 0 is the rules alone).
+
+**Where the game leaves the bench.** Each is a judgement, not a measurement.
+- Hardness follows the rules' law, 1.8 times for ten points. Gent's formula runs off above 90A, see `stiffOf`.
+- A bushing lets go over 3 mm where the table ends. The bench drops it at once, and odd pairs then flip between two answers at deep leans.
+- The usual pivot cup counts as a bearing (George, 2026-12-29: cast and precision trucks of one geometry lean and turn the same). Only the difference to the usual cup is ridden.
+- `sag` stops at 12 degrees.
+
+**Checked** (`tests_js/game/bench_trucks.test.mjs`): on 300 random trucks the game's push-back is 2.5 % off the bench's fast form on average; the turn with `sag` within 1.5 % of the truck in 3D; the cup within 10 to 20 % of it.
+
+**What it changed** (200 lb, one setting at a time, mean of the three start boards).
+- The race board leans 8.6 degrees in a slow turn, not 6.8, and turns it in 2.11 m, not 2.54 (begun at 18 mph: 8.25, not 8.94). Its hardest turn, slides and shimmy stay. The kick boards stay within 2 %; the double kick wobbles from 82.5 mph, not 85.
+- Baseplate angle, 16 degrees more: a slow turn leans 5.8 degrees, not 9.8, for about the same radius. By the rules the steeper truck turned tighter; on the bench its hanger works the bushings harder.
+- Bushing height is the largest of the new settings: 6.5 degrees of lean at 12 mm, 8.4 at 18 mm.
+
+**Not even.** Softer bushings make the board hook up more suddenly after a slide, and most of that comes at the soft end: 12 g/s at 18A softer, 5.5 on the usual ones.
+
+**What stays small, and why.** With the deck held at one lean a soft cup (75A against 97A) takes 0.12 to 0.2 degrees off the steer at 400 N, up to a fifth of it at speed. A rider doesn't hold a lean, he balances the side force: he leans a hair more and the turn stays within 0.5 %. How far a bump twists the axle in its cup is about a tenth of what the bump steers through the truck, and is left out. The height of a washer's cup does not show in the ride either.
+
+**Not known.** Nothing here was measured on real gear. What would settle it: MEASURE.md 2 (a bushing's push by lean) and 6 (the turn for a lean, loaded).
+
 ## Open
 
 - **Lips.** Solved in 3D, the lip's radius still changes grip by about 1 % at equal width and core. George and every rider say lips matter, and that round lips can let go unexpectedly. **The cause is the friction law, not the wheel** (review of PR 427, repeated here). Handed made-up footprints in place of a solved one, `wheel.mjs` gives the usual wheel at 233 N a limit of 1.13 with the load spread evenly over all 52 mm of its width, 1.07 over 26 mm, 1.02 over 13 mm and 0.94 over 6 mm. Halving the width in use costs 5 %, and a lip moves a few percent of the load, so no lip can change grip by more than about a percent here, however exactly the wheel is solved. The other candidates fail the same way in this model: tipped 2.5 degrees either way, round and square lips stay within 0.01 of each other (the review's solve), and skin on the lips adds at most 0.004. An axle that bends, a crowned road and skinned lips can only matter together with a friction law that cares about pressure peaks or edges: a sharp edge catching the road's texture, urethane that tears or smears where the pressure peaks. A more exact solve of the same shape will not do it. Apart from that, makers pair lip shapes with widths, cores and urethanes, so part of what riders feel is those. A wheel sawn in half, to see the core and the side walls, would settle the largest guess in the shape. What is known from elsewhere, 2026-12-29: (1) Fortunato, Ciaravola, Furno, Scaraggi, Lorenz and Persson, "On the dependency of rubber friction on the normal force or load: theory and experiment" (arXiv:1512.01359), go through five reasons why rubber friction on roads falls with pressure and find that in most cases it is mainly frictional heating, which also makes friction depend on the slide's history. That is the pressure dependence this bench has, and since `warm.mjs` the history too. The paper is about friction against the nominal pressure, so it speaks against a further law for even pressure; it says nothing on an edge digging in or urethane tearing, and those stay open. (2) A shop's guide says lips change grip itself, through flex, and so backs George's report: "a sharp lip will flex and dig into the pavement when turning, providing more grip", rounded lips "generally offer less traction", and with square lips "the thickness of the lips will determine how much they grip"; a lip with more urethane behind it "allows for smoother slides as the lips aren't digging into the pavement as hard" and makes "the kickout of the slide easier with less hookup" ([Motion Boardshop](https://motionboardshop.com/pages/how-lip-shape-and-profile-effects-wheels); a shop's account, not a measurement). The bench's slice has straight side walls, so it knows no thin or thick lip. Since a thin lip flexing is a claim about shape, that shape (a `lipThick`) is tried first, with the limit and the loop of a slide (`warm_lab.mjs loop`) as the measures; a law for edges that dig in or tear is the other candidate and stays open. Whether the shape alone will show anything is open too, for the reason above: this friction law gives little for moving load across the width. Two wheels that differ only in their lips, through MEASURE.md number 1, would say whether there is an effect to explain.
@@ -576,4 +616,4 @@ Hardness from 75A to 86A takes 20 % off the limit by the rules and 26 % as ridde
 - Wet roads.
 - Hook-up after a slide as a process in time. The curves are steady states. `board_time.mjs` rides a whole board through a slide on those steady curves; a wheel's own build-up of side force and warmth during the slide are not in it.
 - A rider who steers. `wobble.mjs` has a passenger and a rider who rights himself with late ankles; the slide of `board_time.mjs` a twist that follows an angle. None of them looks where he is going, shifts his weight or uses his arms.
-- Of all this the live game reads the wheel table alone ("The wheel table the game rides on"). Trucks, deck, weights, warmth and wobble stay here. What they would change: "Beside the live game".
+- Of all this the live game reads the wheels ("The wheel table the game rides on") and the trucks' bushings and pivots ("The truck table the game rides on"). Deck, weights, warmth and wobble stay here. What they would change: "Beside the live game".

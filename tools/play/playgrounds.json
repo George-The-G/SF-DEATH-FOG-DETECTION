@@ -61,7 +61,7 @@
   "paths": ["site/v3/game/skater/sim2.js","site/v3/game/skater/board_sim.js","site/v3/game/skater/hardware.js","site/v3/game/skater/grit.js","site/v3/game/world/pave.js","site/v3/game/render/entities.js","site/v3/game/render/ragdoll.js","site/v3/game/render/onfoot.js","site/v3/game/skater/ride2.js","site/v3/game/skater/biomech.js","site/v3/game/skater/player2.js","site/v3/game/render/rig.js","site/v3/game/render/frames.js","site/v3/game/render/moves.js","site/v3/game/render/walk.js","site/v3/game/render/human.js","site/v3/game/render/pose.js","site/v3/animations"],
   "open": "animations.html",
   "build": {"page":"site/v3/animations.html","files":["play/notes.json"]},
-  "note": "Moves, Clips and Poses show the figure of the other skaters. The player's own skater is in its Physics Lab, and in Rough road: the ride before and the new one side by side."
+  "note": "Moves, Clips and Poses show the figure of the other skaters. The player's own skater is in its Physics Lab, and in Trucks and deck and Rough road: the ride before and the new one side by side."
  },
  {
   "id": "clothes",
