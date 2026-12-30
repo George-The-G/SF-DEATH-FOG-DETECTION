@@ -11,8 +11,8 @@ window.__screen = (f) => requestAnimationFrame(f);
 document.addEventListener('visibilitychange', () => { if (document.hidden) hidden++; else awake(); });
 async function awake() { try { lock = await navigator.wakeLock.request('screen'); } catch { lock = null; } }
 
-/// Pictures a second the screen gives an empty page.
-const rhythm = () => new Promise((r) => { const T = []; const f = (t) => { T.push(t); if (T.length < 62) requestAnimationFrame(f); else { const d = T.slice(1).map((v, i) => v - T[i]).sort((a, b) => a - b); r(Math.round(10000 / d[30]) / 10); } }; requestAnimationFrame(f); });
+/// Pictures a second the screen gives an empty page; 0: hardly any, as in the background.
+const rhythm = () => new Promise((r) => { const T = []; setTimeout(() => r(0), 3000); const f = (t) => { T.push(t); if (T.length < 62) requestAnimationFrame(f); else { const d = T.slice(1).map((v, i) => v - T[i]).sort((a, b) => a - b); r(Math.round(10000 / d[30]) / 10); } }; requestAnimationFrame(f); });
 /// How long the same sum takes now: a hot phone needs longer. Milliseconds.
 export function heat() { const once = () => { const t = performance.now(); let x = 1; for (let i = 0; i < 6e6; i++) x = (x * 16807 + i) % 2147483647; return x ? performance.now() - t : 0; }; once(); return Math.min(once(), once(), once()); }
 
