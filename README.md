@@ -153,7 +153,45 @@ Tests: `python3 -m unittest discover -s tests`. Add a source or detector as a fi
 
 </details>
 
-## Data sources
+## Research behind it
+
+What the models and the skating lean on. Where a model is a guess, its own notes say so.
+
+**Fog, wind and weather**
+
+* Wind: the [lattice Boltzmann method](https://en.wikipedia.org/wiki/Lattice_Boltzmann_methods) with a [Smagorinsky turbulence model](https://en.wikipedia.org/wiki/Large_eddy_simulation#Smagorinsky%E2%80%93Lilly_model), run with XLB.
+* Fog top and live buses: the [Kalman filter](https://en.wikipedia.org/wiki/Kalman_filter) and Rauch-Tung-Striebel smoother.
+* Clouds: a [survey of real-time cloud rendering](https://github.com/George-The-G/SF-DEATH-FOG-DETECTION/blob/v3-dev/docs/fog/cloud_tech_survey.md). The way Horizon's Nubis and Frostbite draw clouds was tried beside our own method in a playground; ours is what runs.
+
+**Wheels, road and grip**
+
+* Rubber friction: Persson's theory ([flash temperature](https://arxiv.org/abs/cond-mat/0605273), [tire dynamics](https://arxiv.org/abs/1007.2713)), Grosch (1963), and heat partition after Blok and Jaeger.
+* Contact and tyres: Hertz contact, Johnson's *Contact Mechanics*, Pacejka's *Tyre and Vehicle Dynamics*, Gillespie on vehicle motion, the brush model, and radiation damping after Rice (1993).
+* Urethane: Gent (1958) on hardness, Gent and Lindley (1959), and the WLF temperature shift.
+
+**Board, rider and balance**
+
+* Speed wobble: Hubbard, *Lateral dynamics and stability of the skateboard* (1979); Kremnev and Kuleshov (2008); [Varszegi, Takacs, Stepan and Hogan (2016)](https://pmc.ncbi.nlm.nih.gov/articles/PMC5014061); Stepan on balancing with late reactions (2009).
+* Truck geometry and parts: [Riot's truck database](https://riot-mfg.com/riot-truck-database/) and [Nelson Longboards' measurements](https://nelsonlongboards.com/blogs/blog/15600437-4-truck-specs-that-manufacturers-dont-bother-telling-you-the-longboard-truck-showdown-part-2). Deck wood: [strips cut from used decks](https://www.mdpi.com/2313-4321/3/2/20). Other figures come from makers and shops, listed in the [test bench notes](https://github.com/George-The-G/SF-DEATH-FOG-DETECTION/blob/v3-dev/tools/gear-lab/README.md).
+* Training and fitting: evolution strategies for the skater's small trained networks, and CMA-ES (Hansen, 2016) to fit the physics to recorded rides.
+* Recorded rides: GPS and motion logs from riders' RaceBox units. The recordings themselves are private.
+* Body poses: a [frame-by-frame study](https://github.com/George-The-G/SF-DEATH-FOG-DETECTION/blob/v3-dev/docs/game/ANIMATION_REFERENCE.md) of the public video [*Byron Essert Celebrates Spring*](https://www.youtube.com/watch?v=vJAV6Cbco8I) (thesewheels), using MediaPipe. It informs how the body moves; no likeness or name is used in the game.
+
+## Built with
+
+| What | Used for |
+|---|---|
+| Python, with NumPy, SciPy, pandas, Pillow, pyproj, h5py, Requests and laspy | Weather model, level generator, data processing |
+| [XLB](https://github.com/Autodesk/XLB) on [NVIDIA Warp](https://github.com/NVIDIA/warp) | Wind simulations, run offline on a GPU |
+| [pvlib](https://pvlib-python.readthedocs.io/) | Sun position |
+| JavaScript, [three.js](https://threejs.org/), WebGL 2 and WebGPU | The map and the game in your browser |
+| Node.js and Playwright | Tests, simulations and browser checks |
+| MediaPipe | Reading body poses from video |
+| GitHub Actions and Pages, Cloudflare Workers | Running and hosting |
+| [Barlow](https://github.com/George-The-G/SF-DEATH-FOG-DETECTION/blob/v3-dev/site/v3/ui/fonts/OFL.txt) typeface (Open Font License) | The interface |
+| Claude Code and other AI coding agents | Much of the code, research and testing |
+
+## Data and credits
 
 | Source | Used for | Terms |
 |---|---|---|
@@ -164,10 +202,10 @@ Tests: `python3 -m unittest discover -s tests`. Add a source or detector as a fi
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | Streets, names, surfaces, road search | ODbL |
 | [USGS](https://www.usgs.gov/3d-elevation-program) | Terrain, laser survey, map tiles | US government, public |
 | [DataSF](https://data.sfgov.org/) | Building footprints and city street data | DataSF open data terms |
+| [USGS NAIP](https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer) | Aerial photos for the roads outside the city | US government, public |
+| [LANDFIRE](https://landfire.gov) and [iNaturalist](https://www.inaturalist.org/) | Which plants grow beside those roads (counts and places, no photos) | LANDFIRE public domain |
 | [Mapillary](https://www.mapillary.com/) | Street photos, for signs and for checking against the real place | CC BY-SA 4.0 |
-| [XLB](https://github.com/Autodesk/XLB) on [NVIDIA Warp](https://github.com/NVIDIA/warp) | Wind simulations | Open-source software |
-| [pvlib](https://pvlib-python.readthedocs.io/), [three.js](https://threejs.org/) | Sun position, 3-D drawing | Open-source software |
 | [ntfy](https://ntfy.sh/), Google Forms | v2 phone alerts and field reports | Their own terms |
 | PurpleAir, a GOES-West image link | v2 optional extras, off by default | Their own terms |
 
-The full list of credits for the city and the roads is on the "How it works" pages above.
+Each road level keeps its own list of sources, licences and dates in `site/v3/game/tracks/<road>/source/sources.json`.
