@@ -61,7 +61,7 @@ export function deckRide(spec, front, rear) {
   const share = [weights.reduce((n, p) => n + p.kg * on(p.x), 0), weights.reduce((n, p) => n + p.kg * (1 - on(p.x)), 0)];
   const foot = [0, 1].map((k) => holdOf(q.contour, q.sag.concave, k)), now = { front, rear, armF: 0, armR: 0, onFront: 0, pull: 0, tipF: tip[0], tipR: tip[1], shareF: share[0], shareR: share[1] }, cap = [0, 0];
   return {
-    kg, spin: spec.deck.mass * q.off * q.off + weights.reduce((n, p) => n + p.kg * (p.x * p.x + 0.0014), 0), roll: weights.reduce((n, p) => n + p.kg * (arm(p) ** 2 + PLATE * PLATE / 12), 0), steeper: still, foot,
+    kg, spin: spec.deck.mass * q.off * q.off + weights.reduce((n, p) => n + p.kg * (p.x * p.x + 0.0014), 0), roll: weights.reduce((n, p) => n + p.kg * (arm(p) * arm(p) + PLATE * PLATE / 12), 0), steeper: still, foot,
     /** For this tick: his weight `N` (N) standing at xCop, `bears` g. front, rear: the trucks as steep as they are now. armF, armR: m to add to their lever arms. onFront: N more on the front wheels than if board and weights had their weight under him. pull: kg m, the same as a lever for the side force in a slide.
         tipF, tipR, shareF, shareR: the added weights' own arms (kg m) and kg on each truck. The same object every time. */
     tick(N, xCop, bears) {

@@ -170,7 +170,7 @@ test('a micro drop has a place and a length, stays between the trucks, and board
 
 test('every setting says what it is; measured effects belong to a setting there is', async () => {
   const { EFFECTS } = await import('../../site/v3/game/open/effects.js'), { TABS } = await import('../../site/v3/game/open/gear.js'), { createBench } = await import('../../site/v3/game/open/bench.js');
-  const all = { deck: W.DECK, truck: W.TRUCK, measure: W.MEASURES, stack: W.STACK, bushing: W.BUSHING, wheels: W.WHEELS, gear: TABS.flatMap((t) => t.rows) }; for (const k in all) if (k !== 'gear') for (const f of all[k]) assert.ok(f.say.length > 10, `${k}.${f.key}`);
+  const all = { deck: W.DECK, truck: W.TRUCK, measure: W.MEASURES, stack: W.STACK, bushing: W.BUSHING, wheels: W.WHEELS, weights: W.WEIGHT, gear: TABS.flatMap((t) => t.rows) }; for (const k in all) if (k !== 'gear') for (const f of all[k]) assert.ok(f.say.length > 10, `${k}.${f.key}`);
   for (const r of TABS[2].rows) assert.ok(r.say, r.key);
   for (const k in EFFECTS) { const [of, key, side] = k.split('.'); assert.ok(k === 'weight' || all[of]?.some((f) => f.key === key), k); assert.ok(!side || (of === 'bushing' && ['bs', 'rs'].includes(side)), k); assert.ok(EFFECTS[k].length <= 160 && !/[<>]/.test(EFFECTS[k]), k); }
   const garage = createGarage(null), bench = createBench({ garage, redraw() {} }); assert.ok(!bench.html().includes('data-b="lb"'), 'the weight is on the Skater tab'); assert.ok(bench.weight().includes('data-b="lb"')); EFFECTS['bushing.duro.rs'] = 'only here'; EFFECTS['deck.length'] = 'on the deck';
