@@ -62,8 +62,8 @@ export function look(f, pose = {}) {
 }
 
 const SMALL = 1000, scaleOf = (i) => (i >= AT.hand && i < AT.face ? 1 : i < NUMS.length && WHOLE.has(NUMS[i]) ? 1 : SMALL);
-/** frames from..to (ticks) as text, KEPT a second. x is counted from the first. */
-export function packed(frames, from, to) { const out = [], x0 = Math.round(frames[from][0]); for (let i = from; i <= to && i < frames.length; i += HZ / KEPT) for (let k = 0; k < LONG; k++) out.push(Math.round((frames[i][k] - (k ? 0 : x0)) * scaleOf(k))); return { v: 1, from, every: HZ / KEPT, long: LONG, x0, n: out.join() }; }
+/** frames from..to (ticks) as text, KEPT a second, half of that in a stretch over ten seconds, so that it fits in a note. x is counted from the first. */
+export function packed(frames, from, to) { const out = [], every = (HZ / KEPT) * (to - from > 10 * HZ ? 2 : 1), x0 = Math.round(frames[from][0]); for (let i = from; i <= to && i < frames.length; i += every) for (let k = 0; k < LONG; k++) out.push(Math.round((frames[i][k] - (k ? 0 : x0)) * scaleOf(k))); return { v: 1, from, every, long: LONG, x0, n: out.join() }; }
 export function unpacked(q) { if (!q || q.v !== 1 || q.long !== LONG) return null; const n = q.n.split(',').map(Number), frames = []; for (let i = 0; i + LONG <= n.length; i += LONG) { const f = new Float32Array(LONG); for (let k = 0; k < LONG; k++) f[k] = n[i + k] / scaleOf(k); f[0] += q.x0; frames.push(f); } return { from: q.from, every: q.every, frames }; }
 /* the numbers of a kept tick that are angles, and those that are not mixed */
 const TURNS = new Set([...['h', 'yaw', 'slide'].map((k) => NUMS.indexOf(k)), AT.face, AT.deck + 1, AT.deck + 2, AT.deck + 3]), STEPS = new Set([...[...WHOLE].map((k) => NUMS.indexOf(k)), AT.hand, AT.bow, AT.top]);

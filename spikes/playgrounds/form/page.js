@@ -49,15 +49,17 @@ async function open(id, tick = 0) { S.mode = 'watch'; S.parts = []; S.note = S.t
 
 // @sec: marking
 function pick(part, more = true) {
-  if (S.wait || !S.film || S.mode === 'ride') return; if (S.mode !== 'mark') { S.told = ''; Object.assign(S, { mode: 'mark', win: null, parts: [], off: [], much: '', say: '', note: null, then: null, side: 'now', from: Math.max(0, Math.round(S.tick) - 24), to: Math.min(last(), Math.round(S.tick) + 24), at: Math.round(S.tick), playing: false }); }
+  if (S.wait || !S.film || S.mode === 'ride') return; if (S.mode !== 'mark') { S.told = ''; S.newId = null; S.mark = {}; Object.assign(S, { mode: 'mark', win: null, parts: [], off: [], much: '', say: '', note: null, then: null, side: 'now', from: Math.max(0, Math.round(S.tick) - 24), to: Math.min(last(), Math.round(S.tick) + 24), at: Math.round(S.tick), playing: false }); }
   const i = S.parts.indexOf(part); if (i < 0) S.parts.push(part); else if (more) S.parts.splice(i, 1); const can = offers(); S.off = S.off.filter((o) => can.includes(o)); draw();
 }
 const offers = () => [...new Set([...S.parts.flatMap((p) => PARTS[p].off), ...ANY])];
-const stop = () => { if (S.wait && S.mode === 'note') { turn++; S.wait = false; } Object.assign(S, { mode: 'watch', parts: [], off: [], say: '', note: null, then: null, side: 'now' }); cut = true; draw(); };
+/* he is no longer waited for: the film shown before stays */
+const leave = () => { if (S.wait) { turn++; S.wait = false; } if (S.film) S.pickRide = S.film.ride.id; };
+const stop = () => { leave(); if (!S.film) { open(RIDES[0].id); return; } Object.assign(S, { mode: 'watch', parts: [], off: [], say: '', note: null, then: null, side: 'now' }); cut = true; draw(); };
 async function save(status, b) {
-  if (!db) { status.textContent = dbSaid; return; } b.disabled = true; status.textContent = 'Saving'; const id = (S.newId ||= `n${Date.now()}`), { points, size, ...ride } = S.film.ride;
+  if (!db) { status.textContent = dbSaid; return; } b.disabled = true; status.textContent = 'Saving'; const mark = S.mark, mine = () => S.mark === mark && S.mode === 'mark', id = (S.newId ||= `n${Date.now()}`), { points, size, ...ride } = S.film.ride;
   const note = { v: 1, made: new Date().toISOString(), by: 'George', ride, parts: [...S.parts], off: [...S.off], much: S.much, say: S.say.trim(), from: S.from, to: S.to, at: S.at, view: [S.yaw, S.up].map((v) => Math.round(v * 100) / 100), angles: Object.fromEntries(Object.entries(over(S.film.frames.slice(S.from, S.to + 1))).filter(([p]) => S.parts.includes(p) || p === 'board')), state: 'open', reply: '' };
-  try { await db.doc(`films/${id}`).set({ v: 1, ride: { ...ride, size, points: points.join(';') }, kept: packed(S.film.frames, S.from, S.to) }); await db.doc(`notes/${id}`).set(note); S.newId = null; put({ id, ...note }); stop(); flash('Saved. Tell Claude in the project when you are done.'); } catch (e) { console.warn(e); b.disabled = false; status.textContent = 'It did not save. Your note is still here, so try again.'; }
+  try { await db.doc(`films/${id}`).set({ v: 1, ride: { ...ride, size, points: points.join(';') }, kept: packed(S.film.frames, S.from, S.to) }); await db.doc(`notes/${id}`).set(note); put({ id, ...note }); if (mine()) stop(); else draw(); flash('Saved. Tell Claude in the project when you are done.'); } catch (e) { console.warn(e); b.disabled = false; status.textContent = 'It did not save. Your note is still here, so try again.'; if (!mine()) flash('Your last note did not save.'); }
 }
 const put = (n) => { notes = [n, ...notes.filter((q) => q.id !== n.id)].sort((a, b) => (a.made < b.made ? 1 : -1)); };
 let flashT = 0; const flash = (t) => { S.told = t; tell(); clearTimeout(flashT); flashT = setTimeout(() => { S.told = ''; tell(); }, 3500); };
@@ -67,14 +69,14 @@ async function show(n) {
   S.told = ''; Object.assign(S, { mode: 'note', win: null, note: n, parts: n.parts.filter((p) => PARTS[p]), from: n.from, to: n.to, tick: n.from, then: null, side: 'now', playing: true, pickRide: n.ride.id }); if (n.view) [S.yaw, S.up] = n.view; draw();
   try {
     const got = await db.doc(`films/${n.id}`).get(); if (S.note !== n) return; if (!got.exists) throw new Error('no film'); const d = got.data(), ride = { ...d.ride, points: d.ride.points.split(';').map((p) => p.split(',').map(Number)) }; S.then = unpacked(d.kept);
-    const q = await ready(ride, n.id); if (!q || S.note !== n) return; S.film = q; S.wait = false; S.side = 'now'; cut = true; if (n.ride.id === 'mine') S.mine = ride; S.moved = S.then ? moved(q, S.then) : null; draw();
+    const q = await ready(ride, n.id); if (!q || S.note !== n) return; S.film = q; S.win = null; S.wait = false; S.side = 'now'; cut = true; if (n.ride.id === 'mine') S.mine = ride; S.moved = S.then ? moved(q, S.then) : null; draw();
   } catch (e) { console.warn(e); if (S.note !== n) return; S.wait = false; S.lost = n.id; draw(); }
 }
-/** How far his joints are from where they were, cm at the worst moment. */
-function moved(q, then) { let most = 0; for (let i = 0; i < then.frames.length; i++) { const b = q.frames[then.from + i * then.every]; if (!b) return Infinity; const a = joints(then.frames[i]), c = joints(b); for (let k = 0; k < 51; k += 3) most = Math.max(most, Math.hypot(a[k] - c[k], a[k + 1] - c[k + 1], a[k + 2] - c[k + 2])); } return most * 100; }
+/** How far his joints are from where they were, cm at the worst moment. The board's lean and slide count as the way its end goes, 40 cm out. */
+function moved(q, then) { let most = 0; for (let i = 0; i < then.frames.length; i++) { const b = q.frames[then.from + i * then.every]; if (!b) return Infinity; most = Math.max(most, ...['tilt', 'slide'].map((k) => { const d = get(then.frames[i], k) - get(b, k); return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * 0.4; })); const a = joints(then.frames[i]), c = joints(b); for (let k = 0; k < 51; k += 3) most = Math.max(most, Math.hypot(a[k] - c[k], a[k + 1] - c[k + 1], a[k + 2] - c[k + 2])); } return most * 100; }
 async function answer(n, change) { if (!db) return; try { await db.doc(`notes/${n.id}`).update(change); Object.assign(n, change); put(n); show(n); } catch (e) { console.warn(e); flash('It did not save. Try again.'); } }
 async function drop(n, b) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; return; } try { await db.doc(`notes/${n.id}`).delete(); await db.doc(`films/${n.id}`).delete().catch(() => {}); notes = notes.filter((q) => q.id !== n.id); stop(); list(); } catch (e) { console.warn(e); flash('It could not be deleted. Try again.'); } }
-const list = () => { S.told = ''; S.mode = 'list'; S.parts = []; S.note = S.then = null; S.side = 'now'; draw(); };
+const list = () => { leave(); S.told = ''; S.mode = 'list'; S.parts = []; S.note = S.then = null; S.side = 'now'; draw(); };
 
 // @sec: riding it himself
 const hand = createHand({ line: true }); let t0 = 0, thumb = null, shown = { x: 0, y: 0, down: false, n: 0 };
@@ -120,7 +122,7 @@ const riding = () => [{ foot: [button('Done', done), button('Cancel', () => { li
 // @sec: the timeline
 const bar = $('line'), PAD = 12, clampTick = (t) => { const [a, b] = ends(); return Math.max(a, Math.min(b, t)); }, xOf = (t) => { const [a, b] = win(); return PAD + ((t - a) / Math.max(1, b - a)) * (bar.clientWidth - 2 * PAD); }, tOf = (x) => { const [a, b] = win(); return a + ((x - PAD) / (bar.clientWidth - 2 * PAD)) * (b - a); };
 /* the ticks the timeline shows: the whole ride, or six seconds about a mark, so that its ends can be taken hold of */
-const CLOSE = 6 * HZ, last = () => S.film.frames.length - 1, win = () => { if (S.mode !== 'mark' && S.mode !== 'note') return [0, last()]; const w = Math.min(last(), Math.max(CLOSE, S.to - S.from + 60)); if (!S.win || S.win[1] - S.win[0] !== w) { const a = Math.max(0, Math.min(last() - w, Math.round((S.from + S.to - w) / 2))); S.win = [a, a + w]; } return S.win; };
+const CLOSE = 6 * HZ, last = () => Math.max(S.film.frames.length - 1, S.then ? S.then.from + (S.then.frames.length - 1) * S.then.every : 0), win = () => { if (S.mode !== 'mark' && S.mode !== 'note') return [0, last()]; const w = Math.min(last(), Math.max(CLOSE, S.to - S.from + 60)); if (!S.win || S.win[1] - S.win[0] !== w) { const a = Math.max(0, Math.min(last() - w, Math.round((S.from + S.to - w) / 2))); S.win = [a, a + w]; } return S.win; };
 function timeline() {
   const W = bar.clientWidth, H = bar.clientHeight, k = Math.min(2, devicePixelRatio || 1); if (!W || !S.film) return; if (bar.width !== Math.round(W * k) || bar.height !== Math.round(H * k)) { bar.width = Math.round(W * k); bar.height = Math.round(H * k); } const c = bar.getContext('2d'), F = S.film.frames; c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H); c.font = '500 13px "Barlow Semi Condensed", system-ui, sans-serif'; c.textBaseline = 'middle';
   const mid = 22; c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 1; c.beginPath(); c.moveTo(PAD, mid); c.lineTo(W - PAD, mid); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 1.5; c.save(); c.beginPath(); c.rect(PAD, 0, W - 2 * PAD, H); c.clip(); c.beginPath(); let top = 0.12; for (const f of F) top = Math.max(top, Math.abs(get(f, 'h'))); for (let i = 0; i < F.length; i += 3) c.lineTo(xOf(i), mid + (get(F[i], 'h') / top) * 15); c.stroke(); c.restore(); // which way he is going, right is down
