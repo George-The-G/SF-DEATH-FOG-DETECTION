@@ -17,7 +17,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from tools.tracks.levels import MIN_RUN_M, REPO_ROOT, TRACKS_DIR, all_runs, cut, descent_faults, distances, read_spec, save_spots, scene_of, spec_path, spec_text, write_runs
+from tools.tracks.levels import MIN_RUN_M, REPO_ROOT, TRACKS_DIR, all_runs, cut, descent_faults, distances, read_spec, save_spots, scene_of, spec_path, spec_text
 
 SF = "sf"
 SF_DATA = REPO_ROOT / "site" / "v3" / "game" / "data"

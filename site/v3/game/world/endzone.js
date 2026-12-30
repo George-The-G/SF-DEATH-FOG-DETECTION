@@ -23,8 +23,8 @@ const YES = 3;                                       // cars that must fit for a
 const PAINT = [0.12, 0.83, 0.47, 0.29, 0.66], KINDS = [0, 3, 2, 0, 1]; // what the cars are (parking.js SHAPES) and their paint
 const d2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z);
 
-/// The side of a street, as seen from A to B, that is on `side` of who comes down the route at p. c = world.surface() there.
-const sideOf = (world, p, c, side) => { const o = world.along(c.edge, c.s, 0, {}); return o.tx * p.tx + o.tz * p.tz > 0 ? side : -side; };
+/// The side of a street, as seen from A to B, that is on `side` of who comes down the route at p (the made-up map of the tests has no A and B). c = world.surface() there.
+const sideOf = (world, p, c, side) => { if (!world.along) return side; const o = world.along(c.edge, c.s, 0, {}); return o.tx * p.tx + o.tz * p.tz > 0 ? side : -side; };
 
 /** Along the kerb at c = world.surface() of a street with a measured width, or null where cars don't park: the city's rule for its own cars (kerbs), off the crossings and the driveways. A run is no reason to have none. */
 function kerbAt(world, p, c, side, k) {

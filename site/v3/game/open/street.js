@@ -127,10 +127,10 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   const near = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 < SAME_TOP * SAME_TOP;
   /* a checkpoint's cars go to every one above it: which, the one dropped in at first */
   function driveTo(q) {
-    const own = upOf(q), at = go.run?.()?.from?.id || 'top', all = []; for (const a of [own, ...q.filter((o) => o !== own).sort((o, p) => p.route.length - o.route.length)]) if (!all.some((o) => near(o.route.start, a.route.start))) all.push(a); // two roads may begin on one hilltop
+    const own = upOf(q), on = go.run?.(), all = []; for (const a of [own, ...q.filter((o) => o !== own).sort((o, p) => p.route.length - o.route.length)]) if (!all.some((o) => near(o.route.start, a.route.start))) all.push(a); // two roads may begin on one hilltop
     const nameOf = (r) => (r.from ? r.from.name : routes.find((o) => o.of === r.id && o.from.id === 'top')?.from.name || 'The top');
     offer(''); go.hold();
-    menu.showPanel({ head: 'Drive up to', sections: [{ title: '', kind: 'act', cards: all.map((a) => ({ id: a.id, name: nameOf(a.route), blurb: `${(a.route.length / 1000).toFixed(1)} km, ${Math.round(a.route.drop)} m up`, note: (a.route.from?.id || 'top') === at ? 'Where you dropped in' : '' })) }], buttons: [{ id: 'back', label: 'Back' }],
+    menu.showPanel({ head: 'Drive up to', sections: [{ title: '', kind: 'act', cards: all.map((a) => ({ id: a.id, name: nameOf(a.route), blurb: `${(a.route.length / 1000).toFixed(1)} km, ${Math.round(a.route.drop)} m up`, note: on && near(on.start, a.route.start) ? 'Where you dropped in' : '' })) }], buttons: [{ id: 'back', label: 'Back' }],
       onPick: (_, id) => { menu.hide(); go.resume(); begin(list.find((a) => a.id === id)); }, onButton: go.resume, onBack: go.resume }, '.df-card');
   }
   function atTop(q) {
