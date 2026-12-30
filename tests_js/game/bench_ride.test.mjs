@@ -70,7 +70,7 @@ test('files that cannot be used say why; sizes are held against each other run b
   assert.equal(unsteady({ stops: [{ ms: 8, swing: 3 }, { ms: 8, swing: 1 }, { ms: null, swing: 9 }] }), 1);
 });
 test('today, WebGPU and its fallback take turns, there and back, at one place; the comparison takes the middle of each', () => {
-  const list = waysOf(new URLSearchParams('ways=1')); assert.deepEqual(list.map((e) => e.gpu), ['', '1', 'webgl', 'webgl', '1', '']); const u = list.map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.equal(u[0].get('gpu'), null); assert.equal(u[1].get('gpu'), '1'); for (const q of u) { assert.equal(q.get('bare'), '1'); assert.equal(q.get('at'), '1647'); assert.equal(q.get('runs'), 'ggh-yellow'); assert.equal(q.get('ways'), null); }
+  const list = waysOf(new URLSearchParams('ways=1')); assert.deepEqual(list.map((e) => e.gpu), ['', '1', 'webgl', 'webgl', '1', '']); const u = list.map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.equal(u[0].get('gpu'), '0'); assert.equal(u[1].get('gpu'), '1'); for (const q of u) { assert.equal(q.get('bare'), '1'); assert.equal(q.get('at'), '1647'); assert.equal(q.get('runs'), 'ggh-yellow'); assert.equal(q.get('ways'), null); }
   assert.equal(new URLSearchParams(pageOf({ city: 'a' }).split('?')[1]).get('bare'), null);
   const run = (way, ms, row) => ({ way, stops: [{ ms, inRow: { ms: row }, cpu: 1 }] }); assert.deepEqual(compared([run('today', 10, 8), run('webgpu', 7, 5), run('webgpu', 8, 6), run('today', 12, 9)]).map((w) => [w.way, w.ms, w.inRow]), [['today', 11, 8.5], ['webgpu', 7.5, 5.5]]); assert.deepEqual(compared([{ stops: [{ ms: 3 }] }]), []);
 });
@@ -80,16 +80,16 @@ test('where the time goes: WebGPU first, then today, one thing changed at a time
   assert.deepEqual(costs(runs).map((l) => [l.what, l.webgpu?.ms, l.today?.ms]), [['as it is', 5, 5.2], ['a dot', 3, 3.1], ['without buildings', 2, 2.2], ['without clouds', 4, undefined], ['samples stored', 6, undefined]]); assert.deepEqual(compared(runs), []); assert.deepEqual(costs([{ way: 'today', stops: [{ ms: 1 }] }]), []);
 });
 test('old corners against new: both renderers, there and back, and the table keeps the four apart', () => {
-  const list = waysOf(new URLSearchParams('ways=corners')).map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.deepEqual(list.map((u) => `${u.get('gpu') || ''}${u.get('corners') || ''}`), ['1', '1old', '', 'old', 'old', '', '1old', '1']); assert.ok(list.every((u) => u.get('bare') === '1'));
+  const list = waysOf(new URLSearchParams('ways=corners')).map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.deepEqual(list.map((u) => `${u.get('gpu')}${u.get('corners') || ''}`), ['1', '1old', '0', '0old', '0old', '0', '1old', '1']); assert.ok(list.every((u) => u.get('bare') === '1'));
   const run = (way, ms) => ({ way, stops: [{ ms, inRow: { ms }, cpu: 1 }] }); assert.deepEqual(compared([run('webgpu', 3), run('webgpu-old', 5), run('today', 4), run('today-old', 6)]).map((w) => w.name), ['Today', 'Today, old corners', 'WebGPU', 'WebGPU, old corners']);
 });
 test('the test of unseen building parts: two pages without clouds, one row for each step', () => {
-  const list = waysOf(new URLSearchParams('ways=parts')).map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.deepEqual(list.map((u) => [u.get('gpu') || '', u.get('cost'), u.get('parts'), u.get('bare')]), [['1', '1', '1', '1'], ['', '1', '1', '1']]);
+  const list = waysOf(new URLSearchParams('ways=parts')).map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.deepEqual(list.map((u) => [u.get('gpu'), u.get('cost'), u.get('parts'), u.get('bare')]), [['1', '1', '1', '1'], ['0', '1', '1', '1']]);
   const run = (way) => ({ way, cost: true, stops: [{ ms: 4, without: { [IN_VIEW]: { ms: 3 }, [IN_SIGHT]: { ms: 2 }, buildings: { ms: 1 } } }] }); assert.deepEqual(costs([run('webgpu'), run('today')]).map((l) => [l.what, l.webgpu.ms, l.today.ms]), [['as it is', 4, 4], [IN_VIEW, 3, 3], [IN_SIGHT, 2, 2], ['without buildings', 1, 1]]);
 });
 test('the test of the moving fog: one page with WebGPU and the fog on; every other test leaves it out', () => {
   const pages = (w) => waysOf(new URLSearchParams(`ways=${w}`)).map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.deepEqual(pages('air').map((u) => [u.get('gpu'), u.get('air'), u.get('cost'), u.get('bare')]), [['1', '1', '1', '1']]);
-  for (const w of ['1', 'cost', 'parts', 'corners']) for (const u of pages(w)) assert.equal(u.get('air'), u.get('gpu') ? '0' : null);
+  for (const w of ['1', 'cost', 'parts', 'corners']) for (const u of pages(w)) assert.equal(u.get('air'), u.get('gpu') !== '0' ? '0' : null);
 });
 let T3 = null; for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) try { T3 = await import(p); break; } catch { /* not installed */ }
 test('building parts are sorted: in the picture, too small, outside; every part keeps its own numbers', { skip: !T3 && 'three is not installed (set THREE_PATH)' }, () => {

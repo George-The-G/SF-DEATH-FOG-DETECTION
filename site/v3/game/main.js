@@ -4,7 +4,7 @@ import { takeLink, keepCrew, readCrew } from './net/invite.js';
 import { keepWanted } from './net/switch.js';
 import { onNewer } from '../fresh.js';
 import { openRoad } from '../held.js';
-import { GPU } from '../gpu/index.js';
+import { GPU, straws } from '../gpu/index.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id), list = (k) => (Q.get(k) || '').split(',').filter(Boolean), num = (k) => (Q.has(k) ? Number(Q.get(k)) : undefined);
 const isTouch = matchMedia('(pointer: coarse)').matches, testing = Q.get('test') === '1';
@@ -31,8 +31,8 @@ async function boot() {
     onExit,
     setup: { unseen: () => !!HOST?.waits, road: ROAD, real: list('real'), stub: list('stub'), track: Q.get('track'), aloft: Q.get('beta') === '1' && !list('feat').includes('-map'), company: Q.get('beta') === '1' && !list('feat').includes('-company'), from: Q.get('from'), tidy: Q.get('tidy') === '1', ex: num('ex'), fog: num('fog'), gates: Q.has('gates') ? Q.get('gates') !== '0' : undefined, district: Q.get('district'), cam: Q.get('cam'), seed: num('seed'), density: num('density'), tod: num('tod'), online: Q.has('online') ? Q.get('online') || '1' : null, name: Q.get('name'), events: testing, classic: Q.get('menu') === 'modes', poses: Q.get('poses') === '1', rewind: Q.get('beta') === '1' && !list('feat').includes('-rewind') && (num('rewind') || true), clipCam: Q.get('clipcam') === '1', fastCam: Q.get('beta') === '1' && !list('feat').includes('-fastcam'), pads: Q.get('beta') === '1' && !list('feat').includes('-pads'), outlook: Q.get('beta') === '1' && !list('feat').includes('-outlook') && !Q.has('play'), hiDist: Q.get('beta') === '1' && !list('feat').includes('-hidist'), report: Q.get('beta') === '1', newSkater: Q.get('newskater') === '1', sim2: Q.get('beta') === '1' && !list('feat').includes('-sim2'), preset: Q.get('preset') || undefined, crowds: Q.get('crowds') === '1', parking: Q.get('parking') === '1', friends: Q.get('friends') === '1' && (LINK ? LINK.code : true) },
   });
-  let frameErr = 0, loopOn = true, still = false; // still: ready under the map, nobody rides yet
-  const loop = (now) => { if (still) { requestAnimationFrame(loop); return; } try { app.frame(now); frameErr = 0; } catch (e) { if (frameErr++ < 3) console.error(e); if (frameErr > 60) { fail(e); return; } } if (loopOn) requestAnimationFrame(loop); };
+  const S = straws(); let frameErr = 0, loopOn = true, still = false; // still: ready under the map, nobody rides yet
+  const loop = (now) => { if (still) { requestAnimationFrame(loop); return; } try { app.frame(now); frameErr = 0; S.good(); } catch (e) { if (frameErr++ < 3) console.error(e); if (S.bad(e)) return; if (frameErr > 60) { fail(e); return; } } if (loopOn) requestAnimationFrame(loop); };
   $('load').hidden = true; if (GPU) import('../gpu/lost.js').then((m) => m.watchLost({ canvas: $('gl'), box: $('load'), say, unseen: () => !!HOST?.waits, gone: () => HOST.failed(true) })); app.title();
   if (Q.has('mode')) app.start({ modeId: Q.get('mode'), routeId: Q.get('route') });
   else if (Q.get('track') && Q.has('route')) app.start({ modeId: 'roam', routeId: Q.get('route') });

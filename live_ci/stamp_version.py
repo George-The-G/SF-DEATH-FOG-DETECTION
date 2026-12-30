@@ -38,7 +38,7 @@ def files(root):
 
 AHEAD = re.compile(r"<!-- scripts ahead.*?-->(?:\n<script>.*?</script>)?", re.S)
 LINKS = re.compile(r"""(['"])(\.{1,2}/[\w./-]+\.js)(?:\?v=[0-9a-f]+)?\1""")
-APART = ("play/", "game/stubs/", "clouds/film.js", "clouds/switch.js", "gpu/renderer.js", "gpu/lost.js", "gpu/air.js")      # opened by hand only, or with gpu=1
+APART = ("play/", "game/stubs/", "clouds/film.js", "clouds/switch.js", "gpu/renderer.js", "gpu/lost.js", "gpu/air.js")      # opened by hand only; those of gpu/ are named by gpu/map.js, for pages that draw with WebGPU
 
 
 def scripts(root, first="game/main.js"):
@@ -79,7 +79,7 @@ def ahead(root, q):
     code = [n + q for n in scripts(root)] + re.findall(r'"three": "([^"]+)"', text)
     with open(os.path.join(root, "game", "tracks", "files.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump({"v": q[3:], "code": code, "roads": roads(root)}, f, separators=(",", ":"))
-    tell = "<!-- scripts ahead -->\n<script>if (/[?&]beta=1(&|$)/.test(location.search) && !/-ahead/.test(location.search)) for (const u of %s) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: u }));</script>" % json.dumps(code, separators=(",", ":"))
+    tell = "<!-- scripts ahead -->\n<script>if (/[?&]beta=1(&|$)/.test(location.search) && !/-ahead/.test(location.search)) for (const u of %s) if (!window.__gpu || !/\\/three@/.test(u)) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: u }));</script>" % json.dumps(code, separators=(",", ":"))
     with open(page, "wb") as f:
         f.write(AHEAD.sub(lambda m: tell, text, count=1).encode("utf-8"))
 
