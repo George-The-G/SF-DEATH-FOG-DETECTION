@@ -45,7 +45,7 @@ export async function createCityView(host, { show = true } = {}) {
 
   // @sec: weather from the app
   const readFog = createFogReader({ sheetFor: host.fogSheet, meta: host.meta() }), fogAt = (x, z) => (host.fogOn() ? readFog(x, z, host.frame()) : CLEAR);
-  const weather = createStreetAir({ host, fogAt });
+  const weather = createStreetAir({ host, fogAt, storm: !!host.cloth && new URLSearchParams(location.search).get('storm') === '1' });
 
   let on = show, life = null;
   const early = { x: 0, z: 0 };
@@ -96,7 +96,8 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   /* people and vehicles are drawn by one set of models, from above and on the street */
   const groundAt = (x, z, y) => world.surface(x, z, 0, 0, groundAt.o, y).y; groundAt.o = {};
-  const models = F.createEntities({ THREE, scene, groundAt, morePoses: !!host.morePoses }), entities = Object.assign(Object.create(models), { dispose() {} });
+  const models = F.createEntities({ THREE, scene, groundAt, morePoses: !!host.morePoses, cloth: !!host.cloth }), entities = Object.assign(Object.create(models), { dispose() {} });
+  models.setAir?.(weather.state); // the wind that is on the street right now moves the clothes
   const above = createAbove({ THREE, scene, entities, city, heightAt: host.heightAt, covered: one, pixelRatio: () => renderer.getPixelRatio() });
   const trips = createTrips({ THREE, camera, heightAt: host.heightAt });
 
@@ -128,7 +129,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   function ensureApp() {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
-      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { place: host.place || '', online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, fastCam: !!host.fastCam, pads: !!host.pads, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends, sim2: !!host.sim2 }, others,
+      F: { ...F, cloth: !!host.cloth, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { place: host.place || '', online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, fastCam: !!host.fastCam, pads: !!host.pads, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends, sim2: !!host.sim2 }, others,
       sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, graphics: host.graphics, sharp: (k) => { life.sharp = k; host.invalidate(4); },
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clothes in the wind</title>
+<meta name="claude:search" content="Playground of a skating and weather app: how the skater's clothes move in wind, at speed and in a storm">
+<link rel="stylesheet" href="../../../site/v3/ui/tokens.css">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#33475c;color:var(--ui-ink);font:400 var(--ui-t2)/1.3 var(--ui-font);-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:10px var(--ui-edge) calc(10px + env(safe-area-inset-bottom));background:var(--ui-panel);display:grid;gap:8px;max-height:46dvh;overflow:auto}
+.row{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}
+button{font:500 var(--ui-t2)/1.1 var(--ui-font);color:inherit;background:none;border:0;box-shadow:var(--ui-ring);border-radius:var(--ui-round);min-height:var(--ui-tap);padding:0 13px;white-space:nowrap;cursor:pointer}
+button[aria-pressed=true]{box-shadow:var(--ui-ring-on);font-weight:600;background:var(--ui-hush)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ui-warn);outline-offset:1px}
+label{display:grid;grid-template-columns:1fr auto;align-items:center}label input{grid-column:1/3;width:100%;margin:0;height:28px}
+#say{position:fixed;left:var(--ui-edge);right:var(--ui-edge);top:calc(12px + env(safe-area-inset-top));text-shadow:var(--ui-halo);pointer-events:none;font-size:var(--ui-t3);font-weight:600}
+.tag{position:fixed;top:calc(40px + env(safe-area-inset-top));text-shadow:var(--ui-halo);pointer-events:none;color:var(--ui-soft)}
+@media (min-width:900px){#bar{right:auto;width:420px;top:0;max-height:none;align-content:start;padding-top:20px}.row{flex-wrap:wrap}#say,#ta{left:474px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas aria-label="The skater. Drag to look around him, pinch or scroll to come closer"></canvas>
+<div id="say" role="status"></div><div class="tag" id="ta"></div><div class="tag" id="tb"></div>
+<div id="bar">
+  <div class="row" id="scenes" role="group" aria-label="What he does"></div>
+  <div class="row" id="show" role="group" aria-label="Which clothes to show"></div>
+  <div class="row" id="top" role="group" aria-label="Top"></div>
+  <div class="row" id="legs" role="group" aria-label="Bottoms"></div>
+  <div class="two"><label><span>Street wind</span><b id="windsay"></b><input id="wind" type="range" min="0" max="55" step="1"></label><label><span>From</span><b id="fromsay"></b><input id="from" type="range" min="0" max="360" step="15"></label></div>
+</div>
+<script type="module" src="./page.js"></script>
+</body>
+</html>

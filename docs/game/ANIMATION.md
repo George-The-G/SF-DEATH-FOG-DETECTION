@@ -19,6 +19,8 @@ The physics decides everything. The body on top only shows it, so a replay of th
 | `site/v3/game/render/carry.js` | The board popped up into the hand when the player steps off, and held under the arm |
 | `site/v3/game/render/human.js` | What a person's joints can do, in degrees (`LIMIT`), and how a body is brought back inside it |
 | `site/v3/game/render/ragdoll.js` | A fall: the same 17 joints as weights on bones |
+| `site/v3/game/render/cloth.js` | Cloth as a net of points: threads, weight, and the push and suction of the air he feels. No three.js. Beta only (`cloth`) |
+| `site/v3/game/render/garments.js` | The clothes cut from it (`CUTS`: a row of numbers a ring), and their mesh. Only for figures with a kit; the nearest three are worked out, about 0.8 ms each on a computer |
 | `site/v3/game/render/entities.js` | Puts the joints on the street and draws the figure from them |
 
 ## What George asked for (2026-12-23)

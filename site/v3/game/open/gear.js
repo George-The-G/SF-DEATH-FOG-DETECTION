@@ -22,7 +22,7 @@ export const BOARDS = [['plain', 'Cruiser', 0.3, 'Long and calm, kicks at both e
 export const JACKETS = [['orange', 'Orange', 0xff7a2f, 0], ['teal', 'Teal', 0x35c7b8, 0], ['rose', 'Rose', 0xe0527a, 0], ['violet', 'Violet', 0x8d6cf0, 5], ['lime', 'Lime', 0x9be04a, 12], ['ice', 'Ice', 0xcfefff, 25], ['gold', 'Gold', 0xffc83d, 45]];
 export const DECKS = [['maple', 'Maple', 0xefe6cf, 0], ['red', 'Red', 0xe0403a, 0], ['blue', 'Blue', 0x3a7be0, 3], ['green', 'Green', 0x37c26b, 8], ['pink', 'Hot pink', 0xff5ec8, 18], ['cyan', 'Neon', 0x5ef2ff, 35]];
 
-/* rows. kind: 'pick' (words), 'color' (patches), 'range' (0 to 1, ends: a word for each end). from: what it starts as. old: kept in `look`. when: shown only then. only: with that part of the game (F). own: not while the realistic skater rides a real board, which has its own. say: a line under it. head: a heading above it. then: 'weight', the workshop's own row for it comes after this one (bench.js) */
+/* rows. kind: 'pick' (words), 'color' (patches), 'range' (0 to 1, ends: a word for each end). from: what it starts as. old: kept in `look`. when: shown only then. only: with that part of the game (F), and so the fourth word of a choice. own: not while the realistic skater rides a real board, which has its own. say: a line under it. head: a heading above it. then: 'weight', the workshop's own row for it comes after this one (bench.js) */
 export const TABS = [
   { id: 'look', name: 'Look', rows: [
     { key: 'helmet', name: 'Helmet', kind: 'pick', from: 'half', list: [['half', 'Open'], ['full', 'Full face'], ['beanie', 'Beanie'], ['cap', 'Cap'], ['none', 'None']] },
@@ -30,7 +30,7 @@ export const TABS = [
     { key: 'hair', name: 'Hair', kind: 'color', from: 'brown', list: HAIR, when: (g) => g.helmet === 'none' },
     { key: 'glasses', name: 'Glasses', kind: 'pick', from: 'none', list: [['none', 'None'], ['shades', 'Shades']], when: (g) => g.helmet !== 'full' },
     { key: 'skin', name: 'Skin', kind: 'color', from: 's2', list: SKIN },
-    { key: 'top', name: 'Top', kind: 'pick', from: 'hoodie', list: [['hoodie', 'Hoodie'], ['tee', 'T-shirt'], ['suit', 'Race leathers']], head: 'Clothes' },
+    { key: 'top', name: 'Top', kind: 'pick', from: 'hoodie', list: [['hoodie', 'Hoodie'], ['tee', 'T-shirt'], ['open', 'Open jacket', null, 'cloth'], ['suit', 'Race leathers']], head: 'Clothes' },
     { key: 'jacket', name: 'Top colour', kind: 'color', from: 'orange', old: true, list: JACKETS },
     { key: 'legs', name: 'Bottoms', kind: 'pick', from: 'long', list: [['long', 'Trousers'], ['shorts', 'Shorts']], when: (g) => g.top !== 'suit' },
     { key: 'pants', name: 'Bottoms colour', kind: 'color', from: 'blue', list: PAINT, when: (g) => g.top !== 'suit' },
@@ -110,7 +110,7 @@ export function aeroForOutfit(kit) {
   if (!kit) return { tuckCdA: 0.21, standCdA: 0.94 };
   let tuck = 0.215, stand = 0.95;
   if (kit.top === 'suit') { tuck -= 0.032; stand -= 0.14; }
-  else if (kit.top === 'hoodie') { tuck += 0.030; stand += 0.15; }
+  else if (kit.top === 'hoodie' || kit.top === 'open') { tuck += 0.030; stand += 0.15; }
   if (kit.top !== 'suit') {
     if (kit.legs === 'shorts') { tuck -= 0.006; stand -= 0.04; }
     else if (kit.legs === 'long') { tuck += 0.008; stand += 0.04; }

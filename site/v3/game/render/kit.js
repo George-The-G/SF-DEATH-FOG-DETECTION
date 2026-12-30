@@ -63,11 +63,11 @@ export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, loc
       else if (kit.top === 'suit') { a.copy(chest).addScaledVector(spine, -0.1 * K).addScaledVector(fwd, -0.105 * K); b.copy(chest).addScaledVector(spine, 0.12 * K).addScaledVector(fwd, -0.075 * K); bone(M.shoes, a, b, 0.09 * K, 0.17 * K, hex, out); bone(M.shoes, a.addScaledVector(spine, 0.03 * K).addScaledVector(fwd, -0.012 * K), b.addScaledVector(fwd, -0.012 * K).addScaledVector(spine, -0.03 * K), 0.09 * K, 0.05 * K, 0xf2f2f2, out); }
       if (kit.top === 'tee') for (const [sh, elb] of [[J.SHN, J.ELBN], [J.SHT, J.ELBT]]) bone(M.limbs, at[sh], b.copy(at[sh]).lerp(at[elb], 0.62), 0.15 * K, 0.15 * K, hex);
     },
-    /** Shorts reach below the knee; a pad sits in front of it. */
-    leg(kit, hip, knee, ank, K, pants, shorts) {
+    /** Shorts reach below the knee; a pad sits in front of it. over: metres further out, over loose cloth. */
+    leg(kit, hip, knee, ank, K, pants, shorts, over = 0) {
       if (!M) make(); if (shorts) bone(M.limbs, a.copy(knee).lerp(hip, 0.3), b.copy(knee).lerp(ank, 0.16), 0.17 * K, 0.17 * K, pants);
       if (kit.pads === null) return; c.copy(hip).add(ank).multiplyScalar(-0.5).add(knee); const l = c.length(); if (l < 0.01 * K) return; c.multiplyScalar(1 / l); // the way the knee points
-      a.copy(knee).addScaledVector(c, 0.055 * K); b.copy(a); a.addScaledVector(s.subVectors(hip, knee).normalize(), 0.07 * K); b.addScaledVector(s.subVectors(ank, knee).normalize(), 0.1 * K); bone(M.shoes, a, b, 0.14 * K, 0.09 * K, kit.pads, c, 0);
+      a.copy(knee).addScaledVector(c, (0.055 + over) * K); b.copy(a); a.addScaledVector(s.subVectors(hip, knee).normalize(), 0.07 * K); b.addScaledVector(s.subVectors(ank, knee).normalize(), 0.1 * K); bone(M.shoes, a, b, 0.14 * K, 0.09 * K, kit.pads, c, 0);
     },
     /* the deck from his own workshop: cut anew when its length or shape changed */
     cut(k, long) {
