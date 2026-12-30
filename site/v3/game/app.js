@@ -14,7 +14,7 @@ import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
 import { createParking, PARKED_ID } from './world/parking.js';
 import { shortName } from './world/activities.js';
-import { inEndZone, offRoad, stranded, wayHome, STRANDED, clearTrees } from './world/endzone.js';
+import { endZones, inEndZone, offRoad, stranded, wayHome, STRANDED, clearTrees } from './world/endzone.js';
 import { readyLevel } from './world/level.js';
 import { clearTurnouts } from './world/edge.js';
 import { createEdgeView } from './render/edge.js';
@@ -129,7 +129,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   ]);
   if (useLaserCity) data.walls = trackLaser.walls();
   if (trackDir && ownWorld && !F.stubRoutes) ({ F, world } = readyLevel(F, data)); // the relay makes the same level (server/relay/city.mjs)
-  else if (ownWorld) { world = F.createWorld(data); if (setup.parking) { createParking(world, data.routes); data.worldId += PARKED_ID; data.solo = true; } }
+  else if (ownWorld) { world = F.createWorld(data); if (setup.parking) { world.endZones = endZones(world, data.routes); createParking(world, data.routes, null, world.endZones); data.worldId += PARKED_ID; data.solo = true; } }
   if (meta && meta.biome) world.biome = meta.biome; if (meta && meta.near_color) world.leafHue = meta.near_color.brush;
   if (trackLaser && laserManifest.trees) {
     world.greens = true;
@@ -438,7 +438,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (!choice.street || g.done) return; if (!choice.crew && g.leave?.() && g.result.score > 0) { pump(); return; } toStreet();
   }
   /* a level's own way up: the top of the run last begun, on your board. Paused, skipped or driven there */
-  function toTop() { start({ modeId: 'roam', route: run || routes[0] }); hud.toast(run?.from && run.from.id !== 'top' ? run.from.name : `Top of ${(run || routes[0]).name.replace(/:.*/, '')}`, 'good'); }
+  function toTop() { start({ modeId: 'roam', route: run || routes[0] }); hud.toast(run?.from && run.from.id !== 'top' ? run.from.name : `Top of ${trackDir ? (run || routes[0]).name.replace(/:.*/, '') : street.dropName(run || routes[0])}`, 'good'); }
   /* a run in which time was turned back says so, and is no best (ui/menu.js) */
   let before = 0; /* the same for the run that ended last: the relay answers before the finish panel is up */ const marked = () => { before = turned; if (turned && game.mode.result) game.mode.result.rewinds = turned; };
   /* an activity is over: its result goes by at the top, and you ride on from where you are. Nobody is sent anywhere */

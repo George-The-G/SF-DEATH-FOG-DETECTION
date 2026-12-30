@@ -1,4 +1,4 @@
-# HWY 35 (Skyline Blvd, Redwood City / Woodside) downhill calibration track from r4wrun spot 0RKAnNFT
+# Auto-generated Overworld track spec
 [track]
 online = true
 id = "hwy35-skyline-r4w"
@@ -13,3 +13,13 @@ waypoints = [
   "37.477405,-122.358852",
   "37.494408,-122.367975",
 ]
+
+[[checkpoint]]
+id = "pull-off-at-1-1-km"
+name = "Pull off at 1.1 km"
+at = "37.484837,-122.361211"
+
+[[checkpoint]]
+id = "pull-off-at-1-9-km"
+name = "Pull off at 1.9 km"
+at = "37.489964,-122.363781"

@@ -96,7 +96,7 @@ test('a player cannot move someone else by naming them', () => {
   t.step([{ seq: 1, tick: 0, from: 2, type: NET.OCCUPY, payload: { node: 5, player: 1 } }]); assert.deepEqual([lv(5), lv(6)], [1, 2]);
 });
 test('buses serve every stop of every hill run', () => {
-  const t = big({ density: 0 }); assert.equal(t.lines.length, sf.routes.length); const seen = new Set(), o = {};
+  const t = big({ density: 0 }); assert.equal(t.lines.length, sf.routes.filter((r) => !r.of).length, 'one line for a road, none for a run between its checkpoints'); const seen = new Set(), o = {};
   run(t, 9000, () => { for (let b = 0; b < t.buses; b++) { t.bus(b, o); if (o.open) { const q = t.lines[o.line].stops[o.stop]; assert.ok(Math.hypot(o.x - q.x, o.z - q.z) < 14, 'doors open away from the stop'); seen.add(o.line + '/' + o.stop); } } });
   assert.equal(seen.size, t.lines.reduce((a, l) => a + l.stops.length, 0));
   for (const l of t.lines) { const low = l.stops.find((q) => q.end === 'low'), top = l.stops.find((q) => q.end === 'top'); assert.ok(top.y > low.y + 10, `${l.id}: ${low.y} to ${top.y}`); }

@@ -8,7 +8,8 @@ const NEAR_RUN = 600;        // a home base this close to a hill run belongs to 
 const TURN_COST = [0, 2, 5]; // seconds, by TURN
 const ARM_COST = [0, 4, 9, 9];
 
-export function createTrips(net, routes) {
+export function createTrips(net, runs) {
+  const routes = runs.filter((r) => !r.of); // whole roads: a run from or to a checkpoint on one has no buses of its own
   const { graph: g, nRoads, roadLen, roadS0, roadV, roadArm, main, moveOff, moveTo, moveKind, lanesOf } = net;
 
   // @sec: home bases a car can really use
