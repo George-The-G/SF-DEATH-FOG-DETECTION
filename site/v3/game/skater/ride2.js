@@ -107,7 +107,7 @@ export function createRide(course, sim, wish) {
   function step(input) {
     if (s.swing) { swing(); return; }
     take(); const y0 = bs.y, whole = raw || input, foot = moves && moves.foot, busy = moves && (moves.foot || moves.move), keys = !whole.intent, u = course.look(bs.x, bs.z, bs.h);
-    course.tell(bs.y, s.lift); env.wet = u.wet ?? 0; env.loose = s.loose; env.grip = u.grip ?? 1; env.drag = foot ? 0 : u.drag ?? 0; env.uneven = u.rough > 0; env.offRoad = !(u.paved ?? u.onRoad) && !foot; // pushing, the grass hardly holds him
+    course.tell(bs.y, s.lift); env.wet = u.wet ?? 0; env.loose = s.loose; env.grip = u.grip ?? 1; env.drag = foot ? 0 : u.drag ?? 0; env.uneven = u.rough > 0; env.fine = foot ? 0 : u.fine ?? 0; env.offRoad = !(u.paved ?? u.onRoad) && !foot; // pushing, the grass hardly holds him
     const rails = env.grooves = course.grooves && !(moves && moves.move) /* popping or in a manual his front wheels are up */ ? course.grooves(bs.x, bs.z) : null, x0 = bs.x, z0 = bs.z, c0 = cos(bs.psi), n0 = sin(bs.psi);
     let it = intentOf(whole); const steer = clamp(whole.intent ? it.leanTarget || 0 : (whole.steer || 0) / 127, -1, 1); if (!foot) turnSlow(steer);
     if (busy) it = { ...it, leanTarget: clamp(input.steer / 127, -RIDE.tilt, RIDE.tilt), heightTarget: RIDE.easy, foreAftTarget: 0.14, twistTarget: 0, gloveIntent: 0, grabIntent: 0, kickUrgency: 0, footBrake: 0, push: 0 };
