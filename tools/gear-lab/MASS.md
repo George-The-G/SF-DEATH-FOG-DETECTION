@@ -78,4 +78,5 @@ A kitchen scale replaces every guess: `partsOf(build, { weighed: { deck, truck: 
 ## For the tuning page and the game
 
 - A weight needs three numbers: how heavy (lb), how far behind the front bolts (in), and the spacer between deck and weight (mm). `roomFor(build)` gives the places where it fits. Several weights are a list.
+- The live game rides weights under the deck since 2026-12-30 (`skater/deck_ride.js`): kg, swing, lean, the load on each end and the pull in a slide, with rougher sums than here. For 3 lb at 4 in on the race board: pull 1.45 against 1.60 Nm per g, added swing 0.032 against 0.025 kg m2.
 - The live game has the board's weight, its swing (`Iz`) and its lean (`Iroll`) in `mountBoard`, from rougher sums. `handling()` gives all three (`kg`, `spin`, `roll`) for any build.

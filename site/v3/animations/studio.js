@@ -11,7 +11,7 @@ import { SKATER_SCALE } from '../game/render/scale.js';
 import { STATE } from '../game/core/const.js';
 import { CLIPS, CLIP_BY_ID, EXPECTED_MOVES, POSE_LIBRARY, REF_STRIPS, TRACK_LIST, computeMetrics } from './catalog.js';
 import { createSimLab } from './sim_lab.js';
-import { createRough, SECONDS } from './rough.js';
+import { createRough, PARTS, SECONDS } from './rough.js';
 import { createRoughUi } from './rough_ui.js';
 
 const simLab = createSimLab(), rough = createRough();
@@ -43,7 +43,7 @@ document.body.append(missBanner);
 // ------------------------------------------------------------------ state
 const state = {
   cmp: 'both',         // both | overlay | classic | frames
-  tab: 'rough',        // rough | moves | clips | poses | physics | journal. The one that waits for George's word comes first
+  tab: 'gear',         // gear | rough | moves | clips | poses | physics | journal. The one that waits for George's word comes first
   moveFilter: 'all',   // all | missing | partial | beta | live
   clipId: 'ollie',
   selectedMoveId: null,
@@ -333,11 +333,12 @@ function drawOverlay(ov, w, badSet, isGhost, pushTrail) {
 // ------------------------------------------------------------------ UI rendering
 const roughUi = createRoughUi({ THREE, scene, R: rough, el, again: () => { state.t = 0; state.playing = true; $('playBtn').textContent = 'Pause'; resetRigs(); updateTitle(); } });
 const selectedMoveObj = () => EXPECTED_MOVES.find((m) => m.id === state.selectedMoveId) || null;
+const roughTab = () => { rough.active = state.tab === 'rough' || state.tab === 'gear'; if (rough.active) rough.show(state.tab === 'gear' ? 'gear' : 'wheels'); roughUi.show(); };
 const currentDur = () => rough.active ? (rough.set.ride === 'steer' ? 600 : SECONDS) : simLab.lab.active ? simLab.duration() : state.sandbox ? 6 : (CLIP_BY_ID[state.clipId]?.duration || 3);
 
 function renderLeft() {
   const b = $('lbody'); b.innerHTML = '';
-  if (state.tab === 'rough') roughUi.panel(b, renderLeft);
+  if (rough.active) roughUi.panel(b, renderLeft);
   else if (state.tab === 'moves') {
     const f = el('div', { className: 'filter' });
     for (const [id, lbl] of [['all', 'All'], ['missing', 'Missing'], ['partial', 'Partial'], ['beta', 'Beta'], ['live', 'Live']]) {
@@ -658,7 +659,7 @@ function updateMetrics(mA, mB, isBail) {
 }
 
 function updateTitle() {
-  if (rough.active) { $('nowTitle').textContent = 'Rough road'; $('togL').textContent = 'Wheels and board'; const old = rough.set.against === 'before'; $('lblA').textContent = old ? 'Old ride' : 'Start wheels'; $('lblB').textContent = old ? 'New ride' : 'Your wheels'; missBanner.classList.remove('show'); return; }
+  if (rough.active) { const part = PARTS[rough.set.part], old = rough.set.against === 'before'; $('nowTitle').textContent = part.title; $('togL').textContent = part.drawer; $('lblA').textContent = old ? 'Old ride' : part.stock; $('lblB').textContent = old ? 'New ride' : part.yours; missBanner.classList.remove('show'); return; }
   if (simLab.lab.active) {
     $('nowTitle').textContent = simLab.lab.mode === 'replay' ? 'Metcalf Rd · Ryan 8630e531 (Open-Loop Sim2)' : `Physics Lab · ${simLab.hw.name}`;
     $('lblA').textContent = simLab.lab.mode === 'replay' ? 'Ryan Real IMU (raw yaw/tilt)' : 'Legacy Rig (comparison)';
@@ -697,8 +698,8 @@ document.querySelectorAll('#ltabs button').forEach((btn) => btn.onclick = () => 
   state.tab = btn.dataset.t;
   const wasLab = simLab.lab.active;
   simLab.lab.active = state.tab === 'physics';
-  const wasRough = rough.active; rough.active = state.tab === 'rough'; roughUi.show();
-  if (wasLab !== simLab.lab.active || wasRough !== rough.active) { state.t = 0; resetRigs(); updateTitle(); renderRight(); }
+  const wasRough = rough.active && rough.set.part; roughTab();
+  if (wasLab !== simLab.lab.active || wasRough !== (rough.active && rough.set.part)) { state.t = 0; resetRigs(); updateTitle(); renderRight(); }
   document.querySelectorAll('#ltabs button').forEach((b) => b.classList.toggle('on', b === btn));
   renderLeft();
 });
@@ -856,7 +857,7 @@ function tick(now) {
     const res = await fetch(`./play/notes.json${q}`);
     if (res.ok) state.notes = await res.json();
   } catch { /* optional */ }
-  rough.active = state.tab === 'rough'; roughUi.show(); if (rough.active) { applyCamView({ yaw: Math.PI + 0.5, pitch: 0.3, dist: 4.2, ty: 0.75 }); resetRigs(); }
+  roughTab(); if (rough.active) { applyCamView({ yaw: Math.PI + 0.5, pitch: 0.3, dist: 4.2, ty: 0.75 }); resetRigs(); }
   updateTitle(); renderLeft(); renderRight();
   requestAnimationFrame(tick);
 })().catch((e) => showErr(`Animations playground error: ${e.message}`));

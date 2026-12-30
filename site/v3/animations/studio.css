@@ -35,7 +35,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 .drawer{position:fixed;top:64px;bottom:74px;width:300px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);backdrop-filter:blur(8px);display:flex;flex-direction:column;overflow:hidden;z-index:20}
 #left{left:10px}
 #right{right:10px;width:310px}
-.tabs{display:flex;border-bottom:1px solid var(--line);padding:4px 4px 0;gap:2px}
+.tabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:4px 4px 0;gap:2px}
 .tabs button{flex:1;background:none;border:0;color:var(--soft);font:600 12px/1 var(--font);padding:9px 4px;border-bottom:2px solid transparent;cursor:pointer}
 .tabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
 .scroll{flex:1;overflow:auto;padding:10px;scrollbar-width:thin}

@@ -65,6 +65,14 @@ The twist figures for carbon decks rest on guessed cloth. They are what the live
 
 Precision: twice as fine a mesh changes sink by under 2 % and twist by under 3 %, also with a flush mount. Holds are good to about 0.03, or 0.05 where a foot hangs over the rail of a narrow deck. A sole half or twice as firm (`BED`) leaves a flat deck's limit alone; on concave most limits move by under 4 %, a few of the back foot's on W and tub by up to 10 %. How far the foot moves to get there does depend on it. The `toe` and `heel` holds that `decklab.mjs` prints move more, some 3 to 9 % either way, probably in part because he presses there at 0.7 of his reach, and the reach itself depends on it.
 
+## What the game takes
+
+`live_deck.mjs make` works out two small tables for own boards in the game (`site/v3/game/skater/deck_ride_table.js`, read by `deck_ride.js`); `live_deck.mjs check` puts the tables beside the models on decks between their points: sag within a tenth of a degree for 200 lb on one foot, holds within 0.05.
+
+- **Sag:** how much steeper each truck gets per newton on each foot, over stiffness, wheelbase, concave, width and where the foot stands. Contour, shape and rocker are left out: they change it by 6 % at most.
+- **Hold:** the side force and the turning a foot passes on over its weight, by contour and concave, the average of three widths and two places.
+- **Not taken:** feet that slip, the reach of toes and heels to the rail, twist (the game has its own, `torsionStiff`).
+
 ## Open
 
 - **Rocker.** Rockered decks usually have flush mounts that keep the baseplate's true angle ([RIDER], George). So the mounts are level however deep the rocker, on the page and here, and rocker only lowers the feet. Its curve, with place and reach ahead and behind, comes from `skater/deck_line.js`, as on the page; it may run past the mounts. `"tilt": 1` lays the mounts along the curve, for an odd deck that is built so. Where a maker gives the mounts' own angles, `"mount": [front, rear]` takes them in degrees, positive steeper: the Genome's are +2 at the nose and 0 at the tail (that + means steeper is our reading).
