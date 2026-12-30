@@ -50,8 +50,34 @@ Used for the `!` marks. Makers and riders, no measurements:
 [wheels, Stoked](https://stokedrideshop.com/blogs/ultimate-guides/the-ultimate-longboard-wheel-guide),
 [longboard wiki, skatedeluxe](https://www.skatedeluxe.com/blog/en/wiki/longboarding/longboard-wiki/).
 
+## While things change
+
+The rides above hold a turn and read it off. `moving.mjs` holds nothing: linked carves, a quick flick, the game's bad pavement, a stone under one side, five slides on the same wheels, a nudge at speed, carving on the flat. Every setting goes through in seven even steps, so that a bend, a jump or a turning point shows, and `pairs` turns two at a time. A difference has to be more than a rider notices and more than twice the ride's own luck (the same board under a rider half a pound heavier or lighter).
+
+```
+node tools/gear-test/moving.mjs                              every setting, 50 seconds on 4 cores
+node tools/gear-test/moving.mjs run --only wheels --full     a few, with every measure
+node tools/gear-test/moving.mjs pairs --base single          which settings change what another one does, 90 seconds
+node tools/gear-lab/moving_lab.mjs --board none              the same kind of question to the detailed models, also for settings that are only drawn, 3 minutes
+```
+
+How to read a row: "2.6 steps, +19 %" is the change over what people use. A step is the least a rider would notice (our own judgement), so 2.6 steps is NOT 2.6 times. For a list, the percent is from the lowest to the highest choice. The numbers are the mean of three boards; `BOARDS DIFFER` marks a row where some go up and others down, with the steps of each. Look at those boards one by one (`--base`).
+
+A nudge is held against the same ride without it, and read by how much of each swing is left in the next one. 100 % would never die out.
+
+Found 2026-12-30 (made-up rides, nothing measured on a real board; over what people use):
+
+- **Felt only once the road is not smooth:** hanger width (a stone at 27 mph knocks a 105 mm board round 40 % harder than a 180 mm one, 9 to 43 % between 16 and 35 mph), wheel diameter (+16 % shimmy from 65 to 80 mm), bushing rebound (+19 % from 35 to 85 %), foot places (13 to 14 %). The descriptions on the page come from smooth roads.
+- **The road is too smooth in the small.** The game's bad pavement has no waves shorter than 0.5 m, and good pavement has none at all. Long waves tip a wide axle as much as a narrow one; stones and cracks, which lie under one wheel, do not. So bad pavement hardly tells hangers apart (9.0 to 8.4 deg/s of shimmy; a bump under one wheel in the detailed models: 36 % less at 180 mm). Speed lost on it does not depend on the wheels at all. In a scratch copy with bumps of 0.13 to 0.45 m and at most 1 mm [GUESS] and the track put right, the wide hanger shimmied 24 to 26 % less, by board. Such a road needs many start places: neighbours differ by 2 deg/s.
+- **Wheel set is the wrong way round.** An offset core sits near the inner lip, so the wheel stands further out and the track is wider (`tools/gear-lab/mass.mjs`: 128 mm centered, 169 fully offset on the race board). `mountTruck` makes it narrower (165 to 129) and does nothing for inset. 36 mm of track is worth as much as that much hanger.
+- **Deck twist does little.** From 60 to 1825 Nm per rad (plain maple is at about 130, DECK.md; the page's softest deck at 400) nothing changes by more than 12 %, gradually, without a threshold.
+- **Firm ankles hide part of the wobble.** `CALM` in `board_sim.js` calms every board. As it is, 35 to 85 % of bushing rebound leaves 38 to 45 % of each swing at 35 mph on the double kick, 28 to 31 on the single, 19 to 21 without a kick. With `CALM` off in a scratch copy: 84 to 101, 58 to 67, 30 to 32. Weight counts either way (at 55 mph, 140 to 260 lb: 25 more points on average).
+- **Not even.** Softer bushings let a slide hook up more suddenly, and faster the softer they are: +19 % at 5A under the start board's own, +45 % at 8A; harder than that changes little on average. Most other settings act evenly over what people use.
+- **Little in both the game and the detailed models:** space between bushings, bolts to kingpin, bushing seat, seat depth, the pivot cup's sizes, contour and concave (for the board's own motion; concave is about how the feet hold).
+- **Wheelbase, truck angle, ride height, length** (measured with the geometry of PR 460): a longer wheelbase shimmies more on bad pavement at 22 mph (4.2 to 9.3 deg/s from 17 to 26 in) but calms a nudge (at 35 mph 39 down to 25 % of a swing is left). Steeper trucks shimmy much more there, and unevenly (8 degrees flatter -45 %, steeper +90 %), and calm a nudge less (19 to 43 %). Taller trucks turn less (-16 to -19 %) and hardly change the road's part. Length alone changes next to nothing. At 40 mph the wheelbase with the most shimmy lies in the middle, elsewhere for each board and speed. The detailed models agree on angle over bumps and on wheelbase turning less per bump, not on shimmy: there a bump swings a long board less.
+
 ## Files
-`settings.mjs` what is turned and how far · `site/v3/game/open/rides.js` the rides and measures (the Board tab runs some of them too) · `judge.mjs` verdicts and claims · `claims.json` the numbers behind each text · `gear.mjs` the command
+`settings.mjs` what is turned and how far · `site/v3/game/open/rides.js` the rides and measures (the Board tab runs some of them too) · `judge.mjs` verdicts and claims · `claims.json` the numbers behind each text · `gear.mjs` the command · `moving.mjs` the moving rides
 
 ## Where he stands
 
