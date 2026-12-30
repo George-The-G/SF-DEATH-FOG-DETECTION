@@ -34,7 +34,7 @@ export const TABS = [
     { key: 'jacket', name: 'Top colour', kind: 'color', from: 'orange', old: true, list: JACKETS },
     { key: 'legs', name: 'Bottoms', kind: 'pick', from: 'long', list: [['long', 'Trousers'], ['shorts', 'Shorts']], when: (g) => g.top !== 'suit' },
     { key: 'pants', name: 'Bottoms colour', kind: 'color', from: 'blue', list: PAINT, when: (g) => g.top !== 'suit' },
-    { key: 'fabric', name: 'Fabric', kind: 'pick', from: 'medium', only: 'cloth', list: [['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy'], ['extra', 'Extra heavy']], when: (g) => g.top !== 'suit', say: () => 'Light flutters at every breeze. Heavy hangs thick and swings slowly' },
+    { key: 'fabric', name: 'Fabric', kind: 'pick', from: 'medium', only: 'cloth', list: [['medium', 'Medium'], ['heavy', 'Heavy'], ['extra', 'Extra heavy']], when: (g) => g.top !== 'suit', say: () => 'Heavier hangs thicker and swings more slowly' },
     { key: 'shoes', name: 'Shoes', kind: 'color', from: 'white', list: PAINT },
     { key: 'gloves', name: 'Slide gloves', kind: 'color', from: 'black', list: [NONE, ...some('black', 'white', 'red', 'orange', 'yellow', 'green', 'blue')], head: 'Gloves and pads' },
     { key: 'pads', name: 'Knee pads', kind: 'color', from: 'none', list: [NONE, ...some('black', 'white', 'red', 'orange', 'yellow', 'green', 'blue')] },

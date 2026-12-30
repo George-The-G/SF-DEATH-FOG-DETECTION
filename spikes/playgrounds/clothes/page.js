@@ -15,7 +15,7 @@ const SCENES = {
   storm: { name: 'Standing in a storm', wind: 38, rain: 6 }, breeze: { name: 'Standing, breeze', wind: 9 }, r15: { name: 'Riding 15 mph', move: ride(15), wind: 5 }, r30: { name: '30 mph', move: ride(30), wind: 5 }, r45: { name: '45 mph, low', move: ride(45, 60), wind: 5 }, deep: { name: '45 mph, deepest tuck', move: ride(45, 127), wind: 5 },
   slides: { name: 'Slides', move: MOVES.link, wind: 5 }, wet: { name: 'Carving in a storm', move: MOVES.carve, wind: 34, rain: 6 },
 };
-const TOPS = { hoodie: 'Hoodie', tee: 'T-shirt', open: 'Open jacket' }, LEGS = { long: 'Trousers', shorts: 'Shorts' }, FABRIC = { light: 'Light', medium: 'Medium', heavy: 'Heavy', extra: 'Extra heavy' }, SHOW = { new: 'New', old: 'As it is now', both: 'Both' };
+const TOPS = { hoodie: 'Hoodie', tee: 'T-shirt', open: 'Open jacket' }, LEGS = { long: 'Trousers', shorts: 'Shorts' }, FABRIC = { medium: 'Medium', heavy: 'Heavy', extra: 'Extra heavy' }, SHOW = { new: 'New', old: 'As it is now', both: 'Both' };
 const has = (list, id, d) => (id in list ? id : d), pick = { scene: has(SCENES, q.get('scene'), 'storm'), show: has(SHOW, q.get('show'), 'new'), top: has(TOPS, q.get('top'), 'hoodie'), legs: has(LEGS, q.get('legs'), 'long'), fabric: has(FABRIC, q.get('fabric'), 'medium'), wind: 0, from: +(q.get('from') ?? 60) };
 
 const canvas = document.querySelector('canvas'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true }), room = makeRoom(THREE), { scene } = room, camera = new THREE.PerspectiveCamera(32, 1, 0.05, 80);

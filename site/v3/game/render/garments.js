@@ -24,7 +24,6 @@ const CUTS = {
 };
 /** What the clothes are made of. weight: times the gsm of the cut. firm, dull, lump, grip: see cloth.js. hold: times the cut's own. bulk: metres it is thick, drawn on the outside and at every hem. smooth: 0..1 how much small creases are evened out in the drawing. */
 export const FABRICS = {
-  light: { weight: 0.75, firm: 0, dull: 1.6, lump: 0.9, grip: 1.05, hold: 1, bulk: 0, smooth: 0.5 },
   medium: { weight: 1, firm: 0, dull: 1.6, lump: 1, grip: 1, hold: 1, bulk: 0, smooth: 0.5 },
   heavy: { weight: 1.8, firm: 0.25, dull: 2.6, lump: 1.3, grip: 0.6, hold: 1.1, bulk: 0.009, smooth: 0.65 },
   extra: { weight: 2.8, firm: 0.5, dull: 3.6, lump: 1.6, grip: 0.42, hold: 1.25, bulk: 0.018, smooth: 0.8 },
