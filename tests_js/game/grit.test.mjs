@@ -47,7 +47,7 @@ test('a wheel left alone has the usual shape, a deeper or narrower ring gives mo
 });
 
 test('a board kept before the shape of its wheels counted still loads, with the usual shape', () => {
-  const OLD = KEPT[0]; assert.equal(OLD, 59); assert.equal(KEPT.at(-1), PACKED); for (const k of ['none', 'single', 'double']) { const b = freshBuild(k), now = packOwn({ lb: 190, build: b }), old = now.slice(0, 2 + OLD); assert.ok(soundOwn(old)); assert.ok(soundOwn(now)); assert.ok(!soundOwn(now.slice(0, -1))); assert.deepEqual(specOf(unpack(old.slice(2)), 190), specOf(unpack(now.slice(2)), 190)); }
+  const OLD = KEPT[0]; assert.equal(OLD, 59); assert.equal(KEPT.at(-1), PACKED); for (const k of ['none', 'single', 'double']) { const b = freshBuild(k), now = packOwn({ lb: 190, build: b }), old = now.slice(0, 2 + OLD); assert.ok(!soundOwn(old), 'an old page is told to reload, not checked on another ride'); assert.ok(soundOwn(now)); assert.ok(!soundOwn(now.slice(0, -1))); assert.deepEqual(specOf(unpack(old.slice(2)), 190), specOf(unpack(now.slice(2)), 190)); }
   const b = freshBuild('single'); Object.assign(b.wheels, { width: 60, lipR: 2, coreDia: 40, coreW: 35 }); const w = unpack(packOwn({ lb: 190, build: b }).slice(2)).wheels; assert.deepEqual([w.width, w.lipR, w.coreDia, w.coreW], [60, 2, 40, 35]);
 });
 

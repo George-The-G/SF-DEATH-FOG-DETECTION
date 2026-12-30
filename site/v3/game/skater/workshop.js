@@ -162,10 +162,10 @@ export function unpack(a) {
 
 /** A board of his own and his weight as plain numbers, [lb or 0, 1 with a board, the board]: what a ride keeps and what a run is handed in with. Either may be missing; null: neither. */
 export const packOwn = (mine) => (mine && (mine.build || mine.lb) ? [mine.lb || 0, mine.build ? 1 : 0, ...(mine.build ? pack(cleanBuild(mine.build)) : new Array(PACKED).fill(0))].map((v) => v || 0) : null); // || 0: no -0, which JSON does not keep
-/** Is this what packOwn makes of a board and a weight the workshop allows? For numbers from somebody else (server/relay/check.mjs). There is no heaviest rider. */
+/** Is this what packOwn makes of a board and a weight the workshop allows? For numbers from somebody else (server/relay/check.mjs). There is no heaviest rider. Only today's length: an older one comes from an older page, whose ride is another one, and it is told to reload. Old saved rides come in through player2.load. */
 export function soundOwn(a) {
-  if (!Array.isArray(a) || !KEPT.includes(a.length - 2) || !a.every(Number.isFinite) || (a[0] !== 0 && a[0] < LIGHTEST) || (a[1] !== 0 && a[1] !== 1)) return false;
-  const b = packOwn({ lb: a[0], build: a[1] ? unpack(a.slice(2)) : null }); return !!b && a.every((v, i) => v === b[i]);
+  if (!Array.isArray(a) || a.length !== PACKED + 2 || !a.every(Number.isFinite) || (a[0] !== 0 && a[0] < LIGHTEST) || (a[1] !== 0 && a[1] !== 1)) return false;
+  const b = packOwn({ lb: a[0], build: a[1] ? unpack(a.slice(2)) : null }); return !!b && b.every((v, i) => v === a[i]);
 }
 
 /** What a wheel's shape does, for hardware.js. centerOut: from the hanger's end to the middle of the wheel (m), half the core and what the core sits off the wheel's middle.
