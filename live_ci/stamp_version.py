@@ -5,7 +5,7 @@ game data file a ?v=<hash of all of them> address: the hash changes exactly when
 downloaded again in between. Stamped, wherever they are named as a quoted path in index.html, game.html, overworld.html, party.html and the scripts of the viewer, city/, clouds/, play/, gpu/ and game/: relative .js paths,
 .css paths, and game/data/ files, also those that game/data/roads.json names. Every place that loads a script must get the same address, or the browser runs it twice.
 Also writes version.json ({version, commit, changed}), which the "(i)" pop-up shows; the commit comes from $DEATHFOG_COMMIT as "<hash> <ISO date>".
-Also writes game/tracks/files.json, what a level needs with sizes and hashes (site/v3/held.js), and names the scripts of a level in game.html, so that on beta they are asked for all at once instead of one finding the next.
+Also writes game/tracks/files.json, what a level needs with sizes and hashes (site/v3/held.js), and names the scripts of a level in game.html, so that they are asked for all at once instead of one finding the next.
 Idempotent (an existing ?v= is replaced). Usage: python3 live_ci/stamp_version.py [site/v3]"""
 import hashlib
 import json
@@ -79,7 +79,7 @@ def ahead(root, q):
     code = [n + q for n in scripts(root)] + re.findall(r'"three": "([^"]+)"', text)
     with open(os.path.join(root, "game", "tracks", "files.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump({"v": q[3:], "code": code, "roads": roads(root)}, f, separators=(",", ":"))
-    tell = "<!-- scripts ahead -->\n<script>if (/[?&]beta=1(&|$)/.test(location.search) && !/-ahead/.test(location.search)) for (const u of %s) if (!window.__gpu || !/\\/three@/.test(u)) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: u }));</script>" % json.dumps(code, separators=(",", ":"))
+    tell = "<!-- scripts ahead -->\n<script>if (!/-ahead/.test(location.search)) for (const u of %s) if (!window.__gpu || !/\\/three@/.test(u)) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: u }));</script>" % json.dumps(code, separators=(",", ":"))
     with open(page, "wb") as f:
         f.write(AHEAD.sub(lambda m: tell, text, count=1).encode("utf-8"))
 

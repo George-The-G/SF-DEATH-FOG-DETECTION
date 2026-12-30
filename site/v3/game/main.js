@@ -7,6 +7,10 @@ import { openRoad } from '../held.js';
 import { GPU, straws } from '../gpu/index.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id), list = (k) => (Q.get(k) || '').split(',').filter(Boolean), num = (k) => (Q.has(k) ? Number(Q.get(k)) : undefined);
+/// On for everyone, off with ?feat=-<slug>.
+const on = (slug) => !list('feat').includes(`-${slug}`);
+/// What goes along in the address on the way back to the Overworld: beta, and what was switched off.
+const overQuery = () => { const q = [Q.get('beta') === '1' && 'beta=1', !(on('sim2') && on('outlook')) && `feat=${['-sim2', '-outlook'].filter((k) => list('feat').includes(k)).join()}`].filter(Boolean).join('&'); return q ? `?${q}` : ''; };
 const isTouch = matchMedia('(pointer: coarse)').matches, testing = Q.get('test') === '1';
 const say = (t) => { $('loadmsg').textContent = t; };
 function fail(e) { console.error(e); if (HOST) { HOST.failed(true); return; } $('load').hidden = false; $('load').classList.add('bad'); say('The game could not start. Reload to try again.'); $('loaderr').textContent = String((e && e.message) || e); if (Q.get('from') === 'overworld') { const a = document.createElement('a'); a.href = `overworld.html${Q.get('beta') === '1' ? '?beta=1' : ''}`; a.textContent = 'Back to the Overworld'; a.style.cssText = 'color:inherit;padding:12px'; $('load').append(a); } }
@@ -15,8 +19,8 @@ function fail(e) { console.error(e); if (HOST) { HOST.failed(true); return; } $(
 const LINK = Q.get('friends') === '1' && Q.get('track') ? takeLink(location.search) : null;
 if (LINK) { keepCrew(() => sessionStorage, LINK.code, Date.now()); keepWanted(() => localStorage, true); if (readCrew(() => sessionStorage).code === LINK.code) history.replaceState(history.state, '', LINK.search + location.hash); }
 
-/* on beta a road that the Overworld loaded ahead, or that was played before, opens from the device (held.js) */
-const ROAD = Q.get('track') && Q.get('beta') === '1' && !list('feat').includes('-ahead') ? openRoad(Q.get('track')).catch(() => null) : null;
+/* a road that the Overworld loaded ahead, or that was played before, opens from the device (held.js) */
+const ROAD = Q.get('track') && on('ahead') ? openRoad(Q.get('track')).catch(() => null) : null;
 /* opened by the Overworld in a frame, on the way down from the map (../overworld_drop.js) */
 const HOST = (() => { try { const h = window.parent !== window && window.parent.__drop; return h && h.frame === window.frameElement ? h : null; } catch { return null; } })(); HOST?.here();
 addEventListener('popstate', () => { if (!location.pathname.endsWith('/game.html')) location.reload(); }); // reloaded after such a drop: Back only changes the address, and that is the map's
@@ -25,11 +29,11 @@ async function boot() {
   RIDES = Q.get('bench') === 'ride' && Q.get('beta') === '1' && Q.get('track') ? await import('../play/bench_ride.js') : null; if (RIDES) await RIDES.prepare();
   /* a level is opened from the Overworld, and leaving it goes back there: to the very page it came from, or to a new one when there is none */
   const cameFrom = () => { try { const u = new URL(document.referrer); return u.origin === location.origin && u.pathname.endsWith('/overworld.html') && history.length > 1; } catch { return false; } };
-  const onExit = Q.get('from') === 'overworld' ? () => { if (HOST) HOST.leave(); else if (cameFrom()) history.back(); else location.href = `overworld.html${Q.get('beta') === '1' ? `?beta=1${['-sim2', '-outlook'].some((k) => list('feat').includes(k)) ? `&feat=${['-sim2', '-outlook'].filter((k) => list('feat').includes(k)).join()}` : ''}` : ''}#${encodeURIComponent(Q.get('track') || '')}`; } : null;
+  const onExit = Q.get('from') === 'overworld' ? () => { if (HOST) HOST.leave(); else if (cameFrom()) history.back(); else location.href = `overworld.html${overQuery()}#${encodeURIComponent(Q.get('track') || '')}`; } : null;
   const app = await createGameApp({
     canvas: $('gl'), root: $('ui'), say, quality: ['low', 'med', 'high'].includes(Q.get('q')) ? Q.get('q') : isTouch ? 'low' : 'med',
     onExit,
-    setup: { unseen: () => !!HOST?.waits, road: ROAD, real: list('real'), stub: list('stub'), track: Q.get('track'), aloft: Q.get('beta') === '1' && !list('feat').includes('-map'), company: Q.get('beta') === '1' && !list('feat').includes('-company'), from: Q.get('from'), tidy: Q.get('tidy') === '1', ex: num('ex'), fog: num('fog'), gates: Q.has('gates') ? Q.get('gates') !== '0' : undefined, district: Q.get('district'), cam: Q.get('cam'), seed: num('seed'), density: num('density'), tod: num('tod'), online: Q.has('online') ? Q.get('online') || '1' : null, name: Q.get('name'), events: testing, classic: Q.get('menu') === 'modes', poses: Q.get('poses') === '1', rewind: Q.get('beta') === '1' && !list('feat').includes('-rewind') && (num('rewind') || true), clipCam: Q.get('clipcam') === '1', fastCam: Q.get('beta') === '1' && !list('feat').includes('-fastcam'), pads: Q.get('beta') === '1' && !list('feat').includes('-pads'), outlook: Q.get('beta') === '1' && !list('feat').includes('-outlook') && !Q.has('play'), hiDist: Q.get('beta') === '1' && !list('feat').includes('-hidist'), report: Q.get('beta') === '1', newSkater: Q.get('newskater') === '1', sim2: Q.get('beta') === '1' && !list('feat').includes('-sim2'), preset: Q.get('preset') || undefined, crowds: Q.get('crowds') === '1', parking: Q.get('parking') === '1', friends: Q.get('friends') === '1' && (LINK ? LINK.code : true) },
+    setup: { unseen: () => !!HOST?.waits, road: ROAD, real: list('real'), stub: list('stub'), track: Q.get('track'), aloft: on('map'), company: on('company'), from: Q.get('from'), tidy: Q.get('tidy') === '1', ex: num('ex'), fog: num('fog'), gates: Q.has('gates') ? Q.get('gates') !== '0' : undefined, district: Q.get('district'), cam: Q.get('cam'), seed: num('seed'), density: num('density'), tod: num('tod'), online: Q.has('online') ? Q.get('online') || '1' : null, name: Q.get('name'), events: testing, classic: Q.get('menu') === 'modes', poses: Q.get('poses') === '1', rewind: on('rewind') && (num('rewind') || true), clipCam: Q.get('clipcam') === '1', cloth: Q.get('beta') === '1' && !list('feat').includes('-cloth'), storm: Q.get('beta') === '1', fastCam: on('fastcam'), pads: on('pads'), outlook: on('outlook') && !Q.has('play'), hiDist: on('hidist'), report: Q.get('beta') === '1', newSkater: Q.get('newskater') === '1', sim2: on('sim2'), preset: Q.get('preset') || undefined, crowds: Q.get('crowds') === '1', parking: Q.get('parking') === '1', friends: Q.get('friends') === '1' && (LINK ? LINK.code : true) },
   });
   const S = straws(); let frameErr = 0, loopOn = true, still = false; // still: ready under the map, nobody rides yet
   const loop = (now) => { if (still) { requestAnimationFrame(loop); return; } try { app.frame(now); frameErr = 0; S.good(); } catch (e) { if (frameErr++ < 3) console.error(e); if (S.bad(e)) return; if (frameErr > 60) { fail(e); return; } } if (loopOn) requestAnimationFrame(loop); };

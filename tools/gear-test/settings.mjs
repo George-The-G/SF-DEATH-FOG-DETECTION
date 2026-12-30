@@ -2,12 +2,15 @@
      key      as in the table of descriptions (site/v3/game/open/effects.js)
      usual    from where to where people really set it; the slider's ends are tried as well
      real     what riders and makers say more of it does: { measure: +1 more, -1 less }. For a list: [the choice, against this one, { ... }]. Sources in README.md; `guess` marks what is our own reasoning */
-import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, freshBuild, lipped, shortest, setDeck, setAngle, withHeight, heightOf } from '../../site/v3/game/skater/workshop.js';
+import { DECK, WEIGHT, TRUCK, MEASURES, STACK, BUSHING, WHEELS, freshBuild, lipped, shortest, setDeck, setAngle, withHeight, heightOf, HIGH } from '../../site/v3/game/skater/workshop.js';
 import { TABS } from '../../site/v3/game/open/gear.js';
 
-/* what no ride knows yet [GUESS: the range makers sell] */
+/* one of these is still only drawn (`soon` in workshop.js: the wheel's surface); the others are ridden since 2026-12-30 [GUESS: the range makers sell] */
 const UNRIDDEN = { 'deck.concave': [6, 20], 'deck.rocker': [-6, 12], 'deck.rockAt': [-6, 6], 'deck.rockF': [6, 18], 'deck.rockR': [6, 18], 'deck.dropLen': [14, 24], 'deck.dropAt': [-4, 4], 'measure.seatDepth': [0, 4], 'measure.piv': [30, 52], 'measure.cupDepth': [8, 14], 'measure.cupDia': [16, 20], 'measure.cupDuro': [78, 96], 'bushing.high': [12, 18], 'bushing.cupH': [2, 6], 'bushing.wall': [0, 30], 'wheels.width': [40, 70], 'wheels.lipR': [1, 10], 'wheels.coreDia': [32, 46], 'wheels.coreW': [22, 38] };
+/* these say where or how something is that a board may not have, so it gets a usual one first */
+const HAS = { 'deck.rockAt': { rocker: 10 }, 'deck.rockF': { rocker: 10 }, 'deck.rockR': { rocker: 10 }, 'deck.dropLen': { micro: 8 }, 'deck.dropAt': { micro: 8, dropLen: 12 }, 'deck.contour': { concave: 16 } }, HUNG = { lb: 3, behind: 4, below: 30 };
 const USUAL = {
+  'weights.lb': [1, 4], 'weights.behind': [4, 14], 'weights.below': [10, 50],
   ...UNRIDDEN,
   'deck.length': [35, 41], 'deck.width': [8, 10], 'deck.wb': [17, 26], 'deck.micro': [0, 10], 'deck.flush': [0, 5], 'deck.stiff': [20, 95], 'deck.footF': [0, 4], 'deck.footR': [0, 4],
   'truck.angle': [-8, 8], 'truck.height': [-10, 10], 'truck.rake': [0, 12], 'truck.hanger': [105, 180], 'truck.riser': [0, 3],
@@ -36,10 +39,11 @@ export function settings({ fine = 0, all = false } = {}) { // fine: so many even
   const add = (key, f, ways) => out.push({ key, name: f.name, unit: f.unit || '', list: f.list, soon: !!f.soon, ways: Object.entries(ways).map(([way, put]) => ({ way, at: levels(key, f).filter((q) => f.list || q.usual || !/front|rear|bs|rs/.test(way)).map((q) => ({ ...q, setup: (base) => { const s = copy(base); put(s.build, q); return s; } })) })) });
   const val = (o, f, q) => (q.by ? tidy(cut(o[f.key] + q.v, f)) : q.v);
   const live = (list) => list.filter((f) => all || !f.soon); // what no ride knows yet can't be measured
-  for (const f of live(DECK)) add(`deck.${f.key}`, f, { '': (b, q) => { if (f.key === 'wb') b.length = Math.min(42, Math.max(b.length, shortest({ ...b, wb: q.v }))); setDeck(b, f.key, q.v); } }); // as the page does it: neither length nor wheelbase moves the other. Trucks further apart than the wood reaches get a longer deck
-  const truck = (group, list) => { for (const f of live(list)) { const put = (ends) => (b, q) => { for (const e of ends) if (f.key === 'height') b[e].bpa = withHeight(b[e], cut(heightOf(b[e]) + q.v, f)); else if (f.key === 'angle') setAngle(b[e], val(b[e], f, q)); else b[e][f.key] = val(b[e], f, q); }; add(`${group}.${f.key}`, f, { both: put(ENDS), front: put(['front']), rear: put(['rear']) }); } };
+  for (const f of live(DECK)) add(`deck.${f.key}`, f, { '': (b, q) => { for (const k in HAS[`deck.${f.key}`]) setDeck(b, k, HAS[`deck.${f.key}`][k]); if (f.key === 'wb') b.length = Math.min(42, Math.max(b.length, shortest({ ...b, wb: q.v }))); setDeck(b, f.key, q.v); } }); // as the page does it: neither length nor wheelbase moves the other. Trucks further apart than the wood reaches get a longer deck
+  for (const f of live(WEIGHT)) add(`weights.${f.key}`, f, { '': (b, q) => { b.weights = [{ ...HUNG, [f.key]: q.v }]; } });
+  const truck = (group, list) => { for (const f of live(list)) { const put = (ends) => (b, q) => { for (const e of ends) if (f.key === 'height') b[e].bpa = withHeight(b[e], cut(heightOf(b[e]) + q.v, f)); else if (f.key === 'angle') setAngle(b[e], val(b[e], f, q)); else { b[e][f.key] = val(b[e], f, q); if (f.key === 'seatDepth') b[e].seat = 'cb'; /* a flat seat has no depth */ if (f.key === 'tall' /* as the page does it */) b[e].bs.high = b[e].rs.high = HIGH[q.v]; } }; add(`${group}.${f.key}`, f, { both: put(ENDS), front: put(['front']), rear: put(['rear']) }); } };
   truck('truck', TRUCK); truck('measure', MEASURES); truck('stack', STACK);
-  for (const f of live(BUSHING)) { const put = (ends, sides) => (b, q) => { for (const e of ends) for (const s of sides) b[e][s][f.key] = val(b[e][s], f, q); }; add(`bushing.${f.key}`, f, { both: put(ENDS, SIDES), front: put(['front'], SIDES), rear: put(['rear'], SIDES), bs: put(ENDS, ['bs']), rs: put(ENDS, ['rs']) }); }
+  for (const f of live(BUSHING)) { const put = (ends, sides) => (b, q) => { for (const e of ends) for (const s of sides) { if (f.key === 'cupH' || f.key === 'wall') b[e][s].washer = 'large_cup'; /* a flat washer has no wall to change */ b[e][s][f.key] = val(b[e][s], f, q); } }; add(`bushing.${f.key}`, f, { both: put(ENDS, SIDES), front: put(['front'], SIDES), rear: put(['rear'], SIDES), bs: put(ENDS, ['bs']), rs: put(ENDS, ['rs']) }); }
   for (const f of live(WHEELS)) add(`wheels.${f.key}`, f, { '': (b, q) => { const w = b.wheels, rim = w.width - w.patch; w[f.key] = q.v; if (f.key === 'lip') Object.assign(w, lipped(w)); if (f.key === 'patch') w.width = Math.min(WHEELS.find((o) => o.key === 'width').max, w.patch + rim); if (f.key === 'width') w.width = Math.max(w.width, w.patch); } }); // as the page does it (open/bench.js `along`): other lips are another edge, a wider patch a wider wheel
   out.push({ key: 'weight', name: 'Your weight', unit: 'lb', ways: [{ way: '', at: [90, 140, 200, 260, 350].map((v) => ({ v, usual: v >= 140 && v <= 260, setup: (base) => ({ ...copy(base), lb: v }) })) }] });
   /* the skater page. Rows that belong to a board of the sliders are tried on one */

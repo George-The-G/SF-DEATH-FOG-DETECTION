@@ -42,6 +42,7 @@ export const MENU_ICONS = {
   out: line('<path d="M13 4H5v16h8M10 12h10M16 8l4 4-4 4"/>'),
   map: line('<path d="M9 5L3.500 7.500v12L9 17l6 2.500 5.500-2.500V5L15 7.500zM9 5v12M15 7.500v12"/>'),
   settings: line('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
+  camera: line('<path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
   more: line('<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>'),
   less: line('<path d="M19 11h-6V5M13 11l7-7M5 13h6v6M11 13l-7 7"/>'),
   help: line('<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.3-1 .8-1 1.700M12 16.800v.1"/>'),

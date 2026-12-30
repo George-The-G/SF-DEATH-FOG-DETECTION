@@ -1,6 +1,18 @@
 {
  "notes": [
   {
+   "date": "2026-12-30",
+   "upto": "da23cdee1",
+   "everyone": [
+    "The skater rides by real physics, on a board you can build: deck, trucks, bushings, wheels and weights change the ride.",
+    "San Francisco at its real street widths and steepness, with sidewalks, stairs, speed humps, stop signs, traffic lights and rails.",
+    "Online play is in the new San Francisco and on every road outside the city, now with Montevina, Metcalf, HWY 35 and Cowtown.",
+    "Rewind during a ride: pick one of the last 20 seconds and ride on. Game controllers work, and a new camera is in the Camera menu.",
+    "Pick the weather and time of day for any road outside the city. In the World view, Skate flies you down to the road.",
+    "Drawn with WebGPU where your browser has it. If it looks wrong or runs slowly, pick Classic under Graphics in Settings."
+   ]
+  },
+  {
    "date": "2026-12-27",
    "upto": "d73310f2c",
    "everyone": [
