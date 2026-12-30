@@ -11,6 +11,7 @@
 import { costOf } from './grit.js';
 import { pow, PI, sin, cos, atan, log, clamp } from '../core/dmath.js';
 import { BENCH, benchUrethane } from './bench_wheels.js';
+import { deckRide } from './deck_ride.js';
 
 const DEG = PI / 180;
 const IN = 0.0254;
@@ -289,7 +290,7 @@ export function mountBoard(spec) {
   const wheel = compileWheel(spec.wheels, spec.bearings);
   const front = mountTruck(spec.front, spec.wheels);
   const rear = mountTruck(spec.rear, spec.wheels);
-  const deck = spec.deck;
+  const deck = spec.deck, ride = deckRide(spec, front, rear); // null on a ready-made board
 
   const wbInner = deck.wheelbaseInner ?? 0.508;
   // Exact mounted axle-to-axle wheelbase: inner mounting bolt span + front axle overhang + rear axle overhang!
@@ -328,9 +329,10 @@ export function mountBoard(spec) {
     wheelbaseAxle,
     lf,
     lr,
-    mass: boardMass,
-    Iz: boardIz,
-    Iroll: boardIroll,
+    ride,
+    mass: boardMass + (ride ? ride.kg : 0),
+    Iz: boardIz + (ride ? ride.spin : 0),
+    Iroll: boardIroll + (ride ? ride.roll : 0),
     refWheelLoad,
     // Small-angle kinematic turning curvature per radian of uniform deck lean (1/m/rad)
     turnGain: (front.tanTheta + rear.tanTheta) / wheelbaseAxle,

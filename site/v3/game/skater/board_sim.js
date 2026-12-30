@@ -247,8 +247,9 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     const kTors = hw.deck.torsionStiff;
     const cTors = Math.sqrt(kTors * IrollHalf) * 1.1;
     // The arm over which the turn stands the deck up and his weight tips it over, worked out from the whole truck (leverArm in hardware.js), on every board
-    const casterArmF = hw.front.leverArm;
-    const casterArmR = hw.rear.leverArm;
+    const own = hw.ride ? hw.ride.tick(legForceN, xCop, s.bears) : null, tF = own ? own.front : hw.front, tR = own ? own.rear : hw.rear; // a workshop board's deck and the weights under it (deck_ride.js)
+    const casterArmF = hw.front.leverArm + (own ? own.armF : 0);
+    const casterArmR = hw.rear.leverArm + (own ? own.armR : 0);
     const relaxLen = hw.wheel.relaxLen ?? 0.055;
     const airC = clamp(wrench.airC ?? GRIP_AIR_C, -20, 50);
     const patchLen = 0.022, around = PI * hw.wheel.diameter; // m, contact length and tread length
@@ -313,8 +314,8 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const sp = Math.sqrt(s.vx * s.vx + s.vz * s.vz);
 
       // 3. Truck steer kinematics from independent front & rear deck roll angles
-      const stF = truckSteer(hw.front, s.phiF - axF);
-      const stR = truckSteer(hw.rear, s.phiR - axR);
+      const stF = truckSteer(tF, s.phiF - axF);
+      const stR = truckSteer(tR, s.phiR - axR);
       const dF = stF.delta;
       const dR = -stR.delta;
       s.deltaF = dF; s.deltaR = dR;
@@ -326,7 +327,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const dNlon = clamp((s.fxBoard * hw.deck.deckHeight) / wb, -totalDeckN * 0.18, totalDeckN * 0.18);
       // Allow authentic front-foot weighting up to 84% (critical for keeping front wheels planted while kicking rear out!)
       const frontFrac = clamp((lr + xCop) / wb, 0.16, 0.84);
-      const Nf = clamp(totalDeckN * frontFrac - dNlon, 5, totalDeckN - 5);
+      const Nf = clamp(totalDeckN * frontFrac - dNlon + (own ? own.onFront : 0), 5, totalDeckN - 5);
       const Nr = totalDeckN - Nf;
 
       const tauBushF = bushingTorque(hw.front.bush, s.phiF - axF, s.phiFV);
@@ -433,8 +434,9 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const tauCasterR = -fyRearTruck * effCasterR + tipR * s.phiR;
       const tauTwist = kTors * (s.phiF - s.phiR) + cTors * (s.phiFV - s.phiRV);
 
-      const resF = tauFootF - footRollDamp * fShare * s.phiFV - tauBushF + tauCasterF - tauTwist;
-      const resR = tauFootR - footRollDamp * (1 - fShare) * s.phiRV - tauBushR + tauCasterR + tauTwist;
+      let ownF = 0, ownR = 0; if (own) { const g = G * s.bears, a = fySum / totalMass; ownF = (own.tipF - own.shareF * casterArmF) * (g * s.phiF - a); ownR = (own.tipR - own.shareR * casterArmR) * (g * s.phiR - a); } // weights hang lower than the soles, where all of the load is taken to be
+      const resF = tauFootF - footRollDamp * fShare * s.phiFV - tauBushF + tauCasterF - tauTwist + ownF;
+      const resR = tauFootR - footRollDamp * (1 - fShare) * s.phiRV - tauBushR + tauCasterR + tauTwist + ownR;
 
       const bF = hw.front.bush, bR = hw.rear.bush;
       const kBF = bF.k1 + 3 * bF.k3 * s.phiF * s.phiF + (Math.abs(s.phiF) > bF.maxLeanRad ? bF.k1 * 6 : 0);
@@ -484,7 +486,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       if (spNew < 0.05 && Math.abs(pushAx) < 0.05 && Math.abs(s.grade) < 0.01) { s.vx = 0; s.vz = 0; }
 
       const patchSpinDamp = -s.r * (0.045 * totalDeckN * hw.wheel.patch) / (sp + 0.6);
-      const rDot = (tauSum + footYawT + patchSpinDamp) / Iz;
+      const rDot = (tauSum + footYawT + patchSpinDamp - (own ? own.pull * fySum / totalMass : 0)) / Iz;
       s.r = clamp(s.r + rDot * H, -16, 16);
       s.psi = wrap(s.psi + s.r * H);
 
