@@ -60,7 +60,7 @@ export const EFFECTS = {
   'gear.height': 'The ride stays the same.',
   'gear.push': 'Raises your pace at once: 4 s of pushing give 10 mph at the low end, 18 in the middle.',
   'gear.skill': 'More makes riding easier: slides start sooner and you lose balance less. A new rider wobbles from about 51 mph.',
-  'gear.tension': 'Loose slides start sooner, after 0.31 s against 0.38. Locked in, your hands move less and 1 swipe in 7 does not slide.',
+  'gear.tension': 'Changes how you move more than how the board rides. Loose, your arms and legs swing further; locked in, your hands move less.',
   'gear.arms': 'Too little to feel in the ride.',
 };
 /** The first of these keys that has a text, or ''. */

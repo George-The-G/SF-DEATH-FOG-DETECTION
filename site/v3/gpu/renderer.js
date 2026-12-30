@@ -1,5 +1,5 @@
 /* A WebGPURenderer that the game can use where it uses a WebGLRenderer today: the same colours, the same names. */
-import { bridge } from './bridge.js'; import { fitObjects } from './objects.js'; import { createPools } from './pool.js';
+import { bridge } from './bridge.js'; import { fitObjects } from './objects.js'; import { createPools, keepShared } from './pool.js';
 
 export async function createGPURenderer(W, opt, webgl = false) {
   const renderer = new W.WebGPURenderer({ canvas: opt.canvas, antialias: opt.antialias !== false, powerPreference: opt.powerPreference, forceWebGL: webgl, alpha: false, trackTimestamp: false }); await renderer.init();
@@ -17,6 +17,7 @@ export async function createGPURenderer(W, opt, webgl = false) {
   old(renderer);
   /// Targets that are drawn in one go (once: true) need no samples and no depth afterwards. Not storing them saves a phone's chip some memory traffic: 4 samples of colour and depth are 32 bytes a pixel.
   const begin = renderer.backend.beginRender.bind(renderer.backend); renderer.backend.beginRender = (context) => { const t = context.renderTarget; if (t && t.once) t.storeMultisampledColorBuffer = t.storeMultisampledDepthBuffer = t.storeMultisampledStencilBuffer = renderer.gpu.keep; begin(context); };
+  keepShared(renderer);
   /// The chip's own clock, for speed tests. clock(true) -> whether there is one; took() -> milliseconds of the pictures since the last took().
   const clock = (on) => { const b = renderer.backend; return b.trackTimestamp = !!(on && b.isWebGPUBackend && b.device.features.has('timestamp-query')); }, took = async () => { await Promise.race([renderer.resolveTimestampsAsync('render'), new Promise((r) => setTimeout(r, 1000))]); let ms = 0; const q = renderer.backend.timestampQueryPool?.render; for (const v of q?.timestamps.values() || []) ms += v; q?.timestamps.clear(); return ms; };
   /// Resolves when the graphics chip has drawn all it was given, for speed tests.
