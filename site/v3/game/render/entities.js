@@ -526,6 +526,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     skater, vehicle,
     /// The height of the middle of a skater as drawn last, between head and board: low in a slide. NaN when they were not drawn.
     middleOf: (id) => { const m1 = memory.get(id); return m1 ? (m1.joints[J.HEAD * 3 + 1] + 0.12 + Math.min(m1.joints[J.ANKN * 3 + 1], m1.joints[J.ANKT * 3 + 1])) / 2 : NaN; },
+    /// How high the head of this skater is over their feet as drawn last, in drawn metres: down in a tuck. NaN when they were not drawn.
+    headOf: (id) => { const m1 = memory.get(id); return m1 ? m1.joints[J.HEAD * 3 + 1] - Math.min(m1.joints[J.ANKN * 3 + 1], m1.joints[J.ANKT * 3 + 1]) : NaN; },
     /// Where the lens of the camera in this skater's hand is, in drawn space, or null: see filming in skater().
     lensOf: (id) => { const m1 = memory.get(id); return (m1 && m1.lens) || null; },
     end(dt = 1 / 60) {
