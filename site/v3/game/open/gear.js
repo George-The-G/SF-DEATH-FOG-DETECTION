@@ -34,6 +34,7 @@ export const TABS = [
     { key: 'jacket', name: 'Top colour', kind: 'color', from: 'orange', old: true, list: JACKETS },
     { key: 'legs', name: 'Bottoms', kind: 'pick', from: 'long', list: [['long', 'Trousers'], ['shorts', 'Shorts']], when: (g) => g.top !== 'suit' },
     { key: 'pants', name: 'Bottoms colour', kind: 'color', from: 'blue', list: PAINT, when: (g) => g.top !== 'suit' },
+    { key: 'fabric', name: 'Fabric', kind: 'pick', from: 'medium', only: 'cloth', list: [['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy'], ['extra', 'Extra heavy']], when: (g) => g.top !== 'suit', say: () => 'Light flutters at every breeze. Heavy hangs thick and swings slowly' },
     { key: 'shoes', name: 'Shoes', kind: 'color', from: 'white', list: PAINT },
     { key: 'gloves', name: 'Slide gloves', kind: 'color', from: 'black', list: [NONE, ...some('black', 'white', 'red', 'orange', 'yellow', 'green', 'blue')], head: 'Gloves and pads' },
     { key: 'pads', name: 'Knee pads', kind: 'color', from: 'none', list: [NONE, ...some('black', 'white', 'red', 'orange', 'yellow', 'green', 'blue')] },
@@ -79,7 +80,7 @@ const feetOf = (g) => { const n = Math.round(inchesOf(g)); return `${Math.floor(
 export function wearOf(g) {
   const hair = hex('hair', g.hair);
   return { tall: inchesOf(g) / 70, pants: hex('pants', g.pants), hat: g.helmet === 'none' ? hair : hex('hat', g.hat), skin: hex('skin', g.skin),
-    kit: { helmet: g.helmet, hair, glasses: g.glasses, top: g.top, legs: g.legs, gloves: hex('gloves', g.gloves), pads: hex('pads', g.pads), shoes: hex('shoes', g.shoes), board: g.board, wheels: hex('wheelColor', g.wheelColor), trucks: hex('truckColor', g.truckColor) } };
+    kit: { helmet: g.helmet, hair, glasses: g.glasses, top: g.top, legs: g.legs, fabric: g.fabric, gloves: hex('gloves', g.gloves), pads: hex('pads', g.pads), shoes: hex('shoes', g.shoes), board: g.board, wheels: hex('wheelColor', g.wheelColor), trucks: hex('truckColor', g.truckColor) } };
 }
 /** The board that is drawn for each real one. */
 export const DRAWN = { ryan_zm1: 'race', adrien_ap1: 'race', freeride: 'kick', cruiser: 'plain' };

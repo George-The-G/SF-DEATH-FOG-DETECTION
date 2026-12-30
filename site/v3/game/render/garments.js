@@ -22,6 +22,13 @@ const CUTS = {
   long: { gsm: 0.3, hold: 14, vent: 0.15, hips: [[0.45, 0.178, 0.133, 0, 0], [0.3, 0.183, 0.138, 0.015, 0], [0, 0.186, 0.141, 0.02, 0], [-0.32, 0.184, 0.14, 0.04, 0]], more: 1.03, leg: { rows: [[0.3, 0.095, 0.095, 0.05, 0], [0.7, 0.092, 0.092, 0.11, 0], [1.1, 0.086, 0.086, 0.12, 0], [1.6, 0.084, 0.084, 0.09, 0.05], [1.98, 0.086, 0.086, 0.06, 0.12]], more: 1.08 } },
   shorts: { gsm: 0.18, hold: 9, vent: 0.25, hips: [[0.45, 0.178, 0.133, 0, 0], [0.3, 0.183, 0.138, 0.015, 0], [0, 0.186, 0.141, 0.02, 0], [-0.32, 0.184, 0.14, 0.04, 0]], more: 1.02, leg: { rows: [[0.3, 0.1, 0.1, 0.06, 0], [0.7, 0.112, 0.116, 0.13, 0.12], [0.95, 0.12, 0.12, 0.15, 0.28]], more: 1 } },
 };
+/** What the clothes are made of. weight: times the gsm of the cut. firm, dull, lump, grip: see cloth.js. hold: times the cut's own. bulk: metres it is thick, drawn on the outside and at every hem. smooth: 0..1 how much small creases are evened out in the drawing. */
+export const FABRICS = {
+  light: { weight: 0.75, firm: 0, dull: 1.6, lump: 0.9, grip: 1.05, hold: 1, bulk: 0, smooth: 0.5 },
+  medium: { weight: 1, firm: 0, dull: 1.6, lump: 1, grip: 1, hold: 1, bulk: 0, smooth: 0.5 },
+  heavy: { weight: 1.8, firm: 0.25, dull: 2.6, lump: 1.3, grip: 0.6, hold: 1.1, bulk: 0.009, smooth: 0.65 },
+  extra: { weight: 2.8, firm: 0.5, dull: 3.6, lump: 1.6, grip: 0.42, hold: 1.25, bulk: 0.018, smooth: 0.8 },
+};
 /* a hood lies on the back below the neck, open to the front: [how far from the neck, up from the seam, how far a point may leave its place] */
 const HOOD = [[0.082, 0.045, 0], [0.12, 0.012, 0.04], [0.152, -0.035, 0.07], [0.178, -0.085, 0.08], [0.2, -0.085, 0.09], [0.208, -0.03, 0.12], [0.2, 0.03, 0.15], [0.185, 0.08, 0.18]];
 const SWAY = 0.25; // of its radius: how far a wall of a sleeve or a leg may slip round it
@@ -35,10 +42,10 @@ const ROUND = [[THIGHN, J.HIPN, J.KNEEN, 0.082, 0.064], [THIGHT, J.HIPT, J.KNEET
 /* standing straight with the arms out: what the threads are measured on */
 const STRAIGHT = (() => { const j = new Float64Array(51), put = (i, x, y, z) => { j[i * 3] = x; j[i * 3 + 1] = y; j[i * 3 + 2] = z; }; put(J.HIPS, 0, 0.95, 0); put(J.CHEST, 0, 1.43, 0); put(J.HEAD, 0, 1.63, 0); for (const [s, sh, el, ha, hi, kn, an, to] of [[1, J.SHN, J.ELBN, J.HANDN, J.HIPN, J.KNEEN, J.ANKN, J.TOEN], [-1, J.SHT, J.ELBT, J.HANDT, J.HIPT, J.KNEET, J.ANKT, J.TOET]]) { put(sh, 0.19 * s, 1.43, 0); put(el, 0.4 * s, 1.23, 0); put(ha, 0.6 * s, 1.034, 0); put(hi, 0.1 * s, 0.95, 0); put(kn, 0.115 * s, 0.51, 0); put(an, 0.13 * s, 0.075, 0); put(to, 0.13 * s, 0.03, 0.1); } return j; })();
 
-/** One outfit as a net. joints: 17 x 3 numbers, may be changed at will; mid: the middle of the back, 3 numbers. side: 1 or -1, on which side of the shoulder line the chest is (the stance). gap: metres between threads. */
-export function cutOutfit(top, legs, side = 1, gap = 0.034) {
+/** One outfit as a net. joints: 17 x 3 numbers, may be changed at will; mid: the middle of the back, 3 numbers. side: 1 or -1, on which side of the shoulder line the chest is (the stance). gap: metres between threads. fabric: one of FABRICS. */
+export function cutOutfit(top, legs, side = 1, gap = 0.034, fabric = 'medium') {
   if (!CUTS[top] && !CUTS[legs]) return null;
-  const joints = STRAIGHT.slice(), mid = new Float64Array([0, 1.19, 0]), V = [], quads = [], rings = [], hue = [], band = [], more = []; // V: what each point is; rings: rows of a tube, worked out once a picture
+  const stuff = FABRICS[fabric] || FABRICS.medium, joints = STRAIGHT.slice(), mid = new Float64Array([0, 1.19, 0]), V = [], quads = [], rings = [], hue = [], band = [], more = []; // V: what each point is; rings: rows of a tube, worked out once a picture
   const j3 = (i, k) => joints[3 * i + k];
 
   /* a place along two bones, the corner rounded; and the way it goes on there: out[0..2], out[3..5] */
@@ -76,7 +83,7 @@ export function cutOutfit(top, legs, side = 1, gap = 0.034) {
   /* places along a cut, about a thread's gap apart as the cloth runs */
   const spread = (rows, unit, step) => { const at = [0], n0 = 200, t0 = rows[0][0], t1 = rows[rows.length - 1][0], w = (u) => between(rows, t0 + (t1 - t0) * u); let l = 0, was = w(0); for (let i = 1; i <= n0; i++) { const p = w(i / n0); l += hypot((p[0] - was[0]) * unit, p[1] - was[1]); at.push(l); was = p; } const n = max(2, round(l / step)), out = []; for (let r = 0, i = 0; r <= n; r++) { while (i < n0 - 1 && at[i + 1] < (l * r) / n) i++; out.push(w((i + ((l * r) / n - at[i]) / (at[i + 1] - at[i] || 1)) / n0)); } return out; };
   const cell = (a, b, c, d) => { if (a >= 0 && b >= 0 && c >= 0 && d >= 0) quads.push(a, b, c, d); };
-  const bends = [], column = (list) => { for (let i = 0; i + 2 < list.length; i++) if (list[i] >= 0 && list[i + 2] >= 0 && list[i + 1] >= 0) bends.push(list[i], list[i + 2]); };
+  const bends = [], wide4 = [], column = (list, round) => { const at = (i) => list[round ? i % list.length : i] ?? -1, whole = (i, k) => { for (let q = 0; q <= k; q++) if (at(i + q) < 0) return false; return true; }; for (let i = 0; i < list.length; i++) { if (whole(i, 2)) bends.push(at(i), at(i + 2)); if (whole(i, 4)) wide4.push(at(i), at(i + 4)); } }; // round: the list closes on itself
   const LONG = (cut) => cut.more ?? 1;
 
   /* a tube round the trunk; returns grid[r][c], -1 in the holes for the arms, whose edges go to `holes` */
@@ -86,7 +93,7 @@ export function cutOutfit(top, legs, side = 1, gap = 0.034) {
     const R0 = holes ? rows.findIndex((r) => r[0] < 2.26) : 0, R1 = holes ? rows.findIndex((r) => r[0] < 1.6) : 0, wide = holes ? max(1, round(0.055 / gap)) : 0, mids = [near(0), near(PI)], inHole = (r, c) => holes && r > R0 && r < R1 && mids.some((m) => { let d = abs(c - m); if (!gapAt) d = min(d, C - d); return d < wide; });
     const grid = rows.map(([t, a, d, far, fly], r) => { const g = ring(-1, t); return angle.map((x, c) => { if (inHole(r, c)) return -1; const edge = gapAt ? min(1, abs(c / (C - 1) - 0.5) * 2.2) : 1; return point({ g, a: cos(x) * a, b: sin(x) * d, far: far * (gapAt ? 0.45 + 0.55 * edge : 1), fly: min(1, fly * (gapAt ? 0.35 + 1.1 * edge * edge : 1)), cut, layer, own: t > 0.9 ? TRUNK1 : TRUNK0, touch }, group, cut.rib && (t - hemAt) * 0.24 < cut.rib ? 0.8 : 1, LONG(cut)); }); });
     for (let r = 0; r + 1 < grid.length; r++) for (let c = 0; c < (gapAt ? C - 1 : C); c++) { const e = (c + 1) % C; if (holes && r >= R0 && r < R1 && mids.some((m) => { const d = gapAt ? c - m : ((c - m + C + (C >> 1)) % C) - (C >> 1); return d >= -wide && d < wide; })) continue; cell(grid[r][c], grid[r + 1][c], grid[r + 1][e], grid[r][e]); }
-    for (let c = 0; c < C; c++) column(grid.map((r) => r[c])); for (const r of grid) column(gapAt ? r : [...r, r[0], r[1]]);
+    for (let c = 0; c < C; c++) column(grid.map((r) => r[c])); for (const r of grid) column(r, !gapAt);
     if (holes) mids.forEach((m) => { const e = (c) => (c + C) % C, loop = []; for (let c = m - wide; c < m + wide; c++) loop.push(grid[R0][e(c)]); for (let r = R0; r < R1; r++) loop.push(grid[r][e(m + wide)]); for (let c = m + wide; c > m - wide; c--) loop.push(grid[R1][e(c)]); for (let r = R1; r > R0; r--) loop.push(grid[r][e(m - wide)]); holes.push(loop); });
     return grid;
   }
@@ -98,7 +105,7 @@ export function cutOutfit(top, legs, side = 1, gap = 0.034) {
       const g = r ? ring(which, t) : first, blend = max(0, 1 - (r + 1) / 5), now = loop.map((l, i) => { const x = from + (way * 2 * PI * i) / N; return point({ g, a: cos(x) * A, b: sin(x) * D, sewn: blend > 0 ? l : -1, blend: blend * blend, far, fly, cut, layer, own: t > 1 ? own2[1] : own2[0], touch: touch | bit(...own2) }, group, cut.rib && (hemAt - t) * unit < cut.rib ? 0.8 : 1, part.more); });
       for (let i = 0; i < N; i++) { const e = (i + 1) % N; cell(was[i], now[i], now[e], was[e]); } grid.push(now); was = now;
     });
-    for (let i = 0; i < N; i++) column(grid.map((r) => r[i])); for (const r of grid.slice(1)) column([...r, r[0], r[1]]);
+    for (let i = 0; i < N; i++) column(grid.map((r) => r[i])); for (const r of grid.slice(1)) column(r, true);
   }
   let T0 = null; const fillHomes = () => { ringsAt(); T0 = new Float64Array(3 * V.length); homes(T0); };
   function homes(T) {
@@ -173,21 +180,27 @@ export function cutOutfit(top, legs, side = 1, gap = 0.034) {
     if (S.hood) { // lies on the back below the neck
       const n0 = grid[0].length, half = round((2.05 / (2 * PI)) * n0), C = 2 * half + 1, back = (side * -PI) / 2, neck = Array.from({ length: C }, (_, c) => (((c - half) * side + round((back / (2 * PI)) * n0)) % n0 + n0) % n0), g = ring(-1, 2.5); // its first row is the edge of the neck
       const rows = HOOD.map(([ro, h, far], r) => (r ? Array.from({ length: C }, (_, c) => { const a = ((c - half) / n0) * 2 * PI, b = max(0, cos(a * 0.75)), w = 0.55 + 0.45 * b; return point({ g, a: sin(a) * ro * (1 + 0.036 * r * (1 - b)), b: -side * (cos(a) * ro * w + 0.012), c: h * (h < 0 ? b : 0.4 + 0.6 * b) + 0.03 * (1 - b) + 0.02, far: far * (0.5 + 0.5 * cos(a / 2.6)), fly: min(0.4, r / 12), cut: { gsm: 0.5, hold: 90, vent: 0 }, layer: 2, own: YOKE, touch: AT | bit(HEAD, YOKE, ARMN, ARMT) }, 0); }) : neck.map((c) => grid[0][c])));
-      for (let r = 0; r + 1 < rows.length; r++) for (let c = 0; c + 1 < C; c++) { const q = [rows[r][c], rows[r + 1][c], rows[r + 1][c + 1], rows[r][c + 1]]; quads.push(...(side < 0 ? q : q.reverse())); } for (let c = 0; c < C; c++) column(rows.map((r) => r[c])); rows.forEach(column);
+      for (let r = 0; r + 1 < rows.length; r++) for (let c = 0; c + 1 < C; c++) { const q = [rows[r][c], rows[r + 1][c], rows[r + 1][c + 1], rows[r][c + 1]]; quads.push(...(side < 0 ? q : q.reverse())); } for (let c = 0; c < C; c++) column(rows.map((r) => r[c])); rows.forEach((r) => column(r));
     }
   }
 
-  const n = V.length, get = (f) => Float64Array.from(V, f), net = { n, quads: Int32Array.from(quads), bends, gsm: get((p) => p.cut.gsm), hold: get((p) => p.cut.hold), vent: get((p) => p.cut.vent), loose: get((p) => p.far), free: get((p) => p.fly), layer: get((p) => p.layer), own: Int8Array.from(V, (p) => p.own), planes, half: Int8Array.from(V, halfOf), solid: bit(FOOTN, FOOTT, HEAD), bone: [0, 0, 0, 0, 3, 4, 3, 4, 1, 2, 1, 2, 0, 0], tube: Int8Array.from(V, (p) => p.g.on), snug: get((p) => (p.layer || !S ? 0 : p.g.on < 0 ? 0.012 : p.g.t < (legs === 'shorts' ? 0.6 : 0.95) ? 0.014 + 0.04 * max(0, p.g.t - 0.5) : 0)), sway: get((p) => (p.c !== undefined ? 0 : p.g.on >= 0 ? (p.g.on > 1 && p.g.t > 1.4 ? 0 : SWAY * hypot(p.a, p.b)) : p.cut.front ? 0 : 0.35 * hypot(p.a, p.b))), place: get((p) => p.g.t * (p.g.on < 0 ? 0.24 : p.g.on < 2 ? 0.285 : 0.44)), touch: Int32Array.from(V, (p) => p.touch) };
+  const n = V.length, get = (f) => Float64Array.from(V, f), net = { n, quads: Int32Array.from(quads), bends, wide: wide4, gsm: get((p) => p.cut.gsm * stuff.weight), hold: get((p) => p.cut.hold * stuff.hold), vent: get((p) => p.cut.vent), loose: get((p) => p.far), free: get((p) => p.fly), layer: get((p) => p.layer), own: Int8Array.from(V, (p) => p.own), planes, half: Int8Array.from(V, halfOf), solid: bit(FOOTN, FOOTT, HEAD), bone: [0, 0, 0, 0, 3, 4, 3, 4, 1, 2, 1, 2, 0, 0], tube: Int8Array.from(V, (p) => p.g.on), snug: get((p) => (p.layer || !S ? 0 : p.g.on < 0 ? 0.012 : p.g.t < (legs === 'shorts' ? 0.6 : 0.95) ? 0.014 + 0.04 * max(0, p.g.t - 0.5) : 0)), sway: get((p) => (p.c !== undefined ? 0 : p.g.on >= 0 ? (p.g.on > 1 && p.g.t > 1.4 ? 0 : SWAY * hypot(p.a, p.b)) : p.cut.front ? 0 : 0.35 * hypot(p.a, p.b))), place: get((p) => p.g.t * (p.g.on < 0 ? 0.24 : p.g.on < 2 ? 0.285 : 0.44)), touch: Int32Array.from(V, (p) => p.touch) };
   /* the limbs of the moment */
   function limbsAt(B) {
     const put = (b, p, q, r0, r1, before = 0, after = 0) => { const o = b * LIMB, d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = hypot(...d) || 1; for (let k = 0; k < 3; k++) { B[o + k] = p[k] - (d[k] / l) * before; B[o + 3 + k] = q[k] + (d[k] / l) * after; } B[o + 6] = r0; B[o + 7] = r1; B[o + 8] = B[o + 9] = B[o + 10] = 0; B[o + 11] = 1; };
-    const at = (i) => [j3(i, 0), j3(i, 1), j3(i, 2)]; for (const [b, i, j, r0, r1] of ROUND) { const from = at(i); if (b >= FOOTN) from[1] -= 0.012; put(b, from, at(j), r0, r1, b >= FOOTN ? 0.03 : 0, b === FOREN || b === FORET ? 0.1 : 0); } const hips = at(J.HIPS), chest = at(J.CHEST), head = at(J.HEAD), shN = at(J.SHN), shT = at(J.SHT);
+    const at = (i) => [j3(i, 0), j3(i, 1), j3(i, 2)]; for (const [b, i, j, r0, r1] of ROUND) { const from = at(i); if (b >= FOOTN) from[1] -= 0.012; const more = b >= FOOTN ? 0.004 + max(0, gap - 0.034) : 0; /* wide threads would cut the corner of a heel */ put(b, from, at(j), r0 + more, r1 + more, b >= FOOTN ? 0.03 : 0, b === FOREN || b === FORET ? 0.1 : 0); } const hips = at(J.HIPS), chest = at(J.CHEST), head = at(J.HEAD), shN = at(J.SHN), shT = at(J.SHT);
     put(TRUNK0, hips, mid, 0.182, 0.17, 0.02, 0.02); put(TRUNK1, mid, chest, 0.17, 0.178, 0.02, 0); bones(J.HIPS, -1, J.CHEST); [[TRUNK0, 0.4, 1.34], [TRUNK1, 1.5, 1.5]].forEach(([b, t, flat]) => { trunkAt(t, F); const o = b * LIMB; B[o + 8] = F[9]; B[o + 9] = F[10]; B[o + 10] = F[11]; B[o + 11] = flat; });
     put(YOKE, shN.map((x, k) => x * 0.86 + shT[k] * 0.14), shT.map((x, k) => x * 0.86 + shN[k] * 0.14), 0.066, 0.066); head[1] += 0.045; put(HEAD, chest, head, 0.066, 0.155); const h = HEAD * LIMB; for (let k = 0; k < 3; k++) B[h + k] = head[k] - (head[k] - chest[k]) * 0.05;
   }
   const fill = (T, B) => { ringsAt(); homes(T); fold(); crease(T); spreadOut(T); drape(T); limbsAt(B); };
-  joints.set(STRAIGHT); const cloth = createCloth(net, LIMBS, fill, { gap, stretch: (i, j) => (V[i].g !== V[j].g ? max(more[i], more[j]) : 1.02) });
-  return { cloth, joints, mid, side, top, legs, hue: Uint8Array.from(hue), band: Float32Array.from(band) };
+  joints.set(STRAIGHT); const cloth = createCloth(net, LIMBS, fill, { ...stuff, gap, stretch: (i, j) => (V[i].g !== V[j].g ? max(more[i], more[j]) : 1.02) });
+  /* the hems of thick cloth: every edge with cloth on one side only. edge: faces between the outside and the inside of the hem, and from there back to the cloth, on points of their own from n on. rim: for each of those the point of the cloth it goes with, and the one next to it in the row behind, or -1 when it is itself in that row, where the inside ends just under the cloth */
+  const rim = [], edge = []; if (stuff.bulk) {
+    const seen = new Map(); for (let q = 0; q < quads.length; q += 4) for (let k = 0; k < 4; k++) { const a = quads[q + k], b = quads[q + ((k + 1) & 3)], key = min(a, b) * n + max(a, b); seen.set(key, seen.has(key) ? null : [a, b, quads[q + ((k + 3) & 3)], quads[q + ((k + 2) & 3)]]); }
+    const inner = new Map(), put = (i, back) => { const key = back < 0 ? -1 - i : i; let r = inner.get(key); if (r === undefined) { inner.set(key, r = n + rim.length / 2); rim.push(i, back); } return r; };
+    for (const e of seen.values()) if (e) { const [a, b, a1, b1] = e, p = put(a, a1), q = put(b, b1); edge.push(b, a, p, q, q, p, put(a1, -1), put(b1, -1)); }
+  }
+  return { cloth, stuff, puff: net.loose.map((l) => stuff.bulk * min(1, l / 0.05)), rim: Int32Array.from(rim), edge, joints, mid, side, top, legs, hue: Uint8Array.from(hue), band: Float32Array.from(band) };
 }
 
 // @sec: drawing
@@ -198,16 +211,20 @@ const LEVELS = [{ near: 3, mine: FINE, most: 14 }, { near: 2, mine: COARSE, most
 /** budget: ms a picture the clothes may take, as a mean over about a second; level: where in LEVELS it starts. */
 export function createGarments({ THREE, group, material, budget = 3, level = 0, now = () => performance.now() }) {
   const all = new Map(), wind = { x: 0, y: 0, z: 0 }, felt = { x: 0, y: 0, z: 0 }, still = { wx: 1.6, wz: 0.8, rain: 0 }, ink = new THREE.Color(), tint = [new Float32Array(3), new Float32Array(3)]; let clock = 0, busy = 0, air = null, wet = 0, spent = 0, mean = 0, pics = 0;
-  function build(o, top, legs, side, gap) {
-    drop(o); const suit = cutOutfit(top, legs, side, gap), { n, quads } = suit.cloth, index = []; for (let q = 0; q < quads.length; q += 4) index.push(quads[q], quads[q + 1], quads[q + 2], quads[q], quads[q + 2], quads[q + 3]);
-    const g = new THREE.BufferGeometry(), at = () => { const a = new THREE.BufferAttribute(new Float32Array(3 * n), 3); a.setUsage(THREE.DynamicDrawUsage); return a; }; g.setAttribute('position', at()); g.setAttribute('normal', at()); g.setAttribute('color', at()); g.setAttribute('behind', new THREE.BufferAttribute(Float32Array.from(suit.hue, (h) => h * 0.03), 1)); g.setIndex(index); const mesh = new THREE.Mesh(g, material()); mesh.frustumCulled = false; mesh.name = 'clothes'; group.add(mesh); Object.assign(o, { suit, mesh, key: `${top} ${legs} ${side} ${gap}`, fresh: true, mean: new Float32Array(3 * n), count: new Uint8Array(n) }); for (const i of quads) o.count[i]++;
+  function build(o, top, legs, side, gap, fabric) {
+    drop(o); const suit = cutOutfit(top, legs, side, gap, fabric), { n, quads } = suit.cloth, all4 = [...quads, ...suit.edge], N = n + suit.rim.length / 2, index = []; for (let q = 0; q < all4.length; q += 4) index.push(all4[q], all4[q + 1], all4[q + 2], all4[q], all4[q + 2], all4[q + 3]);
+    const g = new THREE.BufferGeometry(), at = () => { const a = new THREE.BufferAttribute(new Float32Array(3 * N), 3); a.setUsage(THREE.DynamicDrawUsage); return a; }; g.setAttribute('position', at()); g.setAttribute('normal', at()); g.setAttribute('color', at()); g.setAttribute('behind', new THREE.BufferAttribute(Float32Array.from({ length: N }, (_, i) => suit.hue[i < n ? i : suit.rim[2 * (i - n)]] * 0.03), 1)); g.setIndex(index); const mesh = new THREE.Mesh(g, material()); mesh.frustumCulled = false; mesh.name = 'clothes'; group.add(mesh); Object.assign(o, { suit, mesh, key: `${top} ${legs} ${side} ${gap} ${fabric}`, fresh: true, mean: new Float32Array(3 * n), count: new Uint8Array(n) }); for (const i of quads) o.count[i]++;
   }
   function drop(o) { if (o.mesh) { group.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh = null; } }
   /* points, which way they face, and how deep in a fold they lie, which is where cloth is dark */
   function draw(o) {
-    const { cloth, hue, band } = o.suit, { X, normal: M, quads, n, sink } = cloth, Z = o.mesh.geometry.attributes.position.array, g = o.mesh.geometry.attributes, Q = g.color.array, S = o.mean.fill(0); g.normal.array.set(M);
+    const { cloth, hue, band, rim, puff, stuff } = o.suit, { bulk, smooth } = stuff, { X, normal: M, quads, n, sink, cover } = cloth, Z = o.mesh.geometry.attributes.position.array, g = o.mesh.geometry.attributes, Q = g.color.array, S = o.mean.fill(0); g.normal.array.set(M);
     for (let q = 0; q < quads.length; q += 4) { const a = 3 * quads[q], b = 3 * quads[q + 1], c = 3 * quads[q + 2], d = 3 * quads[q + 3]; for (let k = 0; k < 3; k++) { const s = X[a + k] + X[b + k] + X[c + k] + X[d + k]; S[a + k] += s; S[b + k] += s; S[c + k] += s; S[d + k] += s; } }
-    for (let i = 0, k = 0; i < n; i++, k += 3) { const w = 1 / (4 * (o.count[i] || 1)), even = o.count[i] === 4 ? 0.5 : 0; for (let q = 0; q < 3; q++) Z[k + q] = X[k + q] + (S[k + q] * w - X[k + q]) * even; cloth.outside(i, Z); for (let q = 0; q < 3; q++) Z[k + q] += sink[k + q]; const cup = (S[k] * w - X[k]) * M[k] + (S[k + 1] * w - X[k + 1]) * M[k + 1] + (S[k + 2] * w - X[k + 2]) * M[k + 2], deep = max(0.5, min(1.1, 1 - 55 * (cup + 0.0015))) * band[i], c = tint[hue[i]]; Q[k] = c[0] * deep; Q[k + 1] = c[1] * deep; Q[k + 2] = c[2] * deep; }
+    for (let i = 0, k = 0; i < n; i++, k += 3) { const w = 1 / (4 * (o.count[i] || 1)), even = o.count[i] === 4 ? smooth : 0, thick = puff[i] * (1 - cover[i]); for (let q = 0; q < 3; q++) Z[k + q] = X[k + q] + (S[k + q] * w - X[k + q]) * even + M[k + q] * thick; cloth.outside(i, Z); for (let q = 0; q < 3; q++) Z[k + q] += sink[k + q]; const cup = (S[k] * w - X[k]) * M[k] + (S[k + 1] * w - X[k + 1]) * M[k + 1] + (S[k + 2] * w - X[k + 2]) * M[k + 2], deep = max(0.5, min(1.1, 1 - 55 * (cup + 0.0015))) * band[i], c = tint[hue[i]]; Q[k] = c[0] * deep; Q[k + 1] = c[1] * deep; Q[k + 2] = c[2] * deep; }
+    for (let r = 0, k = 3 * n; r < rim.length; r += 2, k += 3) { // the inside of a hem: as far in as the cloth is thick, facing away from the row behind it
+      const i = 3 * rim[r], j = 3 * rim[r + 1], N1 = g.normal.array; if (j < 0) { for (let q = 0; q < 3; q++) { Z[k + q] = Z[i + q] - M[i + q] * 0.35 * bulk; Q[k + q] = Q[i + q] * 0.72; N1[k + q] = -M[i + q]; } continue; }
+      const x = X[i] - X[j], y = X[i + 1] - X[j + 1], z = X[i + 2] - X[j + 2], l = 1 / (hypot(x, y, z) || 1); for (let q = 0; q < 3; q++) { Z[k + q] = Z[i + q] - M[i + q] * bulk; Q[k + q] = Q[i + q] * 0.72; } N1[k] = x * l; N1[k + 1] = y * l; N1[k + 2] = z * l;
+    }
     g.position.needsUpdate = g.normal.needsUpdate = g.color.needsUpdate = true;
   }
   return {
@@ -217,10 +234,10 @@ export function createGarments({ THREE, group, material, budget = 3, level = 0, 
       if (busy) { if (++pics > WARM) mean += (spent - mean) / min(SPAN, pics - WARM); if (pics > WARM + SPAN && mean > budget && level < LEVELS.length - 1) { level++; pics = mean = 0; } }
       clock += dt; busy = 0; spent = 0; const w = air || still; gust(w, clock, wind); const soak = min(1, (w.rain || 0) / 2.5); wet += (soak - wet) * (1 - exp(-dt / 6)); for (const o of all.values()) if (o.mesh) o.mesh.visible = false;
     },
-    /** kit.top, kit.legs; w: his joints in the scene; mid: the middle of his back (Vector3); p: x, z and vx, vz; y: the road under him; away: metres from the camera, squared. true when he wears cloth. */
+    /** kit.top, kit.legs, kit.fabric; w: his joints in the scene; mid: the middle of his back (Vector3); p: x, z and vx, vz; y: the road under him; away: metres from the camera, squared. true when he wears cloth. */
     wear(id, kit, w, mid, side, K, p, y, dt, away, topHex, legHex, fresh) {
       const top = CUTS[kit.top] ? kit.top : '', legs = kit.top !== 'suit' && CUTS[kit.legs] ? kit.legs : ''; if (!top && !legs) return false; const t0 = now(), { near, mine, most } = LEVELS[level];
-      let o = all.get(id); if (!o) all.set(id, o = { seen: 0, vy: 0, y }); const gap = id === 'me' ? mine : COARSE; if (o.key !== `${top} ${legs} ${side} ${gap}`) build(o, top, legs, side, gap);
+      let o = all.get(id); if (!o) all.set(id, o = { seen: 0, vy: 0, y }); const gap = id === 'me' ? mine : COARSE; const fabric = FABRICS[kit.fabric] ? kit.fabric : 'medium'; if (o.key !== `${top} ${legs} ${side} ${gap} ${fabric}`) build(o, top, legs, side, gap, fabric);
       const { joints, cloth } = o.suit; for (let i = 0; i < 51; i += 3) { joints[i] = (w[i] - p.x) / K; joints[i + 1] = (w[i + 1] - y) / K; joints[i + 2] = (w[i + 2] - p.z) / K; } o.suit.mid[0] = (mid.x - p.x) / K; o.suit.mid[1] = (mid.y - y) / K; o.suit.mid[2] = (mid.z - p.z) / K;
       [topHex, legHex].forEach((hex, i) => { ink.setHex(hex); const k = 1 - 0.35 * wet; tint[i][0] = ink.r * k; tint[i][1] = ink.g * k; tint[i][2] = ink.b * k; });
       const new1 = fresh || o.fresh || clock - o.seen > 0.5; o.seen = clock; if (away > REACH * REACH || busy >= near) { cloth.lay(); o.fresh = true; }

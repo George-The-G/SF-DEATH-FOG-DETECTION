@@ -1,5 +1,5 @@
 /* Clothes in the wind: the player's skater as he is on beta beside the same one in cloth (render/garments.js), in the same ride and the same wind. All of it is the app's own code: the figure, the ride (skater/player2.js), the rain (render/fx.js).
-   ?scene=&show=&top=&legs=&wind=&from= open it on a choice; hold=1&weave=1 or 2 shows the simpler clothes a slow phone gets. window.__play is for taking pictures. */
+   ?scene=&show=&top=&legs=&fabric=&wind=&from= open it on a choice; hold=1&weave=1 or 2 shows the simpler clothes a slow phone gets. window.__play is for taking pictures. */
 import * as THREE from 'three';
 import { createEntities } from '../../../site/v3/game/render/entities.js';
 import { createFx } from '../../../site/v3/game/render/fx.js';
@@ -15,8 +15,8 @@ const SCENES = {
   storm: { name: 'Standing in a storm', wind: 38, rain: 6 }, breeze: { name: 'Standing, breeze', wind: 9 }, r15: { name: 'Riding 15 mph', move: ride(15), wind: 5 }, r30: { name: '30 mph', move: ride(30), wind: 5 }, r45: { name: '45 mph, low', move: ride(45, 60), wind: 5 }, deep: { name: '45 mph, deepest tuck', move: ride(45, 127), wind: 5 },
   slides: { name: 'Slides', move: MOVES.link, wind: 5 }, wet: { name: 'Carving in a storm', move: MOVES.carve, wind: 34, rain: 6 },
 };
-const TOPS = { hoodie: 'Hoodie', tee: 'T-shirt', open: 'Open jacket' }, LEGS = { long: 'Trousers', shorts: 'Shorts' }, SHOW = { new: 'New', old: 'As it is now', both: 'Both' };
-const has = (list, id, d) => (id in list ? id : d), pick = { scene: has(SCENES, q.get('scene'), 'storm'), show: has(SHOW, q.get('show'), 'new'), top: has(TOPS, q.get('top'), 'hoodie'), legs: has(LEGS, q.get('legs'), 'long'), wind: 0, from: +(q.get('from') ?? 60) };
+const TOPS = { hoodie: 'Hoodie', tee: 'T-shirt', open: 'Open jacket' }, LEGS = { long: 'Trousers', shorts: 'Shorts' }, FABRIC = { light: 'Light', medium: 'Medium', heavy: 'Heavy', extra: 'Extra heavy' }, SHOW = { new: 'New', old: 'As it is now', both: 'Both' };
+const has = (list, id, d) => (id in list ? id : d), pick = { scene: has(SCENES, q.get('scene'), 'storm'), show: has(SHOW, q.get('show'), 'new'), top: has(TOPS, q.get('top'), 'hoodie'), legs: has(LEGS, q.get('legs'), 'long'), fabric: has(FABRIC, q.get('fabric'), 'medium'), wind: 0, from: +(q.get('from') ?? 60) };
 
 const canvas = document.querySelector('canvas'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true }), room = makeRoom(THREE), { scene } = room, camera = new THREE.PerspectiveCamera(32, 1, 0.05, 80);
 const make = (cloth) => createEntities({ THREE, scene, groundAt: () => 0, maxSkaters: 2, maxFar: 1, maxVehicles: 1, morePoses: true, fabric: cloth && (q.has('hold') ? { budget: 1e9, level: Math.max(0, Math.min(2, +q.get('weave') || 0)) } : true) }), now = make(false), next = make(true), fx = createFx({ THREE, scene, camera, quality: 'high' }), air = { wx: 0, wz: 0, rain: 0, real: 0 }; next.setAir(air); fx.setWeather(air);
@@ -48,14 +48,14 @@ function draw() {
 /* the choices */
 const COMPASS = ['ahead', 'ahead, right', 'the right', 'behind, right', 'behind', 'behind, left', 'the left', 'ahead, left'];
 function say() { for (const b of document.querySelectorAll('button')) b.setAttribute('aria-pressed', String(pick[b.dataset.k] === b.dataset.v)); $('wind').value = pick.wind; $('from').value = pick.from; $('windsay').textContent = `${pick.wind} mph`; $('fromsay').textContent = COMPASS[Math.round(pick.from / 45) % 8]; }
-function choose(k, v, windToo = true) { pick[k] = v; if (k === 'scene') { if (windToo) pick.wind = SCENES[v].wind; begin(); } if (k === 'top' || k === 'legs') { gear[k] = v; gear.jacket = 'orange'; look = looks(); look.kit = { ...look.kit, top: pick.top, legs: pick.legs }; } say(); }
-for (const [box, k, list] of [['scenes', 'scene', Object.fromEntries(Object.entries(SCENES).map(([i, s]) => [i, s.name]))], ['show', 'show', SHOW], ['top', 'top', TOPS], ['legs', 'legs', LEGS]]) for (const [v, name] of Object.entries(list)) { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => choose(k, v) }); b.dataset.k = k; b.dataset.v = v; $(box).append(b); }
+function choose(k, v, windToo = true) { pick[k] = v; if (k === 'scene') { if (windToo) pick.wind = SCENES[v].wind; begin(); } if (k === 'top' || k === 'legs' || k === 'fabric') { gear[k] = v; gear.jacket = 'orange'; look = looks(); look.kit = { ...look.kit, top: pick.top, legs: pick.legs, fabric: pick.fabric }; } say(); }
+for (const [box, k, list] of [['scenes', 'scene', Object.fromEntries(Object.entries(SCENES).map(([i, s]) => [i, s.name]))], ['show', 'show', SHOW], ['top', 'top', TOPS], ['legs', 'legs', LEGS], ['fabric', 'fabric', FABRIC]]) for (const [v, name] of Object.entries(list)) { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick: () => choose(k, v) }); b.dataset.k = k; b.dataset.v = v; $(box).append(b); }
 for (const k of ['wind', 'from']) $(k).oninput = (e) => { pick[k] = +e.target.value; say(); };
 const hands = new Map(); let apart = 0; canvas.onpointerdown = (e) => { hands.set(e.pointerId, [e.clientX, e.clientY]); canvas.setPointerCapture(e.pointerId); apart = 0; }; canvas.onpointerup = canvas.onpointercancel = (e) => { hands.delete(e.pointerId); apart = 0; };
 canvas.onpointermove = (e) => { const h = hands.get(e.pointerId); if (!h) return; if (hands.size === 1) { yaw += (e.clientX - h[0]) * 0.008; up = Math.max(-0.1, Math.min(1.3, up + (e.clientY - h[1]) * 0.006)); } h[0] = e.clientX; h[1] = e.clientY; if (hands.size === 2) { const [a, b] = [...hands.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (apart) near = Math.max(0.5, Math.min(4, near * d / apart)); apart = d; } };
 canvas.onwheel = (e) => { near = Math.max(0.5, Math.min(4, near * Math.exp(-e.deltaY * 0.001))); };
 const size = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight, false); }; addEventListener('resize', size); size();
-choose('top', pick.top); choose('legs', pick.legs); choose('scene', pick.scene); if (q.has('wind')) { pick.wind = +q.get('wind'); say(); }
+choose('top', pick.top); choose('legs', pick.legs); choose('fabric', pick.fabric); choose('scene', pick.scene); if (q.has('wind')) { pick.wind = +q.get('wind'); say(); }
 
 let last = 0; const loop = (t) => { const dt = Math.min(0.05, (t - last) / 1000); last = t; advance(calm ? dt * 0.35 : dt); draw(); };
 window.__play = { choose, pick, advance, draw, next, hold() { renderer.setAnimationLoop(null); }, look(y, u, n, h = 0.98) { yaw = y; up = u; near = n; at.y = h; } };

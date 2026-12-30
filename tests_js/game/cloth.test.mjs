@@ -2,13 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gust, noise, LIMB } from '../../site/v3/game/render/cloth.js';
-import { cutOutfit, createGarments, CLOTH } from '../../site/v3/game/render/garments.js';
+import { cutOutfit, createGarments, CLOTH, FABRICS } from '../../site/v3/game/render/garments.js';
+import { TABS } from '../../site/v3/game/open/gear.js';
 import { J } from '../../site/v3/game/render/rig.js';
 import { makeRoom } from '../../site/v3/game/render/room.js';
 
 const DT = 1 / 60, far = (c, i) => Math.hypot(c.X[3 * i] - c.T[3 * i], c.X[3 * i + 1] - c.T[3 * i + 1], c.X[3 * i + 2] - c.T[3 * i + 2]);
 /** How much the points move from one picture to the next once the wind has settled (mm). */
-function flutter(top, legs, wind, o = {}) { const { cloth: c } = cutOutfit(top, legs, 1); let sum = 0, was; for (let f = 0; f < 240; f++) { was = c.X.slice(); c.step(DT, wind, o); if (f >= 120) sum += Math.sqrt(c.X.reduce((s, x, i) => s + (x - was[i]) ** 2, 0) / c.n); } assert.ok(c.X.every(Number.isFinite)); return (sum / 120) * 1000; }
+function flutter(top, legs, wind, o = {}) { const { cloth: c } = cutOutfit(top, legs, 1, 0.034, o.fabric); let sum = 0, was; for (let f = 0; f < 240; f++) { was = c.X.slice(); c.step(DT, wind, o); if (f >= 120) sum += Math.sqrt(c.X.reduce((s, x, i) => s + (x - was[i]) ** 2, 0) / c.n); } assert.ok(c.X.every(Number.isFinite)); return (sum / 120) * 1000; }
 
 test('still air leaves the clothes still, and they flap more the harder it blows', () => {
   assert.deepEqual([...CLOTH].sort(), ['hoodie', 'long', 'open', 'shorts', 'tee']);
@@ -16,6 +17,12 @@ test('still air leaves the clothes still, and they flap more the harder it blows
 });
 
 test('wet cloth is heavier and flaps less', () => { const w = { x: 12, y: 0, z: 0 }; assert.ok(flutter('hoodie', 'long', w, { wet: 1 }) < flutter('hoodie', 'long', w)); });
+
+test('heavier fabric flaps less, thick fabric has a hem with an inside, and still air leaves both still', () => {
+  const kinds = Object.keys(FABRICS), list = TABS.flatMap((t) => t.rows).find((r) => r.key === 'fabric').list.map((x) => x[0]); assert.deepEqual(kinds, list);
+  const at = (fabric, x) => flutter('hoodie', 'long', { x, y: 0, z: 0 }, { fabric }), m = kinds.map((k) => at(k, 13)); for (let i = 1; i < m.length; i++) assert.ok(m[i] < 0.95 * m[i - 1], `${m}`); assert.ok(at('extra', 0) < 0.5);
+  for (const [t, l] of [['hoodie', 'long'], ['tee', 'shorts'], ['open', 'long']]) for (const k of kinds) { const s = cutOutfit(t, l, 1, 0.046, k), n = s.cloth.n, N = n + s.rim.length / 2; assert.equal(s.edge.length > 0, FABRICS[k].bulk > 0); assert.ok(s.edge.every((i) => i >= 0 && i < N)); }
+});
 
 test('nothing tears or leaves the body: in a hurricane, with odd pictures, in either stance, while he folds up and swings his arms', () => {
   for (const side of [1, -1]) for (const [t, l] of [['hoodie', 'long'], ['tee', 'shorts'], ['open', 'long']]) {

@@ -34,11 +34,12 @@ const CROWD = 1.3; // cloth that has to fit into less room than it is long falls
 const OVER = 0.02; // metres a layer of clothes takes up
 /** Numbers of a limb in the body: its two ends, the radius at each, the axis along which it is flatter, and how much flatter (1 is round). */
 export const LIMB = 12;
-/** net: { n, quads: [a, b, c, d] a face, seen from outside a, b, c, d go round to the left; bends: [i, j] points two threads apart; gsm, hold, vent, loose, free, layer: Float64Array(n) of what each point is like:
+/** net: { n, quads: [a, b, c, d] a face, seen from outside a, b, c, d go round to the left; bends: [i, j] points two threads apart; wide: the same, four apart; gsm, hold, vent, loose, free, layer: Float64Array(n) of what each point is like:
       gsm kg a square metre; hold how much it keeps its place; vent 0..1 air that gets in at the hem; loose metres it may leave its place, 0 is sewn on; free 0..1, 1 hangs in the wind with both sides; layer what is worn over what: higher is further out;
       tube: which tube of cloth a point is part of, and place: how many metres along it: two walls of one tube face each other with their inner sides, everything else with its outer side; snug: metres a point may stand off the limbs, 0 for any: so that what is worn over it always has room; sway: metres a point may slip sideways round its limb, 0 for any: the two walls of a sleeve that the wind presses flat then never pass through each other; own: Int8Array(n) the limb a point lies round; planes, half: the crease of a folded knee or elbow, see garments.js, and on which side of which a point is (0: none); solid: bits of the limbs that cloth never sinks into; bone: for every limb which sleeve or leg goes round it, 1 to 4, or 0; touch: Int32Array(n) bits of the limbs it may touch, slack: [round, along] or null, along: Uint8Array of the threads, see garments.js }
-    limbs: how many limbs. fill(X, B): puts every point where it is cut to be and every limb where it is, for the body of the moment; once here for the body standing straight, from which the threads get their lengths. */
-export function createCloth(net, limbs, fill, { gap = 0.03, stretch = () => 1 } = {}) {
+    limbs: how many limbs. fill(X, B): puts every point where it is cut to be and every limb where it is, for the body of the moment; once here for the body standing straight, from which the threads get their lengths.
+    firm: 0..0.6 how stiff the cloth is over four threads: thick cloth doesn't crumple small, it falls into few large folds. dull: how fast it comes to rest by itself, a second. lump: how much larger than usual the lumps of air are that it answers to, for a heavy cloth is slow and a small puff is gone before it moves; grip: how much of them it takes. */
+export function createCloth(net, limbs, fill, { gap = 0.03, stretch = () => 1, firm = 0, dull = 1.6, lump: big = 1, grip = 1 } = {}) {
   const { n, quads, gsm, hold, vent, loose, free, layer, own, touch, tube, place, snug, planes, half, solid, sway } = net, A3 = () => new Float64Array(3 * n), X = A3(), V = A3(), T = A3(), T0 = A3(), TT = A3(), P = A3(), nor = A3(), A = A3();
   const B = new Float64Array(limbs * LIMB), B0 = new Float64Array(limbs * LIMB), BB = new Float64Array(limbs * LIMB), nq = quads.length / 4; fill(T, B); B0.set(B);
   /* threads: along the weave stiff, across it (what lets cloth hang round a body) softer, two apart softest: that is what gives a fold its size */
@@ -46,10 +47,11 @@ export function createCloth(net, limbs, fill, { gap = 0.03, stretch = () => 1 } 
   for (let q = 0; q < nq; q++) for (let k = 0; k < 4; k++) tie(quads[4 * q + k], quads[4 * q + ((k + 1) & 3)], 0.95, 0.3);
   const weave = rest.length; for (let q = 0; q < nq; q++) { tie(quads[4 * q], quads[4 * q + 2], 0.35, 0.12); tie(quads[4 * q + 1], quads[4 * q + 3], 0.35, 0.12); }
   for (let b = 0; b < net.bends.length; b += 2) tie(net.bends[b], net.bends[b + 1], 0, 0.6);
+  if (firm) for (let b = 0; b < net.wide.length; b += 2) tie(net.wide[b], net.wide[b + 1], 0, firm);
   const I = Int32Array.from(pair), L = Float64Array.from(rest), PULL = Float64Array.from(pull), PUSH = Float64Array.from(push), m = L.length, free1 = Float64Array.from(loose, (l) => (l > 0 ? 1 : 0)), share2 = (k) => Float64Array.from(L, (_, t) => { const a = free1[I[2 * t] / 3], b = free1[I[2 * t + 1] / 3]; return (k ? b : a) / (a + b); }), WI = share2(0), WJ = share2(1), SHORT = L.slice(), FAR = L.slice(), home = T.slice(), off = [new Float64Array(3), new Float64Array(3)];
   /* what a point may touch right now, looked up once a picture: limbs near it, and cloth near it */
   const near = new Int8Array(n * 7), many = new Uint8Array(n), hitI = new Int32Array(3 * n), hitJ = new Int32Array(3 * n), hitS = new Float64Array(3 * n), hitA = new Float64Array(3 * n), hitB = new Float64Array(3 * n), where = new Int32Array(n), who1 = new Int32Array(n), near6 = new Float64Array(6 * n), cover = new Float32Array(n), sink = new Float32Array(3 * n), away = new Float32Array(21 * n), room = new Float32Array(7 * n), aside = new Float32Array(3 * n); let hits = 0, box = new Int32Array(0), turn = 0;
-  const cell = gap * 1.35;
+  const cell = gap * 1.35, big1 = 0.3 * big, big2 = 0.13 * big;
 
   /* which way is out, from the faces round a point */
   function normals() {
@@ -103,12 +105,12 @@ export function createCloth(net, limbs, fill, { gap = 0.03, stretch = () => 1 } 
     /** dt: seconds since the last picture. air: { x, y, z } the wind he feels, m/s. gravity: m/s2, less while he falls. wet 0..1. floor: height nothing goes below. most: at most this many steps a picture. */
     step(dt, air, { gravity = G, wet = 0, floor: low = -1e9, most: cap = 14 } = {}) {
       if (!(dt > 0)) return; dt = min(dt, 0.05); T0.set(T); B0.set(B); fill(T, B); normals(); reach(); if (!(turn++ & 1)) find();
-      const U0 = sqrt(air.x * air.x + air.y * air.y + air.z * air.z), steps = min(cap, max(3, Math.ceil(dt * 300))), h = dt / steps, soak = 1 + 1.1 * wet, calm = exp(-1.6 * h); share = 1 / steps;
+      const U0 = sqrt(air.x * air.x + air.y * air.y + air.z * air.z), steps = min(cap, max(3, Math.ceil(dt * 300))), h = dt / steps, soak = 1 + 1.1 * wet, calm = exp(-dull * h); share = 1 / steps;
       /* lumps of air as large as a chest and as a hand go by at about 0.6 of the wind, but no faster than a screen can show without flicker */
-      const o1 = off[0], o2 = off[1], go = (o, size, most) => { const u = (0.6 * U0) / sqrt(1 + ((0.6 * U0) / most) ** 2), k = U0 > 1e-6 ? (u * dt) / (size * U0) : 0; o[0] = (o[0] + air.x * k) % N; o[1] = (o[1] + air.y * k) % N; o[2] = (o[2] + air.z * k) % N; }; go(o1, 0.3, 6.5); go(o2, 0.13, 3);
+      const o1 = off[0], o2 = off[1], go = (o, size, most) => { const u = (0.6 * U0) / sqrt(1 + ((0.6 * U0) / most) ** 2), k = U0 > 1e-6 ? (u * dt) / (size * U0) : 0; o[0] = (o[0] + air.x * k) % N; o[1] = (o[1] + air.y * k) % N; o[2] = (o[2] + air.z * k) % N; }; go(o1, big1, 6.5 / big); go(o2, big2, 3 / big);
       for (let i = 0; i < n; i++) { // the push of the air on every point, once a picture
         if (!free1[i]) continue; const k = 3 * i, nx = nor[k], ny = nor[k + 1], nz = nor[k + 2], ax = air.x - V[k], ay = air.y - V[k + 1], az = air.z - V[k + 2], U = sqrt(ax * ax + ay * ay + az * az) + 1e-6, un = ax * nx + ay * ny + az * nz, c = -un / U, q = 0.5 * RHO * U * U, f = free[i];
-        const x = X[k], y = X[k + 1], z = X[k + 2], lump = noise(x / 0.3 - o1[0], y / 0.3 - o1[1], z / 0.3 - o1[2]) + 0.6 * noise(x / 0.13 - o2[0], y / 0.13 - o2[1], z / 0.13 - o2[2]);
+        const x = X[k], y = X[k + 1], z = X[k + 2], lump = grip * (noise(x / big1 - o1[0], y / big1 - o1[1], z / big1 - o1[2]) + 0.6 * noise(x / big2 - o2[0], y / big2 - o2[1], z / big2 - o2[2]));
         const lee = c > 0.6 ? 0.35 : c > 0 ? 0.35 + 1.25 * (0.6 - c) : 1.1, out = (q * ((1 - f) * (vent[i] - pressure(c)) + lump * lee * 2.1 * (1 + 0.5 * f))) / (gsm[i] * soak); const open = 1 - cover[i]; A[k] = nx * out * open; A[k + 1] = ny * out * open; A[k + 2] = nz * out * open;
       }
       for (let t = 0; t < m; t++) { const i = I[2 * t], j = I[2 * t + 1], d = sqrt((T[i] - T[j]) ** 2 + (T[i + 1] - T[j + 1]) ** 2 + (T[i + 2] - T[j + 2]) ** 2); SHORT[t] = min(L[t], CROWD * d); FAR[t] = max(L[t], d); }
