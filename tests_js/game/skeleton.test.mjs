@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBody } from '../../site/v3/game/skater/player2.js';
 import { createPose, STYLE } from '../../site/v3/game/render/pose.js';
-import { CHEST, KNEES } from '../../site/v3/game/skater/biomech.js';
+import { CHEST, KNEES, styleOn } from '../../site/v3/game/skater/biomech.js';
 import { ARMS } from '../../site/v3/game/skater/arms.js';
 import { J, BONE } from '../../site/v3/game/render/rig.js';
 import { newThumb } from '../../site/v3/game/ui/hand.js';
@@ -42,4 +42,23 @@ test('connected: a jolt from the road goes through back, neck and knees, and die
 test('connected: his neck keeps his head steady; it moves no more against his chest than without joints', () => {
   const shake = () => { let sum = 0, n = 0; for (const dir of [1, -1]) { const a = []; ride({ up: -45, dir }, (j) => a.push([0, 1, 2].map((i) => j[J.HEAD * 3 + i] - j[J.CHEST * 3 + i]))); for (let k = 13; k < a.length - 13; k++) for (let i = 0; i < 3; i++) { let m = 0; for (let d = -12; d <= 12; d++) m += a[k + d][i] / 25; sum += (a[k][i] - m) ** 2; n++; } } return Math.sqrt(sum / n); };
   const today = off(shake), now = on(shake); assert.ok(now < today * 1.15, `${now} m, without ${today} m`);
+});
+
+test('connected: his head stays upright and does not rock from side to side in carves', () => on(() => {
+  const b = createBody(flat, 'skater'), th = newThumb(), p = createPose(), mem = { j: new Float32Array(51) }; b.setPreset('ryan_zm1'); b.s.skill = 0.7; b.place(0, 0, 0, 12); th.size(390, 844, 590, 1); th.down(1, 195, 700, 0); let was = null, sum = 0, n = 0, most = 0;
+  for (let k = 1; k < 420; k++) {
+    const t = (k * 1000) / 60; th.move(1, 195 + 45 * Math.sin(t / 450), 700, t); th.feel(false, b.s.on); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); p(mem, b.s, 1 / 60, b.s.slide);
+    const h = b.s.yaw ?? b.s.h, c = Math.cos(h), s = Math.sin(h), u = mem.top, w = [u[0] * c - u[2] * s, u[1], u[0] * s + u[2] * c]; assert.ok(Math.abs(Math.hypot(...w) - 1) < 1e-6); if (was && k > 60) { sum += (Math.hypot(...w.map((q, m) => q - was[m])) * 60 * 57.3) ** 2; n++; most = Math.max(most, Math.acos(w[1]) * 57.3); } was = w;
+  }
+  assert.ok(Math.sqrt(sum / n) < 40, `tips ${Math.sqrt(sum / n)} degrees a second`); assert.ok(most < 45, `${most} degrees off upright`);
+}));
+
+test('connected: rolling low his back knee stays in over the board, leaning on his heels too', () => on(() => {
+  for (const stance of [1, -1]) for (const x of [0, 35]) { const b = createBody(flat, 'skater'), th = newThumb(), p = createPose(), mem = { j: new Float32Array(51) }; b.setPreset('ryan_zm1'); b.s.stance = th.stance = stance; b.place(0, 0, 0, 12); th.size(390, 844, 590, 1); th.down(1, 195, 700, 0);
+    for (let k = 1; k < 150; k++) { const t = (k * 1000) / 60, q = Math.min(1, t / 500); th.move(1, 195 + x * stance * q, 700 - 80 * q, t); th.feel(false, b.s.on); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); p(mem, b.s, 1 / 60, b.s.slide); }
+    const out = -stance * mem.j[J.KNEET * 3 + 2], foot = p.at[16] * 57.3; assert.ok(out < 0.13, `stance ${stance}, thumb ${x}: knee ${out} m out`); assert.ok(foot < 65, `stance ${stance}, thumb ${x}: foot ${foot} degrees across`); }
+}));
+
+test('Tension: loosened, his back keeps more hold than his arms; at 1 nothing changes', () => {
+  for (const limb of [0, 1, 2]) assert.equal(styleOn(limb, 1), 1); const [legs, back, arms] = [0, 1, 2].map((l) => styleOn(l, 0.6)); assert.ok(back > legs && legs > arms && arms > 0.7, `${legs} ${back} ${arms}`); assert.ok([0, 1, 2].every((l) => styleOn(l, 2.6, true) > 2.5) && styleOn(1, 2.6) < 1.3, 'locked in he is drawn firm all over, and his back can still throw a flick');
 });
