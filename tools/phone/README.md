@@ -13,7 +13,7 @@ A private claude.ai page (an artifact) stays open on the phone. It takes the nex
 
 ## The store
 
-- `jobs/<id>`: `{ n, state: "new", spec }`. The lowest `n` goes first. `spec`: `page`, `q` (the address), `route` (San Francisco), `from`, `seconds`, `passes`, `hour`, `rest` (seconds, 60), `limit` (seconds, 600), `code` (ids).
+- `jobs/<id>`: `{ n, state: "new", spec }`. The lowest `n` goes first. `spec`: `page`, `q` (the address), `route` (San Francisco), `from`, `seconds`, `passes`, `hour`, `rest` (seconds, 60), `limit` (seconds, 600), `code` (ids), `anywhere` (true: a computer may take it too; without it only an iPhone or iPad does).
 - `code/<id>`: `{ path, text }`, a changed script to try. No new version of the page is needed, and a new version reloads the open page and loses the touch.
 - `results/<id>` has the summary, `results/<id>-<k>` the single pictures in pieces. `phone/state` says what the page is doing.
 

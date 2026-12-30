@@ -21,7 +21,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 def main():
     a = argparse.ArgumentParser(); a.add_argument("dir"); a.add_argument("out"); a.add_argument("spec")
     a.add_argument("--slow", type=float, default=1); a.add_argument("--profile"); a.add_argument("--shot"); a.add_argument("--code", action="append", default=[]); a.add_argument("--size", default="440x796"); a = a.parse_args()
-    spec = json.loads(a.spec); store = {"jobs/a": {"n": 1, "state": "new", "spec": {**spec, "rest": 5}}}
+    spec = json.loads(a.spec); store = {"jobs/a": {"n": 1, "state": "new", "spec": {**spec, "rest": 5, "anywhere": True}}}
     for i, c in enumerate(a.code):
         path, file = c.split("=", 1); store[f"code/{i}"] = {"path": path, "text": Path(file).read_text(encoding="utf8")}; store["jobs/a"]["spec"].setdefault("code", []).append(str(i))
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=a.dir)); threading.Thread(target=srv.serve_forever, daemon=True).start()

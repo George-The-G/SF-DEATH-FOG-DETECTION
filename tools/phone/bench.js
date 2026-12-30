@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id), wait = (ms) => new Promise((r) =>
 const REST = 60, LIMIT = 600, PART = 180000; // seconds between two tests, seconds a test may take, letters in one document of the store
 const say = (t) => { $('say').textContent = t; }, note = (t) => { $('note').textContent = t; $('note').hidden = !t; }, head = (t) => { $('head').textContent = t; };
 const error = (e) => String((e && (e.message || e.code)) || e).slice(0, 500);
+const PHONE = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // the desktop app opens this page by itself: there it takes only jobs with spec.anywhere
 let db = null, touched = false, lock = null, done = 0, hidden = 0;
 
 /* A frame of another site gets half the screen's pictures from Safari until it was touched, and so does each new frame in it. So the game's frame asks this page, which was touched. */
@@ -45,14 +46,14 @@ async function file(id, spec, R) {
 }
 async function next() {
   const all = (await db.collection('jobs').where('state', 'in', ['new', 'running']).get()).docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.n - b.n);
-  for (const j of all) { if (j.state === 'running' && (j.tries || 0) >= 2) { await db.doc(`jobs/${j.id}`).update({ state: 'failed', why: 'the page closed itself twice in this test' }); continue; } return j; }
+  for (const j of all) { if (!PHONE && !j.spec.anywhere) continue; if (j.state === 'running' && (j.tries || 0) >= 2) { await db.doc(`jobs/${j.id}`).update({ state: 'failed', why: 'the page closed itself twice in this test' }); continue; } return j; }
   return null;
 }
 async function loop() {
   for (let quiet = 0; ;) {
     let j; try { j = await next(); } catch (e) { note(`No answer from the store (${error(e)}). Trying again.`); await wait(20000); continue; }
     note(document.hidden ? 'The page is in the background.' : '');
-    if (!j) { head('Waiting for the next test'); say(`${done} done so far. Leave this page open.`); if (quiet++ % 12 === 0) await state({ doing: 'waiting' }); await wait(10000); shift(); continue; }
+    if (!j) { head('Waiting for the next test'); say(`${done} done so far. Leave this page open.`); if (quiet++ % 12 === 0 && PHONE) await state({ doing: 'waiting' }); await wait(10000); shift(); continue; }
     quiet = 0; const spec = j.spec, before = { heat: heat(), screen: await rhythm(), hidden, at: now() };
     await db.doc(`jobs/${j.id}`).update({ state: 'running', tries: (j.tries || 0) + 1, started: now() });
     try {
@@ -73,7 +74,7 @@ async function begin(byHand) {
   head('Phone speed tests'); say('Connecting…');
   db = await Promise.race([window.claude.use('db'), wait(90000)]); if (!db) { going = false; $('start').hidden = false; say('The page could not reach its store. Reload it, and sign in to Claude if it asks.'); return; }
   try { await files(); } catch (e) { going = false; $('start').hidden = false; await state({ doing: 'the files did not load: ' + error(e) }); say(`The game's files did not load (${error(e)}). Press Start to try again.`); return; }
-  await state({ doing: 'started' }); loop();
+  if (PHONE) await state({ doing: 'started' }); loop();
 }
 $('start').onclick = () => begin(true);
 setTimeout(() => begin(false), 15000); // after a reload nobody may be there to press it: goes on, at whatever rhythm the browser gives
