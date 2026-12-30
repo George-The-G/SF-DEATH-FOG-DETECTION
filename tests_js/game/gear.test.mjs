@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TABS, FRESH, BOARDS, allowed, gearOf, wearOf, rideOf, styleOf, cleanLook, setupOf } from '../../site/v3/game/open/gear.js';
+import { TABS, FRESH, BOARDS, allowed, gearOf, wearOf, rideOf, styleOf, cleanLook, setupOf, TOGETHER } from '../../site/v3/game/open/gear.js';
 import { createMe } from '../../site/v3/game/open/me.js';
 import { createBody, dress } from '../../site/v3/game/skater/player.js';
 import { STYLE } from '../../site/v3/game/render/pose.js';
@@ -38,7 +38,7 @@ test('choices are kept, a board brings its own trucks, and stars still count', (
   const s = store(), me = createMe({ storage: s, levels: [], modes: [] }), style = me.style; assert.equal(me.style, style, 'the same object until something changes');
   assert.ok(me.choose('board', 'race')); assert.equal(me.chosen('trucks'), SETUPS.race.trucks); me.choose('trucks', 0.9); me.choose('strength', 1); me.choose('helmet', 'full'); me.choose('stance', 'regular'); me.choose('wheels', 0.8);
   assert.equal(me.choose('jacket', 'gold'), false); assert.equal(me.chosen('jacket'), 'orange'); assert.notEqual(me.style, style);
-  const again = createMe({ storage: s }); assert.deepEqual(again.ride, { stance: -1, slick: 0.8, trucks: 0.9, rebound: 0.5, ride: 2, strength: 2, pushTop: rideOf(FRESH).pushTop, skill: 0.55, arms: 0.5, damp: 1 }); assert.equal(again.dressUp({}).kit.helmet, 'full'); assert.equal(again.dressUp({}).kit.board, 'race');
+  const again = createMe({ storage: s }); assert.deepEqual(again.ride, { stance: -1, slick: 0.8, trucks: 0.9, rebound: 0.5, ride: 2, strength: 2, pushTop: rideOf(FRESH).pushTop, skill: 0.55, arms: 0.5, damp: rideOf(FRESH).damp }); assert.equal(again.dressUp({}).kit.helmet, 'full'); assert.equal(again.dressUp({}).kit.board, 'race');
   assert.deepEqual([0, 0.5, 1].map((v) => rideOf({ ...FRESH, strength: v }).strength), [0.5, 1, 2]);
 });
 
@@ -94,3 +94,5 @@ test('trying a realistic board leaves his own as it was: only the drawing shows 
   me.choose('setup', 'own'); assert.equal(me.dressUp({}).kit.board, 'kick'); assert.equal(me.chosen('trucks'), 0.9);
   me.choose('setup', 'cruiser'); assert.equal(createMe({ storage: s }).dressUp({}).kit.board, 'kick', 'the page without that skater');
 });
+
+test('online every number of the ride is the same for all: none is left from before', () => { assert.deepEqual(Object.keys(rideOf(FRESH)).filter((k) => !(k in TOGETHER)), []); });
