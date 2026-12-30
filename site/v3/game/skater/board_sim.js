@@ -186,9 +186,9 @@ export const ZERO_WRENCH = Object.freeze({
 });
 
 /** createBoardSim(course, spec): high-fidelity 4-wheel board physics engine. */
-/* m/s where the ankles begin to firm up and where they are done, and how much (Nm s/rad per metre of lever arm, for 200 lb; more with his weight) [ASSUMED: the least that ends the swinging after slides at 20 m/s].
+/* m/s where the ankles begin to firm up and where they are done, and how much (Nm s/rad per metre of lever arm, for 200 lb; with the square of his weight, so that a heavy rider's board does not swing at everyday speeds) [ASSUMED: half of what ends the swinging on every board. The start boards stay calm after slides at 19 m/s; one that is set up to shake, such as a double kick with 8 degrees more angle, does shake. That is how gear counts at speed].
    A short board turns more for the same lean, so it swings sooner: below `long` m from axle to axle his ankles firm up by `short` times the share that is missing [ASSUMED: enough that slides are at least as calm as they were with the axles 1.8 in further apart; the shortest boards come out calmer than that, and still wobble sooner than long ones; checked from 15 in] */
-const CALM = { from: 6, full: 18, ankles: 1000, long: 0.765, short: 1.5 };
+const CALM = { from: 6, full: 18, ankles: 500, long: 0.765, short: 1.5 };
 
 export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
   let hw = mountBoard(spec0);
@@ -225,7 +225,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     const tauFootF = wrench.footRollTorqueF != null ? wrench.footRollTorqueF : footRollT * fShare;
     const tauFootR = wrench.footRollTorqueR != null ? wrench.footRollTorqueR : footRollT * (1 - fShare);
     // On trucks that stand the deck up over a long arm he holds his ankles firmer the faster he goes, or the board starts to swing by itself after a slide (speed wobble) and he never gets it calm.
-    const calm = CALM.ankles * (1 + CALM.short * Math.max(0, CALM.long / hw.wheelbaseAxle - 1)) * 0.5 * (hw.front.leverArm + hw.rear.leverArm) * ((wrench.riderMass ?? 90.7) / 90.7) * clamp((Math.sqrt(s.vx * s.vx + s.vz * s.vz) - CALM.from) / (CALM.full - CALM.from), 0, 1);
+    const heavy = (wrench.riderMass ?? 90.7) / 90.7, calm = CALM.ankles * (1 + CALM.short * Math.max(0, CALM.long / hw.wheelbaseAxle - 1)) * 0.5 * (hw.front.leverArm + hw.rear.leverArm) * heavy * heavy * clamp((Math.sqrt(s.vx * s.vx + s.vz * s.vz) - CALM.from) / (CALM.full - CALM.from), 0, 1);
     const footRollDamp = Math.max(0, wrench.footRollDamp ?? 14) + calm * (1 - (wrench.kick ?? 0));
     const footYawT = wrench.footYawTorque ?? 0;
     const yOutVel = clamp(wrench.yOutVel ?? 0, -3.5, 3.5);
