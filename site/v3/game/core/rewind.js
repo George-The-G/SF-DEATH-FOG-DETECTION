@@ -44,13 +44,15 @@ export function createPast() {
     },
     /// Metres ridden up to a row.
     way(row) { const r = Math.max(first, Math.min(next - 1, Math.floor(row))), u = Math.max(0, Math.min(1, row - r)), a = along[at(r)]; return r + 1 < next ? a + (along[at(r + 1)] - a) * u : a; },
-    /// Back to a row (one that snap() gave). Alone the game is as it was then; with others only you are, and `late` ticks have gone by on your clock all the same. Returns how many rows were undone.
-    back(g, row, { late = 0 } = {}) {
+    /// Back to a row (one that snap() gave). Alone the game is as it was then; with others only you are, and `late` ticks have gone by on your clock all the same. keep: what came after stays for the pictures, until cut(). Returns how many rows were undone.
+    back(g, row, { late = 0, keep = false } = {}) {
       if (g !== game || row < first || row >= next) return 0; let k = states.length - 1; while (k > 0 && states[k].row > row) k--; const q = states[k];
       if (q.whole) { g.load(q.o); for (let r = q.row + 1; r <= row; r++) g.step(copy(inputs[at(r)])); g.takeEvents(); tick = g.tick; }
       else g.mode.load(onlyMe(q.o, late));
-      const undone = next - 1 - row; next = row + 1; states.length = k + 1; return undone;
+      return keep ? next - 1 - row : api.cut(row);
     },
+    /// Forget everything after a row. Returns how many rows that were.
+    cut(row) { const undone = next - 1 - row; if (row < first || undone < 0) return 0; next = row + 1; while (states.length > 1 && states[states.length - 1].row > row) states.pop(); return undone; },
   };
   return api;
 }
@@ -61,17 +63,16 @@ function onlyMe(o, late) {
 }
 
 // @sec: which moments are drawn
-/** The moments drawn along the way while one is chosen: 10 a second right at it, 5, 2 and then 1 further off, and fewer where they would stand in each other. Always the same ones for the same place, so that they
-    stay put while the choice moves. sel: the chosen row; gap: metres they stand apart at least; most: how many. Returns rows, nearest first. */
-const STEPS = [[0.8, 6], [2.5, 12], [6, 30], [Infinity, 60]]; // up to so many seconds away: every so many ticks
-export function picks(past, sel, { gap = 1.1, most = 40 } = {}) {
+/** The moments drawn along the way while one is chosen: up to 10 a second right at it, and down to about 1 further off. Even steps in time, so that how far apart they stand shows how fast you were, but never so near that they
+    stand in each other. Always the same ones for the same place, so that they stay put while the choice moves. sel: the chosen row; gap: metres they stand apart at least; most: how many. Returns rows, nearest first. */
+const STEPS = [6, 12, 24, 48], NEAR = [0.8, 2.5, 6]; // ticks between two, each a part of the next; seconds from the choice up to which the first ones will do
+export function picks(past, sel, { gap = 0.95, most = 40 } = {}) {
   const out = [], mid = past.way(sel);
   for (const way of [-1, 1]) {
-    for (let r = way < 0 ? Math.ceil(sel / GRID) * GRID - GRID : Math.floor(sel / GRID) * GRID + GRID; way < 0 ? r >= past.first : r <= past.last; r += way * GRID) {
-      const far = Math.abs(r - sel) / TICK_HZ, step = STEPS.find((q) => far <= q[0])[1]; if (r % step) continue;
-      const m = past.way(r), wide = gap * 2 ** Math.min(3, Math.floor(far / 3)), before = past.way(Math.max(past.first, r - step)); if (Math.abs(m - mid) < gap) continue; // he stands there himself
-      if (r - step >= past.first && Math.floor(m / wide) === Math.floor(before / wide)) continue; // the first in each stretch of the way is the one that is drawn
-      out.push(r);
+    let last = mid; for (let r = way < 0 ? Math.ceil(sel / GRID) * GRID - GRID : Math.floor(sel / GRID) * GRID + GRID; way < 0 ? r >= past.first : r <= past.last; r += way * GRID) {
+      const far = Math.abs(r - sel) / TICK_HZ, block = Math.floor(r / 48) * 48, v = (past.way(block + 48) - past.way(block)) / Math.max(1, Math.min(past.last, block + 48) - Math.max(past.first, block)), wide = gap * (1 + far / 8); // v: metres a tick thereabouts
+      let k = NEAR.findIndex((q) => far <= q); if (k < 0) k = 3; while (k < 3 && v * STEPS[k] < wide) k++; if (r % STEPS[k]) continue;
+      const m = past.way(r); if (Math.abs(m - last) < wide * 0.9) continue; last = m; out.push(r);
     }
   }
   return out.sort((a, b) => Math.abs(a - sel) - Math.abs(b - sel)).slice(0, most);

@@ -62,10 +62,11 @@ export function formatTime(ms) {
 }
 
 /** Best score and best time per mode and route. Storage may be missing or blocked; then nothing is kept. */
-export function recordBest(storage, key, { score, timeMs, rank, failed }) {
+export function recordBest(storage, key, { score, timeMs, rank, failed, rewinds }) {
   if (failed) timeMs = 0; // a run that did not finish sets no best time
   let old = null;
   try { old = JSON.parse(storage.getItem(key)); } catch { /* none */ }
+  if (rewinds > 0) return { score: 0, timeMs: 0, ...old, newScore: false, newTime: false }; // time was turned back in it (open/rewind.js), so it does not count against a run in one go
   const best = { score: Math.max(old?.score || 0, score || 0), timeMs: timeMs > 0 ? Math.min(old?.timeMs || Infinity, timeMs) : old?.timeMs || 0 };
   const top = failed ? old?.rank : betterRank(old?.rank, typeof rank === 'string' && /^[SABCD]$/.test(rank) ? rank : undefined);
   if (top) best.rank = top;
@@ -212,11 +213,12 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     `${up ? btn('restart', 'top', 'To the top') : btn('restart', 'again', 'Restart')}${teaches() ? btn('tricks', 'tricks', 'Tricks') : ''}${onSkater && kind === 'skater' && canSkater() ? btn('me', 'skater', 'Skater') : ''}${rideBtn()}${tidy ? onlineBtn() + nameBtn() : ''}${quitLabel ? btn('quit', 'out', quitLabel) : ''}</div>${settings({ wheels: true, settings: true })}`); };
   const finish = (r = {}) => { const best = recordBest(storage, bestKey(routeId), r); open('finish', sheet(r, best) +
       `<div class="df-foot"><button type="button" class="df-btn primary" data-a="restart">${esc(againLabel)}</button>${rideBtn()}<button type="button" class="df-btn" data-a="quit">${esc(quitLabel || 'Back to the street')}</button></div>`); };
+  const rewound = (r) => (r.rewinds === 1 ? '1 rewind' : `${r.rewinds} rewinds`);
   /* a result with everything there is to say about it */
   const sheet = (r, best) => {
     const next = nextRank(r.ranks, r.score || 0);
     const chase = r.failed ? '' : next ? `${next.need.toLocaleString('en-US')} more points for rank ${next.letter}` : r.ranks ? 'Top rank. Beat your best score.' : r.next || '';
-    const hill = modeId === GOAL_MODE && r.stats ? goalList(best.goals || recordGoals(storage, routeId, r)) : '';
+    const hill = modeId === GOAL_MODE && r.stats && !r.rewinds ? goalList(best.goals || recordGoals(storage, routeId, r)) : '';
     const stat = (label, value, isNew) => `<div class="df-stat"><span>${label}</span><b>${value}</b>${isNew ? '<em>New best</em>' : ''}</div>`;
     const tricks = (r.tricks || []).slice(-8).map((t) => `<li>${esc(t.name ?? t)}${t.points ? ` <b>${Math.round(t.points)}</b>` : ''}</li>`).join('');
     return `<h2 class="df-head">${esc(r.title || 'Finished')}</h2><div class="df-stats">` +
@@ -224,7 +226,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       (r.bestCombo ? stat('Best combo', Math.round(r.bestCombo).toLocaleString('en-US')) : '') +
       (r.rank != null ? stat('Rank', esc(r.rank)) : '') + (r.rows || []).map(([label, value]) => stat(esc(label), esc(value))).join('') + '</div>' +
       (tricks ? `<ul class="df-tricks">${tricks}</ul>` : '') +
-      (chase ? `<p class="df-chase">${esc(chase)}</p>` : '') + hill +
+      (r.rewinds ? `<p class="df-tag">With ${rewound(r)}, so it does not count as a best.</p>` : '') + (chase ? `<p class="df-chase">${esc(chase)}</p>` : '') + hill +
       `<p class="df-tag">Best: ${Math.round(best.score).toLocaleString('en-US')}${best.timeMs ? ` · ${formatTime(best.timeMs)}` : ''}</p>`;
   };
 
@@ -234,10 +236,10 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const replace = () => { const lost = onLost; endPassing(); lost?.(); };
   /* a line of news with one thing to do about it: { title, words, label }, or nothing without a label. stay: ms until it goes by itself. lost(): other news took its place before it was answered */
   const notice = (title, words, label, go, stay = 12000, lost = null) => { done.innerHTML = `<span><b>${esc(title)}</b><small>${esc(words)}</small></span>${label ? `<button type="button" class="df-again">${esc(label)}</button>` : ''}<button type="button" aria-label="Close">×</button>`; replace(); onAgain = go; onLost = lost; done.hidden = false; doneTimer = setTimeout(endPassing, stay); };
-  const keepBest = (r) => { const best = recordBest(storage, bestKey(routeId), r); return modeId === GOAL_MODE && r.stats ? { ...best, goals: recordGoals(storage, routeId, r) } : best; };
+  const keepBest = (r) => { const best = recordBest(storage, bestKey(routeId), r); return modeId === GOAL_MODE && r.stats && !r.rewinds ? { ...best, goals: recordGoals(storage, routeId, r) } : best; };
   const passing = (r, again, label, watch = null) => {
     const best = keepBest(r), full = onHold && (r.rows || r.stats) ? sheet(r, best) : '', next = nextRank(r.ranks, r.score || 0);
-    const facts = [r.timeMs > 0 ? formatTime(r.timeMs) : '', `${Math.round(r.score || 0).toLocaleString('en-US')} points`, best.newScore || best.newTime ? 'New best' : next && !r.failed ? `${next.need.toLocaleString('en-US')} more for ${next.letter}` : ''];
+    const facts = [r.timeMs > 0 ? formatTime(r.timeMs) : '', `${Math.round(r.score || 0).toLocaleString('en-US')} points`, r.rewinds ? rewound(r) : best.newScore || best.newTime ? 'New best' : next && !r.failed ? `${next.need.toLocaleString('en-US')} more for ${next.letter}` : ''];
     const line = `<b>${esc(r.title || 'Finished')}${r.rank != null ? `, rank ${esc(r.rank)}` : ''}${full ? ' <i aria-hidden="true">›</i>' : ''}</b><small>${facts.filter(Boolean).map(esc).join(' · ')}</small>`;
     done.innerHTML = `${full ? `<button type="button" class="df-more">${line}</button>` : `<span>${line}</span>`}${watch ? '<button type="button" class="df-again watch">Watch clip</button>' : ''}<button type="button" class="df-again">${esc(label)}</button><button type="button" aria-label="Close">×</button>`;
     replace(); onAgain = again; onWatch = watch; onMore = full ? () => { onHold(); open('result', `${full}<div class="df-foot">${btn('resume', 'resume', 'Resume', ' primary')}${btn('once-more', 'again', label)}</div>`); onceMore = again; } : null; done.hidden = false; doneTimer = setTimeout(endPassing, 12000);
