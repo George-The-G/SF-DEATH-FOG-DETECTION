@@ -33,6 +33,7 @@ test('the best rank is the highest one finished', () => {
   assert.equal(recordBest(s, 'k', { score: 9, rank: 'D' }).rank, 'B');
   assert.equal(recordBest(s, 'k', { score: 2, rank: 'S', failed: true }).rank, 'B');
   assert.equal(recordBest(s, 'k', { score: 2, rank: 'A' }).rank, 'A');
+  const back = recordBest(s, 'k', { score: 5000, timeMs: 10, rank: 'S', rewinds: 1 }); assert.equal(back.newScore, false); assert.equal(back.rank, 'A'); assert.ok(recordBest(s, 'k', { score: 0 }).score < 5000, 'a run with a rewind is no best');
   assert.equal(betterRank(undefined, undefined), undefined);
 });
 

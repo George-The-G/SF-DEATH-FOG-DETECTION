@@ -20,6 +20,7 @@ import { join, relayUrl } from '../../site/v3/game/net/online.js';
 import { createSwitch } from '../../site/v3/game/net/switch.js';
 import { createClient, PEER_ID } from '../../site/v3/game/net/client.js';
 import * as P from '../../site/v3/game/net/protocol.js';
+import { createPast } from '../../site/v3/game/core/rewind.js';
 import { NIGHT } from '../../site/v3/game/net/night.js';
 import { cityHash } from '../../site/v3/game/net/sync.js';
 import { seatOf } from '../../site/v3/game/modes/together.js';
@@ -292,6 +293,16 @@ test('two new skaters and one of today’s ride together and see each other’s 
     let best = 1e9; for (const t of trail.values()) best = Math.min(best, Math.hypot(t.x - o.x, t.z - o.z)); off = Math.max(off, best); };
   await L.run(14); assert.ok(seen > 600, `${seen}`); assert.ok(off < 0.4, `${off} m off his line`); assert.ok(states.has(STATE.AIR) && states.has(STATE.SLIDE), [...states].join());
   assert.equal(c.game.parts.net.peers(c.game.tick, []).length, 2); await same(L, [a, b, c]);
+});
+test('one player goes back in time: the others see him stand outside of it, fly back along his way and ride on, and the city is the same for everyone', async () => {
+  const L = lab({ ms: 45, jitter: 20 }), a = await L.join('Ann', { newSkater: true }), b = await L.join('Bo', { newSkater: true, drive: newRider() }), p0 = route.at(8), p1 = { ...route.at(12) }, past = createPast(), q = { ...p0 }; b.game.mode.body.place(q.x, q.z, Math.atan2(p1.z - q.z, p1.x - q.x), 10); a.game.mode.body.place(q.x + 3, q.z, 0, 0);
+  const net = b.online.net, trail = [], seen = [], normal = b.frame, step = b.game.step; b.game.step = (i) => { step(i); past.tick(b.game, i, true); const s = b.game.mode.body.s; trail.push([s.x, s.z]); }; let at = null;
+  const look = () => { const o = a.game.parts.net.peers(a.game.tick, []).find((p) => p.name === 'Bo'); if (o) seen.push({ x: o.x, z: o.z, warp: !!o.warp, vx: o.vx, off: trail.reduce((m, t) => Math.min(m, Math.hypot(t[0] - o.x, t[1] - o.z)), 1e9) }); };
+  await L.run(8); const now = past.last, to = past.snap(now - 240); a.frame = ((f) => () => { f(); look(); })(a.frame); assert.ok(past.way(now) - past.way(to) > 20, 'he rode');
+  b.active = false; at = now; b.frame = () => { normal(); net.beam(past.body(at, { kind: 'skater' })); }; const poses = L.room.stats.poses; await L.run(4); const held = seen.at(-1), end = past.body(now, {}); assert.ok(L.room.stats.poses - poses < 90, 'no more messages than riding'); assert.ok(held.warp, 'they see that he is outside of time'); assert.ok(Math.hypot(held.x - end.x, held.z - end.z) < 0.2, 'where he stopped, also after seconds');
+  const n0 = seen.length; b.frame = () => { normal(); at = Math.max(to, at - 6); net.beam(past.body(at, { kind: 'skater' })); }; await L.run(1.5); const back = seen.slice(n0), there = past.body(to, {}); assert.ok(back.every((p) => p.off < 0.6 && p.warp), 'along his own way');
+  for (let i = 1; i < back.length; i++) assert.ok(Math.hypot(back[i].x - back[i - 1].x, back[i].z - back[i - 1].z) < 4, 'he flies, he does not jump'); assert.ok(Math.hypot(back.at(-1).x - there.x, back.at(-1).z - there.z) < 0.2);
+  b.frame = normal; assert.equal(past.back(b.game, to), now - to); b.active = true; await L.run(3); assert.equal(seen.at(-1).warp, false); const s = b.game.mode.body.s; assert.ok(Math.hypot(s.x - there.x, s.z - there.z) > 5, 'on he rides from there'); await same(L, [a, b]);
 });
 test('a new skater who takes a bus is a bus to the others, with nothing of his body left', async () => {
   const L = lab(), a = await L.join('Ann', { newSkater: true }), b = await L.join('Bo', { newSkater: true }); await L.run(2); const him = () => a.game.parts.net.peers(a.game.tick, []).find((p) => p.name === 'Bo'); assert.ok(him().figure);
