@@ -459,6 +459,7 @@ Every take, from your board or from the film car, becomes a clip to watch, trim 
 - A clip knows where it was made (`world`, `worldName`, `ground`, and `page`, the way back). The city has more than one ground: a clip from the other one is stood on this one. Elsewhere it is offered with "Go there and watch", which opens that page with `?clip=<id>`.
 - Friends (ids from `PEER_ID` on) keep their figure ten times a second and their look once (`clip.looks`); `wear` in `game/app.js` puts them back. Whoever films in an event with friends leaves a clip too: `match.camera` in `open/match.js` stands in for the mode there, because only the connection knows where a friend is.
 - "Share ride file for a problem report" in Settings gives the input for input file of `core/ride.js`.
+- A ride with rewinds in it (`clip.back`) shows its best take or every try: "Show" in the camera's rows. How, and going back in time itself: [REWIND.md](REWIND.md).
 - Where the browser has no video encoder the clip can still be watched; the Share button is not offered.
 
 ### The way down a run

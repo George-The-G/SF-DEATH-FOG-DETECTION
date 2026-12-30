@@ -18,7 +18,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
   const q = createEventQueue(), fns = [], peers = new Map(), names = new Map(), looks = new Map(), claims = new Map(); // claims: junctions we said we are in, by person
   const party = { code: null, who: new Map() }; // the crew of friends we are in, and where each of them was last known: id -> { x, z, h } or null
   let told = null, link = null, said = hello.name, shown = JSON.stringify(hello.look), up = false, closed = false, tries = 0, pings = 0, token = '', session = null, me = 0, tick = 0;
-  let samples = [], clock = null, lag = 0, calmAt = 0, tight = 1e9, least = 1e9, snap = null, recent = [], late = 0, kind = 'skater';
+  let samples = [], clock = null, lag = 0, calmAt = 0, tight = 1e9, least = 1e9, snap = null, recent = [], late = 0, kind = 'skater', beamed = -1e9;
   const poseBuf = new Uint8Array(BODY_BYTES), poseView = new DataView(poseBuf.buffer);
 
   // @sec: connection
@@ -93,9 +93,9 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     out.figure = a.figure || null; // a new skater who takes a bus has none any more
     if (b) {
       const f = Math.min(1, Math.max(0, (at - a.tick) / (b.tick - a.tick))), dx = b.x - a.x, dz = b.z - a.z, far = 3 + 1.5 * Math.max(a.speed, b.speed) * (b.tick - a.tick) / TICK_HZ;
-      if (dx * dx + dz * dz > far * far) { if (f > 0.5) { Object.assign(out, b); out.figure = b.figure || null; } } // a respawn, not motion
+      if (dx * dx + dz * dz > far * far && !(b.warp && dx * dx + dz * dz < 1e4)) { if (f > 0.5) { Object.assign(out, b); out.figure = b.figure || null; } } // a respawn, not motion
       else { for (const k of ['x', 'y', 'z', 'air', 'speed', 'pitch', 'lean', 'crouch', 'tuck', 'wobble', 'bal']) mix(k, f); for (const k of ['h', 'yaw', 'slide']) swing(k, f); if (b.flip > a.flip) mix('flip', f); if (b.kick > a.kick) mix('kick', f); if (blend && a.figure && b.figure) { mix('low', f); mix('light', f); out.figure = blend(a, b, f, out); } }
-    } else { const t = Math.min(REACH, Math.max(0, at - a.tick)) / TICK_HZ; out.x += Math.cos(a.h) * a.speed * t; out.z += Math.sin(a.h) * a.speed * t; }
+    } else if (!a.warp) { const t = Math.min(REACH, Math.max(0, at - a.tick)) / TICK_HZ; out.x += Math.cos(a.h) * a.speed * t; out.z += Math.sin(a.h) * a.speed * t; }
     out.vx = Math.cos(out.h) * out.speed; out.vz = Math.sin(out.h) * out.speed; out.id = PEER_ID + o.id; out.name = names.get(o.id) || ''; out.look = looks.get(o.id) || null; return out;
   }
 
@@ -137,6 +137,10 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     pose(s) {
       told = null; if (tick % POSE_EVERY || !up || (tick % ALONE && !company(s))) return; const whole = kind === 'skater' && s.figure && s.figure.length === FIGURE; (whole ? packBody : packPose)(poseView, 0, tick, s, kind); link.send(poseBuf.slice(0, whole ? BODY_BYTES : POSE_BYTES));
       for (const c of claims.values()) if (c.stale) { c.stale = false; say({ t: 'ev', type: c.type, p: c.payload }); } // we are back: still standing there
+    },
+    /// While time stands still for us alone (open/rewind.js): where we are drawn, so that the others see it, and see us fly back. s.warp is set here. Call it every frame.
+    beam(s) {
+      if (!up || (tick >= beamed && tick - beamed < POSE_EVERY) || !s.figure || s.figure.length !== FIGURE) return; beamed = tick; told = null; const { warp, speed } = s; s.warp = true; s.speed = 0; packBody(poseView, 0, tick, s, kind); s.warp = warp; s.speed = speed; link.send(poseBuf.slice(0, BODY_BYTES));
     },
     peers(t, out) {
       out.length = 0;
