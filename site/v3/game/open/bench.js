@@ -7,7 +7,7 @@ import { turnAt, mostLean } from '../skater/turning.js';
 import { createTryout } from './tryout.js';
 import { turnDrawing, leanDrawing, slideDrawing, wobbleDrawing } from './drawings.js';
 import { PART_ICONS } from '../../icons.js';
-import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, LIGHTEST, NAME_MAX, facts, setDeck, heightOf, withHeight, bushingsFor, fit, cleanBuild, lipped, HIGH, weightFields, weightsOf, plateOf, MOST_WEIGHTS } from '../skater/workshop.js';
+import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, LIGHTEST, NAME_MAX, facts, setDeck, footFields, footIn, feetOf, heightOf, withHeight, bushingsFor, fit, cleanBuild, lipped, HIGH, weightFields, weightsOf, plateOf, MOST_WEIGHTS } from '../skater/workshop.js';
 
 const RISER = TRUCK.find((f) => f.key === 'riser'); // sits between deck and truck, so it is set with the deck
 /* the rarer settings of a part, folded away under a line that says how they stand. [id, name, its fields, that line] */
@@ -22,7 +22,7 @@ const of = (list, ...keys) => keys.map((k) => list.find((f) => f.key === k)), mm
   core: ['Core', of(WHEELS, 'core', 'coreDia', 'coreW'), (b) => said(WHEELS.find((f) => f.key === 'core'), b.wheels.core)],
 };
 const nameIn = (list, key, v) => list.find((f) => f.key === key).list.find((q) => q[0] === v)[1], rubber = (q) => `${q.duro}A ${nameIn(BUSHING, 'shape', q.shape).toLowerCase()}`;
-const PARTS = [['deck', 'Deck'], ['trucks', 'Trucks'], ['bushings', 'Bushings'], ['wheels', 'Wheels'], ['ride', 'Ride']], FEET = of(DECK, 'footF', 'footR'), END = { front: 'Front', rear: 'Back' };
+const PARTS = [['deck', 'Deck'], ['trucks', 'Trucks'], ['bushings', 'Bushings'], ['wheels', 'Wheels'], ['ride', 'Ride']], END = { front: 'Front', rear: 'Back' };
 const SHAPES = [['double', 'Double kick', 'Cruising and tricks'], ['single', 'Single kick', 'Freeride'], ['none', 'No kick', 'Downhill and race']];
 /* whose measurements the trucks of a new board start from, by what each of them measured (tools/gear-lab/TRUCK.md) */
 const link = (to, name) => `<a href="${to}" target="_blank" rel="noopener">${name}</a>`;
@@ -56,7 +56,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
   const TRIAL = [{ key: 'lean', name: 'Lean', min: 0.5, max: 20, step: 0.5, unit: '°', say: 'How far the deck is tipped' }, { key: 'mph', name: 'Speed', min: 2, max: 40, step: 1, unit: ' mph', say: 'The faster, the less lean the wheels hold' }, { key: 'front', name: 'Weight on your front foot', min: 10, max: 90, step: 5, unit: '%', say: 'In the game it is about 60%. More turns wider at speed, less lets go sooner' }], LB = { key: 'lb', name: 'Your weight', min: LIGHTEST, max: Infinity, step: 5, unit: ' lb' };
   const holder = (path) => path.split('.').filter(Boolean).reduce((o, k) => o[k], B());
   const nth = (path) => (path.startsWith('weights.') ? +path.slice(8) : -1);
-  const get = (path, key) => (path === 'trial' ? trial[key] : key === 'lb' && !path ? garage.lb : nth(path) >= 0 ? weightsOf(B())[nth(path)][key] : key === 'height' ? heightOf(holder(path)) : holder(path)[key]);
+  const get = (path, key) => (path === 'trial' ? trial[key] : key === 'lb' && !path ? garage.lb : nth(path) >= 0 ? weightsOf(B())[nth(path)][key] : key === 'height' ? heightOf(holder(path)) : path === '' && key === 'footF' ? footIn(B())[0] : path === '' && key === 'footR' ? footIn(B())[1] : holder(path)[key]);
   /* what it is, and what it was measured to do */
   const told = (path, f) => { const [e, side] = path.split('.'), of = path === '' ? 'deck' : path === 'wheels' ? path : side ? 'bushing' : TRUCK.some((q) => q.key === f.key) ? 'truck' : MEASURES.some((q) => q.key === f.key) ? 'measure' : 'stack', does = path === 'trial' || f === LB ? '' : effectOf(...(side ? [`bushing.${f.key}.${side}`] : []), `${of}.${f.key}`); return tell(f.say, f.quiet || f.soon ? '' : does, f.soon && !f.quiet); };
   const id = (path, f) => `data-b="${f.key}" data-at="${path}"`;
@@ -98,6 +98,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
     const a = facts(B(), garage.lb), b = B(), notes = [];
     if (a.axles < 20) notes.push('A very short wheelbase. It turns in fast and slides out sooner.');
     if (Math.max(...a.heights) > 75) notes.push('Trucks this tall fight you in a turn and swing sooner at speed.');
+    if (feetOf(b).mid > 0.035) notes.push('Riding switch, you lose your balance more often in low slides when you stand this far forward.'); // tools/gear-test/README.md, "Where he stands"
     if (a.hold < 1.3) notes.push('These bushings are too soft to hold the board up. It will flop over and wobble.');
     if (b.rear.angle > b.front.angle) notes.push('It steers from the back. That gets unstable at speed.');
     const added = weightsOf(b); if (added.some((w) => w.below + plateOf(w.lb) / 2 > Math.min(...a.heights) + b.wheels.dia / 2 - 8)) notes.push('A weight this low drags on the road.');
@@ -118,7 +119,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
     for (const o of root.querySelectorAll('[data-sum]')) o.textContent = MORE[o.dataset.sum][2](B(), end);
     const save = root.querySelector('[data-do="save"]'); if (save) save.disabled = !garage.dirty;
   }
-  const field = (path, key) => (path === 'trial' ? TRIAL.find((f) => f.key === key) : key === 'lb' && !path ? LB : (nth(path) >= 0 ? weightFields(B(), B().weights[nth(path)]) : path === 'wheels' ? WHEELS : path === '' ? DECK : path.includes('.') ? BUSHING : [...TRUCK, ...MEASURES, ...STACK]).find((f) => f.key === key));
+  const field = (path, key) => (path === 'trial' ? TRIAL.find((f) => f.key === key) : key === 'lb' && !path ? LB : (nth(path) >= 0 ? weightFields(B(), B().weights[nth(path)]) : path === 'wheels' ? WHEELS : path === '' ? [...footFields(B()), ...DECK] : path.includes('.') ? BUSHING : [...TRUCK, ...MEASURES, ...STACK]).find((f) => f.key === key));
   /* what follows from it: other lips are another edge, a wider tread a wider wheel, and tall bushings are tall */
   function along(o, key, was0) {
     const past = rim; rim = null; if (key === 'lip') { Object.assign(o, lipped(o)); o.width = Math.max(o.patch, o.width); }
@@ -145,7 +146,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
       wheels: () => rows('wheels', of(WHEELS, 'dia', 'patch', 'width', 'lip', 'lipR')) + more('urethane', 'wheels') + more('core', 'wheels'),
       trucks: () => `${ends()}${rows(end, TRUCK.filter((f) => f !== RISER))}${group('base', `<p>How the truck is built up. They add up to the ride height. Riot measures its numbers of similar names along other lines, so one truck's numbers can't be copied in here.</p>${rows(end, MORE.base[1])}`)}${more('pivot', end)}${CREDIT}`,
       bushings: () => `${act('fit', `Set bushings for ${garage.lb} lb`)}${ends()}${rows(end, STACK)}${more('bs', `${end}.bs`)}${more('rs', `${end}.rs`)}`,
-      ride: () => `<div class="df-does" data-does="turn">${large('turn')}</div>${TRIAL.map((f) => range('trial', f)).join('')}<h4>Where you stand</h4><div class="df-ward-row"><p>Counts in the turn above. In the game you still stand in the usual place.</p></div>${FEET.map((f) => range('', { ...f, soon: false })).join('')}<h4>Slides and speed</h4>${['lean', 'slide', 'wobble'].map((k) => `<div class="df-does" data-does="${k}">${large(k)}</div>`).join('')}` };
+      ride: () => `<div class="df-does" data-does="turn">${large('turn')}</div>${TRIAL.map((f) => range('trial', f)).join('')}<h4>Where you stand</h4><div class="df-ward-row"><p>Counts in the turn above, and when you skate</p></div>${footFields(B()).map((f) => range('', f)).join('')}<h4>Slides and speed</h4>${['lean', 'slide', 'wobble'].map((k) => `<div class="df-does" data-does="${k}">${large(k)}</div>`).join('')}` };
     const to = PARTS[PARTS.findIndex((p) => p[0] === part) + 1];
     return `<div class="df-bench on"><div class="df-bench-sums" data-sums>${sums()}</div><div data-notes>${warned()}</div>${about1[part]()}${to ? act('part', `Next: ${to[1]}`, ` data-v="${to[0]}"`) : ''}`
       + `<h4>This board</h4><label class="df-nick"><span>Name</span><input type="text" data-b="name" maxlength="${NAME_MAX}" value="${esc(b.name)}" autocomplete="off" spellcheck="false" enterkeyhint="done"></label><div class="df-bench-acts">${act('undo', 'Undo changes')}${q.of ? act('copy', 'Save as new', garage.full ? ' disabled' : '') : ''}${act('delete', doubt === 'delete' ? 'Tap again to delete' : q.of ? 'Delete' : 'Throw away')}</div></div>`;

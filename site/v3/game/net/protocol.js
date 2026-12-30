@@ -3,10 +3,10 @@
 import { NET } from '../core/const.js';
 import { MIND, NO_MIND } from '../core/inputlog.js';
 
-export const PROTO = 6;
+export const PROTO = 7;
 export const FRAME = Object.freeze({ POSES: 1, SNAPSHOT: 2, RUN: 3 }); // first byte of a binary message; one without it, POSE_BYTES or BODY_BYTES long, is one pose
 export const POSE_BYTES = 24, POSE_EVERY = 6;       // a device sends its pose every 6th tick
-export const FIGURE = 76, FINE = 2000, BODY_BYTES = POSE_BYTES + 4 + 2 * FIGURE; // the new skater sends what his drawing needs too: body.figure (MORE numbers, skater/player.js) in steps of 1 / FINE
+export const FIGURE = 78, FINE = 2000, BODY_BYTES = POSE_BYTES + 4 + 2 * FIGURE; // the new skater sends what his drawing needs too: body.figure (MORE numbers, skater/player.js) in steps of 1 / FINE
 export const RELAY_DELAY = 30;                         // ticks from the relay's now to the moment everyone applies an event: 500 ms, so that one lost packet (200 to 300 ms) is not too late
 export const MAX_NAME = 32, MAX_RUN_TICKS = 72000, MAX_MESSAGE = 512 * 1024, MAX_INPUTS = 400 * 1024; // a run with more inputs than that is not handed in: the relay would drop the connection
 export const CREW_ID = 2e6, CREW_SPAN = 16;         // a player's own crew or rivals count as people CREW_ID + 16 * player + k in junctions

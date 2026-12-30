@@ -5,17 +5,16 @@
    What the weight does there: it loads the trucks unevenly, so their wheels slip unevenly, and each foot twists the deck where it presses, so the truck under more weight leans a little further.
    What he does himself while riding (moving his weight, letting go when it gets too much) is not in it: here the lean and the weight stay as they are set. */
 import { createBoardSim } from './board_sim.js';
-import { specOf, STOCK_LB } from './workshop.js';
+import { specOf, feetOf, STOCK_LB } from './workshop.js';
 
-const IN = 0.0254, LB = 0.45359237, G = 9.81, FLAT = { y: () => 0, slope: () => 0 };
+const LB = 0.45359237, G = 9.81, FLAT = { y: () => 0, slope: () => 0 };
 const HOLD = { stiff: 3000, damp: 400, learn: 0.1 }; // Nm/rad, Nm s/rad, and the share of what is missing that is added each tick: firm enough to hold any deck at a lean, no part of a rider
 const STEP = 0.5 * 0.017453292519943295; // rad
 const ROLLS = { secs: 4, look: 45, still: 1, slid: 0.35, calm: 0.03 }; // how long it rolls, ticks looked at in the end, the slowest it can be tried at (m/s), rad of sliding from which it has let go, and how much the turn may still change to count as steady
 
 /** The share of his weight (0 to 1) that the front truck carries when `front` of it stands on the front foot: by where the feet stand between the axles. A foot over a truck puts all it carries on that one, one in the middle half. */
 export function loadOf(build, hw, front = 0.5) {
-  const F = hw.lf - hw.front.dxAxle, R = -hw.lr + hw.rear.dxAxle, xF = F - build.footF * IN, xR = R + build.footR * IN; // m along the deck, from where the ride counts
-  return (front * xF + (1 - front) * xR + hw.lr) / hw.wheelbaseAxle;
+  const { half, mid } = feetOf(build); return (mid + (2 * front - 1) * half + hw.lr) / hw.wheelbaseAxle; // m along the deck, from the middle between the closest bolts, where the ride counts from
 }
 
 /** lean: rad of the deck, to the right. v: m/s; slower than walking is as good as standing. front: the share of his weight on the front foot. */
