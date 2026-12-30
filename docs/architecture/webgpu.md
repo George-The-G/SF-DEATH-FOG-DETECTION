@@ -2,7 +2,7 @@
 
 Purpose: how the game draws with WebGPU, how to switch it on, how its pictures are checked.
 Status: off for everyone; on only with `gpu=1` in the address. George decides when players get it.
-Last verified: 2026-12-29
+Last verified: 2026-12-30
 
 ## Switch
 | Address | Draws with |
@@ -10,6 +10,7 @@ Last verified: 2026-12-29
 | nothing | three.js 0.160's WebGL renderer, as always. Of this folder only `index.js` is loaded |
 | `gpu=1` | three.js 0.187's WebGPU renderer; on a browser without WebGPU it falls back to WebGL 2 by itself |
 | `gpu=webgl` | that fallback, on any browser |
+| `gpu=1&air=1`, `gpu=1&air=0` | WebGPU with the moving road fog in any weather, or never |
 | `gpu=1&pool=0` | WebGPU with one draw for each object, to see what sharing buffers saves |
 
 Works on the map, on the street and on level pages. The clouds and San Francisco's street fog are the game's own (`fog2.js`, `skydeck.js`, `clouds/`), translated like the rest; there is no second set of them. Not tried: buses, online play, the overworld, story and animation pages.
@@ -19,6 +20,7 @@ Works on the map, on the street and on level pages. The clouds and San Francisco
 - **The GLSL in the game stays the only source.** `bridge.js` builds each material's shader as three 0.160 would (its text is in `chunks.js`), including what `onBeforeCompile` adds. `glsl.js` reads it, `wgsl.js` writes WGSL, `fallback.js` hands the GLSL to the fallback. A word the translator does not know is an error in the console and a magenta object, not a silent difference.
 - `renderer.js` keeps what the game expects of a WebGLRenderer. Colours are written as sRGB by each material on the screen, as today. **Depth is -1 to 1 for every shader and camera**, as in WebGL; the bridge halves it as the last step of the vertex stage. A shader ported by hand has to do the same.
 - `objects.js`: points are drawn as squares (WebGPU's are one pixel); more than 8 vertex buffers are interleaved (WebGPU allows no more).
+- `keepShared` (`pool.js`): three deletes numbers that a shape no longer has when it goes. The game takes shared ones off first, so without this rule buildings lost their corners and WebGPU threw away whole pictures while a city loaded.
 - `pool.js` (WebGPU only): three's new renderer costs about three times as much page time for each separate object (three.js issue 30560). Things of one kind (same shape, paint and place) therefore share one buffer: the state is set once and each thing is one short call. Things that change all the time, see-through ones and those with their own order are drawn as before.
 - **When the phone takes the graphics chip away**, three.js never draws again, also when the chip comes back. So the page starts itself again: San Francisco through its usual way for a lost picture (`app.js`, after 4 s, back on the same street), a level from the start of its road, online and with its crew as before, and says so (`lost.js`). Twice in five minutes at most, counted together (`mayReload` in `city/trail.js`); then it says that the device keeps losing the picture and offers a button.
 
@@ -42,6 +44,10 @@ Third run (`ways=corners`, same day, ms in a row / a picture): today 3.72 / 8.13
 
 `&ways=parts` tells the most that skipping unseen building parts could save: the parts are sorted beforehand, so a row leaves some out at no cost. A real way to skip them has to find them in every picture and will save less.
 
+Fourth run (`ways=parts`, 2026-12-30, ms in a row, WebGPU / today): as it is 4.71 / 4.23, only parts in the picture 4.44 / 4.56, none under 2 pixels 4.44 / 4.31, no buildings 3.29 / 2.69. At most 0.3 ms: skipping unseen parts was not built. George then chose to try one effect that only WebGPU can do: the moving road fog below.
+
+`&ways=air` times that fog, WebGPU only: as it is, worked out but not drawn, without it. All other tests leave it out.
+
 ## Fewer corners for the buildings (`city/laser.js`, both renderers)
 - Every shape shares its corners through an index (`shared`), so each is worked out once and not once a triangle.
 - A box brings two walls and its roof, 12 corners instead of 30. Nobody sees more than two walls of a box, so `TURN` in the vertex shader turns each to the side the camera is on. A new material for these shapes must call `turned()` as `together()` and `turning` do, or half of the walls are missing. Such a wall is marked by `normal.y = -.6`.
@@ -49,6 +55,13 @@ Third run (`ways=corners`, same day, ms in a row / a picture): today 3.72 / 8.13
 
 ## Made for WebGPU
 - Targets marked `once` (`aaRT` in `app.js`) do not store their 4 samples of colour and depth after a picture: 32 bytes a pixel that nobody reads. three.js stores them by default. Never mark a target that is drawn into twice without clearing, or whose depth is read. On the phone it saved nothing in a row (5.44 against 5.4 ms); `samples stored` in `ways=cost` is the old way, and is drawn without clouds: they draw the scene into a target of their own.
+
+## Moving road fog (`air.js`, WebGPU only, a trial)
+- Low fog that opens in front of a rider, curls in behind, and is pushed by cars and other skaters. It shows where the weather has fog on the street (`LOW` to `FULL`), and then takes the place of the drifting wisps of `fx.js`.
+- A box of 128 x 12 x 128 cells (58 x 2.4 x 58 m) goes along with the player and follows the ground. Its cells are reused around the edges, so nothing is copied when it moves. Each picture runs compute shaders written in WGSL: the air carries itself and the fog, is pushed by up to 16 movers (everybody `entities` draws), then `ROUNDS` rounds of pressure, then light (shade from the fog above, headlights and tail lights at night).
+- It is drawn as 26 curtains across the view that stand on the ground, each for the air up to the next one. So it needs no depth picture, and buildings and people cover it as they cover anything else.
+- Fog runs off steep ground. Walls and buildings do not hold the air back. The speed blur is laid over it, so at high speed the fog near the camera turns into streaks.
+- Not in the fallback: WebGL has no compute shaders.
 
 ## Clouds
 

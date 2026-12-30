@@ -38,7 +38,7 @@ def files(root):
 
 AHEAD = re.compile(r"<!-- scripts ahead.*?-->(?:\n<script>.*?</script>)?", re.S)
 LINKS = re.compile(r"""(['"])(\.{1,2}/[\w./-]+\.js)(?:\?v=[0-9a-f]+)?\1""")
-APART = ("play/", "game/stubs/", "clouds/film.js", "clouds/switch.js", "gpu/renderer.js", "gpu/lost.js")      # opened by hand only, or with gpu=1
+APART = ("play/", "game/stubs/", "clouds/film.js", "clouds/switch.js", "gpu/renderer.js", "gpu/lost.js", "gpu/air.js")      # opened by hand only, or with gpu=1
 
 
 def scripts(root, first="game/main.js"):

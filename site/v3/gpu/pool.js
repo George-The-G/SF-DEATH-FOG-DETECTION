@@ -15,6 +15,12 @@ export function createRoom(size) {
   };
 }
 
+/// The game takes the numbers that several shapes share off a shape before it goes (city/laser.js, meshOf below). Three then takes them for its own and deletes them on the graphics card, and WebGPU throws away the whole
+/// next picture. Only a thing's own instances may go with it.
+export function keepShared(renderer) {
+  const G = renderer._geometries; G.deleteNodeAttributes = (o) => { if (o.object.gpuKind) return; const has = new Set(Object.values(o.geometry.attributes)); for (const a of o.getAttributes()) if (a.isInstancedBufferAttribute && !has.has(a)) G.attributes.delete(renderer.backend.getBufferAttribute(a)); };
+}
+
 export function createPools(W, renderer) {
   const stores = new Map(), slots = new WeakMap(), kinds = new Map(), ids = new WeakMap(); let made = 0, frame = 0; const stats = { things: 0, kinds: 0 };
   const idOf = (o) => { let i = ids.get(o); if (!i) ids.set(o, i = ++made); return i; }, wide = (a) => { const b = a.array.BYTES_PER_ELEMENT; let n = a.itemSize; while (n * b % 4) n++; return n; }, layout = (list) => list.map(([k, a]) => `${k}:${a.itemSize}${a.array.constructor.name}${a.normalized ? 'n' : ''}${a.gpuType || ''}`).join();

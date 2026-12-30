@@ -87,6 +87,10 @@ test('the test of unseen building parts: two pages without clouds, one row for e
   const list = waysOf(new URLSearchParams('ways=parts')).map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.deepEqual(list.map((u) => [u.get('gpu') || '', u.get('cost'), u.get('parts'), u.get('bare')]), [['1', '1', '1', '1'], ['', '1', '1', '1']]);
   const run = (way) => ({ way, cost: true, stops: [{ ms: 4, without: { [IN_VIEW]: { ms: 3 }, [IN_SIGHT]: { ms: 2 }, buildings: { ms: 1 } } }] }); assert.deepEqual(costs([run('webgpu'), run('today')]).map((l) => [l.what, l.webgpu.ms, l.today.ms]), [['as it is', 4, 4], [IN_VIEW, 3, 3], [IN_SIGHT, 2, 2], ['without buildings', 1, 1]]);
 });
+test('the test of the moving fog: one page with WebGPU and the fog on; every other test leaves it out', () => {
+  const pages = (w) => waysOf(new URLSearchParams(`ways=${w}`)).map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.deepEqual(pages('air').map((u) => [u.get('gpu'), u.get('air'), u.get('cost'), u.get('bare')]), [['1', '1', '1', '1']]);
+  for (const w of ['1', 'cost', 'parts', 'corners']) for (const u of pages(w)) assert.equal(u.get('air'), u.get('gpu') ? '0' : null);
+});
 let T3 = null; for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) try { T3 = await import(p); break; } catch { /* not installed */ }
 test('building parts are sorted: in the picture, too small, outside; every part keeps its own numbers', { skip: !T3 && 'three is not installed (set THREE_PATH)' }, () => {
   const cam = new T3.PerspectiveCamera(60, .5, .3, 12000), scene = new T3.Scene(), g = new T3.BufferGeometry(), at = [[0, 0, 5300], [0, 0, -4000], [0, 0, 4900], [900, 0, 4900], [5, 0, 4800]], m = new T3.InstancedMesh(g, new T3.MeshBasicMaterial(), 5), M = new T3.Matrix4();
