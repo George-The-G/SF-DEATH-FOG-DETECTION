@@ -60,11 +60,22 @@ test('arms and legs stay inside their sleeves and trouser legs, in a tuck and in
   }
 });
 
-test('clothes that take too long get simpler, once a level, and quick ones stay', () => {
-  for (const [ms, want] of [[8, 2], [1, 0]]) {
-    let t = 0; const THREE = { BufferGeometry: class { attributes = {}; setAttribute(k, a) { this.attributes[k] = a; } setIndex() {} dispose() {} }, BufferAttribute: class { constructor(array) { this.array = array; } setUsage() {} }, Mesh: class { constructor(geometry) { this.geometry = geometry; this.position = { set() {} }; this.scale = { setScalar() {} }; } }, Color: class { setHex() { this.r = this.g = this.b = 1; } } };
-    const g = createGarments({ THREE, group: { add() {}, remove() {} }, material: () => ({}), now: () => (t += ms) }), { joints, mid } = cutOutfit('tee', 'shorts', 1, 0.046); for (let f = 0; f < 420; f++) { g.begin(DT); assert.ok(g.wear('me', { top: 'tee', legs: 'shorts' }, joints, { x: mid[0], y: mid[1], z: mid[2] }, 1, 1, { x: 0, z: 0 }, 0, DT, 4, 0, 0, false)); } assert.equal(g.level, want);
-  }
+/** Clothes without a screen. cost(picture): ms that a pair of looks at the clock are apart. */
+function rack(cost, o = {}) {
+  let t = 0, calls = 0, f = 0; const THREE = { BufferGeometry: class { attributes = {}; setAttribute(k, a) { this.attributes[k] = a; } setIndex() {} dispose() {} }, BufferAttribute: class { constructor(array) { this.array = array; } setUsage() {} }, Mesh: class { constructor(geometry) { this.geometry = geometry; this.position = { set() {} }; this.scale = { setScalar() {} }; } }, Color: class { setHex() { this.r = this.g = this.b = 1; } } };
+  const g = createGarments({ THREE, group: { add() {}, remove() {} }, material: () => ({}), now: () => (calls++ & 1 ? t += cost(f) : t), ...o }), { joints, mid } = cutOutfit('tee', 'shorts', 1, 0.046), kit = { top: 'tee', legs: 'shorts' };
+  /* one picture; who: [id, metres from the camera]. Answers who wears cloth */
+  const picture = (who) => { f++; g.begin(DT); return who.filter(([id, m]) => g.takes(id, kit, m * m) && g.wear(id, kit, joints, { x: mid[0], y: mid[1], z: mid[2] }, 1, 1, { x: 0, z: 0 }, 0, DT, m * m, 0, 0, false)).map(([id]) => id); };
+  return { g, picture };
+}
+test('clothes that take too long get simpler, once a level, and in the end he is back in the stiff ones; quick ones stay, and so do those with a hiccup now and then', () => {
+  for (const [cost, want] of [[() => 8, 3], [() => 4, 2], [() => 1, 0], [(f) => (f === 200 ? 400 : 2.5), 0], [(f) => (f % 30 ? 1 : 60), 0]]) { const { g, picture } = rack(cost); let on; for (let f = 0; f < 560; f++) on = picture([['me', 4]]); assert.equal(g.level, want); assert.deepEqual(on, want === 3 ? [] : ['me']); }
+});
+
+test('cloth goes to you and the nearest two, without changing to and fro', () => {
+  const { picture } = rack(() => 1), run = (who, n = 3) => { let on; for (let f = 0; f < n; f++) on = picture(who); return on.sort(); };
+  assert.deepEqual(run([[1, 20], [2, 10], [3, 6], [4, 30], ['me', 5]]), [2, 3, 'me']); assert.deepEqual(run([[1, 9.5], [2, 10], [3, 6], ['me', 5]]), [2, 3, 'me'], 'a little nearer is not enough'); assert.deepEqual(run([[1, 5], [2, 10], [3, 6], ['me', 5]]), [1, 3, 'me']);
+  assert.deepEqual(run([[1, 40], [2, 10], ['me', 5]]), [2, 'me']); assert.deepEqual(run([['me', 40]]), []);
 });
 
 test('after a jump they lie on him at once, and a pause changes nothing', () => {
@@ -83,9 +94,9 @@ for (const [scene, top, legs, most] of [['tuck', 'hoodie', 'long', 1.2], ['deep'
   let sum = 0, n = 0; seen.play(top, legs, scene, 1, (e, f) => { if (f < 60 || f % 40) return; const r = seen.look(seen.shapes(e, 'me'), [0.03, 0.045]); sum += (1000 * r.through) / r.dots; n++; }, { frames: 181 }); assert.ok(sum / n < most, `${(sum / n).toFixed(2)} of 1000 dots`);
 });
 
-test('room for clothes: standing with his arms out nothing moves; folded up the chest comes off the knees, hands on the road stay, and nothing jumps', () => {
+test('room for clothes: standing with his arms out nothing moves; folded up the chest comes off the knees, hands on the road or on the board stay, and nothing jumps', () => {
   const { joints } = cutOutfit('hoodie', 'long'), w = joints.slice(); makeRoom(w, null, 1, 1, 0); for (let i = 0; i < 51; i++) assert.ok(Math.abs(w[i] - joints[i]) < 0.002, `joint ${i}`);
-  const pose = (u) => { const j = joints.slice(), put = (i, x, y, z) => { const a = 3 * i; j[a] += (x - j[a]) * u; j[a + 1] += (y - j[a + 1]) * u; j[a + 2] += (z - j[a + 2]) * u; }; put(J.HIPS, 0, 0.5, 0); put(J.CHEST, 0, 0.7, 0.42); put(J.HEAD, 0, 0.8, 0.6); put(J.SHN, 0.19, 0.7, 0.42); put(J.SHT, -0.19, 0.7, 0.42); put(J.HIPN, 0.1, 0.5, 0); put(J.HIPT, -0.1, 0.5, 0); put(J.KNEEN, 0.1, 0.62, 0.42); put(J.KNEET, -0.1, 0.62, 0.42); put(J.ANKN, 0.1, 0.2, 0.3); put(J.ANKT, -0.1, 0.2, 0.3); put(J.ELBN, 0.35, 0.45, 0.42); put(J.HANDN, 0.4, 0.05, 0.42); return j; };
-  const low = pose(1), lifted = low.slice(); makeRoom(lifted, null, -1, 1, 0); const gap = (j) => Math.hypot(...[0, 1, 2].map((k) => j[3 * J.CHEST + k] - (j[3 * J.KNEEN + k] + j[3 * J.KNEET + k]) / 2)); assert.ok(gap(lifted) > gap(low) + 0.05, `${gap(low)} ${gap(lifted)}`); for (let k = 0; k < 3; k++) assert.ok(Math.abs(lifted[3 * J.HANDN + k] - low[3 * J.HANDN + k]) < 1e-9, 'the hand on the road');
+  const pose = (u) => { const j = joints.slice(), put = (i, x, y, z) => { const a = 3 * i; j[a] += (x - j[a]) * u; j[a + 1] += (y - j[a + 1]) * u; j[a + 2] += (z - j[a + 2]) * u; }; put(J.HIPS, 0, 0.5, 0); put(J.CHEST, 0, 0.7, 0.42); put(J.HEAD, 0, 0.8, 0.6); put(J.SHN, 0.19, 0.7, 0.42); put(J.SHT, -0.19, 0.7, 0.42); put(J.HIPN, 0.1, 0.5, 0); put(J.HIPT, -0.1, 0.5, 0); put(J.KNEEN, 0.1, 0.62, 0.42); put(J.KNEET, -0.1, 0.62, 0.42); put(J.ANKN, 0.1, 0.2, 0.3); put(J.ANKT, -0.1, 0.2, 0.3); put(J.ELBN, 0.52, 0.42, 0.42); put(J.HANDN, 0.4, 0.05, 0.42); return j; }, arm = (j) => [[J.SHN, J.ELBN], [J.ELBN, J.HANDN]].map(([a, b]) => Math.hypot(...[0, 1, 2].map((k) => j[3 * a + k] - j[3 * b + k])));
+  const low = pose(1), lifted = low.slice(); makeRoom(lifted, null, -1, 1, 0); const gap = (j) => Math.hypot(...[0, 1, 2].map((k) => j[3 * J.CHEST + k] - (j[3 * J.KNEEN + k] + j[3 * J.KNEET + k]) / 2)); assert.ok(gap(lifted) > gap(low) + 0.05, `${gap(low)} ${gap(lifted)}`); for (let k = 0; k < 3; k++) assert.ok(Math.abs(lifted[3 * J.HANDN + k] - low[3 * J.HANDN + k]) < 1e-9, 'the hand on the road'); arm(lifted).forEach((l, i) => assert.ok(Math.abs(l - arm(low)[i]) < 0.01, `his arm stays as long as it is ${l}`)); { const high = pose(1), a = 3 * J.HANDT; high[a] = -0.1; high[a + 1] = 0.5; high[a + 2] = 0.3; const go = (held) => { const j = high.slice(); makeRoom(j, null, -1, 1, 0, null, held); return Math.hypot(j[a] - high[a], j[a + 1] - high[a + 1], j[a + 2] - high[a + 2]); }; assert.ok(go(null) > 0.03 && go([0, 1]) < 1e-9, `the hand on the board ${go(null)} ${go([0, 1])}`); }
   const by = new Float64Array(51); let was = null; for (let f = 0; f <= 60; f++) { const raw = pose(f / 60), now = raw.slice(); makeRoom(now, null, -1, 1, 0, { by, k: f ? 0.21 : 1, turn: 0.4 }); if (was) for (let i = 0; i < 51; i++) assert.ok(Math.abs(now[i] - was[i]) < 0.055, `joint ${i} jumps ${now[i] - was[i]} at ${f}`); was = now; }
 });

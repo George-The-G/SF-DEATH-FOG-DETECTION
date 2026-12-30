@@ -1,5 +1,5 @@
 /* The clothes of a skater with a kit, cut from cloth (cloth.js): hoodie with its hood, T-shirt, open jacket, trousers, shorts. Race leathers stay as they are: nothing on them moves.
-   Part of entities.js, which draws the body underneath a little slimmer. One mesh a skater. The few nearest are worked out, the others wear theirs still.
+   Part of entities.js, which draws the body underneath a little slimmer. One mesh a skater. Only you and the few nearest wear it; the others, and everybody on a phone that is too slow for it, are drawn in the stiff clothes that are part of the body.
 
    Every garment is one piece of cloth, as sewn: a tube round the body with holes for the arms, and a sleeve whose first ring is the edge of that hole; trousers are a tube round the hips that parts into two legs.
    So there is no place where one part pokes through another, and a pull on a sleeve goes into the shoulder. All of it is woven from squares about as large as `gap`.
@@ -204,12 +204,13 @@ export function cutOutfit(top, legs, side = 1, gap = 0.034, fabric = 'medium') {
 
 // @sec: drawing
 const REACH = 24, FINE = 0.034, COARSE = 0.046; // how far away clothes are worked out (m); metres between threads: yours, and everybody else's
-/* a slow phone gets less: how many are worked out, how fine yours is, how many steps a picture at most. It goes down one when the clothes take longer than the budget, and stays there */
-const LEVELS = [{ near: 3, mine: FINE, most: 14 }, { near: 2, mine: COARSE, most: 6 }, { near: 1, mine: COARSE, most: 3 }], WARM = 90, SPAN = 60;
+/* a slow phone gets less: how many wear cloth, how fine yours is, how many steps a picture at most (5 is all of them at 60 pictures a second). It goes down one when the clothes usually take longer than the budget, and stays there. At the last one everybody is back in the stiff clothes that are part of the body */
+const LEVELS = [{ near: 3, mine: FINE, most: 14 }, { near: 2, mine: COARSE, most: 4 }, { near: 1, mine: COARSE, most: 3 }, { near: 0, mine: COARSE, most: 3 }], WARM = 90, SPAN = 60;
+const ME = new Set(['me', 'you']); // you, riding and on the skater page: always among those in cloth, and in the fine weave
 
-/** budget: ms a picture the clothes may take, as a mean over about a second; level: where in LEVELS it starts. */
+/** budget: ms a picture the clothes may take: the median of a second counts, so a hiccup doesn't, and cutting new clothes is left out. Giving cloth up altogether takes half as much again; level: where in LEVELS it starts. */
 export function createGarments({ THREE, group, material, budget = 3, level = 0, now = () => performance.now() }) {
-  const all = new Map(), wind = { x: 0, y: 0, z: 0 }, felt = { x: 0, y: 0, z: 0 }, still = { wx: 1.6, wz: 0.8, rain: 0 }, ink = new THREE.Color(), tint = [new Float32Array(3), new Float32Array(3)]; let clock = 0, busy = 0, air = null, wet = 0, spent = 0, mean = 0, pics = 0;
+  const all = new Map(), wind = { x: 0, y: 0, z: 0 }, felt = { x: 0, y: 0, z: 0 }, still = { wx: 1.6, wz: 0.8, rain: 0 }, ink = new THREE.Color(), tint = [new Float32Array(3), new Float32Array(3)]; let clock = 0, busy = 0, air = null, wet = 0, spent = 0, pics = 0; const took = [], order = [];
   function build(o, top, legs, side, gap, fabric) {
     drop(o); const suit = cutOutfit(top, legs, side, gap, fabric), { n, quads } = suit.cloth, all4 = [...quads, ...suit.edge], N = n + suit.rim.length / 2, index = []; for (let q = 0; q < all4.length; q += 4) index.push(all4[q], all4[q + 1], all4[q + 2], all4[q], all4[q + 2], all4[q + 3]);
     const g = new THREE.BufferGeometry(), at = () => { const a = new THREE.BufferAttribute(new Float32Array(3 * N), 3); a.setUsage(THREE.DynamicDrawUsage); return a; }; g.setAttribute('position', at()); g.setAttribute('normal', at()); g.setAttribute('color', at()); g.setAttribute('behind', new THREE.BufferAttribute(Float32Array.from({ length: N }, (_, i) => suit.hue[i < n ? i : suit.rim[2 * (i - n)]] * 0.03), 1)); g.setIndex(index); const mesh = new THREE.Mesh(g, material()); mesh.frustumCulled = false; mesh.name = 'clothes'; group.add(mesh); Object.assign(o, { suit, mesh, key: `${top} ${legs} ${side} ${gap} ${fabric}`, fresh: true, mean: new Float32Array(3 * n), count: new Uint8Array(n) }); for (const i of quads) o.count[i]++;
@@ -230,25 +231,28 @@ export function createGarments({ THREE, group, material, budget = 3, level = 0, 
     /** The weather he stands in: { wx, wz, rain } as fx.setWeather takes it, read every picture; null for a light breeze. */
     setAir(w) { air = w || null; },
     begin(dt) {
-      if (busy) { if (++pics > WARM) mean += (spent - mean) / min(SPAN, pics - WARM); if (pics > WARM + SPAN && mean > budget && level < LEVELS.length - 1) { level++; pics = mean = 0; } }
+      if (busy && ++pics > WARM && took.push(spent) >= SPAN) { took.sort((a, b) => a - b); if (took[SPAN >> 1] > budget * (level === LEVELS.length - 2 ? 1.5 : 1) && level < LEVELS.length - 1) { level++; pics = 0; } took.length = 0; }
+      /* who wears cloth in this picture: you, then the nearest. Somebody who has it on keeps it until another is clearly nearer, or it would change to and fro */
+      order.length = 0; for (const [id, o] of all) { if (clock - o.asked < 0.3) { o.rank = ME.has(id) ? -1 : o.away * (o.on ? 0.6 : 1); order.push(o); } else o.on = false; } order.sort((a, b) => a.rank - b.rank); let places = LEVELS[level].near; for (const o of order) { const was = o.on; o.on = places > 0 && o.away < REACH * REACH * (was ? 1.2 : 1); if (o.on) places--; }
       clock += dt; busy = 0; spent = 0; const w = air || still; gust(w, clock, wind); const soak = min(1, (w.rain || 0) / 2.5); wet += (soak - wet) * (1 - exp(-dt / 6)); for (const o of all.values()) if (o.mesh) o.mesh.visible = false;
     },
-    /** kit.top, kit.legs, kit.fabric; w: his joints in the scene; mid: the middle of his back (Vector3); p: x, z and vx, vz; y: the road under him; away: metres from the camera, squared. true when he wears cloth. */
+    /** Does he wear cloth in this picture? If not he is drawn in the stiff clothes, which cost nothing here. Ask once a picture, before wear; away: metres from the camera, squared. */
+    takes(id, kit, away) {
+      if (kit.top === 'suit' || (!CUTS[kit.top] && !CUTS[kit.legs])) return false; let o = all.get(id); if (!o) { all.set(id, o = { seen: -9, vy: 0, y: 0, on: false }); let n = 0; for (const x of all.values()) if (x.on) n++; o.on = away < REACH * REACH && n < LEVELS[level].near; } o.asked = clock; o.away = away; return o.on;
+    },
+    /** For whom takes said yes. kit.top, kit.legs, kit.fabric; w: his joints in the scene; mid: the middle of his back (Vector3); p: x, z and vx, vz; y: the road under him; away: metres from the camera, squared. true when he wears cloth. */
     wear(id, kit, w, mid, side, K, p, y, dt, away, topHex, legHex, fresh) {
-      const top = CUTS[kit.top] ? kit.top : '', legs = kit.top !== 'suit' && CUTS[kit.legs] ? kit.legs : ''; if (!top && !legs) return false; const t0 = now(), { near, mine, most } = LEVELS[level];
-      let o = all.get(id); if (!o) all.set(id, o = { seen: 0, vy: 0, y }); const gap = id === 'me' ? mine : COARSE; const fabric = FABRICS[kit.fabric] ? kit.fabric : 'medium'; if (o.key !== `${top} ${legs} ${side} ${gap} ${fabric}`) build(o, top, legs, side, gap, fabric);
+      const top = CUTS[kit.top] ? kit.top : '', legs = kit.top !== 'suit' && CUTS[kit.legs] ? kit.legs : ''; if (!top && !legs) return false; const { mine, most } = LEVELS[level], o = all.get(id), gap = ME.has(id) ? mine : COARSE; const fabric = FABRICS[kit.fabric] ? kit.fabric : 'medium'; if (o.key !== `${top} ${legs} ${side} ${gap} ${fabric}`) build(o, top, legs, side, gap, fabric); const t0 = now();
       const { joints, cloth } = o.suit; for (let i = 0; i < 51; i += 3) { joints[i] = (w[i] - p.x) / K; joints[i + 1] = (w[i + 1] - y) / K; joints[i + 2] = (w[i + 2] - p.z) / K; } o.suit.mid[0] = (mid.x - p.x) / K; o.suit.mid[1] = (mid.y - y) / K; o.suit.mid[2] = (mid.z - p.z) / K;
       [topHex, legHex].forEach((hex, i) => { ink.setHex(hex); const k = 1 - 0.35 * wet; tint[i][0] = ink.r * k; tint[i][1] = ink.g * k; tint[i][2] = ink.b * k; });
-      const new1 = fresh || o.fresh || clock - o.seen > 0.5; o.seen = clock; if (away > REACH * REACH || busy >= near) { cloth.lay(); o.fresh = true; }
-      else {
-        busy++; if (new1) { cloth.reset(); o.vy = 0; o.y = y; o.fresh = false; } const vy = dt > 0 ? max(-15, min(15, (y - o.y) / dt)) : o.vy, was = o.vy; o.vy += (vy - o.vy) * (1 - exp(-dt / 0.09)); o.y = y;
-        felt.x = wind.x - (p.vx || 0); felt.y = wind.y - o.vy; felt.z = wind.z - (p.vz || 0);
-        cloth.step(dt, felt, { gravity: max(0, min(35, 9.81 + (dt > 0 ? (o.vy - was) / dt : 0))), wet, floor: 0.012, most });
-      }
+      const new1 = fresh || o.fresh || clock - o.seen > 0.1 + dt; o.seen = clock; busy++;
+      if (new1) { cloth.reset(); o.vy = 0; o.y = y; o.fresh = false; } const vy = dt > 0 ? max(-15, min(15, (y - o.y) / dt)) : o.vy, was = o.vy; o.vy += (vy - o.vy) * (1 - exp(-dt / 0.09)); o.y = y;
+      felt.x = wind.x - (p.vx || 0); felt.y = wind.y - o.vy; felt.z = wind.z - (p.vz || 0);
+      cloth.step(dt, felt, { gravity: max(0, min(35, 9.81 + (dt > 0 ? (o.vy - was) / dt : 0))), wet, floor: 0.012, most });
       o.mesh.visible = true; o.mesh.position.set(p.x, y, p.z); o.mesh.scale.setScalar(K); draw(o); spent += now() - t0; return true;
     },
     /** Those not seen for a while are given back. */
-    tidy() { for (const [id, o] of all) if (clock - o.seen > 3) { drop(o); all.delete(id); } },
+    tidy() { for (const [id, o] of all) { if (clock - o.seen > 3 && o.mesh) { drop(o); o.key = ''; } if (clock - o.asked > 3) { drop(o); all.delete(id); } } },
     /** For tests and playgrounds. */
     of: (id) => all.get(id)?.suit, get wind() { return wind; }, get wet() { return wet; }, get level() { return level; },
     dispose() { for (const o of all.values()) drop(o); all.clear(); },

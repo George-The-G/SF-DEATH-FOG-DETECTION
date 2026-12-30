@@ -100,8 +100,6 @@ export function createCloth(net, limbs, fill, { gap = 0.03, stretch = () => 1, f
     reset() { cover.fill(0); sink.fill(0); hits = 0; turn = 0; fill(T, B); B0.set(B); X.set(T); T0.set(T); V.fill(0); normals(); },
     /** A place for point i to be drawn at: [x, y, z] in Z at 3 * i, kept out of the body like the points themselves. */
     outside(i, Z) { if (!free1[i]) return; const k = 3 * i; clear(i, Z[k], Z[k + 1], Z[k + 2], B, 0); Z[k] = ex; Z[k + 1] = ey; Z[k + 2] = ez; },
-    /** Only where it is cut to be, without any working out: for somebody far off. */
-    lay() { self.reset(); },
     /** dt: seconds since the last picture. air: { x, y, z } the wind he feels, m/s. gravity: m/s2, less while he falls. wet 0..1. floor: height nothing goes below. most: at most this many steps a picture. */
     step(dt, air, { gravity = G, wet = 0, floor: low = -1e9, most: cap = 14 } = {}) {
       if (!(dt > 0)) return; dt = min(dt, 0.05); T0.set(T); B0.set(B); fill(T, B); normals(); reach(); if (!(turn++ & 1)) find();
