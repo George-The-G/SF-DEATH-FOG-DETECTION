@@ -25,8 +25,3 @@ at = "34.480624,-119.797660"
 id = "pull-off-at-3-6-km"
 name = "Pull off at 3.6 km"
 at = "34.467749,-119.802067"
-
-[[checkpoint]]
-id = "north-san-marcos-via-parva"
-name = "North San Marcos & Via Parva"
-at = "34.456986,-119.796159"

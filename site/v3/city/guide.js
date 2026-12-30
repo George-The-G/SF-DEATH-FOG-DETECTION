@@ -63,11 +63,11 @@ export function createGuide({ host, world, levels, places, above, conditions, la
     host.flyTo((d.lengthSq() ? d.setLength(FLY_OUT) : d.set(0, 0, FLY_OUT)).setY(FLY_UP).add(t), t, 1800); host.invalidate(4);
   }
   /* the run of the city that something belongs to, and the name of a place that is a checkpoint on one, or '' */
-  const runOf = (a) => a.route.of || a.level, stopOf = (q) => (!level && q[0].kind === 'hill' && q.every((a) => a.route.of) ? q[0].route.from.name : '');
+  const runOf = (a) => a.route.of || a.level, stopOf = (q) => (!level && q[0].kind === 'hill' && q.every((a) => a.route.of) ? q[0].route.from.name : ''), carsAt = (q) => (q[0].kind === 'up' && q.find((a) => a.route.to)?.route.to.name) || '';
   function placeCard(q) {
     if (level) { open(esc(level.name(q)), esc(level.words(q)), [{ label: 'Take me there', go: () => level.land(q) }, { label: 'Fly there', go: () => flyOver(q[0]) }]); return; }
     const a = q[0], runs = [...new Set(q.map(runOf))].map((id) => levels.find((L) => L.id === id).name), at = lastSpot(), list = [{ label: 'Drop in here', go: () => beside(a) }];
-    const where = `${a.kind === 'ride' ? 'At the foot of' : 'On'} ${esc(runs.join(', ').replace(/, ([^,]*)$/, ' and $1'))}.`;
+    const where = `${a.kind === 'ride' ? 'At the foot of' : carsAt(q) ? `${esc(carsAt(q))}, on` : 'On'} ${esc(runs.join(', ').replace(/, ([^,]*)$/, ' and $1'))}.`;
     if (host.spotCards) { open(esc(stopOf(q)) || PLACE[a.kind][0], where, [{ label: 'Take me there', go: () => beside(a) }, { label: 'Fly there', go: () => flyOver(a) }]); return; }
     if (at) list.unshift({ label: 'Guide me there', go: () => beside(at, at.h, a.place) });
     open(esc(stopOf(q)) || PLACE[a.kind][0], `${where} ${WHAT[a.kind]}`, list);

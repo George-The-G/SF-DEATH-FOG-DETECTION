@@ -15,15 +15,35 @@ import argparse
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
-from tools.tracks.levels import MIN_RUN_M, REPO_ROOT, TRACKS_DIR, all_runs, cut, descent_faults, distances, read_spec, save_spots, scene_of, spec_path, spec_text
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+
+from tools.tracks.levels import (
+    MIN_RUN_M,
+    REPO_ROOT,
+    TRACKS_DIR,
+    all_runs,
+    cut,
+    descent_faults,
+    distances,
+    read_spec,
+    route_diagnostics,
+    save_spots,
+    scene_of,
+    spec_path,
+    spec_text,
+)
 
 SF = "sf"
 SF_DATA = REPO_ROOT / "site" / "v3" / "game" / "data"
 MANY = ((4000.0, 3), (2000.0, 2), (700.0, 1))  # how many a road of this length gets, at most
 WINDOW = 0.5     # how far from its even share of the road a place may be, as a share of the way from one to the next
 SHARED_M = 45.0   # places of two roads this near each other are one place
+PUSH_MORE_M = 10.0  # from a place to the end nobody pushes this much further than on the whole road
+LEAST_FALL = 0.02  # and it falls at least this much on average
 KIND = re.compile(r" (Street|Avenue|Boulevard|Drive|Way|Road|Lane|Court|Terrace|Place)$")
 
 
@@ -48,6 +68,13 @@ def pick(spots: list[dict], length: float, taken: list[dict]) -> list[dict]:
     return out
 
 
+def worth_it(poly: list, s: float, far: list[float]) -> bool:
+    """Does it go down all the way from s metres down a road to its end, without more pushing than the whole road asks for? A long flat end is no run."""
+    below = cut(poly, s, far[-1], far)
+    d = route_diagnostics(below)
+    return not descent_faults(below) and d["pushed_m"] <= route_diagnostics(poly)["pushed_m"] + PUSH_MORE_M and d["drop_m"] >= LEAST_FALL * d["length_m"]
+
+
 def look(place: str) -> list[dict]:
     """The roads of a place and where cars can park on them, from stops.mjs."""
     return json.loads(subprocess.run(["node", str(REPO_ROOT / "tools" / "tracks" / "stops.mjs"), place], check=True, capture_output=True, text=True, encoding="utf-8").stdout)
@@ -64,7 +91,7 @@ def suggest(found: list[dict], spec: dict, meta: dict, roads: list[dict]) -> dic
     for road in found:  # from each place it must go down to the end of the road
         poly = next(r["poly"] for r in roads if r["id"] == road["road"])
         far = distances(poly)
-        road["spots"] = [q for q in road["spots"] if q["s"] < far[-1] and not descent_faults(cut(poly, q["s"], far[-1], far))]
+        road["spots"] = [q for q in road["spots"] if q["s"] < far[-1] and worth_it(poly, q["s"], far)]
     picked: dict[str, list[dict]] = {}
     for _ in range(2):  # the second time every road knows the places of all others
         for road in found:

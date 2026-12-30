@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2026-12-30T22:03:26Z",
+ "generated_iso": "2026-12-30T23:00:20Z",
  "tracks": [
   {
    "id": "cowtown-024520",
@@ -1913,7 +1913,7 @@
    "tier": "lidar-hd",
    "trees_count": 106327,
    "buildings_count": 1303,
-   "total_kb": 3623.3,
+   "total_kb": 3621.6,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1950,14 +1950,6 @@
        ]
       },
       {
-       "id": "north-san-marcos-via-parva",
-       "name": "North San Marcos & Via Parva",
-       "at": [
-        34.45699,
-        -119.79616
-       ]
-      },
-      {
        "id": "bottom",
        "name": "Cathedral Oaks Rd (240 ft)",
        "at": [
@@ -1966,26 +1958,6 @@
        ]
       }
      ]
-    },
-    {
-     "id": "old-san-marcos-top-north-san-marcos-via-parva",
-     "name": "Old San Marcos: Hwy 154 to Cathedral Oaks: San Marcos Pass / Hwy 154 (2,160 ft) to North San Marcos & Via Parva",
-     "color": "#5ef2ff",
-     "length": 5173.9,
-     "drop": 381.9,
-     "climb_m": 0.0,
-     "pushed_m": 0.0,
-     "of": "old-san-marcos-run",
-     "from": {
-      "id": "top",
-      "name": "San Marcos Pass / Hwy 154 (2,160 ft)"
-     },
-     "to": {
-      "id": "north-san-marcos-via-parva",
-      "name": "North San Marcos & Via Parva"
-     },
-     "a": 0.0,
-     "b": 5173.9
     },
     {
      "id": "old-san-marcos-top-pull-off-at-3-6-km",
@@ -2048,26 +2020,6 @@
      "b": 6900.9
     },
     {
-     "id": "old-san-marcos-pull-off-at-1-5-km-north-san-marcos-via-parva",
-     "name": "Old San Marcos: Hwy 154 to Cathedral Oaks: Pull off at 1.5 km to North San Marcos & Via Parva",
-     "color": "#5ef2ff",
-     "length": 3636.1,
-     "drop": 259.2,
-     "climb_m": 0.0,
-     "pushed_m": 0.0,
-     "of": "old-san-marcos-run",
-     "from": {
-      "id": "pull-off-at-1-5-km",
-      "name": "Pull off at 1.5 km"
-     },
-     "to": {
-      "id": "north-san-marcos-via-parva",
-      "name": "North San Marcos & Via Parva"
-     },
-     "a": 1537.8,
-     "b": 5173.9
-    },
-    {
      "id": "old-san-marcos-pull-off-at-1-5-km-pull-off-at-3-6-km",
      "name": "Old San Marcos: Hwy 154 to Cathedral Oaks: Pull off at 1.5 km to Pull off at 3.6 km",
      "color": "#5ef2ff",
@@ -2105,46 +2057,6 @@
       "name": "Cathedral Oaks Rd (240 ft)"
      },
      "a": 3613.9,
-     "b": 6900.9
-    },
-    {
-     "id": "old-san-marcos-pull-off-at-3-6-km-north-san-marcos-via-parva",
-     "name": "Old San Marcos: Hwy 154 to Cathedral Oaks: Pull off at 3.6 km to North San Marcos & Via Parva",
-     "color": "#5ef2ff",
-     "length": 1560.1,
-     "drop": 92.3,
-     "climb_m": 0.0,
-     "pushed_m": 0.0,
-     "of": "old-san-marcos-run",
-     "from": {
-      "id": "pull-off-at-3-6-km",
-      "name": "Pull off at 3.6 km"
-     },
-     "to": {
-      "id": "north-san-marcos-via-parva",
-      "name": "North San Marcos & Via Parva"
-     },
-     "a": 3613.9,
-     "b": 5173.9
-    },
-    {
-     "id": "old-san-marcos-north-san-marcos-via-parva-bottom",
-     "name": "Old San Marcos: Hwy 154 to Cathedral Oaks: North San Marcos & Via Parva to Cathedral Oaks Rd (240 ft)",
-     "color": "#5ef2ff",
-     "length": 1727.0,
-     "drop": 13.2,
-     "climb_m": 2.7,
-     "pushed_m": 122.6,
-     "of": "old-san-marcos-run",
-     "from": {
-      "id": "north-san-marcos-via-parva",
-      "name": "North San Marcos & Via Parva"
-     },
-     "to": {
-      "id": "bottom",
-      "name": "Cathedral Oaks Rd (240 ft)"
-     },
-     "a": 5173.9,
      "b": 6900.9
     }
    ]

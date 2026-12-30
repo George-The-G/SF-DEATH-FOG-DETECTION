@@ -63,6 +63,13 @@ def test_suggest_leaves_roads_with_checkpoints_alone_and_ends_only_where_it_goes
     assert hill["checkpoint"] == []
 
 
+def test_no_checkpoint_above_a_long_flat_end() -> None:
+    flat = [[s, 500 - 0.05 * min(s, 1000) - 0.004 * max(0, s - 1000), 0.0] for s in range(0, 3001, 10)]
+    far = levels.distances(flat)
+    assert stops.worth_it(flat, 500, far) is False  # 25 m, then 2 km to push
+    assert stops.worth_it(poly(1500), 700, levels.distances(poly(1500))) is True
+
+
 def test_every_level_and_the_city_has_checkpoints() -> None:
     for p in sorted(levels.TRACKS_DIR.glob("*/source/level.toml")):
         assert levels.read_spec(p).get("checkpoint"), p
