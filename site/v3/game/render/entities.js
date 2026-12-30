@@ -32,6 +32,7 @@ import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
 import { STATE } from '../core/const.js';
 import { createKit } from './kit.js';
 import { createGarments } from './garments.js';
+import { makeRoom } from './room.js';
 
 export const HOODIES = [0xff7a2f, 0x35c7b8, 0xe0527a, 0x8d6cf0, 0xf2c531, 0x55b347, 0x4a8fe8, 0xd8453a];
 const PANTS = [0x2f5fb8, 0x3a3f4b, 0x6b5a45, 0x24303f];
@@ -84,9 +85,10 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const LEGS = [[J.HIPN, J.KNEEN, J.ANKN, J.TOEN], [J.HIPT, J.KNEET, J.ANKT, J.TOET]], ARMS = [[J.ELBN, J.HANDN], [J.ELBT, J.HANDT]];
   const group = new THREE.Group(); group.name = 'entities'; scene.add(group);
   const meshes = [], owned = [], tmpC = new THREE.Color();
-  const lit = (opts = {}) => { if (ghost) return ghost; // Lambert that keeps some of its own colour at night
-    const m = new THREE.MeshLambertMaterial(opts);
-    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.32;'); };
+  /* behind: GLSL, metres that a layer of clothes, or the body in them, counts as further from the eye than it is. What is worn underneath then never shows through what is worn over it, however tight cloth lies; a knee that is really in front stays in front */
+  const lit = (opts = {}, behind = '', words = '') => { if (ghost) return ghost; // Lambert that keeps some of its own colour at night
+    const m = new THREE.MeshLambertMaterial(opts); if (behind) m.customProgramCacheKey = () => `lit ${behind}`;
+    m.onBeforeCompile = (sh) => { if (behind) sh.vertexShader = words + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n\tvec4 further = projectionMatrix * vec4(mvPosition.xyz * (1.0 + ${behind} / max(0.2, -mvPosition.z)), 1.0); gl_Position.z = further.z / further.w * gl_Position.w;`); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.32;'); };
     owned.push(m); return m;
   };
   const inst = (geo, mat, cap) => {
@@ -98,7 +100,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const own = (x) => { owned.push(x); return x; };
 
   /* ------------------------------------------------------------------ people */
-  const wear = fabric ? createGarments({ THREE, group, material: () => (clothes ||= lit({ vertexColors: true, side: THREE.DoubleSide })), ...(fabric === true ? {} : fabric) }) : null; let clothes = null;
+  const wear = fabric ? createGarments({ THREE, group, material: () => (clothes ||= lit({ vertexColors: true, side: THREE.DoubleSide }, 'behind', 'attribute float behind;\n')), ...(fabric === true ? {} : fabric) }) : null; let clothes = null;
   const cube = own(new THREE.BoxGeometry(1, 1, 1));
   const ball = own(new THREE.SphereGeometry(0.5, 10, 8));
   const shell = own(new THREE.SphereGeometry(0.5, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.6)); // helmet
@@ -446,13 +448,16 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   }
 
   /* the figure, from its joints alone, so a pose and a fall are drawn the same way */
-  const at = Array.from({ length: JOINTS }, v), fwd = v(), out = v(), spine = v(), look = v(), mid = v(), low = v();
+  const at = Array.from({ length: JOINTS }, v), fwd = v(), out = v(), spine = v(), look = v(), mid = v(), low = v(), roomy = new Float64Array(3 * JOINTS);
   function figure(w, mem, p, name, facing, hoodie, pants, away = 0, jumped = false) {
-    const K = mem.scale, SKIN = p.skin ?? 0xe2a77a, kit = mem.kit, suit = kit && kit.top === 'suit', shins = kit && !suit && kit.legs === 'shorts' ? SKIN : null, sleeves = kit && kit.top === 'tee' ? SKIN : null, gloves = (kit && kit.gloves) ?? SKIN, G = kit ? own1.shapes() : P; if (suit) pants = hoodie; for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
-    const worn = !!(wear && kit && !suit) && clothe(w, mem, p, away, hoodie, pants, jumped), T = worn ? 0.74 : 1, A = worn ? (sleeves === null ? 0.64 : 0.9) : 1; if (worn && kit.top === 'open') hoodie = 0xe4e2dc; // under cloth the body is slimmer; under an open jacket, a shirt
-    const L = (from, to, w0, hex) => bone(G.limbs, at[from], at[to], w0 * K, w0 * K, hex);
+    const K = mem.scale, SKIN = p.skin ?? 0xe2a77a, kit = mem.kit, suit = kit && kit.top === 'suit', shins = kit && !suit && kit.legs === 'shorts' ? SKIN : null, sleeves = kit && kit.top === 'tee' ? SKIN : null, gloves = (kit && kit.gloves) ?? SKIN, G = kit ? own1.shapes() : P; if (suit) pants = hoodie; if (wear && kit && !suit) { roomy.set(w); makeRoom(w = roomy, mem.fall ? null : mem.rig.bow, stanceOf(p), K, mem.sy, { by: mem.roomBy ||= new Float64Array(51), k: jumped ? 1 : 1 - Math.exp(-dtLast / 0.07), turn: facing }); } for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
+    const worn = !!(wear && kit && !suit) && clothe(w, mem, p, away, hoodie, pants, jumped), T = worn ? (kit.top === 'open' ? 0.74 : 0.6) : 1, LOW = worn && kit.top !== 'open' ? 0.12 : 0.05, HIGH = worn ? (kit.top === 'open' ? 0.045 : sleeves ? 0.035 : 0) : 0.09, A = worn ? (sleeves === null ? 0.5 : 0.9) : 1; if (worn && kit.top === 'open') hoodie = 0xe4e2dc; // under cloth the body is slimmer; under an open jacket, a shirt
+    const L = (from, to, w0, hex, mesh = G.limbs) => bone(mesh, at[from], at[to], w0 * K, w0 * K, hex);
+    const part = (from, to, u, w0, hex) => bone(G.limbs, a.copy(at[from]).lerp(at[to], u), at[to], w0 * K, w0 * K, hex); // in clothes of cloth only what can be seen at the hem: what isn't there can't come through
     for (const [hip, knee, ank, toe] of LEGS) {
-      L(hip, knee, suit ? 0.17 : 0.185 * (worn ? 0.68 : 1), pants); L(knee, ank, shins === null ? (suit ? 0.13 : 0.145 * (worn ? 0.64 : 1)) : 0.115, shins ?? pants); if (kit) own1.leg(kit, at[hip], at[knee], at[ank], K, pants, shins !== null && !worn, worn ? 0.045 : 0);
+      if (!worn) { L(hip, knee, suit ? 0.17 : 0.185, pants); L(knee, ank, shins === null ? (suit ? 0.13 : 0.145) : 0.115, shins ?? pants); }
+      else if (shins === null) part(knee, ank, 0.45, 0.075, pants); else { part(hip, knee, 0.55, 0.105, SKIN); L(knee, ank, 0.115, SKIN); }
+      if (kit) own1.leg(kit, at[hip], at[knee], at[ank], K, pants, shins !== null && !worn, worn ? 0.045 : 0);
       a.copy(at[toe]).sub(at[ank]).normalize(); b.copy(at[ank]).addScaledVector(a, -0.05 * K); b.y -= 0.02 * K; c.copy(at[toe]).addScaledVector(a, 0.03 * K); // the shoe, heel to toe
       Z.copy(up); bone(G.shoes, b, c, 0.105 * K, 0.095 * K, (kit && kit.shoes) ?? 0xf2f2f2, up);
     }
@@ -461,12 +466,12 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const bow = mem.fall ? null : mem.rig.bow;
     if (bow) { // a back that bends in the middle: two halves that overlap there
       fwd.crossVectors(spine, out).multiplyScalar(stanceOf(p)).normalize(); mid.copy(at[J.HIPS]).add(at[J.CHEST]).multiplyScalar(0.5).addScaledVector(out, bow[0] * K).addScaledVector(fwd, bow[1] * K); Z.subVectors(mid, at[J.HIPS]).normalize(); spine.subVectors(at[J.CHEST], mid).normalize();
-      a.copy(at[J.HIPS]).addScaledVector(Z, 0.05 * K); b.copy(mid).addScaledVector(Z, 0.09 * K); low.copy(Z); bone(G.torso, a, b, 0.235 * K * T, 0.4 * K * T, hoodie, out);
-      a.copy(mid).addScaledVector(spine, -0.09 * K); b.copy(at[J.CHEST]).addScaledVector(spine, (worn ? 0.045 : 0.09) * K); bone(G.torso, a, b, 0.25 * K * T, 0.45 * K * T, hoodie, out);
-    } else { low.copy(spine); a.copy(at[J.HIPS]).addScaledVector(spine, 0.10 * K); b.copy(at[J.CHEST]).addScaledVector(spine, (worn ? 0.045 : 0.09) * K); bone(G.torso, a, b, 0.25 * K * T, 0.45 * K * T, hoodie, out); }
+      a.copy(at[J.HIPS]).addScaledVector(Z, LOW * K); b.copy(mid).addScaledVector(Z, 0.09 * K); low.copy(Z); bone(G.torso, a, b, 0.235 * K * T, 0.4 * K * T, hoodie, out);
+      a.copy(mid).addScaledVector(spine, -0.09 * K); b.copy(at[J.CHEST]).addScaledVector(spine, HIGH * K); bone(G.torso, a, b, 0.25 * K * T, 0.45 * K * T, hoodie, out);
+    } else { low.copy(spine); a.copy(at[J.HIPS]).addScaledVector(spine, 0.10 * K); b.copy(at[J.CHEST]).addScaledVector(spine, HIGH * K); bone(G.torso, a, b, 0.25 * K * T, 0.45 * K * T, hoodie, out); }
     c.subVectors(at[J.HIPN], at[J.HIPT]).normalize(); a.copy(at[J.HIPS]).addScaledVector(low, -0.10 * K); b.copy(at[J.HIPS]).addScaledVector(low, 0.16 * K); if (!worn) bone(G.hips, a, b, 0.235 * K, 0.35 * K, pants, c); // trousers of cloth have a seat of their own
-    const arm = (sleeves === null ? 0.135 : 0.105) * A, fore = (sleeves === null ? 0.115 : 0.095) * A, armC = sleeves ?? (worn ? p.color ?? hoodie : hoodie);
-    L(J.SHN, J.ELBN, arm, armC); L(J.ELBN, J.HANDN, fore, armC); L(J.SHT, J.ELBT, arm, armC); L(J.ELBT, J.HANDT, fore, armC);
+    const arm = (sleeves === null ? 0.135 : 0.105) * A, fore = sleeves === null ? 0.115 * (worn ? 0.72 : 1) : 0.095 * A, armC = sleeves ?? (worn ? p.color ?? hoodie : hoodie);
+    for (const [sh, elb, hand] of [[J.SHN, J.ELBN, J.HANDN], [J.SHT, J.ELBT, J.HANDT]]) if (!worn) { L(sh, elb, arm, armC); L(elb, hand, fore, armC); } else if (sleeves === null) part(elb, hand, 0.45, fore, armC); else { part(sh, elb, 0.3, arm, armC); L(elb, hand, fore, armC, G.bare); }
 
     // the raised hand of the blocking gesture is the front one
     const gesture = name === 'block' ? gestureOf(p) || 'palm' : null, front = p.fakie ? J.HANDT : J.HANDN;
@@ -490,7 +495,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     if (bow) { out.subVectors(at[J.SHN], at[J.SHT]).normalize(); spine.subVectors(at[J.CHEST], at[J.HIPS]).normalize(); fwd.crossVectors(spine, out).multiplyScalar(side).normalize(); mid.addScaledVector(out, bow[0] * K).addScaledVector(fwd, bow[1] * K); }
     return wear.wear(p.id ?? 'me', mem.kit, w, mid, side, K, p, mem.sy, dtLast, away, top, legs, jumped);
   }
-  const own1 = createKit({ THREE, own, inst: (geo) => inst(geo, cloth, 14 * KITS), soft, limbOf, bone, box, push, local }); // what only a skater with a kit has, up to 13 of one shape each; its shapes are made when the first one is drawn
+  let inside = null; const own1 = createKit({ THREE, own, inst: (geo, body) => inst(geo, body && fabric ? (inside ||= lit({}, '0.045')) : cloth, 14 * KITS), soft, limbOf, bone, box, push, local }); // what only a skater with a kit has, up to 13 of one shape each; its shapes are made when the first one is drawn
   const hood = {};
   function vehicle(p) {
     const wanted = p.kind === 'bus' ? KIND.BUS : p.kind === 'car' ? KIND.CAR : p.kind; // a driven body names its kind, traffic numbers it

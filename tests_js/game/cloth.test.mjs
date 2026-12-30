@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { gust, noise, LIMB } from '../../site/v3/game/render/cloth.js';
 import { cutOutfit, createGarments, CLOTH } from '../../site/v3/game/render/garments.js';
 import { J } from '../../site/v3/game/render/rig.js';
+import { makeRoom } from '../../site/v3/game/render/room.js';
 
 const DT = 1 / 60, far = (c, i) => Math.hypot(c.X[3 * i] - c.T[3 * i], c.X[3 * i + 1] - c.T[3 * i + 1], c.X[3 * i + 2] - c.T[3 * i + 2]);
 /** How much the points move from one picture to the next once the wind has settled (mm). */
@@ -67,4 +68,17 @@ test('after a jump they lie on him at once, and a pause changes nothing', () => 
 test('gusts come and go about the mean wind, and noise is smooth where it repeats', () => {
   let sum = 0, lo = 1e9, hi = 0; for (let t = 0; t < 400; t += 0.1) { const g = gust({ wx: 12, wz: 0 }, t), v = Math.hypot(g.x, g.z); sum += v; lo = Math.min(lo, v); hi = Math.max(hi, v); } assert.ok(Math.abs(sum / 4000 - 12) < 2.5 && lo < 9 && hi > 16, `${sum / 4000} ${lo} ${hi}`);
   assert.ok(Math.abs(noise(31.999, 4.5, 4.5) - noise(0.001, 4.5, 4.5)) < 0.01); assert.ok(Math.abs(noise(-0.001, -3.2, 0.4) - noise(0.001, -3.2, 0.4)) < 0.01);
+});
+
+let seen = null; try { seen = await import('../../tools/clothes/clip.mjs'); } catch { /* three is not installed */ }
+/* dots of 1000, from twelve sides, that show something worn underneath: 7 and 11 before clothes draped over the lap */
+for (const [scene, top, legs, most] of [['tuck', 'hoodie', 'long', 1.2], ['deep', 'hoodie', 'long', 2.5], ['slides', 'hoodie', 'long', 1.5], ['tuck', 'tee', 'shorts', 1.5]]) test(`nothing worn underneath shows through: ${top}, ${legs}, ${scene}`, { skip: seen ? false : 'three is not installed (set THREE_PATH to three.module.js)' }, () => {
+  let sum = 0, n = 0; seen.play(top, legs, scene, 1, (e, f) => { if (f < 60 || f % 40) return; const r = seen.look(seen.shapes(e, 'me'), [0.03, 0.045]); sum += (1000 * r.through) / r.dots; n++; }, { frames: 181 }); assert.ok(sum / n < most, `${(sum / n).toFixed(2)} of 1000 dots`);
+});
+
+test('room for clothes: standing with his arms out nothing moves; folded up the chest comes off the knees, hands on the road stay, and nothing jumps', () => {
+  const { joints } = cutOutfit('hoodie', 'long'), w = joints.slice(); makeRoom(w, null, 1, 1, 0); for (let i = 0; i < 51; i++) assert.ok(Math.abs(w[i] - joints[i]) < 0.002, `joint ${i}`);
+  const pose = (u) => { const j = joints.slice(), put = (i, x, y, z) => { const a = 3 * i; j[a] += (x - j[a]) * u; j[a + 1] += (y - j[a + 1]) * u; j[a + 2] += (z - j[a + 2]) * u; }; put(J.HIPS, 0, 0.5, 0); put(J.CHEST, 0, 0.7, 0.42); put(J.HEAD, 0, 0.8, 0.6); put(J.SHN, 0.19, 0.7, 0.42); put(J.SHT, -0.19, 0.7, 0.42); put(J.HIPN, 0.1, 0.5, 0); put(J.HIPT, -0.1, 0.5, 0); put(J.KNEEN, 0.1, 0.62, 0.42); put(J.KNEET, -0.1, 0.62, 0.42); put(J.ANKN, 0.1, 0.2, 0.3); put(J.ANKT, -0.1, 0.2, 0.3); put(J.ELBN, 0.35, 0.45, 0.42); put(J.HANDN, 0.4, 0.05, 0.42); return j; };
+  const low = pose(1), lifted = low.slice(); makeRoom(lifted, null, -1, 1, 0); const gap = (j) => Math.hypot(...[0, 1, 2].map((k) => j[3 * J.CHEST + k] - (j[3 * J.KNEEN + k] + j[3 * J.KNEET + k]) / 2)); assert.ok(gap(lifted) > gap(low) + 0.05, `${gap(low)} ${gap(lifted)}`); for (let k = 0; k < 3; k++) assert.ok(Math.abs(lifted[3 * J.HANDN + k] - low[3 * J.HANDN + k]) < 1e-9, 'the hand on the road');
+  const by = new Float64Array(51); let was = null; for (let f = 0; f <= 60; f++) { const raw = pose(f / 60), now = raw.slice(); makeRoom(now, null, -1, 1, 0, { by, k: f ? 0.21 : 1, turn: 0.4 }); if (was) for (let i = 0; i < 51; i++) assert.ok(Math.abs(now[i] - was[i]) < 0.055, `joint ${i} jumps ${now[i] - was[i]} at ${f}`); was = now; }
 });

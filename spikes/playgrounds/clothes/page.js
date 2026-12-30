@@ -12,7 +12,7 @@ const MPH = 0.44704, TICK = 1 / 60, $ = (id) => document.getElementById(id), q =
 const ride = (mph, low = 0) => ({ v: mph * MPH, steps: [[600, 0, low, 0]] });
 /* what he does, and the wind it starts with (mph) */
 const SCENES = {
-  storm: { name: 'Standing in a storm', wind: 38, rain: 6 }, breeze: { name: 'Standing, breeze', wind: 9 }, r15: { name: 'Riding 15 mph', move: ride(15), wind: 5 }, r30: { name: '30 mph', move: ride(30), wind: 5 }, r45: { name: '45 mph, low', move: ride(45, 60), wind: 5 },
+  storm: { name: 'Standing in a storm', wind: 38, rain: 6 }, breeze: { name: 'Standing, breeze', wind: 9 }, r15: { name: 'Riding 15 mph', move: ride(15), wind: 5 }, r30: { name: '30 mph', move: ride(30), wind: 5 }, r45: { name: '45 mph, low', move: ride(45, 60), wind: 5 }, deep: { name: '45 mph, deepest tuck', move: ride(45, 127), wind: 5 },
   slides: { name: 'Slides', move: MOVES.link, wind: 5 }, wet: { name: 'Carving in a storm', move: MOVES.carve, wind: 34, rain: 6 },
 };
 const TOPS = { hoodie: 'Hoodie', tee: 'T-shirt', open: 'Open jacket' }, LEGS = { long: 'Trousers', shorts: 'Shorts' }, SHOW = { new: 'New', old: 'As it is now', both: 'Both' };
@@ -58,5 +58,5 @@ const size = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); rend
 choose('top', pick.top); choose('legs', pick.legs); choose('scene', pick.scene); if (q.has('wind')) { pick.wind = +q.get('wind'); say(); }
 
 let last = 0; const loop = (t) => { const dt = Math.min(0.05, (t - last) / 1000); last = t; advance(calm ? dt * 0.35 : dt); draw(); };
-window.__play = { choose, pick, advance, draw, next, hold() { renderer.setAnimationLoop(null); }, look(y, u, n) { yaw = y; up = u; near = n; } };
+window.__play = { choose, pick, advance, draw, next, hold() { renderer.setAnimationLoop(null); }, look(y, u, n, h = 0.98) { yaw = y; up = u; near = n; at.y = h; } };
 if (q.get('hold') !== '1') renderer.setAnimationLoop(loop);
