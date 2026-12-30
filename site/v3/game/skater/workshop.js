@@ -15,8 +15,8 @@ export const STOCK_LB = 200, LIGHTEST = 60; // lb. There is no heaviest (George,
 
 // @sec: what there is to set. [key, name, least, most, step, unit, say]. soon: drawn and kept, but no ride knows it yet, so it is not packed. When the simulation can tell what it does (tools/gear-test), wire it in specOf and take `soon` away
 const num = (key, name, min, max, step, unit, say = '') => ({ key, name, min, max, step, unit, say }), pick = (key, name, list, say = '') => ({ key, name, list, say }), soon = (f, when) => ({ ...f, soon: true, ...(when && { when }) });
-/** The ride came to know these after boards were already kept as numbers, so they are packed behind all others and older rides still load: first those of round 1, then 2, and so on, each in the order of the tables. A round that has reached beta is closed: what comes after it opens the next one. Round 1: the wheels' shape. */
-const late = (round, f) => ({ ...f, late: round });
+/** The ride came to know these after boards were already kept as numbers, so they are packed behind all others and older rides still load: first those of round 1, then 2, and so on, each in the order of the tables. A round that has reached beta is closed: what comes after it opens the next one. Round 1: the wheels' shape. Round 2: bushings one by one, cups, seats and pivots. */
+const late = (round, f, when) => ({ ...f, late: round, ...(when && { when }) });
 export const DECK = [
   pick('shape', 'Shape', [['double', 'Double kick'], ['single', 'Single kick'], ['none', 'No kick']], 'Where the deck turns up: at both ends, only at the tail, or nowhere'),
   num('length', 'Length', 28, 42, 0.25, 'in', 'Nose and tail grow or shrink. The trucks stay where they are'), num('width', 'Width', 7.5, 10.5, 0.125, 'in', 'Across the deck, from rail to rail'),
@@ -37,15 +37,15 @@ export const TRUCK = [
 ];
 /* `height` above is what these add up to; moving it moves the baseplate's pivot */
 export const MEASURES = [num('offset', 'Axle offset', -6, 22, 0.1, 'mm', 'From the middle of the bushings to the axle, along the pivot line'), num('kpb', 'Pivot axis to bushings', 20, 44, 0.1, 'mm', 'Along the kingpin, from the baseplate\'s pivot axis to the middle between the bushings'), num('bpa', 'Deck to pivot axis', 5, 45, 0.1, 'mm', 'From the face against the deck to that axis'), num('gap', 'Between bushings', 2, 14, 0.1, 'mm', 'How thick the hanger is where it sits between them'), pick('seat', 'Bushing seat', [['cb', 'Cup'], ['chamfer', 'Chamfer'], ['flat', 'Flat']], 'What the bushings rest in on the hanger'),
-  num('kpo', 'Bolts to kingpin', -10, 45, 0.5, 'mm', 'Along the baseplate, from the closest bolts to where the kingpin meets it'), soon(num('seatDepth', 'Seat depth', 0, 6, 0.5, 'mm', 'How deep the bushings sit in the hanger')),
-  soon(num('piv', 'Kingpin to pivot', 22, 60, 0.5, 'mm', 'Along the pivot line, from the bushings to the tip that sits in the pivot cup')), soon(num('cupDepth', 'Pivot cup depth', 6, 16, 0.5, 'mm', 'How far that tip reaches into the cup')), soon(num('cupDia', 'Pivot cup width', 14, 24, 0.5, 'mm', 'Across the urethane cup')), soon(num('cupDuro', 'Pivot cup hardness', 75, 100, 1, 'A', 'Of the cup\'s urethane. A higher number is harder'))];
+  num('kpo', 'Bolts to kingpin', -10, 45, 0.5, 'mm', 'Along the baseplate, from the closest bolts to where the kingpin meets it'), late(2, num('seatDepth', 'Seat depth', 0, 6, 0.5, 'mm', 'How deep the bushings sit in the hanger')),
+  late(2, num('piv', 'Kingpin to pivot', 22, 60, 0.5, 'mm', 'Along the pivot line, from the bushings to the tip that sits in the pivot cup')), late(2, num('cupDepth', 'Pivot cup depth', 6, 16, 0.5, 'mm', 'How far that tip reaches into the cup')), late(2, num('cupDia', 'Pivot cup width', 14, 24, 0.5, 'mm', 'Across the urethane cup')), late(2, num('cupDuro', 'Pivot cup hardness', 75, 100, 1, 'A', 'Of the cup\'s urethane. A higher number is harder'))];
 export const STACK = [num('nut', 'Kingpin nut', 0, 16, 1, 'turn', 'How far past finger tight. It squeezes the bushings before you lean on them'), pick('tall', 'Bushing height', [['standard', 'Standard'], ['tall', 'Tall']], 'How long both bushings are, along the kingpin')];
 const cupped = (q) => q.washer.includes('cup');
 export const BUSHING = [
   num('duro', 'Hardness', 70, 100, 1, 'A', 'Of the urethane. A higher number is harder'), pick('shape', 'Shape', [['cone', 'Cone'], ['barrel', 'Barrel'], ['fatcone', 'Fat cone'], ['chubby', 'Chubby'], ['eliminator', 'Stepped']], 'How the rubber is cut, as the picture shows it'),
-  num('dia', 'Diameter', 20, 28, 0.5, 'mm', 'How wide the rubber is'), num('reb', 'Rebound', 20, 95, 1, '%', 'How much of a squeeze the rubber gives back'), soon(num('high', 'Height', 10, 22, 0.5, 'mm', 'Along the kingpin, this bushing alone')),
+  num('dia', 'Diameter', 20, 28, 0.5, 'mm', 'How wide the rubber is'), num('reb', 'Rebound', 20, 95, 1, '%', 'How much of a squeeze the rubber gives back'), late(2, num('high', 'Height', 10, 22, 0.5, 'mm', 'Along the kingpin, this bushing alone')),
   pick('washer', 'Washer', [['small_flat', 'Small flat'], ['large_flat', 'Large flat'], ['cup', 'Cup'], ['large_cup', 'Large cup']], 'The metal plate at its end. A cup holds the edge of the bushing in'),
-  soon(num('cupH', 'Cup height', 1, 8, 0.5, 'mm', 'How far the washer\'s wall reaches over the bushing'), cupped), soon(num('wall', 'Cup wall angle', 0, 45, 1, '°', 'How far the wall leans out: 0 stands straight up'), cupped),
+  late(2, num('cupH', 'Cup height', 1, 8, 0.5, 'mm', 'How far the washer\'s wall reaches over the bushing'), cupped), late(2, num('wall', 'Cup wall angle', 0, 45, 1, '°', 'How far the wall leans out: 0 stands straight up'), cupped),
 ];
 export const WHEELS = [
   num('dia', 'Diameter', 58, 85, 0.5, 'mm', 'How tall the wheel is'), num('patch', 'Contact patch', 28, 75, 1, 'mm', 'How wide the part is that touches the road'), num('duro', 'Hardness', 72, 92, 1, 'A', 'Of the urethane. A higher number is harder'),
@@ -149,6 +149,7 @@ export function cleanBuild(o) {
   const d = DRILLED[b.shape]; if (o && !(o.v >= 3) && d && b.length === d.was[0] && b.wb === d.was[1]) { b.length = d.length; b.wb = d.wb; Object.assign(b, usualLine(b.wb)); }
   if (!(o?.v >= 2)) for (const e of ENDS) if (o?.[e]?.kpo === OLD_KPO) b[e].kpo = KPO;
   if (o?.wheels && !('width' in o.wheels)) Object.assign(b.wheels, lipped(b.wheels)); for (const e of ENDS) if (o?.[e]?.bs && !('high' in o[e].bs)) b[e].bs.high = b[e].rs.high = HIGH[b[e].tall];
+  for (const e of ENDS) if (o?.[e] && typeof o[e] === 'object' && !('piv' in o[e])) Object.assign(b[e], cupOf(b[e].kpb));
   for (const e of ENDS) if (b[e].piv === 52 && b[e].cupDepth === 10 && b[e].cupDia === 18) Object.assign(b[e], cupOf(b[e].kpb)); // for its first day every truck had these
   b.weights = (Array.isArray(o?.weights) ? o.weights : []).filter((w) => w && typeof w === 'object').slice(0, MOST_WEIGHTS).map((w) => Object.fromEntries(WEIGHT.map((f, i) => [f.key, fit(f, w[f.key], [3, 4, 30][i])])));
   const out = (k) => (o && [1, 2, 3].includes(o[k]) ? o[k] / 2 : 0), more = out('holesF') + out('holesR'); if (more) b.wb = Math.min(WB.max, b.wb + more); return roomy(b);
@@ -179,7 +180,7 @@ export function wheelShape(w) {
 /** The board as hardware.js mounts it. Weights of the parts come from their size, fitted to the ready-made ones. */
 export function specOf(b, lb = STOCK_LB) {
   const side = (q) => ({ duroA: q.duro, shape: q.shape, washer: q.washer, rebound: q.reb / 100, diameter: q.dia * MM });
-  const truck = (t) => ({ type: 'RKP', lossy: true, angleDeg: t.angle, wedgeDeg: 0, hangerWidth: t.hanger * MM, rake: t.rake * MM, axleOffset: t.offset * MM, kpToBp: t.kpb * MM, bpToPa: t.bpa * MM, innerBoltToKp: t.kpo * MM, riser: t.riser * EIGHTH * MM, support: t.seat === 'flat' ? 'dual_spherical' : 'standard', seat: t.seat, bushingHeight: t.tall, distBetweenBushings: t.gap * MM, mass: 0.3 + t.hanger * MM, maxLeanDeg: 23, bs: side(t.bs), rs: side(t.rs), preload: t.nut * 0.02 });
+  const truck = (t) => ({ type: 'RKP', lossy: true, angleDeg: t.angle, wedgeDeg: 0, hangerWidth: t.hanger * MM, rake: t.rake * MM, axleOffset: t.offset * MM, kpToBp: t.kpb * MM, bpToPa: t.bpa * MM, innerBoltToKp: t.kpo * MM, riser: t.riser * EIGHTH * MM, support: t.seat === 'flat' ? 'dual_spherical' : 'standard', seat: t.seat, bushingHeight: t.tall, distBetweenBushings: t.gap * MM, mass: 0.3 + t.hanger * MM, maxLeanDeg: 23, bs: side(t.bs), rs: side(t.rs), preload: t.nut * 0.02, bench: { angle: t.angle, rake: t.rake, offset: t.offset, gap: t.gap, seat: t.seat, seatDepth: t.seatDepth, nut: t.nut, piv: t.piv, cupDepth: t.cupDepth, cupDia: t.cupDia, cupDuro: t.cupDuro, ball: !!ballOf(t.kpb).pivot, bs: { ...t.bs }, rs: { ...t.rs } } });
   const w = b.wheels, wide = b.width * IN, d = w.dia * MM, { heavy, ...shape } = wheelShape(w);
   return {
     id: 'own', name: b.name || 'My board', riderMass: lb * LB, gripMass: STOCK_LB * LB,

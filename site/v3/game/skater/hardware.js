@@ -9,8 +9,9 @@
      - Wheels: diameter, contact patch, Shore A durometer, core offset %, lip profile, rebound, mass
      - Simple UI sliders (trucks 0..1, rebound 0..1, slick 0..1) cleanly map onto full physical parameters. */
 import { costOf } from './grit.js';
-import { pow, PI, sin, cos, atan, log, clamp } from '../core/dmath.js';
+import { pow, PI, sin, tan, cos, atan, log, clamp } from '../core/dmath.js';
 import { BENCH, benchUrethane } from './bench_wheels.js';
+import { benchTruck, along, USUAL } from './bench_trucks.js';
 
 const DEG = PI / 180;
 const IN = 0.0254;
@@ -109,12 +110,30 @@ export function compileBushings(truck) {
 /** Nonlinear progressive roll restoring torque (Nm) for one truck at deck roll angle phi (rad) and roll rate phiV (rad/s). */
 export function bushingTorque(bush, phi, phiV) {
   const lim = bush.maxLeanRad;
+  if (bush.K) { const g = bushingSlope(bush, phi), out = Math.abs(phi) > lim ? (Math.abs(phi) - lim) * (phi < 0 ? -1 : 1) : 0; return READ[0] * phi + out * (bush.k1 * 6.0) + bushingDamp(bush, phi, phiV, g) * phiV; }
   // Soft bump-stop beyond physical bushing compression limit
   const over = Math.abs(phi) > lim ? (Math.abs(phi) - lim) * (phi < 0 ? -1 : 1) : 0;
   const elastic = bush.k1 * phi + bush.k3 * phi * phi * phi + over * (bush.k1 * 6.0);
   const returning = phi * phiV < 0;
   const damp = (returning ? bush.dampRet : bush.dampComp) * phiV;
   return elastic + damp;
+}
+
+/** Nm per rad the bushings push back harder for a little more lean, at lean phi. A workshop board's come as a curve over the lean (bench_trucks.js), the others' as k1 and k3. */
+const READ = [0, 0];
+export function bushingSlope(bush, phi) {
+  if (!bush.K) return bush.k1 + 3 * bush.k3 * phi * phi + (Math.abs(phi) > bush.maxLeanRad ? bush.k1 * 6 : 0);
+  along(bush.K, phi, READ); return Math.max(0.2 * READ[0], READ[0] + Math.abs(phi) * READ[1]) + (Math.abs(phi) > bush.maxLeanRad ? bush.k1 * 6 : 0);
+}
+/** Nm s per rad they take out of a lean on the move. On a workshop board the urethane loses its share of the stiffness it has at that very lean. */
+export const bushingDamp = (bush, phi, phiV, slope = bush.K ? bushingSlope(bush, phi) : 0) => (bush.K ? 1 + Math.min(slope, 4 * bush.k1) * bush.lost : phi * phiV < 0 ? bush.dampRet : bush.dampComp);
+/** The rules' own numbers for the bench's usual truck, which every other truck's push-back is counted from. */
+let usualRule = null;
+const ruleOfUsual = () => { const side = (b) => ({ duroA: b.duro, shape: b.shape, washer: b.washer, rebound: b.reb / 100, diameter: b.dia * MM }); return (usualRule ||= compileBushings({ support: 'standard', seat: USUAL.seat, bushingHeight: 'standard', distBetweenBushings: USUAL.gap * MM, preload: USUAL.nut * 0.02, bs: side(USUAL.bs), rs: side(USUAL.rs) })); };
+/** A mounted truck of a workshop board gets what the gear bench knows of its bushings, pivot and cup. t: `bench` of its spec, in the workshop's fields; N: what stands on it. */
+function benchMount(m, t, N) {
+  const most = (b) => (BUSHING_SHAPE[b.shape] || BUSHING_SHAPE.barrel)[2], q = benchTruck(t, N, m.bush, ruleOfUsual(), [most(t.bs), most(t.rs)], (t.maxLean ?? 23) * DEG);
+  m.sag = q.sag; m.give = q.give; Object.assign(m.bush, { K: q.K, k1: q.K[0], k3: 0, maxLeanRad: q.reach, lost: lossOf(m.bush.rebound) / PACE });
 }
 
 /** Compute exact 3D mounted truck geometry relative to its inner mounting bolts and the deck underside.
@@ -180,10 +199,11 @@ export const leverArm = (mTruck, deck = {}) => mTruck.rideHeight + SOLES - (deck
 
 /** Exact single-pivot truck axle steer angle (rad) + vertical ride-height shift (m) for deck roll phi (rad).
     Single-pivot kinematic constraint: tan(delta) = sin(phi) * tan(theta), modified slightly by rake geometry at large angles. */
-export function truckSteer(mTruck, phi) {
+export function truckSteer(mTruck, phi, push = 0) {
   const sPhi = sin(phi), cPhi = cos(phi);
   // Exact single-pivot yaw steer about deck-vertical axis:
-  const delta = atan(sPhi * mTruck.tanTheta);
+  // a workshop board's hanger sits a little lower on squeezed bushings, which flattens the line it turns about (`sag`), and a side force `push` (N, + to the right) turns it a little out of the turn (`give`): bench_trucks.js
+  const delta = mTruck.sag ? atan(sPhi * tan(mTruck.theta + along(mTruck.sag, phi, READ)[0])) - mTruck.give * push : atan(sPhi * mTruck.tanTheta);
   // Hanger rotation gamma about pivot axis (~phi / cos(theta) for small angles; exact sin(gamma) = sin(phi) / cos(theta) clamped)
   const sinG = clamp(sPhi / Math.max(0.25, mTruck.cosTheta), -0.95, 0.95);
   const cosG = Math.sqrt(Math.max(0.05, 1 - sinG * sinG));
@@ -313,6 +333,7 @@ export function mountBoard(spec) {
   // (a board built in the workshop says for whom its wheels' grip table holds, so that a heavier rider presses them past it)
   const refWheelLoad = (((spec.gripMass ?? riderMassRef) + boardMass) * 9.81) * 0.25;
   for (const t of [front, rear]) t.leverArm = leverArm(t, deck);
+  if (spec.front.bench) { const all = (riderMassRef + boardMass) * 9.81, share = clamp((lr + 0.04) / wheelbaseAxle, 0.16, 0.84); benchMount(front, spec.front.bench, all * share); benchMount(rear, spec.rear.bench, all * (1 - share)); } // standing where he usually does
 
   return {
     id: spec.id || 'custom',

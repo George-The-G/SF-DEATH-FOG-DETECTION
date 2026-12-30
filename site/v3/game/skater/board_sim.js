@@ -16,7 +16,7 @@ import { PI, sin, cos, atan, atan2, exp, clamp, wrap } from '../core/dmath.js';
 import { wallOn } from './groove.js';
 import { persistence } from '../sim/body.js';
 import { gritUnder } from './grit.js';
-import { mountBoard, bushingTorque, truckSteer, PRESETS } from './hardware.js';
+import { mountBoard, bushingTorque, bushingSlope, bushingDamp, truckSteer, PRESETS } from './hardware.js';
 
 // @sec: constants & deterministic scalar state
 export const G = 9.81;
@@ -313,8 +313,8 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const sp = Math.sqrt(s.vx * s.vx + s.vz * s.vz);
 
       // 3. Truck steer kinematics from independent front & rear deck roll angles
-      const stF = truckSteer(hw.front, s.phiF - axF);
-      const stR = truckSteer(hw.rear, s.phiR - axR);
+      const stF = truckSteer(hw.front, s.phiF - axF, s.fyFront);
+      const stR = truckSteer(hw.rear, s.phiR - axR, s.fyRear);
       const dF = stF.delta;
       const dR = -stR.delta;
       s.deltaF = dF; s.deltaR = dR;
@@ -437,12 +437,12 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const resR = tauFootR - footRollDamp * (1 - fShare) * s.phiRV - tauBushR + tauCasterR + tauTwist;
 
       const bF = hw.front.bush, bR = hw.rear.bush;
-      const kBF = bF.k1 + 3 * bF.k3 * s.phiF * s.phiF + (Math.abs(s.phiF) > bF.maxLeanRad ? bF.k1 * 6 : 0);
-      const kBR = bR.k1 + 3 * bR.k3 * s.phiR * s.phiR + (Math.abs(s.phiR) > bR.maxLeanRad ? bR.k1 * 6 : 0);
+      const kBF = bushingSlope(bF, s.phiF);
+      const kBR = bushingSlope(bR, s.phiR);
       const kCasF = effCasterF * Nf * hw.wheel.cornerStiff * hw.front.tanTheta / (1 + 2 * uF * uF) - tipF;
       const kCasR = effCasterR * Nr * hw.wheel.cornerStiff * hw.rear.tanTheta / (1 + 2 * uR * uR) - tipR;
-      const cBF = (s.phiF * s.phiFV < 0 ? bF.dampRet : bF.dampComp) + footRollDamp * fShare;
-      const cBR = (s.phiR * s.phiRV < 0 ? bR.dampRet : bR.dampComp) + footRollDamp * (1 - fShare);
+      const cBF = bushingDamp(bF, s.phiF, s.phiFV) + footRollDamp * fShare;
+      const cBR = bushingDamp(bR, s.phiR, s.phiRV) + footRollDamp * (1 - fShare);
       const a11 = IrollHalf + H * (cBF + cTors) + H * H * (kBF + kCasF + kTors);
       const a22 = IrollHalf + H * (cBR + cTors) + H * H * (kBR + kCasR + kTors);
       const a12 = -H * cTors - H * H * kTors;
