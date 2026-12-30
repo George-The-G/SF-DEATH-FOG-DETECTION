@@ -41,7 +41,7 @@ LIVE = "https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/"
 BETA = "https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/"
 LIVE_BRANCH, SIDE_BRANCH = "v3-dev", "claude/project-thread-3tee9c"
 SHIPPED = ("site/v3", "live_ci", "microclimate")       # what the collect workflow copies from v3-dev
-NODE_TOOLS = ("three@0.160.0", "playwright-core@1.63.0")
+NODE_TOOLS = ("three@0.160.0", "three-gpu@npm:three@0.187.0", "playwright-core@1.63.0")    # three-gpu: what beta draws WebGPU with (site/v3/gpu/map.js)
 MAX_WEATHER_AGE_MIN = 120
 
 
@@ -165,7 +165,7 @@ def play(tools: Path, target: str, version: str, shots: Path) -> list[str]:
         r = json.loads(p.stdout.strip().splitlines()[-1])
     except (IndexError, ValueError):
         return ["the browser check did not finish:\n" + (p.stderr or p.stdout)[-800:]]
-    print(f"  Browser: {'ok' if not r['problems'] else 'FAILED'} (map ready in {r['readySeconds']} s, {r['files']} files, {json.dumps(r.get('times', {}))}; pictures in {shots})", flush=True)
+    print(f"  Browser: {'ok' if not r['problems'] else 'FAILED'} (map ready in {r['readySeconds']} s, {r['files']} files, {r.get('drawn')}, {json.dumps(r.get('times', {}))}; pictures in {shots})", flush=True)
     return r["problems"]
 
 
