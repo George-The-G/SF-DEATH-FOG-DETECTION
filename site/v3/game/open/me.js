@@ -28,7 +28,7 @@ export function createMe({ storage = null, levels = [], modes = [], away = false
   const read = (k) => { try { return JSON.parse(storage.getItem(k)); } catch { return null; } };
   const o = read(KEY) || {}, at = o.at && [o.at.x, o.at.z, o.at.h].every(Number.isFinite) ? { x: o.at.x, z: o.at.z, h: o.at.h } : null;
   const viewOf = (v, or = {}) => Object.fromEntries(VIEW_KEYS.map((k) => [k, Math.min(1, Math.max(-1, num(v?.[k], or[k] || 0)))])), moved = VIEW_KEYS.some((k) => num(o.view?.[k])), start = fast || o.fastView ? viewOf(o.fastView || (moved ? o.view : LIKED), LIKED) : undefined; // who had set the camera before keeps it
-  const me = { v: 1, feel: feelOf(o.feel), view: viewOf(o.view), fastView: start, look: { jacket: known(JACKETS, o.look?.jacket), deck: known(DECKS, o.look?.deck), stance: known(STANCES, o.look?.stance), wheels: Math.min(1, count(o.look?.wheels ?? WHEELS)) }, board: { steer: Math.min(STEER[1], Math.max(STEER[0], num(o.board?.steer, BOARD.steer))) }, gear: gearOf(o.gear), metres: count(o.metres), drifts: count(o.drifts), bestCombo: count(o.bestCombo), rides: count(o.rides), finished: count(o.finished), at };
+  const me = { v: 1, follow: o.follow === true, feel: feelOf(o.feel), view: viewOf(o.view), fastView: start, look: { jacket: known(JACKETS, o.look?.jacket), deck: known(DECKS, o.look?.deck), stance: known(STANCES, o.look?.stance), wheels: Math.min(1, count(o.look?.wheels ?? WHEELS)) }, board: { steer: Math.min(STEER[1], Math.max(STEER[0], num(o.board?.steer, BOARD.steer))) }, gear: gearOf(o.gear), metres: count(o.metres), drifts: count(o.drifts), bestCombo: count(o.bestCombo), rides: count(o.rides), finished: count(o.finished), at };
   const seen = () => (real && garage.riding ? { ...me.gear, board: DRAWN_AS[garage.riding.shape] } : real && DRAWN[me.gear.setup] ? { ...me.gear, board: DRAWN[me.gear.setup] } : me.gear);
   const garage = createGarage(o.garage, () => { wears = null; api.save(); }); me.garage = garage.data;
   let wears = null, moves = null; // worked out when first asked for, and again after a change: the drawing asks every frame
@@ -60,6 +60,9 @@ export function createMe({ storage = null, levels = [], modes = [], away = false
     get feel() { return me.feel; },
     setFeel(k, v) { if (FEEL_KEYS.includes(k)) { me.feel = feelOf({ ...me.feel, [k]: v }); api.save(); } },
     resetFeel() { me.feel = { ...FEEL }; api.save(); },
+    /// The camera preview: go by the skater instead of the road (render/camera.js setFollow). Off until the player turns it on.
+    get follow() { return me.follow === true; },
+    setFollow(on) { me.follow = !!on; api.save(); },
     /// The board being ridden, { steer }.
     get board() { return me.board; },
     setBoard(b) { if (b.steer !== undefined) me.board.steer = Math.min(STEER[1], Math.max(STEER[0], num(b.steer, BOARD.steer))); api.save(); },
