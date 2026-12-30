@@ -1,0 +1,78 @@
+/* The last seconds of a ride, kept so that you can go back to any moment of them and ride on from there.
+     past = createPast(); after every tick: past.tick(game, input, riding); past.back(game, row) puts the game back to that row, and what came after it is forgotten.
+   Alone, all of the game goes back, cars and everybody included: its whole state is kept every WHOLE ticks, with the inputs since, and those are ridden again, so the moment is exact.
+   With others the city can't go back, so only you do: your own part of the state is kept every GRID ticks, which is why a moment can be chosen in steps of GRID.
+   What was seen of you is kept on every tick, for the pictures along the way (picks(), render/echoes.js). No DOM, no three.js, no clock. */
+import { TICK_HZ } from './const.js';
+import { SELF, putSelf, readSelf } from './clip.js';
+
+export const PAST = Object.freeze({ seconds: 20, least: 0.5 }); // how far back one can go, and the least there must be to go back to (s)
+export const GRID = 6, WHOLE = 2 * TICK_HZ;                      // ticks between moments that can be chosen; ticks between whole states (about 2 ms and 0.4 MB each on a computer)
+const KEEP = PAST.seconds * TICK_HZ, ROOM = KEEP + 2 * WHOLE, W = SELF.length, IDLE = -1;
+
+const copy = (i) => ({ steer: i.steer, thr: i.thr, btn: i.btn, ...(i.intent ? { intent: { ...i.intent } } : {}) });
+
+export function createPast() {
+  const me = new Float32Array(ROOM * W), inputs = new Array(ROOM).fill(null), at = (row) => row % ROOM;
+  let figure = null, wide = 0, game = null, first = 0, next = 0, states = [], tick = IDLE, fresh = true, along = new Float64Array(ROOM); // rows first..next - 1 are kept; states: { row, whole, o }, the state right after that row; along: metres ridden
+  const clear = () => { first = next; states = []; game = null; tick = IDLE; fresh = true; };
+  const api = {
+    /// Right after every tick, with the input it got. riding: on your own board, with nothing in the way of going back.
+    tick(g, input, riding) {
+      const s = g.mode.body.s, online = !!g.parts.net.online, far = s.figure ? s.figure.length : 0;
+      if (!riding) { if (game) clear(); return; }
+      if (g !== game || far !== wide || (!online && g.tick !== tick + 1)) { clear(); game = g; if (far !== wide) { wide = far; figure = new Float32Array(ROOM * wide); } }
+      tick = g.tick; const row = next++, k = at(row), last = row > first ? at(row - 1) * W : -1; putSelf(s, me, k * W); if (wide) figure.set(s.figure, k * wide); inputs[k] = copy(input);
+      const d = last < 0 ? 0 : Math.hypot(me[k * W + 1] - me[last + 1], me[k * W + 3] - me[last + 3]); along[k] = last < 0 ? 0 : along[at(row - 1)] + (d < 5 ? d : 0); // x and z are 1 and 3 in SELF
+      if (online ? fresh || row % GRID === 0 : fresh || row - states[states.length - 1].row >= WHOLE) states.push(online ? { row, o: g.mode.save() } : { row, whole: true, o: g.save() }); fresh = false;
+      while (next - first > KEEP && states.length > 1 && (next - states[1].row >= KEEP || next - first >= ROOM)) { states.shift(); first = states[0].row; }
+    },
+    /// Something other than the inputs changed the state (another board, a car more): it can't be ridden again across that, so a state is kept right after.
+    changed() { fresh = true; },
+    clear,
+    get first() { return first; }, get last() { return next - 1; }, /** Is there enough to go back to? */ get ready() { return next - 1 - first >= PAST.least * TICK_HZ; },
+    /// The nearest row one can go back to.
+    snap(row) {
+      const r = Math.max(first, Math.min(next - 1, Math.round(row))); if (!states.length || states[0].whole) return r;
+      let best = states[0].row; for (const q of states) if (Math.abs(q.row - r) < Math.abs(best - r)) best = q.row; return best;
+    },
+    /// You at a row, with a fraction for the time between two ticks: the fields of SELF and figure on out.
+    body(row, out) {
+      const p = Math.max(first, Math.min(next - 1, row)), i = Math.floor(p), f = p - i, a = at(i), b = i + 1 < next ? at(i + 1) : -1; readSelf(me, a * W, b < 0 ? -1 : b * W, f, out);
+      if (wide) { const o = out.kept && out.kept.length === wide ? out.kept : (out.kept = new Float32Array(wide)); for (let k = 0; k < wide; k++) { const v = figure[a * wide + k], w = b < 0 ? v : figure[b * wide + k]; o[k] = Math.abs(w - v) < 0.6 ? v + (w - v) * f : v; } out.figure = o; } else out.figure = undefined;
+      out.kind = 'skater'; return out;
+    },
+    /// Metres ridden up to a row.
+    way(row) { const r = Math.max(first, Math.min(next - 1, Math.floor(row))), u = Math.max(0, Math.min(1, row - r)), a = along[at(r)]; return r + 1 < next ? a + (along[at(r + 1)] - a) * u : a; },
+    /// Back to a row (one that snap() gave). Alone the game is as it was then; with others only you are, and `late` ticks have gone by on your clock all the same. Returns how many rows were undone.
+    back(g, row, { late = 0 } = {}) {
+      if (g !== game || row < first || row >= next) return 0; let k = states.length - 1; while (k > 0 && states[k].row > row) k--; const q = states[k];
+      if (q.whole) { g.load(q.o); for (let r = q.row + 1; r <= row; r++) g.step(copy(inputs[at(r)])); g.takeEvents(); tick = g.tick; }
+      else g.mode.load(onlyMe(q.o, late));
+      const undone = next - 1 - row; next = row + 1; states.length = k + 1; return undone;
+    },
+  };
+  return api;
+}
+
+/* Your part of the state, to be put into a city that has moved on: the junction you stood in then is not one you have told the others about, and the clock of an event with friends keeps running (own[0], modes/run.js and hill.js). */
+function onlyMe(o, late) {
+  const q = { ...o }; if (o.block) { const own = [...o.block.own]; own[4] = -1; own[5] = 0; q.block = { ...o.block, own }; } if (late && q.own) { q.own = [...q.own]; q.own[0] += late; } return q;
+}
+
+// @sec: which moments are drawn
+/** The moments drawn along the way while one is chosen: 10 a second right at it, 5, 2 and then 1 further off, and fewer where they would stand in each other. Always the same ones for the same place, so that they
+    stay put while the choice moves. sel: the chosen row; gap: metres they stand apart at least; most: how many. Returns rows, nearest first. */
+const STEPS = [[0.8, 6], [2.5, 12], [6, 30], [Infinity, 60]]; // up to so many seconds away: every so many ticks
+export function picks(past, sel, { gap = 1.1, most = 40 } = {}) {
+  const out = [], mid = past.way(sel);
+  for (const way of [-1, 1]) {
+    for (let r = way < 0 ? Math.ceil(sel / GRID) * GRID - GRID : Math.floor(sel / GRID) * GRID + GRID; way < 0 ? r >= past.first : r <= past.last; r += way * GRID) {
+      const far = Math.abs(r - sel) / TICK_HZ, step = STEPS.find((q) => far <= q[0])[1]; if (r % step) continue;
+      const m = past.way(r), wide = gap * 2 ** Math.min(3, Math.floor(far / 3)), before = past.way(Math.max(past.first, r - step)); if (Math.abs(m - mid) < gap) continue; // he stands there himself
+      if (r - step >= past.first && Math.floor(m / wide) === Math.floor(before / wide)) continue; // the first in each stretch of the way is the one that is drawn
+      out.push(r);
+    }
+  }
+  return out.sort((a, b) => Math.abs(a - sel) - Math.abs(b - sel)).slice(0, most);
+}
