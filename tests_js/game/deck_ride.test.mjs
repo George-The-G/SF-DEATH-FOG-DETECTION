@@ -19,7 +19,7 @@ test('weights are kept in the packed numbers, none to all of them, and boards pa
     assert.ok(W.soundOwn(own)); const back = W.unpack(own.slice(2)); assert.deepEqual(back.weights, b.weights); assert.deepEqual({ ...W.specOf(back), name: '' }, { ...W.specOf(b), name: '' });
   }
   const full = W.pack(made('double', { rocker: 12, ...hung(3, 4) })); assert.equal(W.KEPT.at(-1), W.PACKED);
-  for (const n of W.KEPT.slice(0, -1)) { const own = [180, 1, ...full.slice(0, n)]; assert.ok(W.soundOwn(own), `${n} numbers`); const b = W.unpack(own.slice(2)); assert.deepEqual(b.weights, []); assert.equal(b.rocker, W.cleanBuild({}).rocker); assert.deepEqual(W.cleanBuild(b), b); }
+  for (const n of W.KEPT.slice(0, -1)) { const own = [180, 1, ...full.slice(0, n)]; assert.equal(W.soundOwn(own), false, `${n} numbers: loads from a saved ride, but nobody sends it any more`); const b = W.unpack(own.slice(2)); assert.deepEqual(b.weights, []); assert.equal(b.rocker, W.cleanBuild({}).rocker); assert.deepEqual(W.cleanBuild(b), b); }
   assert.equal(W.soundOwn([180, 1, ...full.slice(0, W.PACKED - 1)]), false);
 });
 
