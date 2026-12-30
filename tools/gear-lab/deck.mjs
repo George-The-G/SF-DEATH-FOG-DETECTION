@@ -4,7 +4,8 @@
    x toward the nose, y to the left, z up, 0 at the bottom of the deck where the trucks bolt on. A lean is positive to the right, as in the game. SI units; the names and units of a build are those of site/v3/game/skater/workshop.js.
    Each constant says where it is from, see DECK.md. */
 import { shell, laminate, even } from './shell.mjs';
-import { beyond, freshBuild, PAST_BOLT, TIP } from '../../site/v3/game/skater/workshop.js'; // where the page puts nose, tail and trucks
+import { deckLine } from '../../site/v3/game/skater/deck_line.js';
+import { beyond, flatTo, freshBuild } from '../../site/v3/game/skater/workshop.js'; // where the page puts nose, tail and trucks
 import { truckPoints } from '../../site/v3/game/skater/truck_points.js';
 const { PI, abs, min, max, sqrt, cos, sin, exp, sign } = Math, IN = 0.0254, MM = 0.001;
 
@@ -43,15 +44,15 @@ const side = (x) => (x > 0 ? 0 : 1);
 /** A deck's numbers in SI from a build's (inches, mm, %), with what it leaves out. layup: a name of LAYUPS or its plies; without one, `stiff` says. tilt: 0 the mounts stay level however deep the rocker (as the page draws it), 1 they lie along its curve. mount: degrees each mount, front and rear, is cut or wedged steeper than the deck there. front, rear: the trucks, as the page keeps them; without them, those of the page's own start. height, reach: from the mount down to the axle, and from the closest bolts out to it, where they should not come from the trucks (mm, front and rear). */
 export function deckOf(b = {}) {
   const q = { shape: 'none', length: 34, width: 9.25, wb: 21, stiff: 70, concave: 12, contour: 'radial', rocker: 0, micro: 0, flush: 0, tilt: 0, mount: [0, 0], ...b }, plies = Array.isArray(q.layup) ? q.layup : q.layup ? LAYUPS[q.layup].plies(q.wood) : layupOf(q.stiff, q.wood);
-  const inner = q.wb * IN / 2, axles = ['front', 'rear'].map((e) => truckPoints(q[e] ?? OWN[e]).axle), past = beyond(q), ends = ['nose', 'tail'].map((k) => inner + max(100, past[k]) * MM), flats = ['nose', 'tail'].map((k, i) => min(ends[i] - 45 * MM, max(ends[i] - TIP[q.shape][k] * MM, inner + PAST_BOLT * MM))); // ends: how far the wood reaches from the middle between the trucks, nose and tail; flats: how far it is flat
-  return { ...q, height: q.height ?? axles.map((p) => p[1]), reach: q.reach ?? axles.map((p) => p[0]), plies, t: thickOf(plies), ends, flats, W: q.width * IN / 2, inner, at: inner + 27 * MM, drops: { micro: q.micro * MM, rocker: q.rocker * MM, bowl: q.concave * MM, flush: min(q.flush * MM, thickOf(plies) - 4 * MM) } };
+  const inner = q.wb * IN / 2, axles = ['front', 'rear'].map((e) => truckPoints(q[e] ?? OWN[e]).axle), past = beyond(q), ends = ['nose', 'tail'].map((k) => inner + max(100, past[k]) * MM), flats = ['nose', 'tail'].map((k, i) => inner + flatTo((ends[i] - inner) / MM) * MM); // ends: how far the wood reaches from the middle between the trucks, nose and tail; flats: how far it is flat
+  return { ...q, line: deckLine(q), height: q.height ?? axles.map((p) => p[1]), reach: q.reach ?? axles.map((p) => p[0]), plies, t: thickOf(plies), ends, flats, W: q.width * IN / 2, inner, at: inner + 27 * MM, drops: { micro: q.micro * MM, rocker: q.rocker * MM, bowl: q.concave * MM, flush: min(q.flush * MM, thickOf(plies) - 4 * MM) } };
 }
 /** Half the width at x. */
 export function halfAt(d, x) { const L = d.ends[side(x)] / MM, a = abs(x) / MM, race = d.shape === 'none', end = min(1, max(0, (L - a) / (race ? 90 : 105))), flat = d.flats[side(x)] / MM, waist = race ? 1 - 0.05 * cos(min(1, a / flat) * PI / 2) : 1, tip = race || (x >= 0 && d.shape === 'single') ? 0.45 : 0.2; return d.W * waist * (tip + (1 - tip) * sqrt(max(0, 1 - (1 - end) ** 2))); }
 /** How high the wood stands at x, over its place at the trucks, along the middle (without concave). */
 export function lineAt(d, x) {
-  const a = abs(x), { micro, rocker } = d.drops; let z = -micro * clear(d.inner - 15 * MM - a, SPOON * MM); // the step begins where the baseplate ends
-  if (rocker) { const m = d.at, level = a < d.inner - 12 * MM ? -rocker * cos((PI * a) / (2 * (d.inner - 12 * MM))) ** 2 : 0, arc = rocker * ((x / m) ** 2 - 1); z += level + (arc - level) * d.tilt; }
+  const a = abs(x), { micro, rocker } = d.drops, [fore, aft] = d.line.edges; let z = -micro * clear(min(fore * MM - x, x - aft * MM) + 4 * MM, SPOON * MM); // the step begins where the baseplate ends, on a drop as long as there is room
+  if (rocker) { const m = d.at, level = d.line.bend(x / MM) * MM, arc = rocker * ((x / m) ** 2 - 1); z += level + (arc - level) * d.tilt; }
   if (d.shape !== 'none' && !(d.shape === 'single' && x > 0)) { const flat = d.flats[side(x)], span = max(20, (d.ends[side(x)] - flat) / MM), u = max(0, (a - flat) / MM) / span; z += (0.4 * span + 15) * u * u * (1.6 - 0.6 * u) * MM; }
   return z;
 }

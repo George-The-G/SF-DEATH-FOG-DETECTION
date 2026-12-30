@@ -132,14 +132,40 @@ test('the picture is told what is in hand, and a tap on it takes a part in hand'
   press({ do: 'part', v: 'deck' }); press({ b: 'riser', at: 'rear', by: '1' }); assert.deepEqual([bench.at.end, bench.at.say], ['rear', '⅛ in']); press({ do: 'save' }); assert.equal(bench.at, null); bench.tap({ part: 'wheels', end: 'front' }); assert.equal(bench.at.part, 'wheels', 'a tap on the board that is ridden opens it');
 });
 
-test('a longer deck is longer in the middle only: the trucks go with it, and there and back ends where it began', () => {
+test('length and wheelbase are set by themselves: a longer deck has a longer nose and tail, and neither moves the other', () => {
   for (const shape of ['none', 'single', 'double']) {
-    const b = W.freshBuild(shape), rest = b.length - b.wb, L = b.length, wb = b.wb; near(W.shortest(b), b.length, 0.02, `${shape} starts with its trucks beside nose and tail`);
-    for (const to of [L + 2, 42, L - 2, 28, L]) { W.setDeck(b, 'length', to, rest); assert.ok(W.shortest(b) <= b.length + 0.021, `${shape} ${to}`); if (b.wb < 28 && b.wb > 15) near(b.length - b.wb, rest, 0.01, `${shape} ${to}`); }
-    near(b.length, L, 0.011, shape); near(b.wb, wb, 0.011, shape);
-    if (wb + 1.5 < 28) { W.setDeck(b, 'wb', wb + 1.5); near(b.length, L + 1.5, 0.26, 'more room for the trucks'); W.setDeck(b, 'wb', wb); near(b.length, L + 1.5, 0.26, 'and it stays'); }
-    W.setDeck(b, 'wb', 28); assert.ok(b.length <= 42 && W.shortest(b) <= b.length + 0.021, `${shape} never on a kick`); assert.deepEqual(W.cleanBuild(b), b);
+    const b = W.freshBuild(shape), L = b.length, wb = b.wb, was = W.beyond(b); let last = null;
+    for (const to of [28, 30, 33, 34.5, 36, 39, 42]) { W.setDeck(b, 'length', to); assert.equal(b.wb, wb, `${shape} ${to}`); near(b.length, Math.max(to, W.shortest(b)), 0.25, `${shape} ${to}`); assert.ok(b.length >= W.shortest(b) - 1e-9);
+      const q = W.beyond(b); near(q.nose + q.tail + b.wb * 25.4, b.length * 25.4, 0.01, 'adds up'); assert.ok(q.nose >= 79.99 && q.tail >= 79.99, 'wood round both baseplates'); if (last) assert.ok(q.nose >= last.nose && q.tail >= last.tail); last = q; }
+    assert.ok(last.nose > was.nose && last.tail > was.tail); W.setDeck(b, 'length', L); assert.deepEqual(W.beyond(b), was, 'there and back');
+    for (const to of [15, 20, 24, 28]) { W.setDeck(b, 'wb', to); assert.equal(b.length, L); assert.ok(W.shortest(b) <= L + 1e-9 && b.wb <= to); assert.deepEqual(W.cleanBuild(b), b); }
+    const f = W.deckFields(b), max = f.find((q) => q.key === 'wb').max; assert.equal(b.wb, max, 'as far as the wood reaches'); W.setDeck(b, 'length', 42); W.setDeck(b, 'wb', 28); assert.equal(b.wb, 28);
   }
+});
+
+test('the baseplate angle leaves ride height alone, there and back, on every truck', async () => {
+  for (const shape of ['none', 'single', 'double']) for (const e of ['front', 'rear']) { const b = W.freshBuild(shape), h = W.facts(b).heights[e === 'front' ? 0 : 1]; for (let a = 10; a <= 60; a++) { W.setAngle(b[e], a); assert.equal(b[e].angle, a); near(W.facts(b).heights[e === 'front' ? 0 : 1], h, 0.03 * (a - 9), `${shape} ${e} ${a}`); } }
+  const { createBench } = await import('../../site/v3/game/open/bench.js'), garage = createGarage(null), bench = createBench({ garage, redraw() {} }), q = () => garage.bench.build, put = (b, at, v) => bench.input({ dataset: { b, at }, value: String(v) }, true); bench.click({ dataset: { do: 'new' } }); bench.tap({ shape: 'single' });
+  const h = W.heightOf(q().front), rear = structuredClone(q().rear); for (const a of [60, 10, 33, 47, 12, 50]) { put('angle', 'front', a); near(W.heightOf(q().front), h, 0.01, `at ${a}`); } assert.deepEqual(q().rear, rear); put('height', 'front', 70); put('angle', 'front', 30); near(W.heightOf(q().front), 70, 0.01, 'the height he chose');
+  put('bpa', 'front', 5); const low = W.heightOf(q().front); put('angle', 'front', 20); near(W.heightOf(q().front), low, 0.02, 'no room: the angle stops, not the height');
+});
+
+test('rocker is a curve with a place and two reaches; the trucks stay level and as high, wherever it runs', async () => {
+  const { deckLine, MOUNT } = await import('../../site/v3/game/skater/deck_line.js'), IN = 25.4, L = (o) => { const b = { ...W.freshBuild('none'), micro: 0, ...o }; return { b, l: deckLine(W.lineOf(b)), inner: (b.wb * IN) / 2 }; };
+  { const { l, inner } = L({ rocker: 10 }); near(l.at(0), -10, 1e-9, 'deepest in the middle'); near(l.at(inner + 20), 0, 1e-9, 'flat at the trucks'); near(l.at(90), l.at(-90), 1e-9, 'the same both ways'); }
+  { const { l } = L({ rocker: 10, rockAt: 3, rockF: 5, rockR: 9 }); near(l.at(3 * IN), -10, 1e-6, 'where it was put'); assert.ok(l.at(3 * IN + 60) > l.at(3 * IN - 60) + 1, 'directional'); }
+  { const { l } = L({ rocker: -10 }); near(l.at(0), 10, 1e-9, 'camber'); }
+  for (const rocker of [-15, 6, 20]) for (const flush of [0, 8]) for (const at of [-4, 0, 6]) for (const reach of [[24, 24], [6, 20]]) {
+    const { b, l, inner } = L({ rocker, flush, rockAt: at, rockF: reach[0], rockR: reach[1] }), mid = inner + MOUNT.mid; assert.ok(Math.abs(l.at(0)) < 40);
+    for (const s of [1, -1]) for (let x = MOUNT.from; x <= MOUNT.to; x += 5) assert.ok(l.at(s * (inner + x)) + 5.5 - (flush - 5.5) > 0.3, `the mount leaves wood: ${rocker} ${flush} ${at} ${reach} ${x}`); assert.ok(Math.abs(l.at(mid)) < 12);
+    assert.deepEqual(W.facts(b).heights, W.facts({ ...b, rocker: 0 }).heights); assert.deepEqual(W.specOf(b), W.specOf({ ...b, rocker: 0 }));
+  }
+});
+
+test('a micro drop has a place and a length, stays between the trucks, and boards from before have it all the way', async () => {
+  const { deckLine } = await import('../../site/v3/game/skater/deck_line.js'), b = { ...W.freshBuild('single'), micro: 8, dropLen: 10, dropAt: 3 }, l = deckLine(W.lineOf(b)); assert.deepEqual(l.edges.map((e) => Math.round(e / 2.54) / 10), [8, -2]); near(l.at(3 * 25.4), -8, 1e-9, 'in it'); near(l.at(9 * 25.4), 0, 1e-9, 'ahead of it'); near(l.at(-3 * 25.4), 0, 1e-9, 'behind it');
+  const short = { ...b, dropLen: 22, wb: 17 }; assert.ok(W.lineOf(short).dropLen <= 15.5 && W.lineOf(short).dropAt === 0); assert.equal(short.dropLen, 22, 'what he set is kept');
+  for (const shape of ['none', 'single', 'double']) { const old = { ...W.freshBuild(shape), wb: 22, length: 38, rocker: 6, micro: 4 }; for (const k of ['rockAt', 'rockF', 'rockR', 'dropLen', 'dropAt']) delete old[k]; const c = W.cleanBuild(old); assert.deepEqual([c.dropLen, c.dropAt, c.rockAt, c.rockF, c.rockR], [20.5, 0, 0, 10.5, 10.5]); assert.deepEqual([c.wb, c.length], [22, 38]); assert.deepEqual(W.cleanBuild(c), c); }
 });
 
 test('every setting says what it is; measured effects belong to a setting there is', async () => {
@@ -152,10 +178,10 @@ test('every setting says what it is; measured effects belong to a setting there 
 });
 
 test('a board saved with a deck too short for its trucks grows once, and then its length goes by steps', async () => {
-  const { createBench } = await import('../../site/v3/game/open/bench.js'), old = { ...W.freshBuild('single'), name: 'Old', length: 33, wb: 24 }, garage = createGarage({ boards: [{ id: 'b1', ...old }], on: 'b1' }), bench = createBench({ garage, redraw() {} }), q = () => garage.bench.build;
-  assert.equal(garage.boards[0].wb, 24); bench.click({ dataset: { do: 'tune', v: 'b1' } }); const L = q().length; assert.ok(L >= W.shortest(q()) - 0.021 && L < W.shortest(q()) + 0.25); assert.ok(!garage.dirty);
+  const { createBench } = await import('../../site/v3/game/open/bench.js'), old = { ...W.freshBuild('single'), name: 'Old', length: 30, wb: 24 }, garage = createGarage({ boards: [{ id: 'b1', ...old }], on: 'b1' }), bench = createBench({ garage, redraw() {} }), q = () => garage.bench.build;
+  assert.equal(garage.boards[0].wb, 24); bench.click({ dataset: { do: 'tune', v: 'b1' } }); const L = q().length; assert.equal(L, 31.75); assert.ok(!garage.dirty);
   const go = (b, by) => bench.click({ dataset: { b, at: '', by } }); go('stiff', '1'); assert.equal(q().length, L); assert.equal(q().wb, 24);
-  for (const [by, want] of [['1', L + 0.25], ['-1', L], ['-1', L - 0.25], ['-1', L - 0.5], ['1', L - 0.25], ['1', L]]) { go('length', by); near(q().length, want, 0.001, `length after ${by}`); near(q().wb, 24 + want - L, 0.011, 'the trucks go with it'); }
+  for (const [by, want] of [['1', L + 0.25], ['-1', L], ['-1', L], ['1', L + 0.25]]) { go('length', by); near(q().length, want, 0.001, `length after ${by}`); assert.equal(q().wb, 24); }
   for (const shape of ['none', 'single', 'double']) { const b = W.cleanBuild({ ...W.freshBuild(shape), length: 28, wb: 20, holesF: 3, holesR: 1 }); assert.equal(b.wb, 22); assert.ok(!('holesF' in b)); assert.ok(W.shortest(b) <= b.length + 0.021); assert.deepEqual(W.cleanBuild(b), b); }
 });
 

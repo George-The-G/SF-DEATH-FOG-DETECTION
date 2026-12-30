@@ -64,13 +64,30 @@ test('leaving the Skater tab in the middle of a setting and coming back begins a
   studio.dispose();
 });
 
-test('nose and tail are the same on a deck of any length', { skip: THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)' }, async () => {
-  const { createBoard } = await import('../../site/v3/game/render/board.js'), { setDeck } = await import('../../site/v3/game/skater/workshop.js'), b = createBoard(THREE), paint = { deck: 1, wheels: 2, trucks: 3 };
+test('a longer deck has a longer nose and tail, and its trucks and the flat wood between them stay', { skip: THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)' }, async () => {
+  const { createBoard } = await import('../../site/v3/game/render/board.js'), { setDeck, beyond, flatTo } = await import('../../site/v3/game/skater/workshop.js'), b = createBoard(THREE), paint = { deck: 1, wheels: 2, trucks: 3 };
   for (const shape of ['none', 'single', 'double']) {
-    /* the outline of both ends, measured from the tip */
-    const ends = (length) => { const q = freshBuild(shape); setDeck(q, 'length', length); b.set(q, paint); const p = b.group.children.find((o) => o.isMesh && o.userData.part === 'deck').geometry.attributes.position, out = [[], []], xs = Array.from({ length: p.count }, (_, i) => p.getX(i)), nose = Math.max(...xs), tail = Math.min(...xs); assert.ok(Math.abs(nose - tail - q.length * 0.0254) < 1e-6); for (let i = 0; i < p.count; i++) { const x = p.getX(i), d = x > 0 ? nose - x : x - tail; if (d < 0.05) out[x > 0 ? 1 : 0].push([d, p.getY(i), Math.abs(p.getZ(i))]); } return out; };
-    /* highest and widest point near a place, whatever the stations are */
-    const at = (l, d) => { const n = l.filter((q) => Math.abs(q[0] - d) < 0.004); return [Math.max(...n.map((q) => q[1])), Math.max(...n.map((q) => q[2]))]; }, a = ends(32), c = ends(42);
-    for (const s of [0, 1]) for (const d of [0.005, 0.02, 0.04]) { const [y0, z0] = at(a[s], d), [y1, z1] = at(c[s], d); assert.ok(Math.abs(y0 - y1) < 0.004 && Math.abs(z0 - z1) < 0.006, `${shape} end ${s} at ${d}: ${y0} ${y1}, ${z0} ${z1}`); }
+    const one = (length) => { const q = freshBuild(shape); setDeck(q, 'length', length); b.set(q, paint); const p = b.group.children.find((o) => o.isMesh && o.userData.part === 'deck').geometry.attributes.position, xs = Array.from({ length: p.count }, (_, i) => p.getX(i)), nose = Math.max(...xs), tail = Math.min(...xs); assert.ok(Math.abs(nose - tail - q.length * 0.0254) < 1e-6);
+      const past = beyond(q); return { nose, tail, axles: [b.end('front'), b.end('rear')], flat: [flatTo(past.nose), flatTo(past.tail)] }; }, a = one(37), c = one(42);
+    assert.deepEqual(a.axles, c.axles, shape); assert.deepEqual(a.flat, c.flat, `${shape}: the kick begins at the same place`); assert.ok(c.nose > a.nose + 0.05 && c.tail < a.tail - 0.05, shape);
   } b.dispose();
+});
+
+test('however the wood runs, its underside is level where a truck is bolted on, and no hole goes through it', { skip: THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)' }, async () => {
+  const { createBoard } = await import('../../site/v3/game/render/board.js'), b = createBoard(THREE), paint = { deck: 1, wheels: 2, trucks: 3 };
+  for (const shape of ['none', 'single', 'double']) for (const more of [{}, { flush: 5 }, { rocker: 18, rockF: 20, rockR: 12, rockAt: 2, flush: 4 }, { rocker: -12, rockF: 24, rockR: 24 }]) {
+    const q = { ...freshBuild(shape), ...more }; b.set(q, paint); const p = b.group.children.find((o) => o.isMesh && o.userData.part === 'deck').geometry.attributes.position, inner = (q.wb * 25.4) / 2; let n = 0;
+    for (let i = 0; i < p.count; i++) { const x = Math.abs(p.getX(i) * 1000), z = Math.abs(p.getZ(i) * 1000), y = p.getY(i) * 1000; if (z < 27 && x > inner - 13 && x < inner + 66) { n++; assert.ok(Math.abs(y - (q.flush - 5.5)) < 1e-3 || y > q.flush - 5.5 + 0.3, `${shape} ${JSON.stringify(more)}: ${y} at ${x}`); } }
+    assert.ok(n > 50);
+  } b.dispose();
+});
+
+test('on the Ride page the leaning board rolls round its circle with every wheel on the road and nothing under it', { skip: THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)' }, async () => {
+  const { createStudio } = await import('../../site/v3/game/open/studio.js'), renderer = { getSize: (v) => v.set(390, 760), getRenderTarget: () => null, setRenderTarget() {}, render() {} }, free = { x: 0, y: 0, w: 390, h: 360 }, me = createMe({ real: true });
+  me.garage.begin('double'); const build = me.garage.riding, studio = createStudio({ THREE, renderer, me, F: { createPlayerBody: createBody, dress, sim2: true } }), v = new THREE.Vector3(); studio.show('board'); studio.bench = { part: 'ride', end: 'front', side: null, key: 'lean', say: '1.20 m', lean: 20, was: build, turns: [1.2, 1.01] };
+  for (let k = 0; k < 420; k++) {
+    studio.frame(1 / 60, free); if (k < 60 || k % 30) continue; const g = studio.board.group; g.updateMatrixWorld(true); let least = Infinity; const low = [];
+    g.traverse((o) => { if (!o.isMesh) return; const p = o.geometry.attributes.position; let m = Infinity; for (let i = 0; i < p.count; i++) m = Math.min(m, v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).y); if (o.userData.part === 'wheels') low.push(m); least = Math.min(least, m); });
+    assert.ok(least > -0.004, `frame ${k}: ${least} m`); assert.equal(low.filter((y) => y < 0.004).length, 4, `frame ${k}: four wheels on the road, ${low}`);
+  } studio.dispose();
 });
