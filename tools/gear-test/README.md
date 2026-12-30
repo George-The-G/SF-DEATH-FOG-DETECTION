@@ -33,7 +33,7 @@ What counts as noticed (`feel` in `site/v3/game/open/rides.js`) is our own judge
 
 ## Found on 2026-12-29
 - **Nothing, looks only:** glasses, height, stance (mirrored), feet apart, front foot, back foot, In the wind, Slide entry.
-- **Too little to notice:** hanger width, wheel diameter, wheel core, bushing rebound, deck stiffness, flush mount up to 5 mm, bolts to kingpin, space between bushings, bushing height, arms.
+- **Too little to notice:** deck length (since 2026-12-30 it no longer moves the trucks), hanger width, wheel diameter, wheel core, bushing rebound, deck stiffness, flush mount up to 5 mm, bolts to kingpin, space between bushings, bushing height, arms.
 - **Unlike real gear:**
   - Ride height and riser: makers say higher turns more. Here that is so only at walking pace (see "Board workshop" in `docs/game/SKATING.md`).
   - A flat bushing seat holds the deck up more here; guides call it the less stable one.
@@ -74,7 +74,7 @@ Found 2026-12-30 (made-up rides, nothing measured on a real board; over what peo
 - **Firm ankles hide part of the wobble.** `CALM` in `board_sim.js` calms every board. As it is, 35 to 85 % of bushing rebound leaves 38 to 45 % of each swing at 35 mph on the double kick, 28 to 31 on the single, 19 to 21 without a kick. With `CALM` off in a scratch copy: 84 to 101, 58 to 67, 30 to 32. Weight counts either way (at 55 mph, 140 to 260 lb: 25 more points on average).
 - **Not even.** Softer bushings let a slide hook up more suddenly, and faster the softer they are: +19 % at 5A under the start board's own, +45 % at 8A; harder than that changes little on average. Most other settings act evenly over what people use.
 - **Little in both the game and the detailed models:** space between bushings, bolts to kingpin, bushing seat, seat depth, the pivot cup's sizes, contour and concave (for the board's own motion; concave is about how the feet hold).
-- **To be measured again** once the page's new geometry is in (deck length no longer moves the trucks, truck angle keeps ride height): length, wheelbase, truck angle.
+- **Wheelbase, truck angle, ride height, length** (measured with the geometry of PR 460): a longer wheelbase shimmies more on bad pavement at 22 mph (4.2 to 9.3 deg/s from 17 to 26 in) but calms a nudge (at 35 mph 39 down to 25 % of a swing is left). Steeper trucks shimmy much more there, and unevenly (8 degrees flatter -45 %, steeper +90 %), and calm a nudge less (19 to 43 %). Taller trucks turn less (-16 to -19 %) and hardly change the road's part. Length alone changes next to nothing. At 40 mph the wheelbase with the most shimmy lies in the middle, elsewhere for each board and speed. The detailed models agree on angle over bumps and on wheelbase turning less per bump, not on shimmy: there a bump swings a long board less.
 
 ## Files
 `settings.mjs` what is turned and how far · `site/v3/game/open/rides.js` the rides and measures (the Board tab runs some of them too) · `judge.mjs` verdicts and claims · `claims.json` the numbers behind each text · `gear.mjs` the command · `moving.mjs` the moving rides

@@ -7,13 +7,15 @@ import { turnAt, mostLean } from '../skater/turning.js';
 import { createTryout } from './tryout.js';
 import { turnDrawing, leanDrawing, slideDrawing, wobbleDrawing } from './drawings.js';
 import { PART_ICONS } from '../../icons.js';
-import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, LIGHTEST, NAME_MAX, facts, setDeck, footFields, footIn, feetOf, heightOf, withHeight, bushingsFor, fit, cleanBuild, lipped, HIGH, weightFields, weightsOf, plateOf, MOST_WEIGHTS } from '../skater/workshop.js';
+import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, LIGHTEST, NAME_MAX, facts, setDeck, setAngle, deckFields, lineOf, footFields, footIn, feetOf, heightOf, withHeight, bushingsFor, fit, cleanBuild, lipped, HIGH, weightFields, weightsOf, plateOf, MOST_WEIGHTS } from '../skater/workshop.js';
 
 const RISER = TRUCK.find((f) => f.key === 'riser'); // sits between deck and truck, so it is set with the deck
 /* the rarer settings of a part, folded away under a line that says how they stand. [id, name, its fields, that line] */
 const of = (list, ...keys) => keys.map((k) => list.find((f) => f.key === k)), mm = (v) => `${n1(v)} mm`, MORE = {
-  contour: ['Contour', of(DECK, 'concave', 'contour', 'rocker', 'stiff'), (b) => `${b.concave ? `${nameIn(DECK, 'contour', b.contour)} ${mm(b.concave)}` : 'Flat'}${b.rocker ? ` · ${b.rocker > 0 ? 'rocker' : 'camber'} ${mm(Math.abs(b.rocker))}` : ''}`],
-  mount: ['Mounting', of(DECK, 'micro', 'flush'), (b) => [b.micro && `Drop ${mm(b.micro)}`, b.flush && `flush ${mm(b.flush)}`, (b.front.riser || b.rear.riser) && 'risers'].filter(Boolean).join(' · ') || 'On top'],
+  contour: ['Contour', of(DECK, 'concave', 'contour', 'stiff'), (b) => (b.concave ? `${nameIn(DECK, 'contour', b.contour)} ${mm(b.concave)}` : 'Flat')],
+  rocker: ['Rocker or camber', of(DECK, 'rocker', 'rockAt', 'rockF', 'rockR'), (b) => (b.rocker ? `${b.rocker > 0 ? 'Rocker' : 'Camber'} ${mm(Math.abs(b.rocker))} · ${n1(b.rockF + b.rockR, 2)} in long` : 'None')],
+  micro: ['Micro drop', of(DECK, 'micro', 'dropLen', 'dropAt'), (b) => (b.micro ? `${mm(b.micro)} · ${n1(lineOf(b).dropLen, 2)} in long` : 'None')],
+  mount: ['Mounting', of(DECK, 'flush'), (b) => [b.flush && `Flush ${mm(b.flush)}`, (b.front.riser || b.rear.riser) && 'risers'].filter(Boolean).join(' · ') || 'On top'],
   weights: ['Weights under the deck', [], (b) => (b.weights.length ? `${b.weights.length > 1 ? `${b.weights.length} · ` : ''}${n1(b.weights.reduce((n, w) => n + w.lb, 0), 2)} lb` : 'None')],
   base: ['Baseplate and hanger', of(MEASURES, 'kpo', 'kpb', 'bpa', 'offset', 'gap', 'seat', 'seatDepth'), (b, e) => `${nameIn(MEASURES, 'seat', b[e].seat)} seat`],
   pivot: ['Pivot cup', of(MEASURES, 'piv', 'cupDepth', 'cupDia', 'cupDuro'), (b, e) => `${b[e].cupDuro}A`],
@@ -32,7 +34,7 @@ const PART8 = ['', '⅛', '¼', '⅜', '½', '⅝', '¾', '⅞'];
 /** A number as riders say it. */
 export function said(f, v) {
   if (f.list) return f.list.find((q) => q[0] === v)[1];
-  if (f.unit === 'set') return v ? `${v > 0 ? 'Offset' : 'Inset'} ${Math.abs(v)}%` : 'Center'; if (f.unit === 'eighth') return v ? `${PART8[v]} in` : 'None';
+  if (f.unit === 'set') return v ? `${v > 0 ? 'Offset' : 'Inset'} ${Math.abs(v)}%` : 'Center'; if (f.unit === 'way') return v ? `${n1(Math.abs(v), 2)} in to the ${v > 0 ? 'nose' : 'tail'}` : 'In the middle'; if (f.unit === 'eighth') return v ? `${PART8[v]} in` : 'None';
   if (f.unit === 'turn') return v ? `${Math.floor(v / 8) || ''}${PART8[v % 8]} turn${v > 8 ? 's' : ''}` : 'Finger tight';
   return `${n1(v, 3)}${f.unit === 'in' || f.unit === 'mm' ? ` ${f.unit}` : f.unit}`;
 }
@@ -49,14 +51,14 @@ export const about = (b) => `${facts(b).axles.toFixed(1)} in · ${n1(b.front.ang
 export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }) { // gear(): his skill and strength, for the rides
   const tryout = given || createTryout({ done: () => fresh() });
   let view = 'boards', part = 'deck', end = 'front'; const plain = { lean: 10, mph: 5, front: 60 }, trial = { ...plain }; // front: about what your skater does in a turn // trial: what the turn is tried with
-  let doubt = '', shown = '', root = null, held = null, rest = null, rim = null; const opened = new Set(['bs', 'rs', 'urethane', 'core']); // rest: for the length of the deck (setDeck). rim: how much wider than its patch the wheel was before the patch was moved. view: 'boards' | 'new' | 'bench'. held: the setting that was touched last, { key, path }, for the picture. doubt: what a second tap confirms
+  let doubt = '', shown = '', root = null, held = null, high = null, rim = null; const opened = new Set(['bs', 'rs', 'urethane', 'core']); // high: { path, mm } the ride height that a truck keeps while its baseplate angle is moved. rim: how much wider than its patch the wheel was before the patch was moved. view: 'boards' | 'new' | 'bench'. held: the setting that was touched last, { key, path }, for the picture. doubt: what a second tap confirms
   const B = () => garage.bench.build;
 
   // @sec: rows
   const TRIAL = [{ key: 'lean', name: 'Lean', min: 0.5, max: 20, step: 0.5, unit: '°', say: 'How far the deck is tipped' }, { key: 'mph', name: 'Speed', min: 2, max: 40, step: 1, unit: ' mph', say: 'The faster, the less lean the wheels hold' }, { key: 'front', name: 'Weight on your front foot', min: 10, max: 90, step: 5, unit: '%', say: 'In the game it is about 60%. More turns wider at speed, less lets go sooner' }], LB = { key: 'lb', name: 'Your weight', min: LIGHTEST, max: Infinity, step: 5, unit: ' lb' };
   const holder = (path) => path.split('.').filter(Boolean).reduce((o, k) => o[k], B());
   const nth = (path) => (path.startsWith('weights.') ? +path.slice(8) : -1);
-  const get = (path, key) => (path === 'trial' ? trial[key] : key === 'lb' && !path ? garage.lb : nth(path) >= 0 ? weightsOf(B())[nth(path)][key] : key === 'height' ? heightOf(holder(path)) : path === '' && key === 'footF' ? footIn(B())[0] : path === '' && key === 'footR' ? footIn(B())[1] : holder(path)[key]);
+  const get = (path, key) => (path === 'trial' ? trial[key] : key === 'lb' && !path ? garage.lb : nth(path) >= 0 ? weightsOf(B())[nth(path)][key] : key === 'height' ? heightOf(holder(path)) : path === '' && (key === 'dropLen' || key === 'dropAt') ? lineOf(B())[key] : path === '' && key === 'footF' ? footIn(B())[0] : path === '' && key === 'footR' ? footIn(B())[1] : holder(path)[key]);
   /* what it is, and what it was measured to do */
   const told = (path, f) => { const [e, side] = path.split('.'), of = path === '' ? 'deck' : path === 'wheels' ? path : side ? 'bushing' : TRUCK.some((q) => q.key === f.key) ? 'truck' : MEASURES.some((q) => q.key === f.key) ? 'measure' : 'stack', does = path === 'trial' || f === LB ? '' : effectOf(...(side ? [`bushing.${f.key}.${side}`] : []), `${of}.${f.key}`); return tell(f.say, f.quiet || f.soon ? '' : does, f.soon && !f.quiet); };
   const id = (path, f) => `data-b="${f.key}" data-at="${path}"`;
@@ -119,7 +121,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
     for (const o of root.querySelectorAll('[data-sum]')) o.textContent = MORE[o.dataset.sum][2](B(), end);
     const save = root.querySelector('[data-do="save"]'); if (save) save.disabled = !garage.dirty;
   }
-  const field = (path, key) => (path === 'trial' ? TRIAL.find((f) => f.key === key) : key === 'lb' && !path ? LB : (nth(path) >= 0 ? weightFields(B(), B().weights[nth(path)]) : path === 'wheels' ? WHEELS : path === '' ? [...footFields(B()), ...DECK] : path.includes('.') ? BUSHING : [...TRUCK, ...MEASURES, ...STACK]).find((f) => f.key === key));
+  const field = (path, key) => (path === 'trial' ? TRIAL.find((f) => f.key === key) : key === 'lb' && !path ? LB : (nth(path) >= 0 ? weightFields(B(), B().weights[nth(path)]) : path === 'wheels' ? WHEELS : path === '' ? [...footFields(B()), ...deckFields(B())] : path.includes('.') ? BUSHING : [...TRUCK, ...MEASURES, ...STACK]).find((f) => f.key === key));
   /* what follows from it: other lips are another edge, a wider tread a wider wheel, and tall bushings are tall */
   function along(o, key, was0) {
     const past = rim; rim = null; if (key === 'lip') { Object.assign(o, lipped(o)); o.width = Math.max(o.patch, o.width); }
@@ -129,7 +131,8 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
   function set(path, key, v) {
     if (path === 'trial') { const f = field(path, key); trial[key] = Math.max(f.min, Math.min(f.max, v)); return; } if (key === 'lb' && !path) { garage.setWeight(v); return; }
     const b = cleanBuild(B()), o = path.split('.').filter(Boolean).reduce((q, k) => q[k], b), f = field(path, key), to = fit(f, v, get(path, key));
-    if (key === 'height') o.bpa = withHeight(o, to); else if (path === '') { if (key === 'length') rest ??= b.length - b.wb; else rest = null; rim = null; setDeck(b, key, typeof to === 'number' ? Math.round(to * 1000) / 1000 : to, rest ?? undefined); } else { const was = { ...o }; o[key] = typeof to === 'number' ? Math.round(to * 100) / 100 : to; along(o, key, was); } garage.put(b);
+    if (key !== 'angle' || high?.path !== path) high = key === 'angle' ? { path, mm: heightOf(o) } : null;
+    if (key === 'height') o.bpa = withHeight(o, to); else if (key === 'angle') setAngle(o, to, high.mm); else if (path === '') { rim = null; setDeck(b, key, typeof to === 'number' ? Math.round(to * 1000) / 1000 : to); } else { const was = { ...o }; o[key] = typeof to === 'number' ? Math.round(to * 100) / 100 : to; along(o, key, was); } garage.put(b);
   }
 
   // @sec: views
@@ -142,7 +145,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
   };
   const start = () => `<div class="df-bench"><div class="df-ward-row"><h3>Pick a shape</h3>${garage.dirty ? '<p>This takes the place of the board you have not saved.</p>' : ''}<div class="df-bench-shapes">${SHAPES.map(([v, name, say]) => `<button type="button" data-do="shape" data-v="${v}"><strong>${name}</strong><small>${say}</small></button>`).join('')}</div></div></div>`;
   function bench() {
-    const q = garage.bench, b = q.build, about1 = { deck: () => rows('', of(DECK, 'wb', 'length', 'width', 'shape')) + more('contour', '') + group('mount', rows('', MORE.mount[1]) + ['front', 'rear'].map((e) => range(e, { ...RISER, name: `${END[e]} riser`, quiet: e === 'rear', say: e === 'front' ? RISER.say : '' })).join('')) + group('weights', weights()),
+    const q = garage.bench, b = q.build, about1 = { deck: () => rows('', of(deckFields(b), 'wb', 'length', 'width', 'shape')) + more('contour', '') + more('rocker', '') + group('micro', rows('', of(deckFields(b), 'micro', 'dropLen', 'dropAt'))) + group('mount', rows('', MORE.mount[1]) + ['front', 'rear'].map((e) => range(e, { ...RISER, name: `${END[e]} riser`, quiet: e === 'rear', say: e === 'front' ? RISER.say : '' })).join('')) + group('weights', weights()),
       wheels: () => rows('wheels', of(WHEELS, 'dia', 'patch', 'width', 'lip', 'lipR')) + more('urethane', 'wheels') + more('core', 'wheels'),
       trucks: () => `${ends()}${rows(end, TRUCK.filter((f) => f !== RISER))}${group('base', `<p>How the truck is built up. They add up to the ride height. Riot measures its numbers of similar names along other lines, so one truck's numbers can't be copied in here.</p>${rows(end, MORE.base[1])}`)}${more('pivot', end)}${CREDIT}`,
       bushings: () => `${act('fit', `Set bushings for ${garage.lb} lb`)}${ends()}${rows(end, STACK)}${more('bs', `${end}.bs`)}${more('rs', `${end}.rs`)}`,
@@ -192,9 +195,9 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
     html() { if (view === 'bench' && !garage.bench) view = 'boards'; return view === 'bench' ? bench() : view === 'new' ? start() : boards(); },
     foot: () => (view === 'boards' ? null : `${act('boards', 'Your boards')}${view === 'bench' ? `<button type="button" class="df-btn primary" data-do="save"${garage.dirty ? '' : ' disabled'}>Save board</button>` : ''}`),
     /// Back to the list, when the page or the tab is left. What is on the bench stays there.
-    home() { held = rest = rim = null; if (view !== 'boards') DO.boards(); doubt = ''; },
+    home() { held = high = rim = null; if (view !== 'boards') DO.boards(); doubt = ''; },
     click(b) {
-      const d = b.dataset; if (d.do) { held = rest = rim = null; if (DO[d.do](d.v) !== true) doubt = ''; redraw(`[data-do="${d.do}"]${d.v ? `[data-v="${d.v}"]` : ''}`, ['part', 'ride1', 'end'].includes(d.do) ? 'part' : ['same', 'fit', 'load', 'unload', 'undo', 'delete', 'ride'].includes(d.do) || doubt ? '' : 'top'); return true; }
+      const d = b.dataset; if (d.do) { held = high = rim = null; if (DO[d.do](d.v) !== true) doubt = ''; redraw(`[data-do="${d.do}"]${d.v ? `[data-v="${d.v}"]` : ''}`, ['part', 'ride1', 'end'].includes(d.do) ? 'part' : ['same', 'fit', 'load', 'unload', 'undo', 'delete', 'ride'].includes(d.do) || doubt ? '' : 'top'); return true; }
       if (!d.b) return false; touch(b); const f = field(d.at, d.b);
       if (d.v !== undefined) { set(d.at, d.b, d.v); redraw(`[data-b="${d.b}"][data-at="${d.at}"][data-v="${d.v}"]`); return true; }
       const v = get(d.at, d.b) + d.by * f.step; set(d.at, d.b, Math.min(f.max, Math.max(f.min, Math.round(v / f.step) * f.step))); if (garage.bench) fresh(); else redraw(`[data-b="${d.b}"][data-by="${d.by}"]`); return true;
