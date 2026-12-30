@@ -76,6 +76,7 @@ const FIRST_HILL = 'potrero'; // short, and rolls from top to bottom without a p
 const ASK_NAME = 5; // seconds of riding online without a name before one is asked for
 const ALOFT_MS = 20 * 60000; // on the map this long without coming down leaves it too: a forgotten page must not use up the server
 const MAP_MS = 8000; // the map of a level may take this long to arrive; after that its button offers to try again
+const ABOVE_MS = 20000; // the same on the way down from the Overworld, where a page of its own comes instead
 const AWAY_MS = 60000; // a page hidden this long leaves the online city, and joins again when it is back
 const STRAY = 12; // in the open world nobody is called back to a run they left longer ago than this (s), until they ride onto it again
 const SAME = ['run', 'car', 'bus_line', 'bus_crazy']; // played alike alone and with friends, so a best is a best
@@ -495,7 +496,10 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* the game ends, its city goes on under the map */
   function toMap() { const city = city1; lessons.hide(); stop(true); city1 = city; phase = 'above'; }
   /// The map without having skated yet: one comes from the Overworld. -> where its camera stands, see arrive() in open/aloft.js.
-  async function above(view = null) { map ||= await loadMap(); if (phase !== 'above') toMap(); return map.arrive(view); }
+  async function above(view = null) {
+    let late = 0; if (!map) try { map = await Promise.race([loadMap(), new Promise((_, no) => { late = setTimeout(() => no(new Error('the map takes too long')), ABOVE_MS); })]); } finally { clearTimeout(late); }
+    if (phase !== 'above') toMap(); return map.arrive(view, run || routes[0]);
+  }
   /// On the way out to the Overworld: up to the map if one is on the street, and slowly outward from there until the page is closed. -> whether it stands over the map now.
   async function out() { if (!trips) return false; if (phase !== 'above') await Promise.race([new Promise((ok) => { goUp(null, ok).then(() => phase === 'above' || ok()); }), new Promise((ok) => setTimeout(ok, MAP_MS))]); if (phase !== 'above' || map.state !== 'above') return false; map.away(); return true; }
   /* let go of the game that was on */

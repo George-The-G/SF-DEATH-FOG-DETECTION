@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clockOf, readWeather, runsOf, weatherAt } from '../../site/v3/game/open/mapframe.js';
 import { createDrop } from '../../site/v3/overworld_drop.js';
-import { createLift } from '../../site/v3/overworld_lift.js';
+import { createLift, onward } from '../../site/v3/overworld_lift.js';
 
 const road = (id, more = {}) => ({ id, name: `${id} (test)`, length: 1609.344, drop: 100, color: '#fff', ...more });
 test('the list has every place to drop in with the longest way down from it, and names roads only where there are several', () => {
@@ -24,8 +24,8 @@ test('weather and clock are written as San Francisco has them, in the time zone 
 const tick = () => new Promise((ok) => setTimeout(ok, 5));
 /** A window that keeps its addresses, with one frame at a time. */
 function page(url) {
-  const states = [{ url, state: null }], heard = [], went = [], win = { went, heard, focus() {}, frames: [], addEventListener: (k, f) => k === 'popstate' && heard.push(f), location: { get href() { return states.at(-1).url; }, set href(v) { went.push(v); }, replace: (v) => went.push(v), reload: () => went.push('reload') },
-    history: { get state() { return states.at(-1).state; }, pushState(state, _, to) { states.push({ state, url: new URL(to, states.at(-1).url).href }); }, back() { states.pop(); for (const f of heard) f(); } } };
+  const states = [{ url, state: null }], heard = [], went = [], win = { went, heard, focus() {}, frames: [], addEventListener: (k, f) => k === 'popstate' && heard.push(f), location: { get href() { return states.at(-1).url; }, get pathname() { return new URL(states.at(-1).url).pathname; }, set href(v) { went.push(v); }, replace: (v) => went.push(v), reload: () => went.push('reload') },
+    history: { get state() { return states.at(-1).state; }, pushState(state, _, to) { states.push({ state, url: new URL(to, states.at(-1).url).href }); }, forward(state, to) { this.pushState(state, '', to); for (const f of heard) f(); }, back() { states.pop(); for (const f of heard) f(); } } };
   win.document = { title: 'Map', body: { append() {} }, createElement: () => { const f = { style: {}, contentDocument: { title: 'In' }, contentWindow: { focus() {}, location: { href: '' } }, remove() { this.gone = true; } }; win.frames.push(f); return f; } }; return win;
 }
 function map({ nav = null, ready = true, calm = false } = {}) {
@@ -58,3 +58,13 @@ test('a level opened from up there has its address on the outer page, and takes 
   assert.equal(win.location.href, 'http://x/v3/game.html?track=a'); assert.ok(said.includes('free') && !up.alive); globalThis.__drop.leave(); await tick(); assert.equal(win.location.href, 'http://x/v3/overworld.html'); assert.ok(b.stage.rose); b.stage.rose[3](true); win.history.back(); assert.deepEqual(win.went, ['reload']); // the city was given away: its page starts anew
 });
 test('an Overworld that does not come opens as a page', () => { const win = page('http://x/v3/index.html'), lift = createLift({ game: city().game, url: 'overworld.html', win }); lift.open(); win.__lift.failed(); assert.deepEqual(win.went, ['overworld.html']); });
+test('Forward in the middle of the way up opens the page the address names', async () => {
+  const b = map(); b.drop.open('game.html?track=a', 'a', true); globalThis.__drop.here(); globalThis.__drop.ready(b.game); await tick(); const { state } = b.win.history; globalThis.__drop.leave(); await tick(); assert.ok(b.stage.rose); b.win.history.forward(state, 'game.html?track=a'); assert.deepEqual(b.win.went, ['reload']);
+  const win = page('http://x/v3/index.html'), { game } = city(), lift = createLift({ game, url: 'overworld.html', win }); lift.open(); win.__lift.home = () => {}; win.__lift.show(0); win.history.back(); assert.deepEqual(win.went, []); win.history.forward({ lift: 1 }, 'overworld.html'); assert.deepEqual(win.went, ['reload']);
+});
+test('two taps on World go back once', async () => {
+  const b = map(); b.drop.open('game.html?track=a', 'a', true); globalThis.__drop.here(); globalThis.__drop.ready(b.game); await tick(); let n = 0; b.win.history.back = () => n++; const { leave } = globalThis.__drop; leave(); leave(); assert.equal(n, 1);
+});
+test('an Overworld that was reloaded over San Francisco gives way to the city on Back, and to nothing else', () => {
+  const win = page('http://x/v3/index.html'); win.history.pushState({ lift: 1 }, '', 'overworld.html'); onward(win); win.history.pushState({ drop: 1 }, '', 'game.html'); win.history.back(); assert.deepEqual(win.went, []); win.history.back(); assert.deepEqual(win.went, ['reload']);
+});

@@ -37,3 +37,6 @@ test('a run that is picked fills the picture: up and down a tall one, across a w
   const route = { px: [0, 1000, 2000], pz: [0, 40, 0] };
   for (const [wide, along] of [[0.5, 0], [1.8, 2]]) { const v = M.viewOfRun(route, wide, 50, () => 7), d = v.p.map((q, i) => q - v.t[i]); assert.deepEqual(v.t.slice(1, 2), [7]); assert.ok(d[1] > 300); assert.ok(Math.abs(d[along ? 0 : 2]) < 1e-6 && Math.abs(d[along]) > 200, `${wide}: ${d}`); }
 });
+test('the run chosen on the Overworld holds until the map is moved: sliding or coming closer, not turning', { skip }, () => {
+  const at = { x: 10, z: 20, d: 4000 }; assert.ok(M.unmoved(at, { x: 10, z: 20, d: 4000 }) && M.unmoved(at, { x: 12, z: 21, d: 3990 })); assert.ok(!M.unmoved(at, { x: 60, z: 20, d: 4000 })); assert.ok(!M.unmoved(at, { x: 10, z: 20, d: 3000 }));
+});

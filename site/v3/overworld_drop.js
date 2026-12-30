@@ -30,7 +30,7 @@ export function createDrop({ wrap, stage, stay, back, soft = null, nav = null })
       },
       ready(game) { if (now !== me || me.game) return; clearTimeout(me.late); me.game = game; if (me.warm) me.calm = setTimeout(() => game.rest?.(true), SETTLE); else arrive(me); },
       failed: (late) => { if (late || !me.in) lost(me); },
-      leave: () => { if (!me.in) return; if (top.history.state?.drop === mine) top.history.back(); else leave(); },
+      leave: () => { if (!me.in || me.asked) return; me.asked = true; /* the address changes a moment later: a second tap would go back twice */ if (top.history.state?.drop === mine) top.history.back(); else leave(); },
     };
     frame.src = url; wrap.before(frame); return me;
   }
@@ -62,6 +62,6 @@ export function createDrop({ wrap, stage, stay, back, soft = null, nav = null })
   }
   function leave() { if (now?.in && !now.leaving) { if (soft && now.there && now.game.out) rise(now); else cut(); } }
   function cut() { if (!now?.in) return; const { id, dive } = now; close(); dive?.up(true); /* also in the middle of the way */ top.document.title = title; back(id); }
-  const title = document.title; const pops = nav ? nav.onpop : (f) => addEventListener('popstate', f); pops(() => { if (now?.in) leave(); else if ((!now || now.warm) && top.history.state?.drop) top.location.reload(); }); // Forward again: the address is the game's, so its page opens
+  const title = document.title; const pops = nav ? nav.onpop : (f) => addEventListener('popstate', f); pops(() => { if (now?.leaving && top.history.state?.drop) top.location.reload(); /* Forward on the way up */ else if (now?.in) leave(); else if ((!now || now.warm) && top.history.state?.drop) top.location.reload(); }); // Forward again: the address is the game's, so its page opens
   return { open, warm, /** Nobody looks at the place any more. */ cool() { if (now?.warm) close(); }, /** Another place was chosen while the game was still loading. */ cancel() { if (now && !now.in) { const { dive } = now; close(); dive?.up(); } }, get on() { return !!now && !now.warm; }, get state() { return now && { id: now.id, in: now.in, warm: now.warm, ready: !!now.game }; } };
 }

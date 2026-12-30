@@ -6,10 +6,13 @@
    window.__lift is what the frame gets. */
 const LATE = 30000; // ms: given up after
 
+/** For an Overworld that was reloaded after it had come up over the city: it is the page itself now, and Back only changes the address. That is the city's then, so its page opens. */
+export function onward(win = window) { const here = win.location.pathname; win.addEventListener('popstate', () => { if (win.location.pathname !== here && !win.history.state?.drop) win.location.reload(); }); }
+
 export function createLift({ game, url, win = window }) {
-  const doc = win.document, title = doc.title; let frame = null, dead = false, shown = false, late = 0, pops = [], me = null;
+  const doc = win.document, title = doc.title; let frame = null, dead = false, shown = false, homing = false, late = 0, pops = [], me = null;
   const plain = () => { clearTimeout(late); win.location.href = url; };
-  function close() { clearTimeout(late); frame?.remove(); frame = null; pops = []; shown = false; me = null; delete win.__lift; doc.title = title; }
+  function close() { clearTimeout(late); frame?.remove(); frame = null; pops = []; shown = homing = false; me = null; delete win.__lift; doc.title = title; }
   function open() {
     if (frame) return; if (dead) { plain(); return; }
     frame = doc.createElement('iframe'); frame.title = 'Overworld'; frame.inert = true; frame.allow = 'autoplay; fullscreen; gamepad; accelerometer; gyroscope; clipboard-write; screen-wake-lock'; frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;z-index:2147483000;background:none';
@@ -31,8 +34,8 @@ export function createLift({ game, url, win = window }) {
   }
   const fade = (ms, to) => { frame.style.transition = `opacity ${ms}ms ease-in-out`; frame.style.opacity = String(to); };
   win.addEventListener('popstate', () => {
-    if (!frame) return; for (const f of pops) f(); const s = win.history.state; if (s?.lift || s?.drop) return;
-    if (!shown || dead || !me.home) win.location.reload(); else me.home();
+    if (!frame) return; for (const f of pops) f(); const s = win.history.state; if (s?.lift || s?.drop) { if (homing && s.lift) win.location.reload(); return; } /* Forward on the way down: the address is the Overworld's */ if (homing) return;
+    if (!shown || dead || !me.home) win.location.reload(); else { homing = true; me.home(); }
   });
   return { open, get on() { return !!frame; } };
 }
