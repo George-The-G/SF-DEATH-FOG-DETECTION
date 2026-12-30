@@ -248,6 +248,8 @@ export function createBody(world, kind = 'skater') {
   const seen = [0, 1].map(() => ({ at: [0, 0, 0], late: [0, 0, 0] })), long = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
   function feet(still) {
     const on = sim.hw.feet, half = on ? on.half : 0.26, mid = on ? on.mid * (s.fakie ? -1 : 1) : 0;
+    /* rider.js knows only the usual places, 0.26 m from the middle. On a board where he stands elsewhere a foot goes home to there instead: all of the difference while the board is under both feet, less the further to the side or along a foot is from its place */
+    if (on) { const move = r.m.move, both = move === MOVE.AIR || move === MOVE.MANUAL || move === MOVE.PIVOT || move === MOVE.POP; s.free.feet.forEach((f, i) => { if (!f[5]) return; const was = i ? -0.26 : 0.26, d = clamp(1 - long(f[0] - was, 0, f[2]) / 0.24, 0, 1); f[0] += (mid + (i ? -half : half) - was) * (both ? 1 : d * d * (3 - 2 * d)); }); }
     s.free.feet.forEach((f, i) => {
       const w = f[5], o = seen[i].late, p = seen[i].at, at = [f[0] * w + (mid + (i ? -half : half)) * (1 - w), f[1] * w, f[2] * w]; // off the board or not, from the same place
       const far = long(at[0] - p[0], at[1] - p[1], at[2] - p[2]) > 0.25 + long(...o); for (let n = 0; n < 3; n++) { o[n] = still ? 0 : far ? (p[n] - at[n]) * 0.8 : Math.abs(o[n]) < 0.002 ? 0 : o[n] * 0.8; p[n] = at[n] + o[n]; }

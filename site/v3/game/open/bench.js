@@ -98,7 +98,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
     const a = facts(B(), garage.lb), b = B(), notes = [];
     if (a.axles < 20) notes.push('A very short wheelbase. It turns in fast and slides out sooner.');
     if (Math.max(...a.heights) > 75) notes.push('Trucks this tall fight you in a turn and swing sooner at speed.');
-    if (feetOf(b).mid > 0.035) notes.push('Standing this far forward you lose your balance more often in low slides.'); // tools/gear-test/README.md, "Where he stands"
+    if (feetOf(b).mid > 0.035) notes.push('Riding switch, you lose your balance more often in low slides when you stand this far forward.'); // tools/gear-test/README.md, "Where he stands"
     if (a.hold < 1.3) notes.push('These bushings are too soft to hold the board up. It will flop over and wobble.');
     if (b.rear.angle > b.front.angle) notes.push('It steers from the back. That gets unstable at speed.');
     const added = weightsOf(b); if (added.some((w) => w.below + plateOf(w.lb) / 2 > Math.min(...a.heights) + b.wheels.dia / 2 - 8)) notes.push('A weight this low drags on the road.');
