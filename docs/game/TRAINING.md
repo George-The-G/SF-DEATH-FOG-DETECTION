@@ -88,6 +88,38 @@ Corners stay in the scores, because a later change of the physics could break th
 
 2026-12-29, five seeds with corner practice: 102 to 135 falls of 12,000, untrained 131. Seed 4 (105) went on, because the one with 102 fell more than twice as often after a U. Numbers: `spikes/controller/README.md`, "Fifth training". Trainings on faulty physics just before gained nothing: nearly all falls were between slides, where the trained part does nothing. So sort the untrained falls first (which moment, how far across), and train only when they lie in slides.
 
+### What limits him, tested on 2026-12-30
+
+Trials on random gear, before the new gear physics. 7,200 made-up slides on 300 random boards, five trainings each.
+
+| Version | Would have fallen | Five trainings |
+|---|---|---|
+| the skater in the game | 2.43 % | |
+| more practice on his four boards | 2.29 % | 2.11 to 2.60 % |
+| practice on random gear | 2.17 % | 2.11 to 2.28 % |
+| a say while the wheels hold, also at firm first swipes, no practice | 1.68 % | |
+| the same, then practice on hard slides | 1.67 % | 1.35 to 1.94 % |
+| the same, and a forecast of slip and grip as input | 1.76 % | 1.68 to 1.88 % |
+| the same, and a reward for taking the grip well | 1.65 % | 1.57 to 1.74 % |
+
+- **Gear:** random boards make him fall no more than his own four. Gear as an input tells him nothing he doesn't feel already.
+- **Where he falls:** about 9 of 10 falls begin with the board under 20 degrees, mostly swinging over or kicking, where the trained part had no say.
+- **Slip and grip:** a small network sees 91 % of slips and 96 % of grips 0.1 to 0.2 s ahead, with 5 % false alarms. He still tenses his legs only after the grip. Leaning, sinking, twisting or tensing before it prevented no falls, so no score pushes him to do it: bracing is form, and needs a rule or a score of its own.
+
+**Tried for the game, and left out:** half his say while he swings over from one slide into the next, until the board turns the new way. No new weights, on the gear physics of that day.
+
+| Same rides, before and after | before | after |
+|---|---|---|
+| linked slides, the thumb without the page's settings: past catching himself, of 18,000 | 142 | 99 |
+| the same script on new seeds, by the reviewer, of 4,200 | 31 | 35 |
+| the author's strokes, the thumb set as on the page, of 10,800 | 70 | 50 |
+| fresh firm linked slides, the thumb set as on the page, of 24,200 | 2,415 | 2,267 |
+| weak swipes (25 to 70 px) after a slide that slide over 20 degrees, of 15,246 | 46.4 % | 48.5 % |
+
+- Most of the gain is swipes that failed before and now slide. The same thing breaks weak swipes loose that should not slide. A say in lean and fore and aft only adds hardly any slides and hardly any gain (514 to 504 of 5,200). At hard kicks only it still adds about half of the extra slides, with no gain (591 to 589 of 5,900).
+- At the first swipe too, a stick held for a full circle ended wrong at some speeds, and toes and heels differed more.
+- **So for the next trial:** set the thumb as the page does (follow on, told slide and round), and count weak swipes after a slide as well as first ones. The trials in the table at the top did neither.
+
 ### What decides which version is used
 
 In this order, by the thread that trains (2026-12-29): falls in linked and low slides, slides past 95 degrees, Ryan's slides, plain carves, then the tests `player2`, `pose_bio` and `one_body`. The trainer's own cost hardly helps: it barely moves between versions that ride quite differently. About 3,600 rides are needed to tell close versions apart by falls.
