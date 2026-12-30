@@ -26,7 +26,8 @@ Every later change to clouds that run on a page or that George has judged is an 
 | Column march (exact water per column, round puffs) | on beta until 2026-12-24 | no grain, soft tops / flat from below, choppy | [column march](fog/column.md) |
 | Beta's clouds with haze from the weather near the street, no holes, motion on every frame and patches underneath | on beta from 2026-12-24 to the release after 2026-12-25, George: "a lot better" | real sky from the street, clouds glide, an overcast has a shape / more work on phones in dry air | [improved beta](fog/column-next.md) |
 | The earlier column march with only the haze from the weather | playground, not picked | smooth tops / choppy, wires break up in motion | [weather haze](fog/column-haze.md) |
-| The same with smooth motion, steps starting elsewhere every frame | live and beta since 2026-12-25, George's pick | glides without slices / flat from below | [haze and smooth motion](fog/column-glide.md) |
+| The same with smooth motion, steps starting elsewhere every frame | live since 2026-12-25, George's pick; on beta until 2026-12-30 | glides without slices / flat from below | [haze and smooth motion](fog/column-glide.md) |
+| The same, brighter from below by day, with soft patches | on beta since 2026-12-30, George's pick from pictures | close to real overcast photos / plain under very low cloud | [bright overcast](fog/column-bright.md) |
 | Improved beta without slices on the tops and bands near the horizon | playground, not picked | fewer layers, same speed / plainer far away | [fewer layers](fog/column-even.md) |
 | Another start of the steps on every frame for every ray | dropped | the sky flickers from below | [fewer layers](fog/column-even.md) |
 | High clouds as a thin veil with streaks | tried, off: George prefers the old sheet | coast shows through / streaks are made up | [improved beta](fog/column-next.md) |

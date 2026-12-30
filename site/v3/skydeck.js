@@ -348,7 +348,7 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist, soft = false, tech
     vec4 w = vec4(0.); if (k < 1.) { vec2 u = (xz - uShiftW - uDeckRW.xy) / uDeckRW.zw; if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.)))) w = textureLod(uDeckW, u, max(l - log2(uDeckRW.z / float(textureSize(uDeckW, 0).x)), 0.)); }
     return k > 0. ? mix(w, textureLod(uDeckN, n, max(l - log2(uDeckRN.z / float(textureSize(uDeckN, 0).x)), 0.)), k) : w;
   }
-${soft ? '  vec3 sunC(); uniform float uClose;\n' : ''}  vec3 lightIn(float ta, float tot, float lit, float up, float city){ // two-stream: light sent back up by the cloud below, and what comes through from above; up = 1 looking up, 0 looking down
+${soft ? '  vec3 sunC(); uniform float uClose, uBright;\n' : ''}  vec3 lightIn(float ta, float tot, float lit, float up, float city){ // two-stream: light sent back up by the cloud below, and what comes through from above; up = 1 looking up, 0 looking down
     float q = 1. / (1. + ${GAMMA.toFixed(3)} * tot), U = ${GAMMA.toFixed(3)} * max(tot - ta, 0.) * q, D = q * (.25 + .75 * up), nearTop = exp(-ta * .16);
     float rel = mix(1., .3 + .7 * lit, nearTop), mu = max(uSun.y, 0.), dir = exp(-ta * .32 / max(mu, .12));
 ${soft ? `    float Us = ${GAMMA.toFixed(3)} * max(tot - ta, 0.) / (min(.35 + mu, 1.) + ${GAMMA.toFixed(3)} * tot); // the sun crosses a thin layer at a slant and meets more of it
@@ -357,7 +357,7 @@ ${soft ? `    float Us = ${GAMMA.toFixed(3)} * max(tot - ta, 0.) / (min(.35 + mu
     L += uMoonCol * ((U * 1.6 + D) * rel + .1 * phM) * max(uMoon.y, 0.);
     vec3 am = mix(uAmb, vec3(dot(uAmb, vec3(.2126, .7152, .0722))), .35 + .45 * day_); // by day the light of the sky has been through a lot of cloud: nearly white
     L += am * (U * 1.05 + D * .85 + .12) * mix(1., .72 + .28 * lit, nearTop) * mix(1., ${soft ? 'mix(.36, .42, uClose)' : '.36'}, day_);
-    return L + vec3(1., .56, .24) * uCity * uGlowC * city / (1. + .22 * max(tot - ta, 0.));
+${soft ? '    L *= 1. + uBright * smoothstep(.05, .25, uSun.y) * smoothstep(.45, .95, ta / max(tot, .01)); // the underside of a cloud by day, as bright next to the street as in photos. Not with a low sun: it would only make the red stronger\n' : ''}    return L + vec3(1., .56, .24) * uCity * uGlowC * city / (1. + .22 * max(tot - ta, 0.));
   }
 ` + HAZE + (soft ? SUMC : '') + (tech && tech.fun || '') + `  void main(){
 #ifdef MRT
@@ -415,7 +415,7 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft
   const unpackS = quad(UNPACK, UU), PUFF = soft ? { PUFFS: 1 } : undefined, deckS = quad(DECK, DU, PUFF), shadeS = quad(SHADE, SU, PUFF);
   /// uniforms the ray march adds (fog2.js merges them into its own)
   const U = { uDeckW: { value: null }, uDeckN: { value: null }, uHiT: { value: null }, uDeckRW: { value: V4() }, uDeckRN: { value: V4() }, uSig: { value: .06 }, uTau: { value: 22 }, uBaseM: DU.uBaseM, uTopM: DU.uTopM, uCityOn: { value: 1 },
-    uPix: { value: .001 }, uHiOn: { value: 0 }, uNoff: DU.uDrift, uHaze: { value: new THREE.Vector3(.5, .55, .6) }, uHazeLo: { value: new THREE.Vector3(.35, .4, .45) }, uGlowC: { value: .05 }, uDens3: { value: 1 }, uTcS: { value: 1 }, uTauLen: { value: 1 / EX }, uFind: { value: 40 }, uAirK: { value: 1 }, uAirC: { value: new THREE.Vector4() }, uBelly: { value: 0 }, uUnder: { value: 0 }, uVeil: { value: 0 }, uHiDist: { value: 0 }, uHiDir: { value: new THREE.Vector2(1, 0) }, uHiAt: { value: V2() }, uClose: { value: 0 }, uKey: SU.uS, uShift: { value: V2() }, uShiftW: { value: V2() }, uShiftHi: { value: V2() } };
+    uPix: { value: .001 }, uHiOn: { value: 0 }, uNoff: DU.uDrift, uHaze: { value: new THREE.Vector3(.5, .55, .6) }, uHazeLo: { value: new THREE.Vector3(.35, .4, .45) }, uGlowC: { value: .05 }, uDens3: { value: 1 }, uTcS: { value: 1 }, uTauLen: { value: 1 / EX }, uFind: { value: 40 }, uAirK: { value: 1 }, uAirC: { value: new THREE.Vector4() }, uBelly: { value: 0 }, uBright: { value: 0 }, uUnder: { value: 0 }, uVeil: { value: 0 }, uHiDist: { value: 0 }, uHiDir: { value: new THREE.Vector2(1, 0) }, uHiAt: { value: V2() }, uClose: { value: 0 }, uKey: SU.uS, uShift: { value: V2() }, uShiftW: { value: V2() }, uShiftHi: { value: V2() } };
   const SIG_BAKE = 22 / 300 / EX; // the extinction the city volumes are integrated with (CITY_B); uTcS brings it to the shown hour's
   if (soft) U.uNoff = { value: V2() }; // the small domes slide without waiting for a new deck
   let rt = null;

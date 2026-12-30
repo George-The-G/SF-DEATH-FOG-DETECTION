@@ -106,6 +106,28 @@ Trials on random gear, before the new gear physics. 7,200 made-up slides on 300 
 - **Where he falls:** about 9 of 10 falls begin with the board under 20 degrees, mostly swinging over or kicking, where the trained part had no say.
 - **Slip and grip:** a small network sees 91 % of slips and 96 % of grips 0.1 to 0.2 s ahead, with 5 % false alarms. He still tenses his legs only after the grip. Leaning, sinking, twisting or tensing before it prevented no falls, so no score pushes him to do it: bracing is form, and needs a rule or a score of its own.
 
+**In the game since: bracing by a rule** (`BRACE` in `slide_sense.js`, George picked it in the playground on 2026-12-30). He needs no forecast network: how fast the board comes back shows the grip coming. About 0.15 seconds before it he tenses and sinks, holds it 2 ticks and stands up. As the wheels grip his legs are no longer loose (0.00 instead of -0.74) and tense in the push after it, and he is 2 to 5 cm lower. Down low with his hand on the road he rides as before.
+
+| Same rides, the thumb set as on the page | before | after |
+|---|---|---|
+| linked slides, lost of 3,600 | 366 | 361 |
+| a second swipe to the same side, lost of 3,600 | 328 | 334 |
+| the same, ends backwards | 180 | 178 |
+| the same, only low with the hand down, lost of 5,400 | 512 | 506 |
+| and ends backwards | 175 | 187 |
+| a weak swipe after a slide, lost of 3,600 | 47 | 40 |
+| short swipes to the other side that slide over 35 degrees, of 1,197 | 212 | 217 |
+| carving out of a slide, lost of 1,800 | 45 | 38 |
+| one slide, lost of 4,800 | 34 | 32 |
+| let go while riding backwards, not left in switch, of 396 | 10 | 0 |
+| a low slide with the hand down, near his limit after it, of 750 | 0 | 18 |
+
+What the tests found in earlier versions, so test these rides too:
+
+- Bracing as soon as the player let go, with the board still going out (the playground's first version): let go while riding backwards he spun round (22 of 396).
+- Staying down 4 ticks and rising more slowly: near his limit after 64 of the 750 low slides. Staying down 9 ticks, a second swipe to the same side ended backwards 1.5 times as often.
+- Bracing as much when he is already low (found in the review): a second low swipe to the same side ended backwards 1.3 to 1.6 times as often. Middle and tall rides got a little better and hid it in the total, so count low rides by themselves. So he doesn't brace down there.
+
 **Tried for the game, and left out:** half his say while he swings over from one slide into the next, until the board turns the new way. No new weights, on the gear physics of that day.
 
 | Same rides, before and after | before | after |

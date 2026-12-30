@@ -297,6 +297,7 @@ George, 2026-12-28: on beta it is the skater everybody rides, the live page is t
 - The Board panel picks the parts. "Sliders" takes the board, trucks and wheels of the skater page; the others ignore them.
 - Slow or standing he turns on the spot (`RIDE.slow`, `RIDE.turn` in `ride2.js`, assumed values), or nobody gets away from a wall.
 - Slides (us, 2026-12-28): a small trained controller (`skater/slide_sense.js`) keeps his balance while the thumb sets his body. A swipe starts the slide, holding the lean keeps it, coming back ends it. The physics and his limits decide what comes of it. How it was trained and its numbers: `spikes/controller/README.md`.
+- Before the wheels grip again he sinks and tenses his legs, and stands up after the push, except down low with his hand on the road (George, 2026-12-30, after trying it in the playground; `BRACE` in `slide_sense.js`, a rule, not trained; counts in `TRAINING.md`).
 
 ### Agreed next for the realistic skater
 
