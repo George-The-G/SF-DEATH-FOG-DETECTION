@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Skater form check</title>
+<meta name="claude:search" content="Playground of a skating game: watch the skater ride, stop him at any moment, tap the part of his body that looks off, mark the stretch of time and say what is wrong. Keeps the notes and shows him then and now.">
+<link rel="stylesheet" href="../../../site/v3/ui/tokens.css">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#33475c;color:var(--ui-ink);font:400 var(--ui-t2)/1.35 var(--ui-font);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+[hidden]{display:none!important}
+button{font:500 var(--ui-t2)/1.1 var(--ui-font);color:inherit;background:none;border:0;box-shadow:var(--ui-ring);border-radius:var(--ui-round);min-height:var(--ui-tap);min-width:var(--ui-tap);padding:0 12px;white-space:nowrap;cursor:pointer}
+button[aria-pressed=true]{box-shadow:var(--ui-ring-on);font-weight:600;background:var(--ui-hush)}
+button.main{background:var(--ui-ink);color:rgb(var(--ui-deep));font-weight:600;box-shadow:none}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,textarea:focus-visible,canvas:focus-visible{outline:2px solid var(--ui-warn);outline-offset:1px}
+.row{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex:none}.row::-webkit-scrollbar{display:none}
+.row>*{flex:none}.wrap{flex-wrap:wrap}
+#top{position:fixed;left:0;right:0;top:0;padding:calc(8px + env(safe-area-inset-top)) var(--ui-edge) 0;pointer-events:none}
+#top button{pointer-events:auto;text-shadow:var(--ui-halo)}#top .row{pointer-events:auto}
+#say{margin:8px 0 0;font-size:var(--ui-t3);font-weight:600;text-shadow:var(--ui-halo);max-width:34em}
+#say small{display:block;font-size:var(--ui-t2);font-weight:400}
+#panel{position:fixed;left:0;right:0;bottom:0;padding:8px var(--ui-edge) calc(10px + env(safe-area-inset-bottom));background:var(--ui-panel);display:flex;flex-direction:column;gap:8px;max-height:53dvh;box-sizing:border-box}
+#line{display:block;width:100%;height:64px;touch-action:none;flex:none}
+#more{overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:0}
+#more h2,#more p{margin:0}#more h2{font-size:var(--ui-t3);font-weight:600}
+#more p{color:var(--ui-soft)}
+textarea{font:400 16px/1.35 var(--ui-font);color:inherit;background:var(--ui-hush);border:0;border-radius:var(--ui-round);padding:10px;resize:none;-webkit-user-select:text;user-select:text;flex:none;box-sizing:border-box;width:100%}
+textarea::placeholder{color:var(--ui-soft)}
+.note{display:block;width:100%;text-align:left;padding:10px 12px;white-space:normal;line-height:1.35;flex:none}
+.note b{font-weight:600}.note span{color:var(--ui-soft);display:block}.note i{font-style:normal;color:var(--ui-warn)}
+#pad{position:fixed;right:var(--ui-edge);width:54px;height:92px;pointer-events:none}
+body.riding #rides{display:none}body.riding #panel{background:none;pointer-events:none}body.riding #panel button{pointer-events:auto}
+@media (min-width:900px){#panel{right:auto;top:0;width:420px;max-height:none;padding-top:16px}#top{left:420px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="gl" aria-label="The skater. Tap a part of his body to point at it, drag to look around him, pinch or scroll to come closer"></canvas>
+<div id="top"><div class="row" id="rides" role="group" aria-label="Which ride"></div><p id="say" role="status"></p></div>
+<svg id="pad" viewBox="0 0 54 92" aria-hidden="true"><rect x="1" y="1" width="52" height="90" rx="8" fill="rgba(9,15,30,.45)" stroke="rgba(255,255,255,.5)"/><path id="padline" d="M2 64H52" stroke="rgba(255,255,255,.5)"/><path id="trail" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".6"/><circle id="dot" r="6" fill="#fff"/></svg>
+<div id="panel">
+  <div class="row" id="play" role="group" aria-label="Playing"></div>
+  <canvas id="line" tabindex="0" role="slider" aria-label="Time in the ride" aria-valuemin="0"></canvas>
+  <div id="more"></div>
+  <div id="foot" class="row"></div>
+</div>
+<script type="module" src="./page.js"></script>
+</body>
+</html>
