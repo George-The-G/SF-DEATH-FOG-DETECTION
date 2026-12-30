@@ -106,16 +106,18 @@ Trials on random gear, before the new gear physics. 7,200 made-up slides on 300 
 - **Where he falls:** about 9 of 10 falls begin with the board under 20 degrees, mostly swinging over or kicking, where the trained part had no say.
 - **Slip and grip:** a small network sees 91 % of slips and 96 % of grips 0.1 to 0.2 s ahead, with 5 % false alarms. He still tenses his legs only after the grip. Leaning, sinking, twisting or tensing before it prevented no falls, so no score pushes him to do it: bracing is form, and needs a rule or a score of its own.
 
-What went into the game is the smallest part of it (`HOLDS` in `slide_sense.js`): half his say while he swings over from one slide into the next, until the board turns the new way. No new weights. On the gear physics of that day:
+**Tried for the game, and left out:** half his say while he swings over from one slide into the next, until the board turns the new way. No new weights, on the gear physics of that day.
 
-| | before | after |
+| Same rides, before and after | before | after |
 |---|---|---|
-| linked slides through the game's thumb, falls of 18,000 | 142 | 99 |
-| the same, past 95 degrees | 42 | 46 |
-| low slides, falls of 18,000 | 36 | 36 |
-| made-up slides on random and own boards, falls of 16,000 | 2.21 % | 2.02 % |
+| linked slides, the thumb without the page's settings: past catching himself, of 18,000 | 142 | 99 |
+| the author's strokes, the thumb set as on the page, of 10,800 | 70 | 50 |
+| fresh firm linked slides, the thumb set as on the page, of 24,200 | 2,415 | 2,267 |
+| weak swipes (25 to 70 px) after a slide that slide over 20 degrees, of 15,246 | 46.4 % | 48.5 % |
 
-First swipes ride exactly as before. A say there too cut made-up falls further (to 1.8 %), but a stick held for a full circle then ended wrong at 1 to 6 of 33 speeds, and toes and heels differed more.
+- Most of the gain is swipes that failed before and now slide. The same thing breaks weak swipes loose that should not slide. A say in lean and fore and aft only, or at hard kicks only, adds no slides and hardly any gain.
+- At the first swipe too, a stick held for a full circle ended wrong at some speeds, and toes and heels differed more.
+- **So for the next trial:** set the thumb as the page does (follow on, told slide and round), and count weak swipes after a slide as well as first ones. The trials in the table at the top did neither.
 
 ### What decides which version is used
 
