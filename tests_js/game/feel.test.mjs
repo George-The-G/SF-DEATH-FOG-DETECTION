@@ -1,7 +1,7 @@
 /** The fast follow cam and the blur of render/feel.js. Needs three for the camera, like rush.test.mjs. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FAST, FEEL, FEEL_MOST, LIKED, feelOf, nearing, paceAt, steepAt, trouble } from '../../site/v3/game/render/feel.js';
+import { FAST, FEEL, FEEL_MOST, LIKED, feelOf, nearing, paceAt, steepAt, timeOf, trouble } from '../../site/v3/game/render/feel.js';
 import { STATE } from '../../site/v3/game/core/const.js';
 import { createMe } from '../../site/v3/game/open/me.js';
 
@@ -140,4 +140,9 @@ test('the fast view goes down with his head in a tuck and up as he stands, not w
   assert.ok(easy - height((i) => (i < 180 ? stride(i) : { feetOff: false, head: 0.67 })) > 0.25, 'the tuck after pushing');
   assert.equal(height(() => ({ head: 0.67 }), null), height(() => ({}), null));
   assert.equal(height(() => ({ head: 0.67 }), {}, false), height(() => ({}), {}, false), 'with the preview off the head is not asked');
+});
+test('the new camera takes as long over a turn as its timing slider says, and the view with the preview off does not read it', { skip }, () => {
+  assert.ok(timeOf(0) === 0.5 && timeOf(0.5) === 1 && timeOf(1) === 2);
+  const eyeAt = (turnTime, follow = true) => { const camera = new THREE.PerspectiveCamera(60, PHONE, 0.3, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0 }), s = { x: 0, y: 0, z: 0, h: 0, vx: 12, vz: 0, speed: 12, air: 0, state: 0, kind: 'skater', carve: 0.8 }; cam.setFeel({ turnTime }); cam.setFollow(follow); for (let i = 0; i < 60; i++) { s.h += 0.5 / 60; s.vx = Math.cos(s.h) * 12; s.vz = Math.sin(s.h) * 12; s.x += s.vx / 60; s.z += s.vz / 60; cam.update(s, 1 / 60); } camera.updateMatrixWorld(); return Math.atan2(Math.sin(cam.eye - s.h), Math.cos(cam.eye - s.h)); };
+  assert.ok(eyeAt(0.5) > eyeAt(1) + 0.02 && eyeAt(1) > eyeAt(1.5) + 0.02, `${eyeAt(0.5)} ${eyeAt(1)} ${eyeAt(1.5)}`); assert.equal(eyeAt(0, false), eyeAt(1.5, false));
 });
