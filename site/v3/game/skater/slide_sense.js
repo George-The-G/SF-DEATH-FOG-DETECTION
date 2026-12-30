@@ -69,7 +69,7 @@ function think(intent, w, r, b, p, d, lean, rate, on) {
 /** Bracing before the wheels grip again (George, 2026-12-30, after trying it in the playground). A slide that ends shows it: the board comes back, and how fast says how soon the wheels hold (`from`, rad). When that is less than `ahead` ticks off (reckoned from a pace that still grows, so in truth 8 or 9) he sinks (`sink`, share of
     his height) and tenses his legs and waist, takes the push in his knees, holds it for `hold` ticks and stands up again. Before, he rose with his legs at their loosest and tensed only once the push had come.
     Bracing as soon as the player lets go, with the board still going out, spun him round when he let go riding backwards. Holding it longer (9 ticks and slowly up), a second swipe to the same side spun him round 1.5 times as often. Not while the player swings him into the next slide or all the way round. */
-export const BRACE = { on: true, from: 0.26, ahead: 28, hold: 4, sink: 0.4, legs: 0.5, waist: 0.2, quick: 0.5, slow: 0.2 };
+export const BRACE = { on: true, from: 0.26, ahead: 28, hold: 2, sink: 0.4, legs: 0.5, waist: 0.2, quick: 0.5, slow: 0.25 };
 export function brace(o, w, b) {
   const across = Math.abs(b.slide); w.back += (w.was2 - across - w.back) * 0.5; w.was2 = across;
   const other = w.left || w.round || w.far || w.side && b.slide * w.side < 0.02 || b.speed < 3 || across > 2; // he kicks, goes round, or over into the next one
