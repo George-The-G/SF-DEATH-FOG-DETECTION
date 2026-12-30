@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadGround, groundGeometry, footings, readFrom } from './city/ground.js';
 import { createFog } from './fog.js';
-import { GPU, createRenderer } from './gpu/index.js'; // ?gpu=1: WebGPU, off for everyone
+import { GPU, createRenderer, fallBack } from './gpu/index.js'; // WebGPU on beta, where it works (gpu/map.js)
 import { pickCity, placeOf, withOthers } from './city/cities.js'; // the ways to build the city
 import { pickCloud, startCloud } from './clouds/registry.js'; // the ways to draw the volumetric clouds (they fall back to fog.js sheets by themselves)
 import { createStreets } from './city/streets.js';
@@ -137,7 +137,7 @@ const canvas = $('gl');
 const RENDERER = { canvas, antialias: !PERFON, powerPreference: 'high-performance' }, renderer = GPU ? await createRenderer(THREE, RENDERER) : new THREE.WebGLRenderer(RENDERER); // edges are smoothed in an own multisampled target (see aaRender), not by the canvas
 /* a phone short of memory can take the picture away. Often it gives it back; if not, start the page again, which puts the player back on their street */
 function lostForGood() {
-  if (TRAIL.mayReload()) { location.reload(); return; }
+  if (TRAIL.mayReload()) { location.reload(); return; } if (fallBack('the picture was lost again and again')) return;
   uncover(); setStatus('This device keeps losing the picture. Closing other apps or tabs can help.', true); $('retry').textContent = 'Reload'; document.documentElement.classList.add('df-back'); // over the street too
 }
 canvas.addEventListener('webglcontextlost', () => { TRAIL.lost(true); clearTimeout(TRAIL.wait); TRAIL.wait = setTimeout(() => { if (!document.hidden) lostForGood(); else document.addEventListener('visibilitychange', lostForGood, { once: true }); }, 4000); });

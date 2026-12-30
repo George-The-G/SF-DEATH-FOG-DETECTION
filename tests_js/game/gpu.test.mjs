@@ -6,15 +6,34 @@ import { preprocess, parse } from '../../site/v3/gpu/glsl.js';
 import { toWGSL, LOWEST } from '../../site/v3/gpu/wgsl.js';
 import { toGLSL } from '../../site/v3/gpu/fallback.js';
 import { createRoom, createPools, keepShared } from '../../site/v3/gpu/pool.js';
-import { GPU, createRenderer } from '../../site/v3/gpu/index.js';
+import { GPU, createRenderer, fallBack } from '../../site/v3/gpu/index.js';
 import { CHUNKS, LIB } from '../../site/v3/gpu/chunks.js';
 
 const outside = (n, g) => (g && g.kind !== 'const' && g.kind ? { type: g.type, code: `in_${n}` } : n === 'gl_FragColor' ? { type: 'vec4', code: 'colour' } : null);
 const both = (text) => { const tree = () => parse(preprocess(text)); return [toWGSL(tree(), { outside, stage: 'fragment' }), toGLSL(tree(), { outside })]; };
 
-test('without gpu= in the address the page gets the renderer it always had', async () => {
-  class Old { constructor(o) { this.o = o; } } assert.equal(GPU, false); const r = await createRenderer({ WebGLRenderer: Old }, { a: 1 }); assert.ok(r instanceof Old); assert.equal(r.o.a, 1);
-  for (const page of ['index.html', 'game.html']) { const s = readFileSync(new URL(`../../site/v3/${page}`, import.meta.url), 'utf8'), line = s.split('\n').filter((l) => l.includes('gpu/map.js')); assert.equal(line.length, 1); assert.ok(line[0].includes('if (/[?&]gpu=(1|webgl)(&|$)/.test(location.search))')); assert.ok(s.indexOf('gpu/map.js') < s.indexOf('"importmap"'), 'the first map wins'); }
+test('the normal page gets the renderer it always had, and loads only one small file for it', async () => {
+  class Old { constructor(o) { this.o = o; } } assert.equal(GPU, false); const r = await createRenderer({ WebGLRenderer: Old }, { a: 1 }); assert.ok(r instanceof Old); assert.equal(r.o.a, 1); assert.equal(fallBack('x'), false);
+  for (const page of ['index.html', 'game.html']) {
+    const s = readFileSync(new URL(`../../site/v3/${page}`, import.meta.url), 'utf8'), line = s.split('\n').filter((l) => l.includes('gpu/map.js')); assert.equal(line.length, 1); assert.ok(s.indexOf('gpu/map.js') < s.indexOf('"importmap"'), 'the first map wins');
+    const asks = new RegExp(/if \(\/(.*?)\/\.test/.exec(line[0])[1]); for (const [q, on] of [['', 0], ['?track=a', 0], ['?beta=0', 0], ['?gpu=0', 0], ['?beta=1', 1], ['?a=1&beta=1&b', 1], ['?beta', 1], ['?gpu=1', 1], ['?beta=0&gpu=webgl', 1]]) assert.equal(asks.test(q), !!on, `${page}${q}`);
+  }
+});
+test('beta takes WebGPU by itself where the browser has it, a device where it failed not for a week', () => {
+  const code = readFileSync(new URL('../../site/v3/gpu/map.js', import.meta.url), 'utf8');
+  const way = (search, { gpu = {}, failed = null } = {}) => { const made = [], node = () => ({ after(e) { made.push(e); } }), window = {}; new Function('window', 'location', 'navigator', 'localStorage', 'document', code)(window, { search }, { gpu }, { getItem: () => failed }, { currentScript: { src: 'https://x/v3/gpu/map.js?v=1', ...node() }, createElement: node }); assert.equal(made.some((e) => e.type === 'importmap'), !!window.__gpu, 'a new three.js only with a way'); return window.__gpu; };
+  assert.equal(way('?beta=1'), 'auto'); assert.equal(way('?beta=1', { gpu: null }), ''); assert.equal(way('?beta=1', { failed: String(Date.now() - 1000) }), ''); assert.equal(way('?beta=1', { failed: String(Date.now() - 8 * 864e5) }), 'auto');
+  assert.equal(way('?beta=0'), ''); assert.equal(way('?beta=1&gpu=0'), ''); assert.equal(way('?gpu=1'), '1'); assert.equal(way('?gpu=1', { failed: String(Date.now()) }), '1'); assert.equal(way('?beta=1&gpu=webgl'), 'webgl');
+  assert.equal(way('?beta=1&play=clouds'), ''); assert.equal(way('?beta=1&bench=1'), ''); assert.equal(way('?beta=1&bench=ride'), 'auto');
+});
+test('WebGPU that was not asked for and does not start: remembered, and the page starts again', async () => {
+  const had = {}, put = (o) => { for (const k in o) { if (!(k in had)) had[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { value: o[k], configurable: true, writable: true }); } };
+  const kept = new Map(); let loads = 0, to = null; const location = { href: 'https://x/v3/?beta=1', reload: () => loads++, replace: (u) => { to = u; } };
+  try {
+    put({ __gpu: 'auto', location, navigator: { gpu: { requestAdapter: async () => null } }, localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)) }, console: { ...console, warn() {} } });
+    const I = await import('../../site/v3/gpu/index.js?auto'); assert.equal(I.GPU, true); I.createRenderer({}, {}); await new Promise((r) => setTimeout(r, 20)); assert.equal(loads, 1); assert.ok(Date.now() - kept.get('deathfog.nogpu') < 5000);
+    put({ localStorage: { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } } }); assert.equal(I.fallBack('x'), true); assert.deepEqual([loads, to], [1, 'https://x/v3/?beta=1&gpu=0']);
+  } finally { for (const k in had) if (had[k]) Object.defineProperty(globalThis, k, had[k]); else delete globalThis[k]; }
 });
 test('conditions of the preprocessor are worked out, and loops of three.js unrolled', () => {
   const s = preprocess('#define A 2\n#if A > 1 && defined( B )\nyes\n#elif A == 2\nmaybe\n#else\nno\n#endif\n#include <x>', { B: '' }, { x: 'chunk A' }); assert.match(s, /yes/); assert.doesNotMatch(s, /maybe|\bno\b/); assert.match(s, /chunk 2/);
