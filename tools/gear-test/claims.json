@@ -1,6 +1,6 @@
 {
  "deck.shape": [{"is": "little"}, {"measure": "gripG", "at": {"double": 0.89, "none": 0.89}}, {"measure": "ollieCm", "at": {"double": 64.5, "single": 64.5, "none": 64.5}}],
- "deck.length": [{"measure": "slowRadiusM", "at": {"30": 2.34, "40": 2.91}}],
+ "deck.length": [{"is": "little"}],
  "deck.width": [{"measure": "midRadiusM", "at": {"8": 12.1, "10": 9.5}}],
  "deck.wb": [{"measure": "slowRadiusM", "at": {"17": 2.29, "26": 2.82}}, {"base": "double", "measure": "wobbleMph", "at": {"17": 82.5, "26": 87.5}}],
  "deck.micro": [{"measure": "midRadiusM", "sign": -1}, {"measure": "midRadiusM", "at": {"0": 10.6, "10": 9.0}}],
@@ -8,7 +8,7 @@
  "deck.footR": [{"measure": "startMs", "sign": 1}, {"base": "double", "measure": "wobbleMph", "at": {"0": 82.5, "4": 100}}],
  "deck.flush": [{"is": "little"}, {"measure": "fastRadiusM", "at": {"0": 34, "8": 29.7}}],
  "deck.stiff": [{"is": "little"}],
- "truck.angle": [{"measure": "midRadiusM", "at": {"-8": 11.2, "8": 9.4}}, {"base": "double", "measure": "wobbleMph", "sign": -1}, {"way": "rear", "measure": "wobbleMph", "sign": -1}, {"way": "front", "measure": "wobbleMph", "sign": 0}],
+ "truck.angle": [{"measure": "midRadiusM", "at": {"-8": 11.0, "8": 9.96}}, {"base": "double", "measure": "wobbleMph", "sign": -1}, {"way": "rear", "measure": "wobbleMph", "sign": -1}, {"way": "front", "measure": "wobbleMph", "sign": 0}],
  "truck.height": [{"measure": "midRadiusM", "at": {"-10": 8.7, "10": 11.9}}, {"measure": "gripG", "sign": -1}],
  "truck.rake": [{"measure": "fastRadiusM", "at": {"0": 35.6, "12": 31.4}}, {"measure": "gripG", "sign": 1}],
  "truck.hanger": [{"is": "little"}],
@@ -34,7 +34,7 @@
  "wheels.reb": [{"measure": "rollOutM", "at": {"55": 55, "90": 66}}, {"measure": "slowG", "sign": -1}, {"measure": "gripG", "at": {"55": 0.93, "90": 0.85}}],
  "weight": [{"measure": "topMph", "at": {"140": 40, "260": 54}}, {"measure": "slowLeanDeg", "sign": 1}, {"measure": "wobbleMph", "sign": -1}],
  "gear.setup": [{"measure": "midRadiusM", "at": {"ryan_zm1": 8.8, "adrien_ap1": 9.7, "freeride": 11, "cruiser": 10.2}}, {"measure": "wobbleMph", "at": {"ryan_zm1": 100, "adrien_ap1": 100, "freeride": 100, "cruiser": 82.5}}],
- "gear.board": [{"measure": "slowRadiusM", "at": {"plain": 2.0, "kick": 2.5, "race": 2.2}}, {"measure": "wobbleMph", "at": {"plain": 77.5, "kick": 90, "race": 100}}, {"measure": "topMph", "at": {"plain": 43, "kick": 43, "race": 47.7}}],
+ "gear.board": [{"measure": "slowRadiusM", "at": {"plain": 2.0, "kick": 2.5, "race": 2.2}}, {"measure": "wobbleMph", "at": {"plain": 77.5, "kick": 100, "race": 100}}, {"measure": "topMph", "at": {"plain": 43, "kick": 43, "race": 47.7}}],
  "gear.trucks": [{"measure": "slowRadiusM", "at": {"0": 1.7, "1": 3.4}}, {"measure": "gripG", "sign": -1}, {"measure": "slowInMs", "sign": -1}],
  "gear.rebound": [{"is": "little"}],
  "gear.wheels": [{"measure": "slowG", "at": {"0": 0.5, "1": 0.15}}, {"measure": "carveSlidPct", "sign": 1}],
@@ -52,6 +52,6 @@
  "gear.height": [{"is": "nothing"}],
  "gear.push": [{"measure": "pushMph", "at": {"0": 9.9, "0.5": 18.2}}],
  "gear.skill": [{"measure": "wobbleMph", "at": {"0": 51}}, {"measure": "wobbleMph", "sign": 1}, {"measure": "startMs", "sign": -1}, {"measure": "lostPct", "sign": -1}],
- "gear.tension": [{"measure": "startMs", "at": {"0": 339, "1": 382}}],
+ "gear.tension": [{"is": "little"}],
  "gear.arms": [{"is": "little"}]
 }

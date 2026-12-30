@@ -322,8 +322,9 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
 
     // board: the feet are placed on it, so it takes no part in the hang
     // p.tilt (the new skater): how far the trucks let the deck lean for the turn it makes. The wheels stay flat on the road, and their axles turn into it
-    const roll = bailing ? 0 : (p.tilt || 0) * Math.cos(turnedBy); if (roll) { local.compose(pos.set(s[4], s[5], s[6]), q.setFromEuler(e.set(s[3], -s[2], s[1], 'YZX')), scl.set(1, 1, 1)); level.multiplyMatrices(root, local); }
-    local.compose(pos.set(s[4], s[5] + TILT_LIFT * Math.abs(Math.sin(roll)), s[6]), q.setFromEuler(e.set(s[3] + (bailing ? 0 : 0.22 * lean * Math.cos(turnedBy)) + roll, -s[2], s[1], 'YZX')), scl.set(1, 1, 1));
+    // The realistic skater's simulation (p.bio) works the deck out by itself, to the right of its nose, in slides and in switch too: it is drawn as it is, and his body's lean adds nothing. Off the wheels (no p.bio) it is still his board, hence mem.real
+    if (p.bio) mem.real = true; const real = !!mem.real, roll = bailing ? 0 : real ? p.tilt || 0 : (p.tilt || 0) * Math.cos(turnedBy); if (roll) { local.compose(pos.set(s[4], s[5], s[6]), q.setFromEuler(e.set(s[3], -s[2], s[1], 'YZX')), scl.set(1, 1, 1)); level.multiplyMatrices(root, local); }
+    local.compose(pos.set(s[4], s[5] + TILT_LIFT * Math.abs(Math.sin(roll)), s[6]), q.setFromEuler(e.set(s[3] + (bailing || real ? 0 : 0.22 * lean * Math.cos(turnedBy)) + roll, -s[2], s[1], 'YZX')), scl.set(1, 1, 1));
     board.multiplyMatrices(root, local); steered = roll;
     if (!wk && !p.bare) drawBoard(mem, p, plain);
 
@@ -384,7 +385,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   /* the board, from `board` in the scene */
   function drawBoard(mem, p, plain) {
     const under = steered ? level : board, turned = Math.atan(Math.sin(steered)); steered = 0;
-    mem.boardAt.copy(board); if (plain) return; const deck = p.deck ?? 0xefe6cf; if (mem.kit) { own1.board(mem.kit, board, under, turned, deck); return; }
+    mem.boardAt.copy(board); if (plain) return; const deck = p.deck ?? 0xefe6cf; if (mem.kit) { own1.board(mem.kit, board, under, turned, deck, mem.real); return; }
     box(P.deck, board, 0, 0, 0, 0.66, 0.03, 0.23, deck);
     box(P.grip, board, 0, 0.019, 0, 0.65, 0.008, 0.21, 0x20242c);
     for (const sx of [-1, 1]) {

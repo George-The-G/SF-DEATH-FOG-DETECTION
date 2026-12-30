@@ -12,7 +12,7 @@ export const SKELETON = {
   notice: [0.13, -0.07], // s until he has got used to another push from the road: no skill, and how much sooner with full skill [ASSUMED]
   most: { hips: 1.8, waist: 2.2, fold: 3.6, side: 2.6, lift: 0.8, swing: 0.7, bend: 0.55, knee: 1.4 }, // Nm for each kg of him, strength 1
   least: 0.45, // but never slower than this share
-  damp: 1.05, // how his joints settle: 1 comes to rest without swinging past, less swings past. Times his style (p.damp)
+  damp: 1.3, // how his joints settle: 1 comes to rest without swinging past, less swings past. Times his style (p.damp)
   loose: 0.35, // share of a knock from the road his relaxed knees and hips leave for the rest of him to feel [ASSUMED]
   neck: [14, 0.1, 22], // his neck is firm: his head goes with his chest and only the quick jolts stay behind. 1/s, how quickly his head comes along; rad it can make up for; 1/s, how quick the neck is. Loose (0.32) it held his head in one place, and that rocked it from side to side
   eyes: [9, 0.5], // what a person does hold still is not where his head is but which way up: 1/s, how quickly it goes over with him, and the share of his lean to the side his eyes take back out of it
@@ -48,7 +48,7 @@ export function createSkeleton(build, j, neck) {
         damp, tense: his style, and how far his legs, waist and arms are braced (+) or loose (-) around it just now (TENSE in skater/biomech.js).
         arms: where the simulation has his arms (6 numbers) with own[side]: how much each goes by it; they swing as they do, and the rest of him feels it. */
     step(x, v, goal, rate, dt, { push, arms, own, skill = 0.55, strength = 1, damp = 1, tense = EASY, still = false }) {
-      if (!(dt > 0)) return; for (let l = 0; l < 3; l++) braceAt(grip[l], styleOn(l, damp), tense[l] || 0); const know = SKELETON.expects[0] + SKELETON.expects[1] * skill, slow = 1 - Math.exp(-dt / (SKELETON.notice[0] + SKELETON.notice[1] * skill)), rest = still || !seen;
+      if (!(dt > 0)) return; for (let l = 0; l < 3; l++) braceAt(grip[l], styleOn(l, damp, true), tense[l] || 0); const know = SKELETON.expects[0] + SKELETON.expects[1] * skill, slow = 1 - Math.exp(-dt / (SKELETON.notice[0] + SKELETON.notice[1] * skill)), rest = still || !seen;
       for (let n = 0; n < 3; n++) { if (rest) usual[n] = push[n]; gust[n] = clamp(push[n] - usual[n], -9, 9) * SKELETON.loose * grip[0][0]; usual[n] += (push[n] - usual[n]) * slow; }
       weigh(x); q.fill(0);
       for (let k = 0; k < N; k++) for (let n = 0; n < 3; n++) q[k] -= Jc[n * N + k] * gust[n]; // the road pushes at his hips; his weight stays behind

@@ -85,18 +85,18 @@ export function wearOf(g) {
 export const DRAWN = { ryan_zm1: 'race', adrien_ap1: 'race', freeride: 'kick', cruiser: 'plain' };
 /** And for each shape of deck in the workshop. */
 export const DRAWN_AS = { none: 'race', single: 'kick', double: 'plain' };
-/** A board from the workshop for the drawing (render/kit.js), in metres: deck, where the axles are from its middle, wheels, half the track, and how much each axle steers beside the other. */
+/** A board from the workshop for the drawing (render/kit.js), in metres: deck, where the axles are from its middle, wheels, half the track, and tan of each truck's angle: how much its axle steers for a lean. */
 export function builtOf(b, lb) {
-  const { hw } = facts(b, lb), most = Math.max(hw.front.tanTheta, hw.rear.tanTheta), end = (t, x) => ({ x, half: t.trackWidth / 2, steer: t.tanTheta / most });
+  const { hw } = facts(b, lb), end = (t, x) => ({ x, half: t.trackWidth / 2, steer: t.tanTheta });
   return { long: b.length * 0.0254, wide: b.width * 0.0254, front: end(hw.front, hw.lf), rear: end(hw.rear, hw.lr), wheel: [hw.wheel.diameter, hw.wheel.patch] };
 }
 /** Which real board he rides (PRESETS in skater/hardware.js), null for his own. Only with sim2. */
 export const setupOf = (g) => ({ preset: g.setup === 'own' ? null : g.setup });
 const pushMph = (g) => 10 + 20 * g.push;
 /** For the ride: numbers on body.s. Strength is a factor, 1 in the middle, and from half to twice that (opt.body in skater/slide.js). */
-export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength, pushTop: pushMph(g) * 0.44704, skill: g.skill, arms: g.arms, damp: 0.6 * 4.34 ** g.tension /* 1.25 in the middle; at 1 the controller learned to ride */ });
+export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength, pushTop: pushMph(g) * 0.44704, skill: g.skill, arms: g.arms, damp: g.tension < 0.5 ? 0.6 + 0.8 * g.tension : 2.6 ** (2 * g.tension - 1) }); // 1 in the middle: the body the controller learned to ride
 /** With others everyone rides the same board (or the ready-made or own one they picked, which is handed in with the run), as strong as the next and in the same clothes, so that the relay can ride a run again: app.js and server/relay/check.mjs set it. */
-export const TOGETHER = Object.freeze({ slick: 0.4, strength: 1, trucks: 0.3, rebound: 0.5, ride: 0, pushTop: rideOf(FRESH).pushTop, skill: rideOf(FRESH).skill, arms: rideOf(FRESH).arms, damp: 1.25 }); // damp is written out: a power can differ in its last digit from browser to browser. Everything of rideOf but the stance: what is left out keeps the value from before he went online, and the check refuses his run
+export const TOGETHER = Object.freeze({ slick: 0.4, strength: 1, trucks: 0.3, rebound: 0.5, ride: 0, pushTop: rideOf(FRESH).pushTop, skill: rideOf(FRESH).skill, arms: rideOf(FRESH).arms, damp: 1 }); // everything of rideOf but the stance: what is left out keeps the value from before he went online, and the check refuses his run
 const HW_BY_BOARD = { plain: PRESETS.cruiser, kick: PRESETS.freeride, race: PRESETS.ryan_zm1 };
 /** Map simple Board tab selections & sliders cleanly onto a full physical HardwareSpec for sim2.js (real gear presets supported via g.realPreset). */
 export function hardwareForGear(g, wheelSlick = null) {

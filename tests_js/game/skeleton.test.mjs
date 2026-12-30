@@ -60,5 +60,5 @@ test('connected: rolling low his back knee stays in over the board, leaning on h
 }));
 
 test('Tension: loosened, his back keeps more hold than his arms; at 1 nothing changes', () => {
-  for (const limb of [0, 1, 2]) assert.equal(styleOn(limb, 1), 1); const [legs, back, arms] = [0, 1, 2].map((l) => styleOn(l, 0.6)); assert.ok(back > legs && legs > arms && arms > 0.7, `${legs} ${back} ${arms}`); assert.ok([0, 1, 2].every((l) => styleOn(l, 2.6) > 1.7));
+  for (const limb of [0, 1, 2]) assert.equal(styleOn(limb, 1), 1); const [legs, back, arms] = [0, 1, 2].map((l) => styleOn(l, 0.6)); assert.ok(back > legs && legs > arms && arms > 0.7, `${legs} ${back} ${arms}`); assert.ok([0, 1, 2].every((l) => styleOn(l, 2.6, true) > 2.5) && styleOn(1, 2.6) < 1.3, 'locked in he is drawn firm all over, and his back can still throw a flick');
 });
