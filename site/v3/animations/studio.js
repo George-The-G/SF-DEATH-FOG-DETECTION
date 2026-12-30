@@ -43,7 +43,7 @@ document.body.append(missBanner);
 // ------------------------------------------------------------------ state
 const state = {
   cmp: 'both',         // both | overlay | classic | frames
-  tab: 'gear',         // gear | rough | moves | clips | poses | physics | journal. The one that waits for George's word comes first
+  tab: 'gear',         // grip | gear | rough | moves | clips | poses | physics | journal. The one that waits for George's word comes first
   moveFilter: 'all',   // all | missing | partial | beta | live
   clipId: 'ollie',
   selectedMoveId: null,
@@ -333,7 +333,7 @@ function drawOverlay(ov, w, badSet, isGhost, pushTrail) {
 // ------------------------------------------------------------------ UI rendering
 const roughUi = createRoughUi({ THREE, scene, R: rough, el, again: () => { state.t = 0; state.playing = true; $('playBtn').textContent = 'Pause'; resetRigs(); updateTitle(); } });
 const selectedMoveObj = () => EXPECTED_MOVES.find((m) => m.id === state.selectedMoveId) || null;
-const roughTab = () => { rough.active = state.tab === 'rough' || state.tab === 'gear'; if (rough.active) rough.show(state.tab === 'gear' ? 'gear' : 'wheels'); roughUi.show(); };
+const roughTab = () => { rough.active = state.tab === 'rough' || state.tab === 'gear' || state.tab === 'grip'; if (rough.active) rough.show(state.tab === 'rough' ? 'wheels' : state.tab); roughUi.show(); };
 const currentDur = () => rough.active ? (rough.set.ride === 'steer' ? 600 : SECONDS) : simLab.lab.active ? simLab.duration() : state.sandbox ? 6 : (CLIP_BY_ID[state.clipId]?.duration || 3);
 
 function renderLeft() {
@@ -659,7 +659,7 @@ function updateMetrics(mA, mB, isBail) {
 }
 
 function updateTitle() {
-  if (rough.active) { const part = PARTS[rough.set.part], old = rough.set.against === 'before'; $('nowTitle').textContent = part.title; $('togL').textContent = part.drawer; $('lblA').textContent = old ? 'Old ride' : part.stock; $('lblB').textContent = old ? 'New ride' : part.yours; missBanner.classList.remove('show'); return; }
+  if (rough.active) { const part = PARTS[rough.set.part], old = rough.set.against === 'before'; $('nowTitle').textContent = part.title; $('togL').textContent = part.drawer; $('lblA').textContent = old && !part.rides ? 'Old ride' : part.stock; $('lblB').textContent = old && !part.rides ? 'New ride' : part.yours; missBanner.classList.remove('show'); return; }
   if (simLab.lab.active) {
     $('nowTitle').textContent = simLab.lab.mode === 'replay' ? 'Metcalf Rd · Ryan 8630e531 (Open-Loop Sim2)' : `Physics Lab · ${simLab.hw.name}`;
     $('lblA').textContent = simLab.lab.mode === 'replay' ? 'Ryan Real IMU (raw yaw/tilt)' : 'Legacy Rig (comparison)';

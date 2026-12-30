@@ -70,5 +70,14 @@
   "covers": "How the skater's clothes move in wind, at speed and in a storm",
   "paths": ["site/v3/game/render/cloth.js","site/v3/game/render/garments.js"],
   "build": {"page":"spikes/playgrounds/clothes/index.html"}
+ },
+ {
+  "id": "form",
+  "name": "Skater form check",
+  "covers": "The skater's form: George marks a body part and a stretch of a ride and says what is off",
+  "paths": ["site/v3/game/render/pose.js","site/v3/game/render/skeleton.js","site/v3/game/render/human.js","site/v3/game/skater/biomech.js","site/v3/game/skater/slide_sense.js","site/v3/game/skater/sim2.js","spikes/playgrounds/form/"],
+  "build": {"page":"spikes/playgrounds/form/index.html"},
+  "note": "Beta's realistic skater. George's notes are in the page's database; read them with `tools/play/form.mjs`. Build it from your branch to show him then and now.",
+  "link": "https://claude.ai/artifact/FuyRVT71yg6qHua1AyA41x"
  }
 ]

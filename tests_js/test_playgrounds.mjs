@@ -53,3 +53,19 @@ test('a ride comes out of its file as it went in', { skip }, () => {
   const clip = { a: Float32Array.of(1.5, -2), b: [new Uint8Array([1, 2, 255])], n: null }; assert.deepEqual(unpack(pack(clip)), clip);
   assert.equal(new URLSearchParams(rideAddress({ track: 't', route: 'r', file: 'f.json' })).get('ride'), 'f.json');
 });
+
+test('form check: a ride is the same each time, its film comes back from a note, and shows what was seen whatever the pose does today', { skip }, async () => {
+  const { shoot, rideOf, unpacked, joints, look, between } = await import('../spikes/playgrounds/form/ride.js'), { make, compare, documents, rideFrom } = await import('../tools/play/form.mjs'), { measure, SAY, PARTS } = await import('../spikes/playgrounds/form/body.js');
+  const a = shoot(rideOf('carves')), q = make('carves', 120, 180, ['shoulders'], ['Too tilted']), b = shoot(rideFrom(JSON.parse(JSON.stringify(q.film)))); assert.deepEqual(b.frames, a.frames);
+  const kept = unpacked(q.film.kept); assert.equal(kept.frames.length, 31); kept.frames.forEach((f, i) => f.forEach((v, k) => assert.ok(Math.abs(v - a.frames[120 + 2 * i][k]) < 1e-3)));
+  { const { packed } = await import('../spikes/playgrounds/form/ride.js'), long = { points: a.ride.points, kept: packed(Array.from({ length: 1200 }, (_, i) => a.frames[i % a.frames.length]), 0, 1199) }, back = unpacked(long.kept); assert.equal(back.every, 4); assert.equal(back.frames.length, 300); assert.ok(JSON.stringify(long).length < 180 * 1024, 'twenty seconds marked end to end fit in a note, with room for a quick thumb'); }
+  const mem = { j: new Float32Array(51) }; look(kept.frames[3]).body(mem); assert.deepEqual(mem.j, joints(kept.frames[3]).slice()); const mid = between(a.frames[10], a.frames[11], 0.5); assert.ok(Math.abs(mid[0] - (a.frames[10][0] + a.frames[11][0]) / 2) < 1e-5);
+  const c = compare(q.note, q.film).shoulders; for (const k in c.now) c.now[k].forEach((v, i) => assert.ok(Math.abs(v - c.then[k][i]) <= 1, k)); assert.ok(JSON.stringify(q.film).length < 256 * 1024); for (const p in PARTS) assert.match(SAY[p](measure(a.frames[60])), /\w/);
+  assert.deepEqual(documents(`x\n{"id":"n1","data":{"v":1}}\n</x>`), [{ id: 'n1', v: 1 }]);
+});
+
+test('form check: shoulders square to the road read 0, turned right +, and the lower side is named', { skip }, async () => {
+  const { shoot, rideOf, joints, get } = await import('../spikes/playgrounds/form/ride.js'), { measure } = await import('../spikes/playgrounds/form/body.js'), f = shoot({ ...rideOf('tuck'), seconds: 0.1 }).frames[2].slice(), j = joints(f), a = get(f, 'yaw');
+  const put = (turn, down) => { const w = turn + Math.PI / 2 - a; for (const [i, k] of [[4, 1], [5, -1]]) { j[i * 3] = Math.cos(w) * 0.19 * k; j[i * 3 + 1] = 1 - down * k; j[i * 3 + 2] = Math.sin(w) * 0.19 * k; } return measure(f).shoulders; };
+  assert.equal(Math.abs(put(0, 0).turned), 0); assert.equal(put(0.5, 0).turned, 29); assert.ok(put(0, 0.05).frontLower > 10);
+});
