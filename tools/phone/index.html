@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone speed tests</title>
+<meta name="claude:search" content="A page to leave open on a phone. It rides through a skateboarding game by itself, times every picture and sends the results back, one test after another, with rests in between. A performance test bench.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>
+html,body{margin:0;height:100%;background:#000;color:#8d97ad;font:500 17px/1.45 system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000}
+main{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));transition:transform 2s}
+h1{margin:0;font-size:32px;line-height:1.1;color:#dfe6f7}
+p{margin:0;max-width:34em}
+button{align-self:flex-start;min-height:56px;padding:0 28px;border:0;border-radius:28px;background:#ffd23f;color:#111;font:700 19px system-ui,sans-serif}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+button[hidden],#note[hidden]{display:none}
+#note{color:#ffb39a}
+@media (prefers-reduced-motion:reduce){main{transition:none}}
+</style>
+</head>
+<body>
+<main id="panel">
+<h1 id="head">Phone speed tests</h1>
+<p id="say" role="status">Set Auto-Lock to Never, turn Low Power Mode off, plug the phone in and keep it upright. Then press Start once and leave it.</p>
+<p id="note" hidden></p>
+<button type="button" id="start">Start</button>
+</main>
+<script type="module" src="bench.js"></script>
+</body>
+</html>
