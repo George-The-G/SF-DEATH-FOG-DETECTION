@@ -6,13 +6,15 @@
 import { TICK_HZ } from './const.js';
 import { SELF, putSelf, readSelf } from './clip.js';
 
-export const PAST = Object.freeze({ seconds: 20, least: 0.5 }); // how far back one can go, and the least there must be to go back to (s)
+export const PAST = Object.freeze({ seconds: 20, least: 0.5, most: 60 }); // how far back one can go unless createPast is told otherwise (?rewind=30 in the address), the least there must be to go back to, and the most that is kept (s)
 export const GRID = 6, WHOLE = 2 * TICK_HZ;                      // ticks between moments that can be chosen; ticks between whole states (about 2 ms and 0.4 MB each on a computer)
-const KEEP = PAST.seconds * TICK_HZ, ROOM = KEEP + 2 * WHOLE, W = SELF.length, IDLE = -1;
+const W = SELF.length, IDLE = -1;
 
+const sq = (v) => v * v;
 const copy = (i) => ({ steer: i.steer, thr: i.thr, btn: i.btn, ...(i.intent ? { intent: { ...i.intent } } : {}) });
 
-export function createPast() {
+export function createPast(seconds = PAST.seconds) {
+  const KEEP = Math.max(2, Math.min(PAST.most, Math.round(seconds) || PAST.seconds)) * TICK_HZ, ROOM = KEEP + 2 * WHOLE;
   const me = new Float32Array(ROOM * W), inputs = new Array(ROOM).fill(null), at = (row) => row % ROOM;
   let figure = null, wide = 0, game = null, first = 0, next = 0, states = [], tick = IDLE, fresh = true, along = new Float64Array(ROOM); // rows first..next - 1 are kept; states: { row, whole, o }, the state right after that row; along: metres ridden
   const clear = () => { first = next; states = []; game = null; tick = IDLE; fresh = true; };
@@ -23,7 +25,7 @@ export function createPast() {
       if (!riding) { if (game) clear(); return; }
       if (g !== game || far !== wide || (!online && g.tick !== tick + 1)) { clear(); game = g; if (far !== wide) { wide = far; figure = new Float32Array(ROOM * wide); } }
       tick = g.tick; const row = next++, k = at(row), last = row > first ? at(row - 1) * W : -1; putSelf(s, me, k * W); if (wide) figure.set(s.figure, k * wide); inputs[k] = copy(input);
-      const d = last < 0 ? 0 : Math.hypot(me[k * W + 1] - me[last + 1], me[k * W + 3] - me[last + 3]); along[k] = last < 0 ? 0 : along[at(row - 1)] + (d < 5 ? d : 0); // x and z are 1 and 3 in SELF
+      const d = last < 0 ? 0 : Math.sqrt(sq(me[k * W + 1] - me[last + 1]) + sq(me[k * W + 3] - me[last + 3])); along[k] = last < 0 ? 0 : along[at(row - 1)] + (d < 5 ? d : 0); // x and z are 1 and 3 in SELF
       if (online ? fresh || row % GRID === 0 : fresh || row - states[states.length - 1].row >= WHOLE) states.push(online ? { row, o: g.mode.save() } : { row, whole: true, o: g.save() }); fresh = false;
       while (next - first > KEEP && states.length > 1 && (next - states[1].row >= KEEP || next - first >= ROOM)) { states.shift(); first = states[0].row; }
     },

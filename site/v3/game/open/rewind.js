@@ -13,8 +13,8 @@ const PX = 70, NEAR = 56;                      // pixels dragged for a second; h
 const FLY = [0.55, 0.06, 1.5], SLOW = [0.2, 1.1]; // seconds the way back takes, and more for each second gone back, and at most; how slowly time starts again, and for how long
 const HINT = 'Drag along your way, or tap yourself';
 
-export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, dress, doc, root, win, go, storage = null }) {
-  const past = createPast(), echoes = createEchoes({ THREE, scene, groundAt, dress }), cam = createTimeCam({ THREE, camera, groundAt, roofAt }), here = {}, a = {}, b = {}, v = new THREE.Vector3(), w = new THREE.Vector3();
+export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, dress, doc, root, win, go, seconds, storage = null }) {
+  const past = createPast(seconds), echoes = createEchoes({ THREE, scene, groundAt, dress }), cam = createTimeCam({ THREE, camera, groundAt, roofAt }), here = {}, a = {}, b = {}, v = new THREE.Vector3(), w = new THREE.Vector3();
   let stage = '', sel = 0, at = 0, t = 0, to = 0, from = 0, long = 1, froze = 0, slow = 9, fade = 1, gap = 0.95, padWas = null, used = false; try { used = !!storage?.getItem('deathfog.rewound'); } catch { /* blocked */ }
   const clampSel = (r) => Math.max(past.first, Math.min(past.last, r)), ago = () => (past.last - sel) / TICK_HZ;
   const move = (seconds) => { if (stage !== 'pick') return; sel = clampSel(sel + seconds * TICK_HZ); if (seconds < -0.2 || Math.abs(past.last - sel) > 30) view.hint(''); };

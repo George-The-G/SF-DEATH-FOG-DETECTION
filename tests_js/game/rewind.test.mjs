@@ -62,3 +62,8 @@ test('a saved ride has the best take, and every try with the way back between th
   every.a = 10; every.b = 500; const kept = closeRide(every); assert.equal(kept.n, 1450); assert.deepEqual([kept.a, kept.b], [0, 1449]); assert.deepEqual([openRide(kept, true).a, openRide(kept, true).b], [10, 500]); assert.equal(openRide(kept).b, 1449); assert.equal(kept.me, undefined);
 });
 test('a ride without going back is stored as before', () => { const { s, g } = pretend(), reel = createRideReel(); for (let k = 0; k < 900; k++) { g.tick++; s.x += 0.1; reel.tick(g, true); } const c = reel.take(); assert.equal(c.back, undefined); assert.equal(openRide(c).n, 900); assert.equal(closeRide(openRide(c)).cuts, undefined); });
+
+test('how far back is a setting', async () => {
+  const g = await fresh(RUN), past = createPast(5), long = createPast(1000); for (let t = 0; t < 900; t++) { const i = thumb(t); g.step(i); g.takeEvents(); past.tick(g, i, true); long.tick(g, i, true); }
+  const kept = past.last - past.first; assert.ok(kept >= 5 * 60 - 1 && kept <= 5 * 60 + 240, `${kept} ticks`); assert.equal(long.last - long.first, 899);
+});
