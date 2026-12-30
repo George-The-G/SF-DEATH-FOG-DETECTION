@@ -73,6 +73,7 @@ class TestStamp(unittest.TestCase):
         self.assertIn("new URL(me.src).search", self.read("gpu/map.js"))      # three.js gets the version map.js came with
         code = json.loads(self.read("game/tracks/files.json"))["code"]
         self.assertEqual([c for c in code if c.startswith("gpu/")], ["gpu/index.js?v=" + v1])
+        self.assertIn(r"if (!window.__gpu || !/\/three@/.test(u))", self.read("game.html"))      # a page with WebGPU has a three.js of its own
         with open(os.path.join(self.v3, "gpu", "wgsl.js"), "a", encoding="utf-8") as f:
             f.write("\n// changed\n")
         self.assertNotEqual(stamp_version.stamp(self.v3), v1)
