@@ -304,6 +304,7 @@ export function mountBoard(spec) {
     id: spec.id || 'custom',
     name: spec.name || 'Custom Board',
     riderMassRef,
+    feet: spec.feet || null, // where he stands: { half, mid }, see workshop.js; null: in the usual place
     spec,
     deck: { ...deck, deckHeight, deckPitchStatic, torsionStiff: deck.torsionStiff ?? 800 },
     front,

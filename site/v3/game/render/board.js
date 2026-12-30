@@ -5,7 +5,7 @@
    b.hit(ray) is the part a ray meets, { part, end }.
    b.group: nose to +x, up +y, metres, 0 at the middle of the deck. b.end(e): how far ahead the axle of the 'front' or 'rear' truck is. Drawing only. */
 import { truckPoints } from '../skater/truck_points.js';
-import { EIGHTH, PAST_BOLT, TIP, beyond, facts, plateOf, weightsOf } from '../skater/workshop.js';
+import { EIGHTH, PAST_BOLT, TIP, beyond, facts, footIn, plateOf, weightsOf } from '../skater/workshop.js';
 
 const MM = 0.001, BOLTS = [0, 54], STEP = 22, GRIP = 0x20242c, STEEL = 0xb9c0c9, DARK = 0x15181e, CORE = 0x2b3038;
 /* a ring of rubber: how wide it is at the end by the hanger, in the middle and at the washer */
@@ -140,7 +140,7 @@ export function createBoard(THREE) {
       case 'rocker': return { ...one([0, 7, W + 14], [0, 7 + sag({ ...b, micro: 0 }, inner, 0), W + 14]), dashes: [[[-inner, 7, W + 14], [inner, 7, W + 14]]] };
       case 'micro': return one([inner - STEP, 7 - b.micro, W + 12], [inner - STEP, 7, W + 12], [[[inner - STEP - 40, 7 - b.micro, W + 12], [inner - STEP, 7 - b.micro, W + 12]], [[inner - STEP, 7, W + 12], [inner - STEP + 40, 7, W + 12]]]);
       case 'flush': return one(P(-14, b.flush), P(-14, 0));
-      case 'footF': case 'footR': { const at1 = { front: bolt('front') - b.footF * 25.4, rear: -bolt('rear') + b.footR * 25.4 }, sole = (e) => { const r = (e === 'front' ? 50 : 88) * (Math.PI / 180), c = Math.cos(r), q = Math.sin(r); return SOLE.map(([p, n]) => [at1[e] + p * q + n * c, sag(b, inner, at1[e]) + top, stance * (n * q - p * c)]); }, e = key === 'footF' ? 'front' : 'rear', from = e === 'front' ? bolt('front') : -bolt('rear'); return { lines: [[[from, top, 0], [at1[e], top, 0]], sole(e)], dashes: [sole(e === 'front' ? 'rear' : 'front')], at: [at1[e], top, 0] }; }
+      case 'footF': case 'footR': { const at1 = { front: bolt('front') - footIn(b)[0] * 25.4, rear: -bolt('rear') + footIn(b)[1] * 25.4 }, sole = (e) => { const r = (e === 'front' ? 50 : 88) * (Math.PI / 180), c = Math.cos(r), q = Math.sin(r); return SOLE.map(([p, n]) => [at1[e] + p * q + n * c, sag(b, inner, at1[e]) + top, stance * (n * q - p * c)]); }, e = key === 'footF' ? 'front' : 'rear', from = e === 'front' ? bolt('front') : -bolt('rear'); return { lines: [[[from, top, 0], [at1[e], top, 0]], sole(e)], dashes: [sole(e === 'front' ? 'rear' : 'front')], at: [at1[e], top, 0] }; }
       case 'riser': return pad ? one(P(74, 0), P(74, pad)) : { lines: [], at: P(74, 4) };
       case 'angle': { const n = 46, arc = Array.from({ length: 13 }, (_, i) => P(cup[0] - n * Math.cos((a * i) / 12), cup[1] + n * Math.sin((a * i) / 12))); return { lines: [[P(...cup), P(cup[0] - 62, cup[1])], arc], dashes: [line], at: arc[6] }; }
       case 'height': return one(P(axle[0], pad), P(...axle));

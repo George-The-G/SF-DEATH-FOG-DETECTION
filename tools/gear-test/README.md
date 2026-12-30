@@ -52,3 +52,15 @@ Used for the `!` marks. Makers and riders, no measurements:
 
 ## Files
 `settings.mjs` what is turned and how far · `site/v3/game/open/rides.js` the rides and measures (the Board tab runs some of them too) · `judge.mjs` verdicts and claims · `claims.json` the numbers behind each text · `gear.mjs` the command
+
+## Where he stands
+
+Measured 2026-12-29 on own boards, with the skater trained with many foot places. Made-up slides with the hand down, 1,500 for each place, share in which he was far off balance for a fifth of a second. Middle: how far ahead of the middle between the trucks he stands, both feet 26 cm from there.
+
+| Board, rider | 2 cm back | usual | 2 cm forward | 4 cm | 5.5 cm |
+|---|---|---|---|---|---|
+| No kick, 200 lb | 3.6 % | 5.3 | 6.9 | 10.4 | 12.9 |
+| Single kick, 200 lb | 2.9 | 3.5 | 4.8 | 4.9 | 6.5 |
+| Double kick, 260 lb | 1.5 | 3.2 | 4.7 | 7.3 | 9.9 |
+
+So the page warns from 3.5 cm forward. How wide he stands made no difference beyond chance. A new board's own places (2 in behind the front bolts, 1 in ahead of the back ones) come out no worse than the usual ones: 4.4, 2.8 and 2.0 % in 1,200 slides each. The gear test itself has too few slides to see this; it covers where a double kick begins to wobble.

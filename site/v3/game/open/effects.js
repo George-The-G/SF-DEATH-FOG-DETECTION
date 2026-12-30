@@ -8,6 +8,8 @@ export const EFFECTS = {
   'deck.width': 'Wider turns tighter for the same lean: begun at 18 mph, 12 m on an 8 in deck, 9.5 m on a 10 in one.',
   'deck.wb': 'Longer turns wider when slow, 2.8 m at 26 in and 2.3 m at 17 in. A double kick wobbles from 88 mph then, not 83.',
   'deck.micro': 'A deeper drop turns tighter: begun at 18 mph, 10.6 m at 0, 9 m at 10 mm. It eases into the turn a little later.',
+  'deck.footF': 'Further back, a double kick wobbles sooner: from 80 mph at 4 in, 90 at 0. Turns hardly change.',
+  'deck.footR': 'Further ahead, slides start a little later. A double kick is calm up to 100 mph at 4 in, and wobbles from 83 at 0.',
   'deck.flush': 'Too little to feel up to 5 mm. At 8 mm a turn begun at 31 mph is 30 m instead of 34 m.',
   'deck.stiff': 'Hardly changes the ride.',
   'truck.angle': '16° more turns tighter, 9.4 m instead of 11.2 m if begun at 18 mph, but double kicks wobble sooner, mostly from the back truck.',
@@ -53,7 +55,7 @@ export const EFFECTS = {
   'gear.strength': 'Stronger pushes harder: 18.5 mph after 4 s, against 16.7. Your slides also start sooner.',
   'gear.height': 'The ride stays the same.',
   'gear.push': 'Raises your pace at once: 4 s of pushing give 10 mph at the low end, 18 in the middle.',
-  'gear.skill': 'More makes riding easier: slides start sooner and you lose balance less. A new rider wobbles from about 53 mph.',
+  'gear.skill': 'More makes riding easier: slides start sooner and you lose balance less. A new rider wobbles from about 51 mph.',
   'gear.tension': 'Loose slides start sooner, after 0.31 s against 0.38. Locked in, your hands move less and 1 swipe in 7 does not slide.',
   'gear.arms': 'Too little to feel in the ride.',
 };

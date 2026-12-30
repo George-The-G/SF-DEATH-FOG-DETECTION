@@ -51,7 +51,7 @@ JSON text, except poses, snapshots and finished runs.
 | `cars` cars, floor (levels only) | `ev` of type `CARS` to everyone, when that changes anything |
 | `ping` | `pong` with the tick |
 | `ev` type, payload | `ev` to everyone, with `seq`, `tick` and `from` |
-| pose, 24 bytes (180 with the new skater, whose feet, hands, joints and board go along) at 10 Hz, or 2 Hz with nobody within 200 m | batches: the nearest 20 players at 10 Hz, the rest at 2 Hz |
+| pose, 24 bytes (184 with the new skater, whose feet, hands, joints and board go along) at 10 Hz, or 2 Hz with nobody within 200 m | batches: the nearest 20 players at 10 Hz, the rest at 2 Hz |
 | `sync` | snapshot of traffic and NPCs up to 2 s old, plus the events since |
 | `hash` every 10 s | nothing, or `resync` when it differs |
 | `run_start`, then the run with its inputs | `run`: confirmed, to everyone; not confirmed, to the sender only |

@@ -20,7 +20,7 @@ import { specOf, packOwn, unpack, PACKED } from './workshop.js';
 import { freshWish, goRound } from './slide_sense.js';
 import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
-import { MORE, dress as putOn, blend, packPhysics } from './player.js';
+import { MORE, dress as putOn, blend, packPhysics, packStand } from './player.js';
 
 export { MORE, blend };
 
@@ -240,15 +240,16 @@ export function createBody(world, kind = 'skater') {
     s.popped = air && m.popped; s.letGo = false; s.boosting = s.burst > 0; s.safeT = m.safe; s.downT = 0; s.next = null; s.btn = m.btn; s.mongo = m.foot ? m.mongo : 0;
     s.peak = d.on ? d.peak : 0;
     d.vx = s.vx = ride.s.vx; d.vz = s.vz = ride.s.vz;
-    feet(still); packFigure(s, s.figure); packPhysics(phys, !!s.bio, s.figure);
+    feet(still); packFigure(s, s.figure); packPhysics(phys, !!s.bio, s.figure); packStand(sim.hw.feet, s.figure);
   }
 
   /** rider.js has a foot on the board at once when he pops or steps off in the middle of a push. Here it comes there in a few ticks. Drawing only, so no save holds it.
       still: he was put there, nothing is behind. */
   const seen = [0, 1].map(() => ({ at: [0, 0, 0], late: [0, 0, 0] })), long = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
   function feet(still) {
+    const on = sim.hw.feet, half = on ? on.half : 0.26, mid = on ? on.mid * (s.fakie ? -1 : 1) : 0;
     s.free.feet.forEach((f, i) => {
-      const w = f[5], o = seen[i].late, p = seen[i].at, at = [f[0] * w + (i ? -0.26 : 0.26) * (1 - w), f[1] * w, f[2] * w]; // off the board or not, from the same place
+      const w = f[5], o = seen[i].late, p = seen[i].at, at = [f[0] * w + (mid + (i ? -half : half)) * (1 - w), f[1] * w, f[2] * w]; // off the board or not, from the same place
       const far = long(at[0] - p[0], at[1] - p[1], at[2] - p[2]) > 0.25 + long(...o); for (let n = 0; n < 3; n++) { o[n] = still ? 0 : far ? (p[n] - at[n]) * 0.8 : Math.abs(o[n]) < 0.002 ? 0 : o[n] * 0.8; p[n] = at[n] + o[n]; }
       if (o[0] || o[1] || o[2]) { f[0] = p[0]; f[1] = p[1]; f[2] = p[2]; f[5] = 1; }
     });

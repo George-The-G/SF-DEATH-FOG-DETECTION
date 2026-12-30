@@ -22,7 +22,7 @@ export const DECK = [
   soon(num('concave', 'Concave', 0, 25, 0.5, 'mm', 'How far the rails stand above the middle')), soon(pick('contour', 'Contour', [['radial', 'Radial'], ['tub', 'Tub'], ['w', 'W']], 'One even curve, a flat floor with steep rails, or a ridge along the middle')),
   soon(num('rocker', 'Rocker', -15, 20, 0.5, 'mm', 'How far the middle hangs below the trucks. Below 0 it arches up: camber. The trucks sit on flat mounts, so their angle stays true')),
   num('micro', 'Micro drop', 0, 15, 0.5, 'mm', 'A small step down from the trucks to where you stand'), num('flush', 'Flush mount', 0, 8, 0.5, 'mm', 'How deep the baseplates sit in the wood'),
-  soon(num('footF', 'Front foot', -4, 10, 0.25, 'in', 'From the front truck\'s closest bolts back to the middle of your foot')), soon(num('footR', 'Back foot', -4, 10, 0.25, 'in', 'From the back truck\'s closest bolts ahead to the middle of your foot')),
+  num('footF', 'Front foot', -4, 10, 0.25, 'in', 'From the front truck\'s closest bolts back to the middle of your foot'), num('footR', 'Back foot', -4, 10, 0.25, 'in', 'From the back truck\'s closest bolts ahead to the middle of your foot'),
 ];
 export const TRUCK = [
   num('angle', 'Baseplate angle', 10, 60, 1, '°', 'How steep the line is that the truck turns about. Steeper turns more for the same lean. Wedges count too'),
@@ -115,6 +115,16 @@ export function weightFields(b, w) { const { nose, tail } = beyond(b); return WE
 /** The weights where they really sit: one that a shorter deck has no room for moves in to its end, and goes back when there is room again. */
 export const weightsOf = (b) => b.weights.map((w) => Object.fromEntries(weightFields(b, w).map((f) => [f.key, fit(f, w[f.key], f.min)])));
 
+// @sec: where he stands
+/** m from the middle between the trucks to each foot: where a skater without a board of his own stands (LEGS.at in biomech.js), and how far off it, forward or back, he has practised to ride (spikes/controller/practice.mjs). */
+export const STAND = { usual: 0.26, off: 0.07 };
+/** The two foot places as far as he can ride them on this wheelbase. What was set beyond stays set, and counts again when the trucks have moved. */
+export const footFields = (b) => ['footF', 'footR'].map((k) => { const f = DECK.find((q) => q.key === k), at1 = (m) => (b.wb / 2 - m / IN) / f.step; return { ...f, min: Math.max(f.min, Math.ceil(at1(STAND.usual + STAND.off)) * f.step), max: Math.min(f.max, Math.floor(at1(STAND.usual - STAND.off)) * f.step) }; });
+/** How far in from the bolts he really stands, in inches: [front, back]. */
+export const footIn = (b) => footFields(b).map((f) => fit(f, b[f.key], f.max));
+/** The same for the ride, m: half the distance between his feet, and how far ahead of the middle between the trucks he stands. */
+export function feetOf(b) { const [f, r] = footIn(b); return { half: ((b.wb - f - r) / 2) * IN, mid: ((r - f) / 2) * IN }; }
+
 /** Whatever was kept, made a whole board: missing or damaged parts come from the board one starts with. A deck kept from before nose and tail had their length grows until its trucks fit; its wheelbase stays. Boards once had four sets of holes for each truck, half an inch apart: what was chosen there is now in the wheelbase. */
 export function cleanBuild(o) {
   const b = freshBuild(o?.shape); b.name = cleanName(o?.name);
@@ -147,7 +157,7 @@ export function specOf(b, lb = STOCK_LB) {
     deck: { length: b.length * IN, widthFront: wide, widthMid: wide, widthRear: wide, wheelbaseInner: b.wb * IN, mountBias: 0, dropHeight: (b.micro + b.flush) * MM, mass: 0.00581 * b.length * b.width, torsionStiff: 400 + 15 * b.stiff, concaveDepth: b.concave * MM, kickTail: b.shape === 'none' ? 0 : 0.13 },
     front: truck(b.front), rear: truck(b.rear),
     wheels: { name: '', diameter: d, contactPatch: w.patch * MM, duroA: w.duro, coreOffsetPct: w.core, lipProfile: w.lip, rebound: w.reb / 100, massEach: 0.045 + 575 * 0.785 * d * d * w.patch * MM, urethane: null },
-    bearings: { crrBase: 0.0011, spacerAlignment: 1.0 },
+    bearings: { crrBase: 0.0011, spacerAlignment: 1.0 }, feet: feetOf(b),
   };
 }
 

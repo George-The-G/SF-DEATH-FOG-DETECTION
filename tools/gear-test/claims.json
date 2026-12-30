@@ -4,6 +4,8 @@
  "deck.width": [{"measure": "midRadiusM", "at": {"8": 12.1, "10": 9.5}}],
  "deck.wb": [{"measure": "slowRadiusM", "at": {"17": 2.29, "26": 2.82}}, {"base": "double", "measure": "wobbleMph", "at": {"17": 82.5, "26": 87.5}}],
  "deck.micro": [{"measure": "midRadiusM", "sign": -1}, {"measure": "midRadiusM", "at": {"0": 10.6, "10": 9.0}}],
+ "deck.footF": [{"base": "double", "measure": "wobbleMph", "at": {"0": 90, "4": 80}}, {"measure": "midRadiusM", "sign": 0}],
+ "deck.footR": [{"measure": "startMs", "sign": 1}, {"base": "double", "measure": "wobbleMph", "at": {"0": 82.5, "4": 100}}],
  "deck.flush": [{"is": "little"}, {"measure": "fastRadiusM", "at": {"0": 34, "8": 29.7}}],
  "deck.stiff": [{"is": "little"}],
  "truck.angle": [{"measure": "midRadiusM", "at": {"-8": 11.2, "8": 9.4}}, {"base": "double", "measure": "wobbleMph", "sign": -1}, {"way": "rear", "measure": "wobbleMph", "sign": -1}, {"way": "front", "measure": "wobbleMph", "sign": 0}],
@@ -49,7 +51,7 @@
  "gear.strength": [{"measure": "pushMph", "at": {"0": 16.7, "1": 18.5}}, {"measure": "startMs", "sign": -1}],
  "gear.height": [{"is": "nothing"}],
  "gear.push": [{"measure": "pushMph", "at": {"0": 9.9, "0.5": 18.2}}],
- "gear.skill": [{"measure": "wobbleMph", "at": {"0": 53.3}}, {"measure": "wobbleMph", "sign": 1}, {"measure": "startMs", "sign": -1}, {"measure": "lostPct", "sign": -1}],
+ "gear.skill": [{"measure": "wobbleMph", "at": {"0": 51}}, {"measure": "wobbleMph", "sign": 1}, {"measure": "startMs", "sign": -1}, {"measure": "lostPct", "sign": -1}],
  "gear.tension": [{"measure": "startMs", "at": {"0": 311, "1": 375}}],
  "gear.arms": [{"is": "little"}]
 }
