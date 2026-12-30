@@ -11,8 +11,10 @@ import { SKATER_SCALE } from '../game/render/scale.js';
 import { STATE } from '../game/core/const.js';
 import { CLIPS, CLIP_BY_ID, EXPECTED_MOVES, POSE_LIBRARY, REF_STRIPS, TRACK_LIST, computeMetrics } from './catalog.js';
 import { createSimLab } from './sim_lab.js';
+import { createRough, SECONDS } from './rough.js';
+import { createRoughUi } from './rough_ui.js';
 
-const simLab = createSimLab();
+const simLab = createSimLab(), rough = createRough();
 
 const DT = 1 / 60, DEG = 180 / Math.PI, GAP = 2.6, MAX_SEEK_S = 24;
 const BONES = [
@@ -41,7 +43,7 @@ document.body.append(missBanner);
 // ------------------------------------------------------------------ state
 const state = {
   cmp: 'both',         // both | overlay | classic | frames
-  tab: 'moves',        // moves | clips | poses | journal
+  tab: 'rough',        // rough | moves | clips | poses | physics | journal. The one that waits for George's word comes first
   moveFilter: 'all',   // all | missing | partial | beta | live
   clipId: 'ollie',
   selectedMoveId: null,
@@ -95,11 +97,12 @@ grid.position.y = 0.004;
 scene.add(grid);
 
 // Deck support wireframe matching rendered deck dimensions in entities.js (total length 0.89, width 0.23)
+const slope = () => (rough.active ? rough.grade : state.grade);
 const deckGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.89, 0.03, 0.23));
 const mkDeckBox = (col) => { const l = new THREE.LineSegments(deckGeo, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.65 })); l.matrixAutoUpdate = false; scene.add(l); return l; };
 const deckA = mkDeckBox(0xff9d4d), deckB = mkDeckBox(0x5ef2ff);
 
-const groundAt = (x) => -x * state.grade; // true metres; +grade slopes downhill toward +x
+const groundAt = (x) => -x * slope(); // true metres; +grade slopes downhill toward +x
 const entA = createEntities({ THREE, scene, groundAt, maxSkaters: 4, maxFar: 1, maxVehicles: 1, morePoses: false });
 const entB = createEntities({ THREE, scene, groundAt, maxSkaters: 4, maxFar: 1, maxVehicles: 1, morePoses: true });
 scene.add(entA.group, entB.group);
@@ -181,6 +184,7 @@ function clearTrails() {
 }
 
 function resetRigs() {
+  if (rough.active) rough.reset();
   entA.clear(); entB.clear();
   walkDist = 0;
   clearTrails();
@@ -211,6 +215,10 @@ function sampleAt(t) {
 
 /** Step both real entities forward by `dt` at clip time `t`. Returns { smp, focusX, focusY }. */
 function advanceEntities(t, dt) {
+  if (rough.active) {
+    rough.step(dt); const offZ = state.cmp === 'both' ? GAP * 0.5 : 0, pA = rough.draw(rough.a, 1, -offZ, { deck: 0xffe0b8, color: 0xff8232 }), pB = rough.draw(rough.b, 2, offZ, { deck: 0xdff8ff, color: 0x35c7b8 });
+    entA.begin(); entB.begin(); entA.skater(pA); entB.skater(pB); entA.end(dt); entB.end(dt); return { smp: { p: pB, walkSpeed: 0 }, p: pB, focusX: 0, focusY: 0, offZ };
+  }
   if (simLab.lab.active) {
     const out = simLab.sample(t, dt, state.stance);
     const offZ = state.cmp === 'both' ? GAP * 0.5 : 0;
@@ -323,12 +331,14 @@ function drawOverlay(ov, w, badSet, isGhost, pushTrail) {
 }
 
 // ------------------------------------------------------------------ UI rendering
+const roughUi = createRoughUi({ THREE, scene, R: rough, el, again: () => { state.t = 0; state.playing = true; $('playBtn').textContent = 'Pause'; resetRigs(); updateTitle(); } });
 const selectedMoveObj = () => EXPECTED_MOVES.find((m) => m.id === state.selectedMoveId) || null;
-const currentDur = () => simLab.lab.active ? simLab.duration() : state.sandbox ? 6 : (CLIP_BY_ID[state.clipId]?.duration || 3);
+const currentDur = () => rough.active ? (rough.set.ride === 'steer' ? 600 : SECONDS) : simLab.lab.active ? simLab.duration() : state.sandbox ? 6 : (CLIP_BY_ID[state.clipId]?.duration || 3);
 
 function renderLeft() {
   const b = $('lbody'); b.innerHTML = '';
-  if (state.tab === 'moves') {
+  if (state.tab === 'rough') roughUi.panel(b, renderLeft);
+  else if (state.tab === 'moves') {
     const f = el('div', { className: 'filter' });
     for (const [id, lbl] of [['all', 'All'], ['missing', 'Missing'], ['partial', 'Partial'], ['beta', 'Beta'], ['live', 'Live']]) {
       const btn = el('button', { textContent: lbl, className: state.moveFilter === id ? 'on' : '' });
@@ -648,6 +658,7 @@ function updateMetrics(mA, mB, isBail) {
 }
 
 function updateTitle() {
+  if (rough.active) { $('nowTitle').textContent = 'Rough road'; $('togL').textContent = 'Wheels and board'; const old = rough.set.against === 'before'; $('lblA').textContent = old ? 'Old ride' : 'Start wheels'; $('lblB').textContent = old ? 'New ride' : 'Your wheels'; missBanner.classList.remove('show'); return; }
   if (simLab.lab.active) {
     $('nowTitle').textContent = simLab.lab.mode === 'replay' ? 'Metcalf Rd · Ryan 8630e531 (Open-Loop Sim2)' : `Physics Lab · ${simLab.hw.name}`;
     $('lblA').textContent = simLab.lab.mode === 'replay' ? 'Ryan Real IMU (raw yaw/tilt)' : 'Legacy Rig (comparison)';
@@ -655,7 +666,7 @@ function updateTitle() {
     missBanner.classList.remove('show');
     return;
   }
-  $('lblA').textContent = 'Classic · 27 poses (live)';
+  $('togL').textContent = 'Library'; $('lblA').textContent = 'Classic · 27 poses (live)';
   $('lblB').textContent = 'Frames · 84 poses (beta)';
   const selMove = selectedMoveObj();
   if (selMove && selMove.status === 'missing') {
@@ -686,7 +697,8 @@ document.querySelectorAll('#ltabs button').forEach((btn) => btn.onclick = () => 
   state.tab = btn.dataset.t;
   const wasLab = simLab.lab.active;
   simLab.lab.active = state.tab === 'physics';
-  if (wasLab !== simLab.lab.active) { state.t = 0; resetRigs(); updateTitle(); renderRight(); }
+  const wasRough = rough.active; rough.active = state.tab === 'rough'; roughUi.show();
+  if (wasLab !== simLab.lab.active || wasRough !== rough.active) { state.t = 0; resetRigs(); updateTitle(); renderRight(); }
   document.querySelectorAll('#ltabs button').forEach((b) => b.classList.toggle('on', b === btn));
   renderLeft();
 });
@@ -751,11 +763,12 @@ function tick(now) {
   $('timeTxt').textContent = `${state.t.toFixed(2)} / ${dur.toFixed(2)} s`;
 
   const { p, focusX, focusY } = advanceEntities(state.t, simDt);
-  const slopeAng = Math.atan(state.grade), drawAng = -drawnPitch(slopeAng);
+  const slopeAng = Math.atan(slope()), drawAng = -drawnPitch(slopeAng);
   const gridX = Math.floor(focusX); // snap grid to 1 m steps so feet never look treadmill-locked
   floor.position.set(focusX, drawY(focusY), 0); floor.rotation.z = drawAng;
   grid.position.set(gridX, drawY(groundAt(gridX)) + 0.004, 0); grid.rotation.z = drawAng;
 
+  floor.visible = grid.visible = !rough.active; roughUi.road(rough.active, state.cmp === 'both' ? [-GAP / 2, GAP / 2] : state.cmp === 'classic' ? [0, null] : [null, 0], drawAng);
   const showA = state.cmp === 'both' || state.cmp === 'classic';
   const showB = state.cmp === 'both' || state.cmp === 'frames' || state.cmp === 'overlay';
   entA.group.visible = showA;
@@ -774,15 +787,15 @@ function tick(now) {
     drawOverlay(ovA, insA.world, badA, false, state.playing);
     drawOverlay(ovB, insB.world, badB, false, state.playing);
     drawOverlay(ghostA, insA.world, badA, true, false);
-    ovA.grp.visible = showA; ovA.skelGrp.visible = state.showSkel;
-    ovB.grp.visible = showB; ovB.skelGrp.visible = state.showSkel;
+    ovA.grp.visible = showA && !rough.active; ovA.skelGrp.visible = state.showSkel;
+    ovB.grp.visible = showB && !rough.active; ovB.skelGrp.visible = state.showSkel;
     ghostA.grp.visible = state.cmp === 'overlay'; ghostA.skelGrp.visible = state.showSkel;
 
-    deckA.matrix.copy(insA.boardAt); deckA.matrixWorldNeedsUpdate = true; deckA.visible = state.showBoard && showA && !p.move;
-    deckB.matrix.copy(insB.boardAt); deckB.matrixWorldNeedsUpdate = true; deckB.visible = state.showBoard && showB && !p.move;
+    deckA.matrix.copy(insA.boardAt); deckA.matrixWorldNeedsUpdate = true; deckA.visible = state.showBoard && !rough.active && showA && !p.move;
+    deckB.matrix.copy(insB.boardAt); deckB.matrixWorldNeedsUpdate = true; deckB.visible = state.showBoard && !rough.active && showB && !p.move;
 
     if (frameNo++ % 4 === 0 || !state.playing) {
-      updateMetrics(mA, mB, isBail);
+      if (rough.active) roughUi.tell(); else updateMetrics(mA, mB, isBail);
       if (simLab.lab.active && physicsTelEl && simLab.lab.lastTel) {
         const T = simLab.lab.lastTel;
         if (T.mode === 'live') {
@@ -814,7 +827,8 @@ function tick(now) {
     }
   }
 
-  const drawnY = drawY(focusY), far = camDist * Math.max(1, (state.cmp === 'both' ? 1.1 : .7) / camera.aspect); // an upright phone stands further back, so that both fit
+  const free = rough.active ? roughUi.free() : null; if (free) camera.setViewOffset(innerWidth, innerHeight, innerWidth / 2 - free.x, innerHeight / 2 - free.y, innerWidth, innerHeight); else camera.clearViewOffset(); // the riders stand in the middle of what no panel covers
+  const drawnY = drawY(focusY), far = (free ? free.back : 1) * camDist * Math.max(1, (state.cmp === 'both' ? 1.1 : .7) / camera.aspect); // an upright phone stands further back, so that both fit
   camera.position.set(
     focusX + Math.cos(camYaw) * Math.cos(camPitch) * far,
     drawnY + camTy + Math.sin(camPitch) * far,
@@ -842,6 +856,7 @@ function tick(now) {
     const res = await fetch(`./play/notes.json${q}`);
     if (res.ok) state.notes = await res.json();
   } catch { /* optional */ }
+  rough.active = state.tab === 'rough'; roughUi.show(); if (rough.active) { applyCamView({ yaw: Math.PI + 0.5, pitch: 0.3, dist: 4.2, ty: 0.75 }); resetRigs(); }
   updateTitle(); renderLeft(); renderRight();
   requestAnimationFrame(tick);
 })().catch((e) => showErr(`Animations playground error: ${e.message}`));

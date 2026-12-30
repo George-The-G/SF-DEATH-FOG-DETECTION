@@ -10,6 +10,9 @@ const W = GRIT.waves.map(([l, a, h], i) => { const k = 2 * PI / l; return [k * c
 /** The n-th number from 0 to 1 of the lump in square (i, k). */
 const dice = (i, k, n) => { let h = Math.imul(i, 0x27d4eb2d) ^ Math.imul(k, 0x165667b1) ^ Math.imul(n + 1, 0x9e3779b1); h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
+/** The lump in square (i, k) for whoever draws it: { x, z, high, flat, wide } in m, or null where there is none. */
+export const lumpAt = (i, k) => (dice(i, k, 0) > L.many ? null : { x: (i + dice(i, k, 1)) * L.cell, z: (k + dice(i, k, 2)) * L.cell, high: L.low + (L.high - L.low) * dice(i, k, 4), flat: L.flat * dice(i, k, 5), wide: L.wide * (0.3 + 0.7 * dice(i, k, 3)) });
+
 /** How stiff urethane of this hardness (Shore A) is, Pa: Gent's rule, held in where it runs away. */
 export const young = (duro) => { const s = Math.min(95, Math.max(60, duro)); return 98100 * (56 + 7.62336 * s) / (0.137505 * (254 - 2.54 * s)); };
 /** How far (m) a load N presses a wheel into something that touches `long` m of its width: a line of contact, about N / (pi/4 E* long). deep: how deep the urethane is, times the usual. */
