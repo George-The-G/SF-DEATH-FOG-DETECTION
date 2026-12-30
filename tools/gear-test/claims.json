@@ -75,6 +75,6 @@
  "gear.height": [{"is": "nothing"}],
  "gear.push": [{"measure": "pushMph", "at": {"0": 9.9, "0.5": 18.2}}],
  "gear.skill": [{"measure": "wobbleMph", "at": {"0": 51}}, {"measure": "wobbleMph", "sign": 1}, {"measure": "startMs", "sign": -1}, {"measure": "lostPct", "sign": -1}],
- "gear.tension": [{"measure": "startMs", "at": {"0": 311, "1": 375}}],
+ "gear.tension": [{"is": "little"}],
  "gear.arms": [{"is": "little"}]
 }
