@@ -91,6 +91,7 @@ const optional = (p) => p.catch((e) => { console.warn('game:', e.message); retur
 ///   sky: { epochMs(), fogAt(x, z) -> 0..1 }: time of the sky and fog from outside. onExit(): "Main menu" leaves the game instead of showing its title
 ///   sharp(ratio): draw this many pixels for one of the page while a video is made, 0 = as usual again; only for a renderer that was passed in
 ///   setup.aloft: a level has a map of its own to fly around on (open/aloft.js). setup.oneMap: with San Francisco's map screen around it (open/mapframe.js), and Map at the upper right of the street.
+///   setup.outward(): the way out to the Overworld is flown (../overworld_drop.js): it calls out(), and the game goes on until its page is closed.
 ///   others(on, byItself) -> bool: the page can open again in the city that has online play (true), or in its own (false); for a page whose own city has none (data.solo)
 ///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic, poses, clipCam, newSkater, crowds, parking, company } (what game.html takes from its address). friends: riding with friends, open/crew.js. crowds: see npc/crowd.js. poses: every key frame of the skaters (render/frames.js). cloth: the clothes are cloth (render/garments.js), also F.cloth for the skater page. fastCam: the follow cam and blur of render/feel.js. outlook: weather and hour of a level can be chosen (open/outlook.js). clipCam: the Camera button and the views on the clip screen, and your own rides among the clips. classic: the title is the list of modes, for tests
 export async function createGameApp(options) {
@@ -459,7 +460,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     }
   }
   /* all the way out: to the page that holds the game, or the title */
-  function leave() { if (roaming()) street.save(); if (onExit) { stop(true); onExit(); } else title(); }
+  function leave() { if (roaming()) street.save(); if (setup.outward) { setup.outward(); return; } if (onExit) { stop(true); onExit(); } else title(); }
   /* the map of a level: the camera leaves the street, the city goes on without you, and wherever you come down again you are your own skater */
   let map = null, making = null, script = null, forecast = null;
   const mapScript = () => script ||= import('./open/aloft.js').catch((e) => { script = null; throw e; }); // asked for as soon as the pause menu is open
@@ -483,14 +484,20 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const upBtn = trips && setup.oneMap ? doc.createElement('button') : null; if (upBtn) { mapLooks(); Object.assign(upBtn, { type: 'button', className: 'cl-back', textContent: 'Map', hidden: true, onclick: () => goUp(upBtn) }); root.append(upBtn); undo.push(() => upBtn.remove()); }
   const offerMap = (on) => { if (upBtn) { upBtn.hidden = !on; upBtn.textContent = 'Map'; if (on) mapScript().catch(() => {}); } };
   /// From the street or the pause menu, which stay until the map is there. button: the one that was tapped; it says how it goes, and the map comes only while it is still on the screen.
-  async function goUp(button = null) {
+  async function goUp(button = null, then = null) {
     const word = button && (button.querySelector('span') || button); let late = 0;
     if (!map) try {
       if (word) word.textContent = 'Loading'; map = await Promise.race([loadMap(), new Promise((_, no) => { late = setTimeout(() => no(new Error('the map takes too long')), MAP_MS); })]);
     } catch (e) { console.warn('game:', e.message); if (word) word.textContent = 'Try again'; return; } finally { clearTimeout(late); }
-    const street1 = button === upBtn && upBtn; if (!game || phase !== (street1 ? 'play' : 'pause') || !street1 && (!roaming() || game.mode.ride) || button && !button.getClientRects().length) return; menu.hide();
-    const b = game.mode.body.s, at = { x: b.x, z: b.z, h: b.h, speed: 0, vx: 0, vz: 0, air: 0, kind: 'skater' }, city = city1; street.me.dressUp?.(at); lessons.hide(); stop(true); city1 = city; phase = 'above'; map.up(at); showCredit();
+    const street1 = (button === upBtn && upBtn) || then; if (!game || !(then ? ['play', 'pause', 'finish'] : [street1 ? 'play' : 'pause']).includes(phase) || !street1 && (!roaming() || game.mode.ride) || button && !button.getClientRects().length) return; menu.hide();
+    const b = game.mode.body.s, at = { x: b.x, z: b.z, h: b.h, speed: 0, vx: 0, vz: 0, air: 0, kind: 'skater' }; street.me.dressUp?.(at); toMap(); map.up(at, then); if (!then) showCredit();
   }
+  /* the game ends, its city goes on under the map */
+  function toMap() { const city = city1; lessons.hide(); stop(true); city1 = city; phase = 'above'; }
+  /// The map without having skated yet: one comes from the Overworld. -> where its camera stands, see arrive() in open/aloft.js.
+  async function above(view = null) { map ||= await loadMap(); if (phase !== 'above') toMap(); return map.arrive(view); }
+  /// On the way out to the Overworld: up to the map if one is on the street, and slowly outward from there until the page is closed. -> whether it stands over the map now.
+  async function out() { if (!trips) return false; if (phase !== 'above') await Promise.race([new Promise((ok) => { goUp(null, ok).then(() => phase === 'above' || ok()); }), new Promise((ok) => setTimeout(ok, MAP_MS))]); if (phase !== 'above' || map.state !== 'above') return false; map.away(); return true; }
   /* let go of the game that was on */
   function end() { if (game) { filmed(reel.stop(), true); handIn(); } rides.end(); if (game) game.dispose(); if (tview) tview.dispose(); game = tview = null; }
   /* who a level's map and weather come from: on screen for the first seconds of a ride, and whenever it is paused */
@@ -628,7 +635,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     /// A page that draws the picture itself calls this once it is done.
     smear,
     start, title, pause, resume, stop, dispose, frame, /** It waited unseen under the map (setup.unseen), and now somebody looks. */ seen() { showCredit(8000); if (phase === 'play') audio.resume(); }, draw, resize, hold, /** f(camera) places the camera of every frame, null gives it back */ fly(f) { flown = f; },
-    get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, /** The map of a level (open/aloft.js), once it was opened; up() goes there. */ get map() { return map; }, up: () => goUp(), get partner() { return partner; }, get rewind() { return rewind; }, street,
+    get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, /** The map of a level (open/aloft.js), once it was opened; up() goes there. */ get map() { return map; }, up: () => goUp(), above, out, /** Loads the map of a level, unseen. */ readyMap: () => (trips ? loadMap().then((m) => { map ||= m; }) : null), get partner() { return partner; }, get rewind() { return rewind; }, street,
     /// Clips: watch(id) one of clips(), cinema has the one that is on.
     watch: (id) => watch(id, () => pauseMenu()), /** A clip that is not in the store (play/ride.js). */ showClip: (clip, said, done = () => {}) => watch(0, () => { done(); pauseMenu(); }, said, clip), get ground() { return data.worldId; }, clips: () => clips, cinema, saveRide: () => saveRide(() => pauseMenu()),
     from: F.from, renderer, camera, scene, world, routes, clouds, get online() { return shared.session; }, shared,

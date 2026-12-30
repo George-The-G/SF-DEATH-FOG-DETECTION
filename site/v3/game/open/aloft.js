@@ -105,23 +105,25 @@ export function createAloft({ canvas, camera, scene, renderer, world, routes, bo
   // @sec: up and down
   const fov = () => (innerWidth < innerHeight ? 62 : 50); // as San Francisco's map
   /// From the street, where the camera stands now. at = { x, z, h }: your skater.
-  function up(at) {
+  function up(at, then = null) {
     me = { x: at.x, z: at.z, h: at.h }; sel = -1; frame1?.pick(-1, false); open(); state = 'leaving'; show(false); armed = false;
     const t = new THREE.Vector3(at.x, heightAt(at.x, at.z), at.z), from = home || new THREE.Vector3(-Math.cos(at.h) * BACK, UP, -Math.sin(at.h) * BACK), pos = t.clone().add(from); pos.y = Math.max(pos.y, heightAt(pos.x, pos.z) + 60);
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, t, new THREE.Vector3(0, 1, 0))); body = { ...at, y: groundAt(at.x, at.z) };
-    trip = trips.trip({ p: pos, q, fov: fov() }, poseOf(camera), false); trip.done = () => { state = 'above'; body = null; controls.target.copy(t); look.here(); controls.enabled = true; show(true); };
+    trip = trips.trip({ p: pos, q, fov: fov() }, poseOf(camera), false); trip.done = () => { state = 'above'; body = null; controls.target.copy(t); look.here(); controls.enabled = true; if (then) then(); else show(true); };
   }
   /// The map without having been on the street: one comes from the Overworld. view = { p, t }: where the camera stands and what it looks at there; without it all of the level's road. -> the view it is in then, as the Overworld needs it.
   function arrive(view = null) {
     me = null; sel = -1; frame1?.pick(-1, false); open(); state = 'above'; armed = false; body = trip = null; camera.fov = fov(); camera.clearViewOffset(); camera.updateProjectionMatrix();
     const v = view || whole(); camera.position.set(...v.p); controls.target.set(...v.t); look.here(); controls.enabled = true; camera.lookAt(controls.target); look.frame(performance.now()); show(true); return seen();
   }
-  const seen = () => ({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, t: controls.target.toArray() });
+  const seen = () => ({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, t: (led?.t || controls.target).toArray() });
   /// Somebody else holds the camera, as the Overworld on the way here: f(camera) on every picture; null: it goes on from its own place.
   function lead(f) {
     if (f && !led) { led = { f, was: { p: camera.position.clone(), t: controls.target.clone() } }; controls.enabled = false; frame1?.show(false); guide?.show(false); } else if (f) led.f = f;
     else if (led) { const w = led.was; led = null; camera.position.copy(w.p); controls.target.copy(w.t); camera.fov = fov(); camera.clearViewOffset(); camera.lookAt(w.t); camera.updateProjectionMatrix(); look.here(); if (state === 'above') { controls.enabled = true; show(true); } }
   }
+  /// On the way out to the Overworld, which gets ready meanwhile: the camera draws back slowly, and the buttons are gone.
+  function away() { const t = controls.target.clone(), d = camera.position.clone().sub(t); let k = 1, was1 = 0; stopFly(); lead((c) => { const now = performance.now(), dt = was1 ? Math.min(60, now - was1) : 0; was1 = now; k += k * dt * 6e-5 * Math.min(1, (k - 1) * 40 + .1); c.position.copy(t).addScaledVector(d, k); c.lookAt(t); }); led.t = t; }
   /// Down to the start of a route. then(): once the player stands there.
   function down(route, then = null) {
     if (state !== 'above' || led) return; stopFly(); state = 'going'; controls.enabled = false; look.here(); show(false);
@@ -154,5 +156,5 @@ export function createAloft({ canvas, camera, scene, renderer, world, routes, bo
     above.update(t, dist, step, [...(dist < DETAIL ? go.standing(t.x, t.z, STAND) : []), ...(body ? [body] : []), ...(fly ? fly.crew : [])], crowd); lines.show(smooth(45, 260, h));
     go.draw(focus, step, now / 1000, hazeAt(h));
   }
-  return { up, arrive, lead, seen, down, back, dropIn, close, frame, controls, look, inside, far, get state() { return state; }, get guide() { return guide; }, dispose() { close(); controls.dispose(); lines.dispose(); guide?.dispose(); frame1?.dispose(); } };
+  return { up, arrive, lead, away, seen, down, back, dropIn, close, frame, controls, look, inside, far, get state() { return state; }, get guide() { return guide; }, dispose() { close(); controls.dispose(); lines.dispose(); guide?.dispose(); frame1?.dispose(); } };
 }
