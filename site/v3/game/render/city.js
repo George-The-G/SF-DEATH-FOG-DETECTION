@@ -5,22 +5,28 @@
    lamps = three instanced meshes refilled when the player has moved 40 m. Heights are true metres in, VIEW_EX applied here. */
 import { VIEW_EX } from './scale.js';
 import { createDressing, LAMP_OUT } from './dress.js';
+import { placeLamps, lampObject } from '../world/lamps.js';
+import { ROOT } from '../world/build.js';
+import { createSigns } from './signs.js';
+import { plantPoles } from '../../city/poles.js';
 import { landMap, LAND_CELL } from '../../city/land.js';
+import { groundLook as realLook } from '../../city/real.js';
 import { parseTerrain } from '../world/terrain.js';
+import { farGround, footOf, BAND } from './farground.js';
 
-export const QUALITY = {
-  low: { draw: 900, detail: 250, ring: 1, cell: 12, lamps: 90, windows: 1 },
-  med: { draw: 1500, detail: 450, ring: 2, cell: 8, lamps: 220, windows: 1 },
-  high: { draw: 2600, detail: 800, ring: 3, cell: 8, lamps: 420, windows: 1 },
+export const QUALITY = { // off: m, how far a level's far ground may be off the real one (farground.js)
+  low: { off: 4, draw: 900, detail: 250, ring: 1, cell: 12, lamps: 90, windows: 1 },
+  med: { off: 3, draw: 1500, detail: 450, ring: 2, cell: 8, lamps: 220, windows: 1 },
+  high: { off: 2, draw: 2600, detail: 800, ring: 3, cell: 8, lamps: 420, windows: 1 },
 };
 
-const BAND = 140;         // m, over which the fine ground turns into the coarse one
+const LAP = 4;            // m, how far a level's coarse ground goes on under the edge of the fine one. Without it their border, which moves with the camera, is a dotted white line: hairline cracks with the haze behind them
 const CHUNK = 240;        // m, near terrain chunk (a multiple of both cell sizes)
 const TILE = 250;         // m, building tile
 const SINK = 6;           // m a building reaches below its stored base (the fine terrain differs from the 60 m mesh the base came from)
 const BED = 0.12;         // m the terrain sits under the road surface
 const SIDEWALK = 3.5;     // m of pavement drawn beside the road edge
-const LAMP_STEP = 32, LAMP_H = 7.5, SEG_CELL = 60;
+const LAMP_STEP = 32, SEG_CELL = 60;
 
 // @sec: data parsing (no three.js, testable in Node)
 /** Positions and indices of the first mesh in a .glb (the viewer's data/terrain.glb layout). */
@@ -353,16 +359,29 @@ const GND_VS = `${HEAD}
 
 const GND_FS = `#include <common>
   #include <fog_pars_fragment>
-  uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight, uViewEx, uHasOcean, uForest; uniform vec4 uHole;
+  uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight, uViewEx, uHasOcean, uForest; uniform vec4 uHole; uniform float uLap;
+  #ifdef ALOFT
+  uniform float uAloft;
+  #endif
   ${MAP_GLSL}
   /*WATER*/
   #ifdef LAND
   uniform sampler2D uLand; uniform vec4 uLandBox; // x0, z0, 1 / width, 1 / depth
   #endif
+  #ifdef PHOTO
+  uniform sampler2D uPhoto; uniform vec4 uPhotoBox; // a part of the city whose ground has its own color (city/real.js): x0, z0, 1 / width, 1 / depth
+  #endif
   #ifdef ALBEDO
   uniform sampler2D uAlbedo; uniform vec4 uAlbedoBox; // x0, z0, 1 / width, 1 / depth
   #endif
+  #ifdef NEAR_COLOR
+  uniform sampler2D uNearColor, uNearAt; uniform vec4 uNearBox, uNearTile; uniform vec2 uNearSheet; // first square's x and z, squares across and down; m per square, pixels inside, pixels of edge, squares per row of the sheet
+  #endif
   varying vec3 vN, vW; varying float vRoad;
+  #ifdef NEAR_COLOR
+  float h12(vec2 p); float vns(vec2 p);
+  float sides(vec3 p, vec3 w){ return vns(p.zy) * w.x + vns(p.xz) * w.y + vns(p.xy + 31.) * w.z; } // a pattern seen from the side the ground faces, so a wall does not smear it
+  #endif
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float vns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h12(i), h12(i + vec2(1., 0.)), f.x), mix(h12(i + vec2(0., 1.)), h12(i + vec2(1., 1.)), f.x), f.y); }
   vec3 vistaTone(vec2 xz, float h, float ny){
@@ -378,7 +397,7 @@ const GND_FS = `#include <common>
     return b * (.82 + .36 * nMid);
   }
   void main(){
-    if (vW.x > uHole.x && vW.x < uHole.z && vW.z > uHole.y && vW.z < uHole.w) discard; // the fine chunks cover this square
+    if (vW.x > uHole.x + uLap && vW.x < uHole.z - uLap && vW.z > uHole.y + uLap && vW.z < uHole.w - uLap) discard; // the fine chunks cover this square
     vec3 n = normalize(vN); if (n.y < 0.) n = -n;
     float speck = h12(floor(vW.xz * .7)) * .5 + h12(floor(vW.xz / 9.)) * .5;
     float h = vW.y / uViewEx;
@@ -413,6 +432,24 @@ const GND_FS = `#include <common>
     base = mix(mix(alb, dryGrass, dryMix), forestFloor, duffMix) * clamp(1. + micro, .58, 1.44);
     float rockMask = smoothstep(.14, .44, slope + (nMed - .5) * .12);
     base = mix(base, rock, rockMask * mix(.86, .68, uForest));
+    float seen = 0., relief = 0.;
+    #ifdef NEAR_COLOR // beside a level's own road the color of the ground is measured (tools/tracks/near_color.py)
+    vec2 sq = (vW.xz - uNearBox.xy) / uNearTile.x, cell = floor(sq);
+    if (all(greaterThanEqual(cell, vec2(0.))) && all(lessThan(cell, uNearBox.zw))) {
+      vec2 k = floor(texture2D(uNearAt, (cell + .5) / uNearBox.zw).rg * 255. + .5); float no = k.x + k.y * 256. - 1.;
+      if (no >= 0.) {
+        float side = uNearTile.y + 2. * uNearTile.z, row = uNearTile.w; vec2 at = vec2(mod(no, row), floor(no / row)) * side + uNearTile.z + (sq - cell) * uNearTile.y;
+        vec4 m = texture2D(uNearColor, at / uNearSheet);
+        vec3 w = n * n; w *= w; w /= w.x + w.y + w.z; vec3 q = vW * vec3(1., 2.2, 1.);                       // rock lies in beds: flatter than wide
+        float bank = smoothstep(.10, .34, slope) * fMed, bold = smoothstep(.30, .58, slope) * fMed;           // a cut in earth is rough; only what stands steeper is broken rock
+        float a2 = sides(q * 1.7 + 9., w), a3 = fFine > 0. ? mix(.5, sides(vW * 6.3, w), fFine) : .5, a4 = fFine > 0. ? mix(.5, sides(vW * 14.7 + 5., w), fFine) : .5;
+        float a1 = sides(q * .55 + (a2 - .5) * 1.5 + (a3 - .5) * .5, w), edge = abs(a1 - .5);                 // bent by the finer ones, so that creases break up instead of closing into rings
+        relief = ((a2 * .42 + a3 * .2 + a4 * .09) * bank + edge * .8 * bold) * m.a;
+        float shade = mix(mix(1. + (nFin - .5) * .4 + (nGrn - .5) * .25, .46 + .5 * a2 + .38 * a3 + .2 * a4, bank), .42 + 1.1 * edge + .6 * a2 + .42 * a3, bold); // photos: the middle half of a cliff's points runs from half to twice the usual
+        seen = m.a; base = mix(base, m.rgb * clamp(shade, .45, 1.8), seen);
+      }
+    }
+    #endif
     #ifdef HAS_VISTA
     // Feather outer 700 m of terrain-far smoothly into distant vista tone so no rectangular border shows
     vec2 boxSize = 1. / max(uAlbedoBox.zw, vec2(1e-6));
@@ -421,15 +458,36 @@ const GND_FS = `#include <common>
     base = mix(base, vistaTone(vW.xz, h, n.y), rimFade);
     #endif
     // Subtle micro-bump lighting relief on close hillsides & stratified rock ledges
-    vec3 nBump = normalize(n + vec3((nFin - .5) * .35 + (beds - .5) * rockMask * .42, 0., (nGrn - .5) * .35) * max(fMed, .15));
+    vec3 nBump = normalize(n + vec3((nFin - .5) * .35 + (beds - .5) * rockMask * .42 * (1. - seen), 0., (nGrn - .5) * .35) * max(fMed, .15));
+    #ifdef NEAR_COLOR
+    if (seen > 0.) { // light on the creases: the slope of the relief across the screen
+      vec3 px_ = dFdx(vW), py_ = dFdy(vW), r1 = cross(py_, n), r2 = cross(n, px_); float det = dot(px_, r1), rx = dFdx(relief), ry = dFdy(relief);
+      vec3 g = sign(det) * (rx * r1 + ry * r2); if (abs(det) > 1e-9) nBump = normalize(mix(nBump, normalize(abs(det) * n - g * .55), step(1e-4, relief)));
+    }
+    #endif
     #else
     base = mix(base, vec3(.17, .17, .18) * (.9 + .2 * speck), 1. - smoothstep(${(SIDEWALK - 0.4).toFixed(2)}, ${(SIDEWALK + 0.4).toFixed(2)}, vRoad)); // pavement
     vec3 nBump = n;
+    #endif
+    #ifdef PHOTO
+    vec2 pAt = (vW.xz - uPhotoBox.xy) * uPhotoBox.zw, pRim = min(pAt, 1. - pAt) / uPhotoBox.zw; float shot = smoothstep(0., 40., min(pRim.x, pRim.y)), pPx = length(fwidth(vW.xz));
+    float steep = smoothstep(.12, .45, 1. - n.y); vec3 pic = texture2D(uPhoto, clamp(pAt, 0., 1.), 5. * steep).rgb * 1.2; // on a steep bank a pixel would be a long stripe: there only the color of the surroundings
+    vec2 flat_ = vW.xz, side_ = vec2(vW.x + vW.z, vW.y * 1.6); // a pixel of it is a metre: closer up the ground gets a grain, a bank its layers
+    float g1 = mix(vns(flat_ * 1.9), vns(side_ * .8), steep) - .5, g2 = mix(vns(flat_ * 7.), vns(side_ * 3.1), steep) - .5;
+    base = mix(base, pic * (1. + g1 * (.5 + .5 * steep) * (1. - smoothstep(.2, .9, pPx)) + g2 * .4 * (1. - smoothstep(.06, .3, pPx))), shot);
     #endif
     #ifdef LEVEL
     float seaMask = 0., seaSpec = 0.;
     if (uHasOcean > .5) {
       float w1 = vns(vW.xz * .035), w2 = vns(vW.xz * .14), w3 = vns(vW.xz * .48);
+      float glint = 1.;
+      #ifdef AFAR
+      float px = length(fwidth(vW.xz));
+      #ifdef ALOFT
+      px *= uAloft; // from the street the sea stays as it was
+      #endif
+      w2 = mix(w2, .5, smoothstep(.2, .7, px * .14)); w3 = mix(w3, .5, smoothstep(.2, .7, px * .48)); glint = mix(1., .06, smoothstep(1., 6., px)); // waves smaller than a pixel would only be grain, and a sun without waves a white sheet
+      #endif
       float wave = w1 * .45 + w2 * .35 + w3 * .20;
       vec3 deepSea = vec3(.012, .052, .115), shallowSea = vec3(.024, .118, .168);
       vec3 sea = mix(deepSea, shallowSea, smoothstep(-.35, 1.5, h) * .72 + wave * .22);
@@ -441,7 +499,7 @@ const GND_FS = `#include <common>
         vec3 nSea = normalize(vec3((w2 - .5) * .18, 1., (w3 - .5) * .18));
         vec3 V = normalize(cameraPosition - vW);
         vec3 H = normalize(uKeyDir + V);
-        seaSpec = pow(max(dot(nSea, H), 0.), 72.) * seaMask * (1. - uNight);
+        seaSpec = pow(max(dot(nSea, H), 0.), 72.) * seaMask * (1. - uNight) * glint;
       }
     }
     vec3 nLit = mix(nBump, vec3(0., 1., 0.), seaMask);
@@ -455,13 +513,20 @@ const GND_FS = `#include <common>
     #ifdef LAND
     vec2 land = texture2D(uLand, (vW.xz - uLandBox.xy) * uLandBox.zw).rg;
     float green = smoothstep(.35, .85, land.r) * smoothstep(1.5, 5., h);
+    #ifdef PHOTO
+    green *= 1. - shot;
+    #endif
     // tree crowns: blotches that fade to their average where they are smaller than a pixel
     float crown = mix(h12(floor(vW.xz / 11.)), h12(floor(vW.xz / 41.) + 7.), .4);
     crown = mix(crown, .5, smoothstep(3., 12., length(fwidth(vW.xz))));
     vec3 park = vec3(.035, .105, .058) * (.6 + .8 * crown);
     col = mix(col, park * light + vec3(.004, .009, .006), green);
     vec2 rim = min(vW.xz - uLandBox.xy, uLandBox.xy + 1. / uLandBox.zw - vW.xz); // on the map the green ends before the city's data does: the land beyond has none (macro.js)
-    if (uMap > 0.) col = mix(col, mix(mapGround(h), park, green * smoothstep(0., 1600., min(rim.x, rim.y))) * mapLit(n), uMap);
+    vec3 onMap = mix(mapGround(h), park, green * smoothstep(0., 1600., min(rim.x, rim.y)));
+    #ifdef PHOTO
+    onMap = mix(onMap, pic, .85 * shot);
+    #endif
+    if (uMap > 0.) col = mix(col, onMap * mapLit(n), uMap);
     #else
     if (uMap > 0.) col = mix(col, mapGround(h) * mapLit(n), uMap);
     #endif
@@ -535,13 +600,40 @@ export function createCity(opts) {
     /// Only the trees, for a view from high up. true while there is more to come.
     plants(eye, camera) { return !!city && city.plants(eye, camera); },
     wires(k, wind) { if (city) city.wires(k, wind); },
+    /// Seen from the map of a level: 0 the street, 1 high up.
+    aloft(k) { if (city) city.aloft(k); },
     setQuality(name) { quality = name; if (city) city.setQuality(name); },
     stats() { return city ? city.stats() : {}; },
     dispose() { gone = true; if (city) city.dispose(); city = null; },
   };
 }
 
-function buildCity({ THREE, scene, meta = null, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null, base = './', trackDir = null }) {
+/** What a level's ground is coloured with: its air photo, and the fine photos of the squares beside its road. -> { uniforms, albedo, near, at: textures or null } */
+export function groundPhotos({ THREE, meta, dir, srcOf }) {
+  const out = { uniforms: {}, albedo: null, near: null, at: null }, ga = meta && meta.ground_albedo, m = meta && meta.near_color; if (!ga) return out;
+  const albedo = out.albedo = new THREE.TextureLoader().load(srcOf(dir + ga.file)); albedo.colorSpace = THREE.SRGBColorSpace; albedo.wrapS = albedo.wrapT = THREE.ClampToEdgeWrapping; albedo.minFilter = THREE.LinearMipmapLinearFilter; albedo.magFilter = THREE.LinearFilter;
+  Object.assign(out.uniforms, { uAlbedo: { value: albedo }, uAlbedoBox: { value: new THREE.Vector4(ga.x0, ga.z0, 1 / Math.max(1, ga.width_m), 1 / Math.max(1, ga.depth_m)) } }); if (!m) return out;
+  const sq = m.tiles.split(' ').map((t) => t.split(',').map(Number)), xs = sq.map((t) => t[0]), zs = sq.map((t) => t[1]), i0 = Math.min(...xs), j0 = Math.min(...zs), w = Math.max(...xs) - i0 + 1, d = Math.max(...zs) - j0 + 1, side = m.px + 2 * m.gutter;
+  const no = new Uint8Array(w * d * 2); sq.forEach(([i, j], k) => { const o = ((j - j0) * w + i - i0) * 2; no[o] = (k + 1) & 255; no[o + 1] = (k + 1) >> 8; });
+  const at = out.at = new THREE.DataTexture(no, w, d, THREE.RGFormat); at.unpackAlignment = 1; at.needsUpdate = true; // which square lies where; none = 0
+  const near = out.near = new THREE.TextureLoader().load(srcOf(dir + m.file)); near.colorSpace = THREE.SRGBColorSpace; near.flipY = false; near.generateMipmaps = false; near.minFilter = near.magFilter = THREE.LinearFilter; // squares would run into each other in small copies
+  Object.assign(out.uniforms, { uNearColor: { value: near }, uNearAt: { value: at }, uNearBox: { value: new THREE.Vector4(i0 * m.tile_m, j0 * m.tile_m, w, d) }, uNearTile: { value: new THREE.Vector4(m.tile_m, m.px, m.gutter, m.cols) }, uNearSheet: { value: new THREE.Vector2(m.cols * side, m.rows * side) } });
+  return out;
+}
+
+const styleOf = (meta) => { const s = meta && meta.biome && meta.biome.under ? meta.biome.under.style : ''; return s === 'redwood_forest' ? 1 : s === 'coastal_moist' ? 0.55 : 0; }; // how much of a damp wood a level is
+const noMap = (THREE) => ({ uMap: { value: 0 }, uMapSky: { value: new THREE.Color() }, uMapGnd: { value: new THREE.Color() }, uMapKey: { value: new THREE.Color() }, uMapKeyDir: { value: new THREE.Vector3(0, 1, 0) } });
+/** A level's ground just as it is drawn here, for the Overworld (../../overworld_flyover.js), which puts it on its own mesh of the same heights: { own, around: materials (around: the land beyond, or null), light(L), end() }. L = { key, dir, sky, ground, night }, colours as strong as the lamps of sky.js (1.6 and 2.2 times the light the ground takes). A mesh needs aRoad. */
+export function levelGround({ THREE, meta, dir, srcOf }) {
+  const photos = groundPhotos({ THREE, meta, dir, srcOf }); if (!photos.albedo) return null;
+  const look = { uKey: { value: new THREE.Color() }, uKeyDir: { value: new THREE.Vector3(0, 1, 0) }, uSkyLight: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uNight: { value: 0 }, uViewEx: { value: VIEW_EX }, uMaxElev: { value: meta.max_elev_m || 260 }, uHasOcean: { value: meta.has_ocean === false ? 0 : 1 }, uForest: { value: styleOf(meta) }, ...noMap(THREE), uLap: { value: 0 }, uHole: { value: new THREE.Vector4(1, 1, 0, 0) }, ...photos.uniforms };
+  const make = (defines) => new THREE.ShaderMaterial({ uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), look), vertexShader: GND_VS, fragmentShader: GND_FS, fog: true, side: THREE.DoubleSide, defines: { LEVEL: 1, AFAR: 1, ...defines } });
+  const own = make({ ALBEDO: 1, ...(photos.near ? { NEAR_COLOR: 1 } : {}), ...(meta.vista ? { HAS_VISTA: 1 } : {}) }), around = meta.vista ? make({ VISTA: 1 }) : null;
+  return { own, around, light(L) { look.uKey.value.copy(L.key).multiplyScalar(1 / 1.6); look.uKeyDir.value.copy(L.dir).normalize(); look.uSkyLight.value.copy(L.sky).multiplyScalar(1 / 2.2); look.uGround.value.copy(L.ground).multiplyScalar(1 / 2.2); look.uNight.value = L.night; }, end() { for (const t of [photos.albedo, photos.near, photos.at]) t?.dispose(); own.dispose(); around?.dispose(); } };
+}
+
+// rim: the light at the land's edge comes from its own slope, and aloft(k) calms the glint of the sea (seen from the map of a level)
+function buildCity({ THREE, scene, meta = null, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null, base = './', trackDir = null, srcOf = (path) => new URL(path, base).href, read = null, rim = false }) {
   const group = new THREE.Group(); group.name = 'city'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
   const surf = {};
@@ -555,20 +647,18 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     : world && world.surface ? (x, z) => { world.surface(x, z, 0, 0, surf); return Number.isFinite(surf.y) ? surf.y : coarse(x, z); } : coarse;
   const mod = (v, m) => ((v % m) + m) % m;
   const data = hosted || !assets.buildings ? { tiles: new Map(), boxes: 0, polygons: 0 } : parseBuildings(assets.buildings);
-  const nearRoad = roadIndex(pressed ? null : graph), posts = drs.lamps === false ? [] : lampPosts(graph), rq = { edge: 99, bed: null };
+  const nearRoad = roadIndex(pressed ? null : graph), known = !!(world && world.lamps), rq = { edge: 99, bed: null };
 
-  const bStyle = meta && meta.biome && meta.biome.under ? meta.biome.under.style : '';
-  const forestAmt = bStyle === 'redwood_forest' ? 1.0 : bStyle === 'coastal_moist' ? 0.55 : 0.0;
   const shared = {
     uKey: { value: new THREE.Color(0.16, 0.2, 0.3) }, uKeyDir: { value: new THREE.Vector3(0.4, 0.8, 0.35).normalize() },
     uSkyLight: { value: new THREE.Color(0.2, 0.23, 0.34) }, uGround: { value: new THREE.Color(0.07, 0.05, 0.045) },
     uNight: { value: 1 }, uLit: { value: 0.32 }, uDetail: { value: Q.windows },
-    uViewEx: { value: VIEW_EX }, uMaxElev: { value: (meta && meta.max_elev_m) || 260 }, uHasOcean: { value: meta && meta.has_ocean === false ? 0 : 1 }, uForest: { value: forestAmt },
-    uMap: { value: 0 }, uMapSky: { value: new THREE.Color() }, uMapGnd: { value: new THREE.Color() }, uMapKey: { value: new THREE.Color() }, uMapKeyDir: { value: new THREE.Vector3(0, 1, 0) },
+    uViewEx: { value: VIEW_EX }, uMaxElev: { value: (meta && meta.max_elev_m) || 260 }, uHasOcean: { value: meta && meta.has_ocean === false ? 0 : 1 }, uForest: { value: styleOf(meta) },
+    ...noMap(THREE),
     uClear: landmarkClear,
     ...(hosted ? { uPal: { value: PALETTE.map((h) => new THREE.Color(h)) } } : {}),
   };
-  const groundLook = { ...shared, uMap: { value: 0 }, uTime: { value: 0 } }; // the ground keeps the map's look longer than the walls do
+  const groundLook = { ...shared, uMap: { value: 0 }, uTime: { value: 0 }, uLap: { value: trackDir ? LAP : 0 }, uAloft: { value: 0 } }; // the ground keeps the map's look longer than the walls do
   const material = (vs, fs, uniforms, extra = {}) => new THREE.ShaderMaterial({
     uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uniforms), vertexShader: vs, fragmentShader: fs, fog: true, ...extra,
   });
@@ -585,40 +675,46 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     landTex.magFilter = landTex.minFilter = THREE.LinearFilter; landTex.needsUpdate = true;
     groundLook.uLand = { value: landTex }; groundLook.uLandBox = { value: new THREE.Vector4(t.x0, t.z0, 1 / (m.nx * LAND_CELL), 1 / (m.nz * LAND_CELL)) };
   }
-  let albedoTex = null;
-  if (!hosted && meta && meta.ground_albedo && trackDir) {
-    const ga = meta.ground_albedo;
-    const loader = new THREE.TextureLoader();
-    albedoTex = loader.load(new URL(trackDir + ga.file, base).href);
-    albedoTex.colorSpace = THREE.SRGBColorSpace;
-    albedoTex.wrapS = albedoTex.wrapT = THREE.ClampToEdgeWrapping;
-    albedoTex.minFilter = THREE.LinearMipmapLinearFilter;
-    albedoTex.magFilter = THREE.LinearFilter;
-    groundLook.uAlbedo = { value: albedoTex };
-    groundLook.uAlbedoBox = { value: new THREE.Vector4(ga.x0, ga.z0, 1 / Math.max(1, ga.width_m), 1 / Math.max(1, ga.depth_m)) };
-  }
+  const photos = !hosted && trackDir ? groundPhotos({ THREE, meta, dir: trackDir, srcOf }) : null, albedoTex = photos && photos.albedo, nearTex = photos && photos.near, nearAt = photos && photos.at; if (photos) Object.assign(groundLook, photos.uniforms);
   const GND = glsl.water ? GND_FS.replace('/*WATER*/', `uniform float uTime;\n${glsl.water}`) : GND_FS;
   const hasVista = !!(trackDir && meta && meta.vista);
-  const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}), ...(trackDir ? { LEVEL: 1 } : {}), ...(albedoTex ? { ALBEDO: 1 } : {}), ...(hasVista ? { HAS_VISTA: 1 } : {}) } };
+  const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}), ...(trackDir ? { LEVEL: 1 } : {}), ...(albedoTex ? { ALBEDO: 1 } : {}), ...(nearTex ? { NEAR_COLOR: 1 } : {}), ...(hasVista ? { HAS_VISTA: 1 } : {}), ...(rim ? { AFAR: 1, ALOFT: 1 } : {}) } };
   const ring = { value: new THREE.Vector4(1, 1, 0, 0) };
   const gndMat = material(`#define NEAR\n${GND_VS}`, GND, { ...groundLook, uHole: noHole, uRing: ring }, sided);
   const farMat = material(GND_VS, GND, { ...groundLook, uHole: farHole }, sided);
 
+  /* What the ground is drawn from: heights, look, and its fine chunks. The city playground lays a second one beside it (addGround), drawn on the other side of its line (play/pair.js). */
+  function layer(terrain, at, real) {
+    if (!real) return { pressed: terrain, at, near: gndMat, far: farMat, chunks: new Map() };
+    const look = realLook(THREE, real), wear = { side: THREE.DoubleSide, defines: { ...sided.defines, ...look.defines } }, u = { ...groundLook, ...look.uniforms };
+    return { pressed: terrain, at, near: material(`#define NEAR\n${GND_VS}`, GND, { ...u, uHole: noHole, uRing: ring }, wear), far: material(GND_VS, GND, { ...u, uHole: farHole }, wear), chunks: new Map(), look };
+  }
+  const layers = [layer(pressed, hAt, hosted && world && world.photo)];
+
   // @sec: far terrain
+  let farAt = null; const fo = new Float32Array(4); // the coarse ground as it is drawn; the city's is asked for with the first chunk
   if (!hosted) {
-    const g = new THREE.BufferGeometry(), { position: p, index } = pressed ? sampleGround(pressed.city || pressed, hAt, 60, !!trackDir) : { position: terr.position.slice(), index: terr.index };
+    const level = pressed && trackDir && !(meta && meta.far === 'grid') ? farGround(pressed, hAt, { graph, off: Q.off }) : null; // far: 'grid' in meta.json: the even grid of before, to compare with in the road playground
+    const g = new THREE.BufferGeometry(), { position: p, index } = level || (pressed ? sampleGround(pressed.city || pressed, hAt, 60, !!trackDir) : { position: terr.position.slice(), index: terr.index });
     for (let k = 1; k < p.length; k += 3) p[k] = (p[k] - (pressed ? 0.5 : 1.5)) * VIEW_EX; // a little low: it must not cover roads far away
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
     g.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(p.length / 3).fill(99), 1));
-    g.computeVertexNormals();
+    if (level) { // light from the real slope at each corner; how everything else finds this ground
+      const n = new Float32Array(p.length), e = Math.max(level.step, 15), o = new Float32Array(6), on = (x, z, lie) => { const y = rim ? pressed.at(x, z) : hAt(x, z); return Number.isFinite(y) ? y : lie; };
+      for (let k = 0; k < p.length; k += 3) { const x = p[k], z = p[k + 2], y = hAt(x, z), nx = (on(x - e, z, y) - on(x + e, z, y)) * VIEW_EX, nz = (on(x, z - e, y) - on(x, z + e, y)) * VIEW_EX, l = Math.hypot(nx, 2 * e, nz); n[k] = nx / l; n[k + 1] = 2 * e / l; n[k + 2] = nz / l; }
+      g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+      farAt = (x, z, out) => { level.surface(x, z, o); out[0] = out[1] = out[2] = out[3] = 0; for (let q = 0; q < 3; q++) { const v = o[q] * 3; out[0] += o[3 + q] * p[v + 1]; for (let c = 0; c < 3; c++) out[c + 1] += o[3 + q] * n[v + c]; } return out; };
+      world.farGround = { ring, at: hAt, /** how much higher (drawn space) the far ground is here than the real one */ low: (x, z) => { const y = hAt(x, z) * VIEW_EX; return Number.isFinite(y) ? farAt(x, z, fo)[0] - y : 0; } }; // for plants and everything that stands: SEAT in farground.js
+      world.foot = footOf(hAt, level); // for everything made: how deep its foot goes (ROOT in world/build.js)
+    } else g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, farMat); mesh.name = 'terrain-far'; group.add(mesh); far = () => mesh;
     if (hasVista) {
       const ct = pressed ? (pressed.city || pressed) : null;
       const cx0 = ct ? ct.x0 : 0, cz0 = ct ? ct.z0 : 0, cx1 = ct ? ct.x0 + (ct.nx - 1) * ct.cell : 0, cz1 = ct ? ct.z0 + (ct.nz - 1) * ct.cell : 0;
       // Cut out only the deep interior of terrain-far; smooth ramp from true DEM height at border down to -18 m inside eliminates steps & cracks
       const vistaHole = { value: new THREE.Vector4(cx0 + 420, cz0 + 420, cx1 - 420, cz1 - 420) };
-      const vistaMat = material(GND_VS, GND, { ...groundLook, uHole: vistaHole }, { side: THREE.DoubleSide, defines: { LEVEL: 1, VISTA: 1 } });
-      get(new URL(trackDir + meta.vista, base).href).then((buf) => {
+      const vistaMat = material(GND_VS, GND, { ...groundLook, uHole: vistaHole }, { side: THREE.DoubleSide, defines: { LEVEL: 1, VISTA: 1, ...(rim ? { AFAR: 1, ALOFT: 1 } : {}) } });
+      (async () => (await read?.(trackDir + meta.vista)) || get(new URL(trackDir + meta.vista, base).href))().then((buf) => {
         if (!group.parent) return;
         const vt = parseTerrain(buf);
         const vg = new THREE.BufferGeometry();
@@ -649,16 +745,18 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   }
 
   // @sec: near terrain chunks
-  const chunks = new Map(); // key -> mesh
   // a whole number of cells, so chunks meet on the terrain's own vertices whatever its cell size
   const chunkSize = () => (pressed ? Math.max(1, Math.round(CHUNK / pressed.cell)) * pressed.cell : CHUNK);
-  let farAt = null; const fo = new Float32Array(4); // the coarse ground as it is drawn, asked for with the first chunk
-  function buildChunk(i, j) {
+  function buildChunk(i, j, { pressed, at: hAt, near: mat }) {
     if (!farAt && far && far()) { const g = far().geometry; farAt = meshSurface(g.attributes.position.array, g.attributes.normal.array, g.index.array); }
     // vertices sit on the terrain's own grid, and cells split from (i+1, j) to (i, j+1) like terrain.at()
     const size = chunkSize(), cell = pressed ? pressed.cell : Q.cell, n = Math.round(size / cell), m = n + 1, reach = cell * 1.45;
     const ox = pressed ? mod(pressed.x0, cell) : 0, oz = pressed ? mod(pressed.z0, cell) : 0;
-    const count = m * m + m * 4, pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), low = new Float32Array(count * 4), road = new Float32Array(count), idx = [];
+    // measured ground (world/near.js): its cells are divided, each with points of its own; the flat ones keep the grid's
+    const near = pressed && pressed.near, split = [];
+    if (near) for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const k = near.parts(ox + i * size + (a + 0.5) * cell, oz + j * size + (b + 0.5) * cell); if (k > 1) split.push([a, b, k]); }
+    const divided = new Set(split.map(([a, b]) => b * n + a)), extra = split.reduce((t, [, , k]) => t + (k + 1) * (k + 1), 0);
+    const count = m * m + m * 4 + extra, pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), low = new Float32Array(count * 4), road = new Float32Array(count), idx = [];
     // heights with one more row all round, so that slopes agree with the chunk next door
     const M = m + 2, H = new Float32Array(M * M), E = new Float32Array(M * M);
     for (let b = 0; b < M; b++) for (let a = 0; a < M; a++) {
@@ -672,35 +770,50 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
       if (farAt) farAt(x, z, fo); else { fo[0] = H[w]; fo.set(nor.subarray(v * 3, v * 3 + 3), 1); }
       low.set(fo, v * 4);
     }
-    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const v = b * m + a; idx.push(v, v + m, v + 1, v + 1, v + m, v + m + 1); }
+    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { if (divided.has(b * n + a)) continue; const v = b * m + a; idx.push(v, v + m, v + 1, v + 1, v + m, v + m + 1); }
     // skirt: a short wall down each side, for the pixel that rounding may leave open
     let w = m * m;
-    for (const [start, step] of [[0, 1], [m * n, 1], [0, m], [n, m]]) {
+    for (const [start, step, cell0, along] of [[0, 1, 0, 1], [m * n, 1, (n - 1) * n, 1], [0, m, 0, n], [n, m, n - 1, n]]) {
       for (let a = 0; a < m; a++, w++) {
         const v = start + a * step;
         pos.set([pos[v * 3], pos[v * 3 + 1] - 9, pos[v * 3 + 2]], w * 3); road[w] = road[v]; nor.copyWithin(w * 3, v * 3, v * 3 + 3); low.copyWithin(w * 4, v * 4, v * 4 + 4); low[w * 4] -= 9;
-        if (a) idx.push(v - step, v, w, v - step, w, w - 1);
+        if (a && !divided.has(cell0 + (a - 1) * along)) idx.push(v - step, v, w, v - step, w, w - 1); // not under a divided cell: the straight line between its corners can be far above its ground
+      }
+    }
+    // the slope at a point is taken over the same distance in every cell that shares it, so the light has no seams
+    const e = near ? near.step : 0, slope = (x, z, v) => { const nx = (hAt(x - e, z) - hAt(x + e, z)) * VIEW_EX, nz = (hAt(x, z - e) - hAt(x, z + e)) * VIEW_EX, l = Math.hypot(nx, 2 * e, nz); nor[v * 3] = nx / l; nor[v * 3 + 1] = 2 * e / l; nor[v * 3 + 2] = nz / l; };
+    for (const [a, b, k] of split) {
+      const x0 = ox + i * size + a * cell, z0 = oz + j * size + b * cell;
+      for (const [c, d] of [[0, 0], [1, 0], [0, 1], [1, 1]]) slope(x0 + c * cell, z0 + d * cell, (b + d) * m + a + c);
+      for (let q = 0; q <= k; q++) for (let p = 0; p <= k; p++, w++) {
+        const x = x0 + p * cell / k, z = z0 + q * cell / k, y = hAt(x, z) * VIEW_EX;
+        pos[w * 3] = x; pos[w * 3 + 1] = y; pos[w * 3 + 2] = z; road[w] = 99; slope(x, z, w);
+        if (farAt) farAt(x, z, fo); else { fo[0] = y; fo.set(nor.subarray(w * 3, w * 3 + 3), 1); }
+        low.set(fo, w * 4);
+        if (p < k && q < k) idx.push(w, w + k + 1, w + 1, w + 1, w + k + 1, w + k + 2);
       }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aRoad', new THREE.BufferAttribute(road, 1));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aFar', new THREE.BufferAttribute(low, 4)); g.setIndex(idx); g.computeBoundingSphere(); g.boundingSphere.radius += 60; // it may bend to the coarse ground
-    const mesh = new THREE.Mesh(g, gndMat); mesh.matrixAutoUpdate = false; group.add(mesh);
+    const mesh = new THREE.Mesh(g, mat); mesh.name = 'terrain-near'; mesh.matrixAutoUpdate = false; group.add(mesh);
     return mesh;
   }
   let chunkAt = null;
+  const dropChunks = ({ chunks }, keep = null) => { for (const [k, mesh] of chunks) if (!keep || !keep.has(k)) { group.remove(mesh); mesh.geometry.dispose(); chunks.delete(k); } };
   function updateChunks(x, z) {
     const size = chunkSize(), ox = pressed ? mod(pressed.x0, pressed.cell) : 0, oz = pressed ? mod(pressed.z0, pressed.cell) : 0;
     const ci = Math.floor((x - ox) / size), cj = Math.floor((z - oz) / size), key = ci + ':' + cj;
     ring.value.set(ox + (ci - Q.ring) * size, oz + (cj - Q.ring) * size, ox + (ci + Q.ring + 1) * size, oz + (cj + Q.ring + 1) * size); farHole.value.copy(ring.value); // every time: high above, the host closes the hole
+    if (world && world.farGround) { const R = Q.ring * size; ring.value.set(x - R, z - R, x + R, z + R); } // in a level the band moves with the camera, not a chunk at a time: the ground never jumps
     if (key === chunkAt) return;
     chunkAt = key;
     const want = new Set();
     for (let i = ci - Q.ring; i <= ci + Q.ring; i++) for (let j = cj - Q.ring; j <= cj + Q.ring; j++) {
       const k = i + ':' + j; want.add(k);
-      if (!chunks.has(k)) chunks.set(k, buildChunk(i, j));
+      for (const L of layers) if (!L.chunks.has(k)) L.chunks.set(k, buildChunk(i, j, L));
     }
-    for (const [k, mesh] of chunks) if (!want.has(k)) { group.remove(mesh); mesh.geometry.dispose(); chunks.delete(k); }
+    for (const L of layers) dropChunks(L, want);
   }
 
   // @sec: buildings
@@ -735,7 +848,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
       dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); im.setColorAt(n, tint(k, b.h)); seed[n] = seedOf(k);
     });
     g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1));
-    im.computeBoundingSphere(); im.matrixAutoUpdate = false; group.add(im);
+    im.computeBoundingSphere(); im.name = 'buildings'; im.matrixAutoUpdate = false; group.add(im);
     return im;
   }
   function polyMesh(polys) {
@@ -758,7 +871,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     const g = new THREE.BufferGeometry(), attr = (name, a, n) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
     attr('position', P, 3); attr('normal', N, 3); attr('aCol', C, 3); attr('aSeed', S, 1); attr('aUv', U, 2); attr('aTop', T, 1);
     g.computeBoundingSphere();
-    const mesh = new THREE.Mesh(g, polyMat); mesh.matrixAutoUpdate = false; group.add(mesh);
+    const mesh = new THREE.Mesh(g, polyMat); mesh.name = 'buildings'; mesh.matrixAutoUpdate = false; group.add(mesh);
     return mesh;
   }
   const built = new Map(); // tile key -> { big, small, poly }
@@ -789,7 +902,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   const glowMat = (color, strength, sprite) => material(GLOW_VS, GLOW_FS, { uColor: { value: new THREE.Color(color) }, uStrength: { value: strength } },
     { defines: sprite ? { SPRITE: 1 } : { MERGED: 1 }, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: !sprite, polygonOffsetFactor: -4 });
   const MAX_LAMPS = QUALITY.high.lamps;
-  const poleGeo = new THREE.BoxGeometry(0.16, LAMP_H, 0.16); poleGeo.translate(0, LAMP_H / 2, 0);
+  let posts = known || drs.lamps === false ? [] : lampPosts(graph), placed = !known; // a level has those of its list (world/lamps.js), the city has them by rule
   // light pools are one mesh laid point by point on the street, so a crest or a junction cannot cut them off
   const PG = 5, PV = PG * PG;
   const poolGeo = new THREE.BufferGeometry(), poolPos = new THREE.BufferAttribute(new Float32Array(MAX_LAMPS * PV * 3), 3);
@@ -803,7 +916,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     poolGeo.setAttribute('position', poolPos); poolGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); poolGeo.setIndex(index);
   }
   const haloMat = glowMat(0xffb45a, 0.9, true), poolMat = glowMat(0xff9a3c, 0.3, false);
-  const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshLambertMaterial({ color: 0x20242c }), MAX_LAMPS);
+  const poles = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0x20242c }), MAX_LAMPS * 3); // post, arm and head of each
   const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.6, 2.6), haloMat, MAX_LAMPS);
   const pools = new THREE.Mesh(poolGeo, poolMat); poolGeo.setDrawRange(0, 0);
   for (const m of [poles, halos]) m.count = 0;
@@ -820,7 +933,8 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     return p.ok;
   }
   let lampX = Infinity, lampZ = Infinity;
-  const mat4 = new THREE.Matrix4();
+  const mat4 = new THREE.Matrix4(), barA = new THREE.Vector3(), barB = new THREE.Vector3(), barD = new THREE.Vector3(), barQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+  const bar = ({ a, b, w }) => { barA.fromArray(a); barB.fromArray(b); barD.subVectors(barB, barA); const l = barD.length(); barQ.setFromUnitVectors(UP, barD.divideScalar(l || 1)); return mat4.compose(barA.add(barB).multiplyScalar(0.5), barQ, barD.set(w, l, w)); };
   /** The pool under one lamp: PG x PG points (world space), along its street and across it, each at the height of what is under it. */
   function layPool(p) {
     const R2 = Math.max(6, p.half * 1.8), across = Math.min(R2, p.half + 1), centre = p.lat - p.side * Math.min(p.half, 3);
@@ -842,18 +956,19 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   }
   function updateLamps(x, z) {
     if (Math.abs(x - lampX) + Math.abs(z - lampZ) < 40) return;
-    lampX = x; lampZ = z;
+    lampX = x; lampZ = z; if (!placed) { placed = true; try { posts = placeLamps(world, world.lamps); } catch (e) { console.warn('street lamps left out:', e); } }
     const near = [], R = Q.detail * Q.detail;
     for (const p of posts) { const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z); if (d < R && standsClear(p)) near.push([d, p]); }
     near.sort((a, b) => a[0] - b[0]);
     const n = Math.min(Q.lamps, near.length);
+    let bars = 0;
     for (let i = 0; i < n; i++) {
-      const p = near[i][1], y = p.y * VIEW_EX;
-      poles.setMatrixAt(i, mat4.makeTranslation(p.x, y - 0.3, p.z));
-      halos.setMatrixAt(i, mat4.makeTranslation(p.x, y + LAMP_H - 0.3, p.z));
+      const p = near[i][1], low = known && world.foot ? world.foot(p.x, p.z) : p.y, o = lampObject(p, Math.min(p.y, Number.isFinite(low) ? low : p.y) - ROOT, VIEW_EX);
+      for (const q of o.parts) if (!q.there) poles.setMatrixAt(bars++, bar(q));
+      halos.setMatrixAt(i, mat4.makeTranslation(...o.holds.light));
       poolPos.array.set(p.pool || (p.pool = layPool(p)), i * PV * 3);
     }
-    for (const m of [poles, halos]) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+    poles.count = bars; halos.count = n; for (const m of [poles, halos]) m.instanceMatrix.needsUpdate = true;
     poolPos.needsUpdate = true; poolGeo.setDrawRange(0, n * (PG - 1) * (PG - 1) * 6);
   }
 
@@ -864,6 +979,10 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     haloMat.uniforms.uStrength.value = 0.9 * L.night; poolMat.uniforms.uStrength.value = 0.3 * L.night;
   }
 
+  /// real: a city's own ground, loadReal() in city/real.js. Its chunks come with the next update; `far` is for the map's mesh.
+  function addGround(real) { const L = layer(real.ground, (x, z) => real.ground.at(x, z), real); layers.push(L); chunkAt = null; return L; }
+  function dropGround(L) { dropChunks(L); if (!L.look) return; L.near.dispose(); L.far.dispose(); L.look.dispose(); if (L !== layers[0]) layers.splice(layers.indexOf(L), 1); }
+
   /// The ground of a wood is as green as a park's, so a wood seen from the air has no bare floor. S: all trees (standing() in trees.js).
   function woods(S) {
     if (!landTex) return; const { data, width: w, height: h } = landTex.image, b = groundLook.uLandBox.value, full = new Float32Array(w * h), a = LAND_CELL * LAND_CELL;
@@ -873,27 +992,32 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     }
     for (let i = 0; i < full.length; i++) if (full[i] > 0) data[i * 2] = Math.max(data[i * 2], Math.min(255, full[i] * 255)); landTex.needsUpdate = true;
   }
+  if (world && world.poles && !world.overhead) world.overhead = plantPoles(world.poles, world); // a level's poles, as tools/tracks/overhead.py found them; the city hangs its own (city/join.js)
   const dress = world && world.road && world.road.along ? createDressing({ THREE, parent: group, above: scene, woods, world, quality, dressing: drs }) : null;
+  const signs = world && world.signs ? createSigns({ THREE, parent: group, world, quality }) : null; // stop signs and traffic lights (world/signs.js)
 
   return {
-    parts: { ground: farMat, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
+    parts: { ground: layers[0].far, grounds: layers, addGround, dropGround, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
     light() { setLight(scene.userData.gameLight); }, // alone, for a view too far away for update()
-    update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); return !!dress && dress.update(focus); },
-    wires(k, wind) { if (dress) dress.setWires(k, wind); },
+    update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); if (signs) signs.update(focus); return !!dress && dress.update(focus); },
+    wires(k, wind) { if (dress) dress.setWires(k, wind); }, aloft(k) { groundLook.uAloft.value = k; },
     plants(eye, camera) { return !!dress && dress.plants(eye, camera); },
     setQuality(name) {
       if (dress) dress.setQuality(name);
+      if (signs) signs.setQuality(name);
       Q = QUALITY[name] || Q; shared.uDetail.value = Q.windows; chunkAt = null; lampX = Infinity;
-      for (const [k, mesh] of chunks) { group.remove(mesh); mesh.geometry.dispose(); chunks.delete(k); }
+      for (const L of layers) dropChunks(L);
     },
-    stats() { return { chunks: chunks.size, tiles: built.size, lamps: poles.count, boxes: data.boxes, polygons: data.polygons, drawDistance: Q.draw, ...(dress ? dress.stats() : {}) }; },
+    stats() { return { chunks: layers[0].chunks.size, tiles: built.size, lamps: halos.count, boxes: data.boxes, polygons: data.polygons, drawDistance: Q.draw, ...(dress ? dress.stats() : {}) }; },
     dispose() {
       if (dress) dress.dispose();
+      if (signs) signs.dispose();
       scene.remove(group);
       group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
+      for (const L of layers.slice()) dropGround(L);
       for (const m of [boxMat, polyMat, gndMat, farMat, haloMat, poolMat, poles.material]) m.dispose();
       if (landTex) landTex.dispose();
-      if (albedoTex) albedoTex.dispose();
+      if (albedoTex) albedoTex.dispose(); if (nearTex) { nearTex.dispose(); nearAt.dispose(); }
     },
   };
 }

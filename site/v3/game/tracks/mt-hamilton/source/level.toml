@@ -1,0 +1,15 @@
+# Auto-generated Overworld track spec
+[track]
+id = "mt-hamilton"
+online = true # with friends (docs/game/NETWORK.md, Levels)
+name = "Mount Hamilton Road (CA-130)"
+has_ocean = false
+
+[[route]]
+id = "mt-hamilton-run"
+name = "Mount Hamilton Road (CA-130)"
+color = "#5ef2ff"
+waypoints = [
+  "37.34183,-121.64171",
+  "37.32344,-121.66910",
+]

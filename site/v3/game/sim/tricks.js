@@ -2,6 +2,7 @@
    Renderers read rollTurns / yawTurns / pitchTurns to spin the board while s.trick is a flip: turns done = s.flip (0..1) * turns. */
 
 import { BTN } from '../core/const.js';
+import { TRICK, HELD, SPEED, DRIFT } from './points.js';
 
 /** Trick ids are stable: they go into events, replays and the score's save data. Only add, never renumber. */
 export const T = {
@@ -12,47 +13,47 @@ export const T = {
   HEEL_SQUAT: 46, TOE_SQUAT: 47, HEEL_GLOVE: 48, TOE_GLOVE: 49, PENDULUM: 50, CHECK_270: 51,
 };
 export const TRICK_MAX = 64;
-export const GOOD_DRIFT = 350; // points that make a drift a good one: about 0.9 s at 12 m/s, or 3 s at 6 m/s
+export const GOOD_DRIFT = DRIFT.good; // points that make a drift a good one: about 0.9 s at 12 m/s, or 3 s at 6 m/s
 
 const flip = (name, pts, ticks, rollTurns, yawTurns, pitchTurns) => ({ name, kind: 'flip', pts, ticks, rollTurns, yawTurns, pitchTurns });
 const plain = (name, kind, pts) => ({ name, kind, pts, ticks: 0, rollTurns: 0, yawTurns: 0, pitchTurns: 0 });
 
-/** Indexed by trick id. pts = base points; held tricks (grab, manual) also earn by time, see heldPoints. */
+/** Indexed by trick id. pts = base points, all from points.js; held tricks (grab, manual) also earn by time, see heldPoints. */
 export const TRICKS = new Array(TRICK_MAX).fill(null);
-TRICKS[T.KICKFLIP] = flip('Kickflip', 100, 24, 1, 0, 0);
-TRICKS[T.HEELFLIP] = flip('Heelflip', 100, 24, -1, 0, 0);
-TRICKS[T.SHUVIT] = flip('Pop shove-it', 80, 21, 0, 0.5, 0);
-TRICKS[T.TREFLIP] = flip('360 flip', 200, 34, 1, 1, 0);
-TRICKS[T.IMPOSSIBLE] = flip('Impossible', 180, 31, 0, 0, 1);
-TRICKS[T.INDY] = plain('Indy', 'grab', 60);
-TRICKS[T.MELON] = plain('Melon', 'grab', 60);
-TRICKS[T.NOSE] = plain('Nosegrab', 'grab', 70);
-TRICKS[T.TAIL] = plain('Tailgrab', 'grab', 70);
-TRICKS[T.STALE] = plain('Stalefish', 'grab', 80);
-TRICKS[T.S180] = plain('180', 'spin', 60);
-TRICKS[T.S360] = plain('360', 'spin', 160);
-TRICKS[T.S540] = plain('540', 'spin', 320);
-TRICKS[T.S720] = plain('720', 'spin', 500);
-TRICKS[T.DRIFT] = plain('Drift', 'drift', 0);           // drifts earn by angle x speed x time, see drift.js
-TRICKS[T.LONG_DRIFT] = plain('Long drift', 'drift', 0);
-TRICKS[T.MONSTER] = plain('Monster drift', 'drift', 0);
-TRICKS[T.CORNER] = plain('Corner drift', 'drift', 400); // one drift that carried you round a crossing
-TRICKS[T.SWITCHBACK] = plain('Switchback', 'drift', 150); // straight into a drift to the other side
-TRICKS[T.HEEL_CHECK] = plain('Stand-up heelside', 'drift', 100);  // chest down the hill
-TRICKS[T.TOE_CHECK] = plain('Stand-up toeside', 'drift', 100);   // back down the hill
-TRICKS[T.HEEL_SQUAT] = plain('Squat heelside', 'drift', 90);
-TRICKS[T.TOE_SQUAT] = plain('Squat toeside', 'drift', 90);
-TRICKS[T.HEEL_GLOVE] = plain('Glove-down heelside', 'drift', 80);
-TRICKS[T.TOE_GLOVE] = plain('Glove-down toeside', 'drift', 80);
-TRICKS[T.PENDULUM] = plain('Pendulum', 'drift', 150);   // a held slide thrown back to the other side
-TRICKS[T.CHECK_270] = plain('270 check', 'drift', 280);  // a 360 caught late and held, then back to switch
-TRICKS[T.SLIDE_180] = plain('180 slide', 'drift', 150);
-TRICKS[T.SLIDE_360] = plain('360 slide', 'drift', 350);
-TRICKS[T.MANUAL] = plain('Manual', 'manual', 50);
-TRICKS[T.BIG_AIR] = plain('Hill launch', 'air', 150);
-TRICKS[T.NEAR_MISS] = plain('Near miss', 'risk', 100);
-TRICKS[T.OLLIE] = plain('Ollie', 'air', 20);
-TRICKS[T.CAR_AIR] = plain('Airborne', 'air', 150);
+TRICKS[T.KICKFLIP] = flip('Kickflip', TRICK.KICKFLIP, 24, 1, 0, 0);
+TRICKS[T.HEELFLIP] = flip('Heelflip', TRICK.HEELFLIP, 24, -1, 0, 0);
+TRICKS[T.SHUVIT] = flip('Pop shove-it', TRICK.SHUVIT, 21, 0, 0.5, 0);
+TRICKS[T.TREFLIP] = flip('360 flip', TRICK.TREFLIP, 34, 1, 1, 0);
+TRICKS[T.IMPOSSIBLE] = flip('Impossible', TRICK.IMPOSSIBLE, 31, 0, 0, 1);
+TRICKS[T.INDY] = plain('Indy', 'grab', TRICK.INDY);
+TRICKS[T.MELON] = plain('Melon', 'grab', TRICK.MELON);
+TRICKS[T.NOSE] = plain('Nosegrab', 'grab', TRICK.NOSE);
+TRICKS[T.TAIL] = plain('Tailgrab', 'grab', TRICK.TAIL);
+TRICKS[T.STALE] = plain('Stalefish', 'grab', TRICK.STALE);
+TRICKS[T.S180] = plain('180', 'spin', TRICK.S180);
+TRICKS[T.S360] = plain('360', 'spin', TRICK.S360);
+TRICKS[T.S540] = plain('540', 'spin', TRICK.S540);
+TRICKS[T.S720] = plain('720', 'spin', TRICK.S720);
+TRICKS[T.DRIFT] = plain('Drift', 'drift', TRICK.DRIFT);           // drifts earn by angle x speed x time, see drift.js
+TRICKS[T.LONG_DRIFT] = plain('Long drift', 'drift', TRICK.LONG_DRIFT);
+TRICKS[T.MONSTER] = plain('Monster drift', 'drift', TRICK.MONSTER);
+TRICKS[T.CORNER] = plain('Corner drift', 'drift', TRICK.CORNER); // one drift that carried you round a crossing
+TRICKS[T.SWITCHBACK] = plain('Switchback', 'drift', TRICK.SWITCHBACK); // straight into a drift to the other side
+TRICKS[T.HEEL_CHECK] = plain('Stand-up heelside', 'drift', TRICK.HEEL_CHECK);  // chest down the hill
+TRICKS[T.TOE_CHECK] = plain('Stand-up toeside', 'drift', TRICK.TOE_CHECK);   // back down the hill
+TRICKS[T.HEEL_SQUAT] = plain('Squat heelside', 'drift', TRICK.HEEL_SQUAT);
+TRICKS[T.TOE_SQUAT] = plain('Squat toeside', 'drift', TRICK.TOE_SQUAT);
+TRICKS[T.HEEL_GLOVE] = plain('Glove-down heelside', 'drift', TRICK.HEEL_GLOVE);
+TRICKS[T.TOE_GLOVE] = plain('Glove-down toeside', 'drift', TRICK.TOE_GLOVE);
+TRICKS[T.PENDULUM] = plain('Pendulum', 'drift', TRICK.PENDULUM);   // a held slide thrown back to the other side
+TRICKS[T.CHECK_270] = plain('270 check', 'drift', TRICK.CHECK_270);  // a 360 caught late and held, then back to switch
+TRICKS[T.SLIDE_180] = plain('180 slide', 'drift', TRICK.SLIDE_180);
+TRICKS[T.SLIDE_360] = plain('360 slide', 'drift', TRICK.SLIDE_360);
+TRICKS[T.MANUAL] = plain('Manual', 'manual', TRICK.MANUAL);
+TRICKS[T.BIG_AIR] = plain('Hill launch', 'air', TRICK.BIG_AIR);
+TRICKS[T.NEAR_MISS] = plain('Near miss', 'risk', TRICK.NEAR_MISS);
+TRICKS[T.OLLIE] = plain('Ollie', 'air', TRICK.OLLIE);
+TRICKS[T.CAR_AIR] = plain('Airborne', 'air', TRICK.CAR_AIR);
 
 /** Flip chosen by the stick when TRICK is pressed: centre kickflip, left heelflip, right shove-it, forward 360 flip, back impossible. */
 export function pickFlip(steer, thr) {
@@ -78,15 +79,15 @@ export function spinTrick(halves) {
 /** Integer points for a trick held for `ticks` at `speed` m/s. Faster is worth more, up to 2x at 30 m/s. Too short earns 0. */
 export function heldPoints(id, ticks, speed) {
   if (ticks < 12) return 0;
-  return speedPoints(TRICKS[id].pts + Math.min(ticks, 300) * 2, speed);
+  return speedPoints(TRICKS[id].pts + Math.min(ticks, HELD.holdMost) * HELD.hold, speed);
 }
 
 /** Integer points scaled by speed. */
 export function speedPoints(pts, speed) {
-  return Math.round(pts * (1 + Math.min(Math.max(speed, 0), 30) / 30));
+  return Math.round(pts * (1 + Math.min(Math.max(speed, 0), SPEED.full) / SPEED.full));
 }
 /** Checks, spins and pendulums are worth the speed they are thrown at, squared: next to nothing at walking pace, full at 11 m/s. */
-export const slidePoints = (pts, speed) => Math.round(pts * Math.min(2, Math.max(0.05, speed * speed / 120)));
+export const slidePoints = (pts, speed) => Math.round(pts * Math.min(SPEED.slideMost, Math.max(SPEED.least, speed * speed / SPEED.slideFull)));
 /** The new skater's grabs in a slide, by where the other thumb is moved to on the screen: 0 nowhere, 1 up, 2 down, 3 right, 4 left. The same on both edges and for both stances, so that a grab is always in the same place. */
 export const GRAB_AT = [T.MELON, T.NOSE, T.TAIL, T.STALE, T.INDY];
 /** Can he do it on this edge? On his toes the arm does not reach round for a stalefish. */

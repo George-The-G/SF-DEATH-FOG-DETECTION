@@ -2,10 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { landmarkParts } from '../../site/v3/city/landmarks.js';
-import { COLS, filesOf, loadLaser, loadLaserGround, parseGround, parse, parseTrees, parseWires, plantTrees, hangWires, simple, solidOf, together, unpack, wallsOf } from '../../site/v3/city/laser.js';
+import { COLS, filesOf, loadLaser, loadLaserGround, parseGround, parse, parseTrees, parseWires, plantTrees, hangWires, simple, solidOf, together, unpack, wallsOf, build } from '../../site/v3/city/laser.js';
 import { columns, lay, marks, parseRoads, stations } from '../../site/v3/city/laser_roads.js';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
 import { createBody } from '../../site/v3/game/sim/rider.js';
@@ -148,4 +149,33 @@ test('only beta loads it, and the wall shader still has the places it changes', 
   const vs = text('game/render/city.js'); for (const s of ['vRoofAt = p.xz * sc.xz; vSize = sc.xzy;', 'instanceMatrix[3].xz', 'if (p.y < .5) p.y =']) assert.ok(vs.includes(s), s);
   const mat = { isShaderMaterial: true, vertexShader: 'void main(){ hs(instanceMatrix[3].xz); vRoofAt = p.xz * sc.xz; vSize = sc.xzy; }', uniforms: {}, clone() { return { ...this }; } }, m = together(mat, true);
   assert.equal(m.uniforms, mat.uniforms); assert.match(m.vertexShader, /attribute vec2 aHome[\s\S]*hs\(aHome\)[\s\S]*vTop = 1000\.;\s*\}$/);
+});
+
+const T3 = process.env.THREE_PATH;
+test('squares with roof colors of their own keep them far off, the others look as before', { skip: T3 && existsSync(T3) ? false : 'needs THREE_PATH' }, async () => {
+  const THREE = await import(pathToFileURL(T3).href), { build } = await import('../../site/v3/city/laser.js'), box = (id, x) => [x, 20, 0, 10, 10, 8, 0, 0, id], square = (x0, roof) => ({ x0, y0: 0, parts: [...box(0, x0 + 20), ...box(1, x0 + 60)], home: new Float32Array([x0 + 20, 0, x0 + 60, 0]), foot: new Float32Array(2), roof });
+  const g = build([square(0, new Uint8Array([200, 40, 40, 0, 0, 0])), square(500, null)], { THREE }), [red, plain] = g.userData.lod, own = red.near.filter((o) => o.geometry.attributes.aRoof); assert.ok(own.length); assert.ok(plain.near.every((o) => !o.geometry.attributes.aRoof)); assert.equal(own[0].count, 2); assert.deepEqual([...own[0].geometry.attributes.aRoof.array.slice(0, 6)], [200, 40, 40, 0, 0, 0]);
+  for (const t of g.userData.lod) { for (const m of t.near) m.visible = false; for (const m of t.far) m.visible = true; } const far = g.userData.lod[0].far; assert.equal(far.reduce((n, o) => n + o.count, 0), 2); const c = far[0].instanceColor.array; assert.ok(c[0] > 2 * c[1], 'red'); assert.ok(Math.abs(c[4] - c[3]) < 0.3, 'as before');
+});
+
+let THREE = null; for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) try { THREE = await import(p); break; } catch { /* not installed */ }
+test('fewer corners, the same buildings: every triangle that can be seen from a side is still there, and a box needs 12 corners', { skip: !THREE && 'three is not installed (set THREE_PATH)' }, () => {
+  const q = [...L.squares].sort((a, b) => b.parts.length - a.parts.length).slice(0, 1), meshes = (old) => { const g = L.build({ THREE, old }); const t = g.userData.lod.find((o) => o.q.parts.length === q[0].parts.length); return [...t.near, ...t.far]; }, now = meshes(false), was = meshes(true);
+  assert.equal(now.length, was.length); let boxes = 0;
+  const face = (m, i, turn) => { // one triangle, as the shader turns it, in words: its corners and its normal
+    const { position: P, normal: N } = m.geometry.attributes, X = m.geometry.index; return [0, 1, 2].map((k) => { const v = X ? X.getX(i + k) : i + k; let [x, y, z, a, b, c] = [P.getX(v), P.getY(v), P.getZ(v), N.getX(v), N.getY(v), N.getZ(v)]; if (b < -.5) { b = 0; if (turn) { x = -x; z = -z; a = -a; c = -c; } } return [x, y, z, a, b, c].map((n) => (n + 0).toFixed(4).replace('-0.0000', '0.0000')).join(); }).sort().join('|'); };
+  const all = (m, turns) => new Set(turns.flatMap((t) => Array.from({ length: (m.geometry.index || m.geometry.attributes.position).count / 3 }, (_, i) => face(m, i * 3, t))));
+  now.forEach((m, i) => {
+    const o = was[i]; assert.equal(m.count, o.count); assert.equal(o.geometry.index, null); assert.ok(m.geometry.index); assert.ok(m.geometry.attributes.position.count < o.geometry.attributes.position.count);
+    const box = [...Array(m.geometry.attributes.normal.count).keys()].some((k) => m.geometry.attributes.normal.getY(k) < -.5 && !m.userData.solid); if (box) { boxes++; assert.equal(m.geometry.attributes.position.count, 12); }
+    assert.deepEqual([...all(m, box ? [false, true] : [false])].sort(), [...all(o, [false])].sort());
+  }); assert.ok(boxes > 0);
+});
+
+test('the game\'s own wall shader turns the two walls of a box to the camera; pitched roofs and solids keep theirs', () => {
+  const src = text('game/render/city.js'), line = 'vec3 p = position, n = normal;', at = src.indexOf(line); assert.ok(at > 0, 'the line that together() looks for'); assert.equal(src.split(line).length, 2);
+  const vertexShader = src.slice(src.lastIndexOf('void main(){', at), src.indexOf('`', at)); assert.ok(vertexShader.startsWith('void main(){'));
+  const mat = { isShaderMaterial: true, vertexShader, uniforms: {}, clone() { return { ...this }; } }, box = together(mat).vertexShader; assert.match(box, /void turned\([\s\S]*void main\(\)\{[\s\S]*n = normal; turned\(p, n\);/); assert.ok(box.indexOf('turned(p, n);') < box.indexOf('normal.x') || !/[^t]normal\.[xz]/.test(box.slice(0, box.indexOf('turned(p, n);'))));
+  for (const other of [together(mat, true), together(mat, false, true)]) assert.ok(!other.vertexShader.includes('turned('));
+  assert.match(text('app.js'), /old: QP\.get\('corners'\) === 'old'/);
 });

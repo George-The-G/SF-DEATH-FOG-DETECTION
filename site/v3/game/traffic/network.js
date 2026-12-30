@@ -21,16 +21,13 @@ export function createNetwork(g) {
   const nRoads = nEdges * 2;
 
   // @sec: centre lines. Headings are blended at each vertex, so a car turns smoothly through bends.
-  const vx = new Float64Array(px.length), vz = new Float64Array(px.length);
-  for (let e = 0; e < nEdges; e++) for (let i = polyOff[e], a = i, b = polyOff[e + 1] - 1; i <= b; i++) {
-    const p = Math.max(a, i - 1), q = Math.min(b, i + 1), dx = px[q] - px[p], dz = pz[q] - pz[p], l = Math.sqrt(dx * dx + dz * dz) || 1;
-    vx[i] = dx / l; vz[i] = dz / l;
-  }
+  let vx = 0, vz = 0; /// Sets vx, vz: the heading at vertex i of the street with the vertices a to b. Worked out each time: a table for the whole city takes 6 MB.
+  const heading = (i, a, b) => { const p = i > a ? i - 1 : a, q = i < b ? i + 1 : b, dx = px[q] - px[p], dz = pz[q] - pz[p], l = Math.sqrt(dx * dx + dz * dz) || 1; vx = dx / l; vz = dz / l; };
   /// Point at distance s along an edge (A to B), lat to the right. out: x, y, z, tx, tz.
   function along(e, s, lat, out) {
-    let a = polyOff[e], b = polyOff[e + 1] - 1; s = clamp(s, 0, edgeLen[e]);
+    const a0 = polyOff[e], b0 = polyOff[e + 1] - 1; let a = a0, b = b0; s = clamp(s, 0, edgeLen[e]);
     while (b - a > 1) { const m = (a + b) >> 1; if (ps[m] <= s) a = m; else b = m; }
-    const u = clamp((s - ps[a]) / (ps[b] - ps[a] || 1e-6), 0, 1), tx = vx[a] + u * (vx[b] - vx[a]), tz = vz[a] + u * (vz[b] - vz[a]), l = Math.sqrt(tx * tx + tz * tz) || 1;
+    const u = clamp((s - ps[a]) / (ps[b] - ps[a] || 1e-6), 0, 1); heading(a, a0, b0); const ax = vx, az = vz; heading(b, a0, b0); const tx = ax + u * (vx - ax), tz = az + u * (vz - az), l = Math.sqrt(tx * tx + tz * tz) || 1;
     out.tx = tx / l; out.tz = tz / l;
     out.x = px[a] + u * (px[b] - px[a]) - out.tz * lat; out.z = pz[a] + u * (pz[b] - pz[a]) + out.tx * lat;
     out.y = py[a] + u * (py[b] - py[a]) + (bank ? lat * (bank[a] + u * (bank[b] - bank[a])) : 0);
@@ -96,7 +93,7 @@ export function createNetwork(g) {
     const e = r >> 1; laneOff[r + 1] = laneOff[r] + lanesOf(r); inBox[r] = boxOf[head(r)]; outBox[r] = boxOf[tail(r)];
     roadS0[r] = r & 1 ? setB[e] : setA[e]; roadLen[r] = Math.max(0, clear(e));
     let v = g.edgeSpeed[e]; // slow for the tightest bend: about 0.3 g sideways, measured over 12 m
-    for (let i = polyOff[e], b = polyOff[e + 1] - 1, j = i; i < b; i++) { while (j < b && ps[j] - ps[i] < 12) j++; const t = Math.abs(vx[i] * vz[j] - vz[i] * vx[j]), l = ps[j] - ps[i]; if (t > 0.15 && l > 3) v = Math.min(v, Math.sqrt(3 * l / t)); }
+    for (let a = polyOff[e], i = a, b = polyOff[e + 1] - 1, j = i; i < b; i++) { while (j < b && ps[j] - ps[i] < 12) j++; heading(i, a, b); const ix = vx, iz = vz; heading(j, a, b); const t = Math.abs(ix * vz - iz * vx), l = ps[j] - ps[i]; if (t > 0.15 && l > 3) v = Math.min(v, Math.sqrt(3 * l / t)); }
     roadV[r] = Math.max(3, v);
   }
   if (g.nodeArm) for (let n = 0; n < nNodes; n++) for (let i = g.nodeOff[n]; i < g.nodeOff[n + 1]; i++) { const e = g.nodeEdge[i]; if (edgeB[e] === n) roadArm[2 * e] = g.nodeArm[i]; if (edgeA[e] === n) roadArm[2 * e + 1] = g.nodeArm[i]; }
@@ -143,8 +140,8 @@ export function createNetwork(g) {
     for (const r of best) main[r] = 1;
   }
 
-  // @sec: curves through a box, made when first needed. The cache only saves time and never changes a result.
-  const curves = new Map(), nLanes = laneOff[nRoads];
+  // @sec: curves through a box, made when first needed. The cache only saves time and never changes a result, so it starts anew when it is full: working out where cars wait asks for over 20,000 curves once, 25 MB that the online server does not have.
+  const curves = new Map(), MOST = 3000, nLanes = laneOff[nRoads];
   const laneRoad = new Int32Array(nLanes); for (let r = 0; r < nRoads; r++) for (let l = laneOff[r]; l < laneOff[r + 1]; l++) laneRoad[l] = r;
   function bezier(a, ax, az, b, bx, bz, k0, k1) { // from a leaving along (ax, az) to b arriving along (bx, bz)
     const n = Math.max(4, Math.ceil(hypot(b.x - a.x, b.z - a.z) / STEP)), x = new Float64Array(n + 1), z = new Float64Array(n + 1), h = new Float64Array(n + 1), s = new Float64Array(n + 1);
@@ -165,7 +162,7 @@ export function createNetwork(g) {
   function curve(a, b) {
     const key = a * nLanes + b; let c = curves.get(key); if (c) return c;
     const r = laneRoad[a], q = laneRoad[b], A = lanePose(r, a - laneOff[r], roadLen[r], {}), B = lanePose(q, b - laneOff[q], 0, {}), d = hypot(A.x - B.x, A.z - B.z), dot = A.tx * B.tx + A.tz * B.tz, k = d * (dot > 0 ? 0.36 : 0.36 - 0.3 * dot);
-    c = bezier(A, A.tx, A.tz, B, B.tx, B.tz, k, k); c.id = key; curves.set(key, c); return c;
+    c = bezier(A, A.tx, A.tz, B, B.tx, B.tz, k, k); c.id = key; if (curves.size >= MOST) curves.clear(); curves.set(key, c); return c;
   }
   /// Do two curves come close enough for cars on them to touch?
   function crosses(a, b, wide) {

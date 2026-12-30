@@ -18,6 +18,7 @@ regardless of whether the elevation & canopy source is SD (DEM + Meta 1 m CHM + 
     4. Ground albedo + corridor-weighted biome + iNaturalist report (`biome.py`)
     5. Pre-computed parametric LTT4 `stand.bin` (`node tools/tracks/build_stand.mjs`)
     6. No plant over the road (`node tools/tracks/clear_road.mjs`): the build fails when one still touches it
+    7. What the full survey shows within 30 to 60 m of the road (`roadside.py`): measured ground, color, walls, brush, poles and wires
 
 Supports `--fetch-only` (network phase) and `--offline` (local sandbox build phase).
 """
@@ -37,11 +38,12 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from microclimate.paths import data_dir  # noqa: E402
-from tools.tracks.batch import descent_faults  # noqa: E402
 from tools.tracks.biome import build_biome  # noqa: E402
 from tools.tracks.build_track import build_track, compute_frame, load_track_spec  # noqa: E402
 from tools.tracks.foliage import synthesize_foliage  # noqa: E402
-from tools.tracks.lidar import compress_track_lidar, fetch_corridor_lidar  # noqa: E402
+from tools.tracks.levels import descent_faults  # noqa: E402
+from tools.tracks.lidar import GROUND_CELL, WOODS_SPACING, compress_track_lidar, fetch_corridor_lidar  # noqa: E402
+from tools.tracks.roadside import add_roadside, clear, run_steps  # noqa: E402
 
 
 class Refused(Exception):
@@ -120,8 +122,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--fetch-only", action="store_true", help="Only download inputs (DEM, OSM, LANDFIRE, NAIP, iNat, and CHM or LiDAR)")
     ap.add_argument("--offline", action="store_true", help="Run all offline compression/build stages from cached data")
     ap.add_argument("--workers", type=int, default=8, help="Parallel workers for LiDAR compression")
-    ap.add_argument("--maxdepth", type=int, default=9, help="EPT max depth for wooded corridor")
-    ap.add_argument("--building-depth", type=int, default=10, help="EPT max depth for building squares")
+    ap.add_argument("--spacing", type=float, default=WOODS_SPACING, help="Metres between laser points in the wooded corridor")
+    ap.add_argument("--maxdepth", type=int, default=None, help="EPT depth for the wooded corridor, instead of --spacing")
+    ap.add_argument("--building-depth", type=int, default=None, help="EPT max depth for building squares")
     ap.add_argument("--solid-over", type=float, default=400.0, help="Tapered solid residual threshold")
     args = ap.parse_args(argv)
     if os.environ.get("DEATHFOG_SERVER"):
@@ -158,6 +161,8 @@ def main(argv: list[str] | None = None) -> int:
                     build_track(spec, out_dir=track_dir, download_dem=False, use_lidar_ground=False)
                 build_biome(spec_path, track_dir=track_dir, fetch_only=False)
                 synthesize_foliage(spec_path, track_dir=track_dir, offline=True, force=True)
+                clear(track_dir)
+                run_steps(track_dir, lidar_dir, skipped="Built without the laser survey", log=lambda m: print(f"[{tid}] {m}", flush=True))
                 if (track_dir / "stand.bin").exists():
                     _clear_road(track_dir)
                 print(f"[{tid}] COMPLETE ({mode_tag}) in {time.time() - t0:.1f}s -> {track_dir}", flush=True)
@@ -175,11 +180,14 @@ def main(argv: list[str] | None = None) -> int:
             fetch_corridor_lidar(
                 track_dir,
                 lidar_dir,
+                spacing_m=args.spacing,
                 maxdepth=args.maxdepth,
                 building_depth=args.building_depth,
                 osm_path=osm_path,
                 workers=max(12, args.workers),
             )
+            if not do_build:  # keeps the points on and beside the road for a later --offline build
+                build_track(spec, out_dir=track_dir, download_dem=False)
 
         if do_build:
             # 1. Ensure meta.json & routes.json match the current spec (without reading any stale ground.npz)
@@ -192,18 +200,21 @@ def main(argv: list[str] | None = None) -> int:
                 fit_buildings=True,
                 fit_solids=True,
                 solid_over=args.solid_over,
+                ground_cell=GROUND_CELL,
                 workers=args.workers,
             )
             # 2. Rebuild roads & terrain using the newly aligned 5 m LiDAR bare-earth ground
-            build_track(spec, out_dir=track_dir, download_dem=False, use_lidar_ground=True)
+            build_track(spec, out_dir=track_dir, download_dem=False, use_lidar_ground=True, download_survey=do_fetch)
             # 3. Export ground_albedo.jpg & merge corridor-weighted biome summary into meta.json
             build_biome(spec_path, track_dir=track_dir, fetch_only=False)
             # 4. Pre-compute LTT4 parametric stand.bin via Node
             traits_file = lidar_dir / "tree_traits.bin"
-            cmd = ["node", str(REPO_ROOT / "tools" / "tracks" / "build_stand.mjs"), tid, str(traits_file)]
+            cmd = ["node", str(REPO_ROOT / "tools" / "tracks" / "build_stand.mjs"), tid, str(traits_file), str(track_dir)]
             subprocess.run(cmd, check=True)
             # 5. Take every plant off the road
             _clear_road(track_dir)
+            # 6. What the full survey shows beside the road: ground, color, walls, brush, poles and wires
+            add_roadside(track_dir, lidar_dir, download=do_fetch, log=lambda m: print(f"[{tid}] {m}", flush=True))
             print(f"[{tid}] COMPLETE ({mode_tag}) in {time.time() - t0:.1f}s -> {track_dir}", flush=True)
     return 0
 

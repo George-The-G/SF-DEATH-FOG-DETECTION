@@ -11,11 +11,11 @@ const PART = 10 * TICK_HZ, AROUND = 130, MOST_SKATERS = 16, MOST_CARS = 36, PEER
 
 /* what the drawing reads (render/entities.js, rig.js, walk.js, ragdoll.js); tests_js/game/clip.test.mjs checks that nothing is missing. SELF is only known of the player's own body */
 export const OTHERS = ['id', 'x', 'y', 'z', 'h', 'yaw', 'slide', 'speed', 'vx', 'vz', 'air', 'vAir', 'state', 'lean', 'pitch', 'kick', 'kickF', 'tuck', 'crouch', 'low', 'sit', 'trick', 'flip', 'popped', 'grab', 'chargeLvl', 'burst', 'gesture', 'bal', 'wobble',
-  'stance', 'color', 'pants', 'hat', 'skin', 'deck', 'tall', 'move', 'act', 'rise', 'npc', 'fakie', 'light'];
+  'stance', 'color', 'pants', 'hat', 'skin', 'deck', 'tall', 'move', 'act', 'rise', 'npc', 'fakie', 'light', 'rawSlide'];
 export const SELF = [...OTHERS, 'sh', 'shV', 'turned', 'dab', 'holdT', 'style', 'slideV', 'aim', 'wt', 'press', 'hung', 'gvy', 'downT', 'creep', 'thrown', 'spun', 'spin', 'spinV', 'pow', 'peak', 'letGo', 'foot', 'brace', 'airbrake', 'carve', 'braking', 'held', 'more'];
 export const CAR = ['id', 'x', 'y', 'z', 'h', 'speed', 'kind', 'braking', 'held'];
 const SMOOTH = new Set(['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'vAir', 'crouch', 'tuck', 'carve', 'sh', 'low', 'sit', 'wt']), ANGLES = new Set(['h', 'yaw']), PHASES = new Set(['slide', 'spin', 'flip', 'kick']); // phases restart: a big step is not motion
-const FLAGS = new Set(['popped', 'braking', 'held', 'spun', 'letGo', 'hung', 'more']), MOVES = ['walk', 'wait', 'wave'], TAU = 6.283185307179586;
+const FLAGS = new Set(['popped', 'braking', 'held', 'spun', 'letGo', 'hung', 'more', 'rawSlide']), MOVES = ['walk', 'wait', 'wave'], TAU = 6.283185307179586;
 
 const apart = (x, z) => x * x + z * z; // squared
 const code = (k, v) => (k === 'move' ? (v ? Math.max(0, MOVES.indexOf(v)) : NaN) : v === undefined || v === null ? NaN : +v);
@@ -38,6 +38,8 @@ function get(keys, from, a, to, b, f, out) {
 }
 
 export const putSelf = (s, to, at) => put(SELF, s, to, at);
+/// The row of SELF at `a`, moved toward the one at `b` by f (b < 0: nothing to move to), on out.
+export const readSelf = (from, a, b, f, out) => get(SELF, from, a, from, b, f, out);
 
 /* the nearest of a kind, as rows. Nothing is made anew for those that are too far or too many, because this runs ten times a second */
 function bag(keys, most) {
@@ -93,8 +95,15 @@ export function bestOf(clip, len = BEST) {
   return [at, at + len - 1];
 }
 
-/// Plays a clip: at(row) with a fraction for the time between two ticks. Everything it gives is reused by the next call. dress(me, style) and wear(friend) put a figure back on. floor(x, z): the height of the ground here, for a clip made on other ground.
-export function createFilm(clip, dress = null, wear = null, floor = null) {
+/// How far east (x) and south (z) a clip has to be moved to lie where it was made. Positions count from a level's zero point, the corner of its land (x0, y0 in meta.json), which moves when a rebuild gives the level
+/// more or less land. A clip names its zero point; one from before they did was made with the first the level had, which the generator keeps as first_zero once it has moved (tools/tracks/build_track.py).
+export function movedBy(clip, meta) {
+  if (!meta || !Number.isFinite(meta.x0) || !Number.isFinite(meta.y0)) return [0, 0];
+  const [x, y] = clip.zero || meta.first_zero || [meta.x0, meta.y0]; return [x - meta.x0, meta.y0 - y];
+}
+
+/// Plays a clip: at(row) with a fraction for the time between two ticks. Everything it gives is reused by the next call. dress(me, style) and wear(friend) put a figure back on. floor(x, z): the height of the ground here, for a clip made on other ground. by: how far to move it (movedBy).
+export function createFilm(clip, dress = null, wear = null, floor = null, by = [0, 0]) {
   const { style: moves = null, ...worn } = clip.outfit || {}; // his way of moving is no field of the body: style there is the kind of slide
   const W = clip.figure && dress ? clip.figure.length / clip.n : 0, figure = W ? new Float32Array(W) : null, own = !!clip.own;
   const K = clip.keys, M = K.me.length, I = K.it.length, C = K.car.length, me = {}, it = {}, pool = [], cars = [], friends = new Map(), now = { me, it: own ? me : it, skaters: [], cars: [], scene: 0, tick: 0 };
@@ -107,7 +116,7 @@ export function createFilm(clip, dress = null, wear = null, floor = null) {
     const f = q.figure; Object.assign(q, o); q.figure = f; q.look = look; q.kind = 'skater'; if (f) { const j = b && b.p && b.pw === a.pw ? find(0, b.pw, b.p, o.id) : -1; mix(a.p, k + 1, b && b.p, j < 0 ? -1 : j + 1, u, f); } wear(q); return q;
   }
   const S = own ? { keys: K.me, rows: clip.me, w: M } : { keys: K.it, rows: clip.it, w: I }, at4 = ['x', 'y', 'z', 'h'].map((k) => S.keys.indexOf(k));
-  const stand = (o) => { if (floor) { const y = floor(o.x, o.z); if (Math.abs(y - o.y) < LEVELS) o.y = y; } return o; };
+  const stand = (o) => { o.x += by[0]; o.z += by[1]; if (floor) { const y = floor(o.x, o.z); if (Math.abs(y - o.y) < LEVELS) o.y = y; } return o; };
   return {
     n: clip.n, seconds: clip.n / TICK_HZ, own, scene: (row) => scene[Math.max(0, Math.min(clip.n - 1, Math.floor(row)))],
     /// Only where whoever the clip is of was, for a camera that follows their way: x, y, z, h put on out.

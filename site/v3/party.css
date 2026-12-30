@@ -1,0 +1,21 @@
+/* The split screen (party.html). Values and rules: ui/tokens.css, docs/DESIGN_LANGUAGE.md */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: rgb(var(--ui-deep)); color: var(--ui-ink); font: 500 var(--ui-t3)/1.35 var(--ui-font); }
+[hidden] { display: none !important; }
+h1 { margin: 0; font-size: var(--ui-t5); font-weight: 600; } p { margin: 0; } .small { color: var(--ui-soft); font-size: var(--ui-t2); }
+button { min-height: var(--ui-tap); padding: 0 16px; border: 0; border-radius: var(--ui-round); background: none; box-shadow: var(--ui-ring); color: inherit; font: 600 var(--ui-t3) var(--ui-font); cursor: pointer; }
+button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ui-ink); } button:not(.solid)[aria-pressed="false"] { color: var(--ui-soft); }
+button.solid { background: var(--ui-ink); color: rgb(var(--ui-deep)); box-shadow: none; } button.solid { min-height: 48px; padding: 0 28px; } button:disabled { opacity: .4; cursor: default; }
+button:focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 3px; }
+#views { position: fixed; inset: 0; display: grid; gap: 3px; background: #000; }
+.view { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: rgb(var(--ui-deep)); }
+.view iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.view p { position: absolute; left: 0; right: 0; top: 40%; padding: 12px; text-align: center; font-size: var(--ui-t4); font-weight: 600; background: var(--ui-panel); }
+#open { position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 2; background: var(--ui-panel); opacity: 0; pointer-events: none; transition: opacity .2s; }
+#open.near, #open:focus-visible { opacity: 1; pointer-events: auto; }
+#panel { position: fixed; inset: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 48px; align-items: safe center; align-content: safe center; justify-content: safe center; padding: 24px; overflow: auto; background: var(--ui-panel); }
+.card { display: grid; gap: 18px; width: min(460px, 100%); }
+#seats { list-style: none; margin: 0; padding: 0; } #seats li { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 5px 0; border-top: 1px solid var(--ui-line); } #seats li:last-child { border-bottom: 1px solid var(--ui-line); }
+#seats b { font-weight: 600; } #seats span { margin-left: auto; color: var(--ui-soft); }
+#shapes, .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+#invite { display: grid; gap: 12px; justify-items: center; } #code { width: 200px; height: 200px; background: #fff; }

@@ -41,7 +41,7 @@ LIVE = "https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/"
 BETA = "https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/"
 LIVE_BRANCH, SIDE_BRANCH = "v3-dev", "claude/project-thread-3tee9c"
 SHIPPED = ("site/v3", "live_ci", "microclimate")       # what the collect workflow copies from v3-dev
-NODE_TOOLS = ("three@0.160.0", "playwright-core@1.63.0")
+NODE_TOOLS = ("three@0.160.0", "three-gpu@npm:three@0.187.0", "playwright-core@1.63.0")    # three-gpu: what beta draws WebGPU with (site/v3/gpu/map.js)
 MAX_WEATHER_AGE_MIN = 120
 
 
@@ -142,10 +142,11 @@ def tests(tree: Path, tools: Path) -> list[str]:
         run("npm", "ci", "--no-audit", "--no-fund", cwd=tree / "server" / "relay")
     env = {"THREE_PATH": str(tools / "three" / "build" / "three.module.js")}
     js = sorted(p.relative_to(tree).as_posix() for p in (tree / "tests_js").rglob("*.mjs") if p.name.endswith(".test.mjs") or p.name.startswith("test_"))
+    limit = {"JavaScript tests": 1200}                  # s: 6 to 7 minutes on most of GitHub's machines, over 10 on a slow one
     jobs = {"JavaScript tests": ("node", "--test", "--test-reporter=tap", *js), "Python tests": (sys.executable, "-m", "unittest", "discover", "-s", "tests")}
     bad = []
     with ThreadPoolExecutor() as ex:
-        for name, p in zip(jobs, ex.map(lambda c: run(*c, cwd=tree, env=env, ok=True), jobs.values())):
+        for name, p in zip(jobs, ex.map(lambda k: run(*jobs[k], cwd=tree, env=env, ok=True, timeout=limit.get(k, 600)), jobs)):
             text = p.stdout + p.stderr
             count = re.findall(r"^# (?:pass|fail|skipped) \d+|^Ran \d+ tests", text, re.M)
             print(f"  {name}: {'ok' if p.returncode == 0 else 'FAILED'} ({', '.join(c.strip('# ') for c in count)})", flush=True)
@@ -164,7 +165,7 @@ def play(tools: Path, target: str, version: str, shots: Path) -> list[str]:
         r = json.loads(p.stdout.strip().splitlines()[-1])
     except (IndexError, ValueError):
         return ["the browser check did not finish:\n" + (p.stderr or p.stdout)[-800:]]
-    print(f"  Browser: {'ok' if not r['problems'] else 'FAILED'} (map ready in {r['readySeconds']} s, {r['files']} files, {json.dumps(r.get('times', {}))}; pictures in {shots})", flush=True)
+    print(f"  Browser: {'ok' if not r['problems'] else 'FAILED'} (map ready in {r['readySeconds']} s, {r['files']} files, {r.get('drawn')}, {json.dumps(r.get('times', {}))}; pictures in {shots})", flush=True)
     return r["problems"]
 
 

@@ -14,6 +14,7 @@ import { tameArms, kneeStrained, tameWaist, LIMIT } from './human.js';
 import { SHAPES, MOVES, HOLDS, CARRY } from './moves.js';
 import { FRAMES, TRACKS, pose } from './frames.js';
 
+// @sec: joints and pose channels
 export const BONE = { thigh: 0.44, shin: 0.44, spine: 0.48, upper: 0.29, fore: 0.28, shoulder: 0.19, hip: 0.1, neck: 0.2 };
 /** Joint numbers in mem.j (three numbers each). N is the limb on the side of the board's nose, T on the side of its tail. */
 export const J = { HIPS: 0, HIPN: 1, HIPT: 2, CHEST: 3, SHN: 4, SHT: 5, HEAD: 6, KNEEN: 7, KNEET: 8, ANKN: 9, ANKT: 10, TOEN: 11, TOET: 12, ELBN: 13, ELBT: 14, HANDN: 15, HANDT: 16 };
@@ -196,7 +197,7 @@ function onFoot(mem, p, dt) {
   if (pace > 0) { const slow = go ? pace : pace * 0.55; blendKeys(walk, w.phase, slow); blendKeys(MOVES[walk.fast], w.phase, slow * w.run); if (w.run > 0) acc[HIP + 1] += 0.06 * w.run * Math.abs(Math.cos(w.phase * 2 * Math.PI)); }
   const g = total || 1; for (let i = 0; i < N; i++) acc[i] /= g; total = 1;
   // the hand with the board, b. Picking it up the body dips and the hand goes to meet it
-  const h = HOLDS[mem.hold].hand, s = HOLDS[mem.hold].swing, c = w.carry, dip = Math.sin(Math.PI * c); for (let i = 0; i < 3; i++) { const swing = i === 2 ? (acc[HT + 2] - 0.04) * s : 0; acc[HT + i] += (h[i] + swing - acc[HT + i]) * c; }
+  const h = HOLDS[mem.hold].hand, s = HOLDS[mem.hold].swing, c = p.bare ? 0 : w.carry, dip = Math.sin(Math.PI * c); for (let i = 0; i < 3; i++) { const swing = i === 2 ? (acc[HT + 2] - 0.04) * s : 0; acc[HT + i] += (h[i] + swing - acc[HT + i]) * c; }
   acc[HIP + 1] -= 0.09 * dip; acc[CHEST] += 0.14 * dip; acc[HT + 1] -= 0.06 * dip; mem.goal.set(acc);
 }
 /* the feet of walk.js, in the frame of the body: [ahead, up, toes, heel lift, turn] */

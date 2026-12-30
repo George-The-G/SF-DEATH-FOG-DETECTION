@@ -55,6 +55,28 @@ test('a car drawn on a slope sits at its ground height and tips with the hill', 
   assert.ok(Math.abs(fwd.y / Math.hypot(fwd.x, fwd.z) - 0.2 * 1.5) < 1e-3, 'nose follows the drawn slope');
 });
 
+test('on a sidewalk the board stands on the pavement, a kerb above the street, and comes off it again', { skip }, () => {
+  const groundAt = (x) => { groundAt.o.kerb = x > 5 ? 0.11 : 0; return 2; }; groundAt.o = {};
+  const ents = createEntities({ THREE, scene: new THREE.Scene(), groundAt }), mx = new THREE.Matrix4(), low = () => { let y = 1e9; for (const m of ents.group.children) if (m.isInstancedMesh && m.count && !m.material.transparent) for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, mx); y = Math.min(y, mx.elements[13]); } return y; };
+  const at = (x, y = 2) => { for (let k = 0; k < 40; k++) { ents.begin(); ents.skater(body({ id: 1, x, y, state: STATE.STOPPED })); ents.end(1 / 60); } return low(); };
+  const street = at(4.5), walk = at(5.5); assert.ok(Math.abs(walk - street - drawY(0.11)) < 0.005, `${walk - street}`); assert.ok(Math.abs(at(4.5) - street) < 0.005);
+  assert.ok(Math.abs(at(5.5, 8) - street - drawY(6)) < 0.005, 'not on a bridge over it');
+});
+
+test('where sidewalks are ground, who rides up one and who is held at the height of the street both stand on it', { skip }, () => {
+  const groundAt = (x) => { const up = x > 5 ? 0.11 : 0; groundAt.o.lift = up; return 2 + up; }; groundAt.o = { kerb: 0 };
+  const ents = createEntities({ THREE, scene: new THREE.Scene(), groundAt }), mx = new THREE.Matrix4(), low = () => { let y = 1e9; for (const m of ents.group.children) if (m.isInstancedMesh && m.count && !m.material.transparent) for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, mx); y = Math.min(y, mx.elements[13]); } return y; };
+  const at = (x, y) => { for (let k = 0; k < 40; k++) { ents.begin(); ents.skater(body({ id: 1, x, y, state: STATE.STOPPED })); ents.end(1 / 60); } return low(); };
+  const street = at(4.5, 2), rides = at(5.5, 2.11), held = at(5.6, 2); for (const y of [rides, held]) assert.ok(Math.abs(y - street - drawY(0.11)) < 0.005, `${y - street}`);
+});
+
+test('someone who falls beside a kerb lies flat', { skip }, () => {
+  const groundAt = (x, z) => { groundAt.o.kerb = z > 0.2 ? 0.11 : 0; return 0; }; groundAt.o = {}; const ents = createEntities({ THREE, scene: new THREE.Scene(), groundAt }), mx = new THREE.Matrix4(); let top = -9, low = 9;
+  for (let k = 0; k <= 50; k++) { ents.begin(); ents.skater(body({ id: 1, x: k * 0.05 * (1 - k / 60), vx: 3, speed: 3, state: k > 5 ? STATE.BAIL : STATE.RIDE })); ents.end(1 / 60); }
+  for (const m of ents.group.children) if (m.isInstancedMesh && !m.material.transparent) for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, mx); top = Math.max(top, mx.elements[13]); low = Math.min(low, mx.elements[13]); }
+  assert.ok(top < 0.25 && low > 0, `${low.toFixed(2)} to ${top.toFixed(2)}`);
+});
+
 test('camera sits behind the direction of travel, above ground, and out of buildings', { skip }, () => {
   const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 1000);
   const open = createChaseCamera({ THREE, camera, groundAt: () => 0 });
@@ -249,7 +271,7 @@ test('skaters far from the camera are drawn from one mesh and still move every f
 
 test('someone who walks off the street stands on the sidewalk as it is drawn, not inside it', { skip }, () => {
   // street for z < 0, then 3 m of sidewalk; the height under both is the same to the physics
-  const o = {}, groundAt = (x, z) => { o.onRoad = z < 0; o.edge = 1; o.halfW = 4; o.lat = 4 + z; return 0; }; groundAt.o = o;
+  const o = {}, groundAt = (x, z) => { o.onRoad = z < 0; o.edge = 1; o.halfW = 4; o.lat = 4 + z; o.kerb = z >= 0 && z < 3 ? 0.11 : 0; return 0; }; groundAt.o = o;
   const lowest = (z) => {
     const scene = new THREE.Scene(), ents = createEntities({ THREE, scene, groundAt }), box = new THREE.Box3(); let y = 1e9;
     for (let i = 0; i < 90; i++) { ents.begin(1 / 60); ents.skater({ id: 3, x: i * 0.02, y: 0, z, h: 0, yaw: 0, speed: 1.2, state: 0, move: 'walk' }); ents.end(); }

@@ -2,44 +2,49 @@
  "source": "CA_SantaClaraCounty_2020",
  "url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/CA_SantaClaraCounty_2020",
  "squares": 29,
- "points_processed": 22466114,
+ "points_processed": 38087715,
  "ground": {
   "cell_m": 5,
-  "valid_cells": 278330
+  "valid_cells": 289640
  },
  "trees": {
   "file": "trees.bin",
-  "bytes": 96441,
-  "gz_bytes": 52376,
-  "count": 19217,
+  "bytes": 336826,
+  "gz_bytes": 168476,
+  "count": 67294,
   "squares": 29
  },
  "tree_kinds": {
-  "broad": 916,
-  "airy": 545,
-  "gum": 216,
-  "conifer": 2265,
-  "column": 113,
-  "palm": 46,
-  "oak": 10845,
-  "foothill_pine": 2397,
-  "chaparral": 1874
+  "broad": 1288,
+  "airy": 2345,
+  "gum": 1262,
+  "conifer": 4705,
+  "column": 1188,
+  "oak": 41649,
+  "foothill_pine": 10069,
+  "chaparral": 4788
  },
  "city": {
   "file": "city.bin",
-  "bytes": 1588,
-  "gz_bytes": 1176,
-  "buildings": 36,
-  "solids": 0,
+  "bytes": 1673,
+  "gz_bytes": 1294,
+  "buildings": 42,
+  "solids": 31,
   "squares": 6
  },
- "seconds": 9.7,
+ "seconds": 15.5,
  "stand": {
   "file": "stand.bin",
-  "bytes": 269020,
-  "gz_bytes": 172705,
-  "count": 19214,
-  "woods": 18860,
+  "bytes": 941986,
+  "gz_bytes": 538726,
+  "count": 67283,
+  "woods": 66758,
   "parametric": true
+ },
+ "roofs": {
+  "file": "roofs.bin",
+  "bytes": 188,
+  "gz_bytes": 190,
+  "count": 42
  }
 }

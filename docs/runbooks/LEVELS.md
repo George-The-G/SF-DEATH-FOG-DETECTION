@@ -1,8 +1,10 @@
-# New Levels From Real Roads
+# Levels From Real Roads
 
-Purpose: How to build roads into levels on George's computer, several at once, and put them on beta. For people and agents.
+Purpose: How to build roads into levels on George's computer, manage each one (its checkpoints and sources), and put them on beta. For people and agents.
 Status: current
-Last verified: 2026-12-26
+Last verified: 2026-12-28
+
+**George's rules (2026-12-28).** One generator makes every level: no hand edits and nothing written for one road. A new kind of object must work on any road, and wires start and end where they could really be fixed. Nothing should pop in or float. Get as much of the real place as we lawfully can; Google's maps and Street View are not used, because their terms forbid taking such things from them. A video is used only as an original file with the filmer's agreement, never downloaded from YouTube. If a road needs more sources, tell George which.
 
 Players cannot order roads themselves. George takes requests and builds them in batches (his decision, 2026-12-26).
 
@@ -14,25 +16,123 @@ In the folder of the checkout, with the Python that has the map packages (the `.
 C:/Users/George/source/repos/SF-DEATH-FOG-DETECTION/.venv/Scripts/python.exe tools/preview.py --serve --port 8147
 ```
 
-Open http://localhost:8147/overworld.html. "New road" is there only on this computer.
+Open http://localhost:8147/overworld.html. "New road" and "Manage" are there only on this computer.
 
 1. **New road:** tap the start at the top and the finish at the bottom, then **Add to batch**. Repeat for each road.
 2. **Build all.** The page may be closed meanwhile; the window with the server must stay open. After a restart, press it again.
 3. The list says for each road "Ready", or "Failed" and why. "Try again" puts a failed road back in the list.
-4. **Online play** is a switch on the level's card under "Roads". It is off for a new level.
+4. **Online play** is a switch under **Manage**. It is on for a new level; switch it off there for a road that is to be ridden alone. What is on beta can be played online there, without a separate yes (George, 2026-12-29).
+
+A build ends with a check that everything stands in the ground, on every side ([BUILD_RULES.md](../BUILD_RULES.md)). Curbs come from street photos: they need `pip install mapbox-vector-tile` and a `MAPILLARY_TOKEN`; without them a road gets marker posts and turnouts but no curbs, and the build says so.
 
 A road is refused when it is no descent (it climbs more than 4 m above its start, or ends more than 4 m above its lowest point) or when USGS has no aerial photo of it, which leaves out everything beyond the United States.
 
+## Manage a level
+
+**Manage** on the card of a level opens everything about it. Names, checkpoints and sources are kept at once; only another road needs a build.
+
+- **Checkpoints.** "Add a checkpoint", then tap the road on the map or in the picture of its heights. Drag it later. At a checkpoint one can drop in, end a ride, or take a parked car up to any checkpoint above. The top and the bottom of the road are checkpoints too, so give them names. Each one with every one below it is a run with best scores of its own. Up to six fit between the top and the bottom. A pair shorter than 300 m, or one that climbs, is left out, and the page says so.
+- **A longer or shorter road.** Drag the top or the bottom of the road. "Point to pass" makes it take a certain way. "Build this road" puts it on the list. "Keep today's run" turns the old top and bottom into checkpoints, and its best scores stay.
+- **View** opens the road in the world geometry playground, with a free camera; **Skate** rides it.
+- **More roads.** The map shows every paved public road around the level: solid white is built already as a side road, faint is not. "Add a route", tap its top and its bottom, then "Build this road". Each road has checkpoints of its own. Traffic, other skaters and so the events are on the longest road only.
+- **Beside the road.** What the last build made of each step of the generator: from measurements, by rule, or missing and why. A step that is newer than the build asks for a new build; that is how an older level gets what was added since.
+- **Your sources.** "Open the folder" shows `data/raw/levels/<id>/` on this computer. Put original videos, photos and recorded rides there, then "Add". Say who made each and whether they agree: without their yes it is not used. Mark the pieces of a video to use, and draw a box over titles. The generator does not read these yet.
+
+## The folder of a level
+
+`site/v3/game/tracks/<id>/` holds the whole level, in git:
+
+| File | What it is |
+|---|---|
+| `*.bin`, `*.json`, `*.jpg` | The built level, what players download, about 2 MB |
+| `source/level.toml` | Where the road is, its checkpoints (`[[checkpoint]]`) named runs (`[[run]]`), which checkpoint is the bottom for most who ride it (`ends_at` of a `[[route]]`: the map then offers the run from the top to there first), and where it is dirt or bad pavement (`[[surface]]`). Nothing else can be set, so that one generator makes every level |
+| `source/report.json` | What the last build got from each step of the generator, and what is missing |
+| `source/sources.json` | Everything that went in: links, licences, dates, and how to fetch it again. It is public |
+
+Laser scans, photos, videos and recordings are too large or too private for a public repository. They stay in `data/raw/`, which git ignores.
+
+## Review built levels
+
+Run this first; do by hand only what it flags.
+
+```bash
+node tools/tracks/review_levels.mjs            # the levels that differ from beta's branch
+node tools/tracks/review_levels.mjs --all      # every level
+```
+
+One line a level: `PASS`, `LOOK` (a change that may well be meant: check that it is) or `FAIL` (a fault), with the places. It takes about 7 seconds a level and needs Node and git, no browser and no internet. `--base <git ref or folder>` changes what is compared with (`none`: nothing), `--tree <git ref or folder>` what is reviewed. `--map` also compares every power tower with the open map (internet, under a minute a level); use it after a build that changed power lines.
+
+It checks: the build rules ([BUILD_RULES.md](../BUILD_RULES.md)), that the online server loads the level, parked cars off road and sidewalk, help back onto the road below a checkpoint, lamps and poles off the asphalt, curbs off other streets, rows of road paint, the road's ground and walls against the old level, things that got lost, a changed world id, and new or removed runs. It does **not** look at pictures, ride a run online, or compare with the real place (street photos).
+
+A new kind of fault found by hand gets a check in this script, so the next review finds it by itself.
+
 ## Put it on beta
 
-A ready level is the folder `site/v3/game/tracks/<id>/` and its entry in `site/v3/game/tracks/catalog.json`. Copy its spec from `data/raw/tracks/<id>.toml` to `tracks/<id>.toml`, commit these three, and release as in [RELEASE.md](RELEASE.md). Every level in the list must have its folder on beta, so delete a level you do not want first (**Edit**, then **Delete**).
+A ready level is the folder `site/v3/game/tracks/<id>/` and its entry in `site/v3/game/tracks/catalog.json`. Commit both and release as in [RELEASE.md](RELEASE.md). Every level in the list must have its folder on beta, so delete a level you do not want first (**Manage**, then **Delete the level**).
 
-A switch of "Online play" alone changes `meta.json`, `catalog.json` and `tracks/<id>.toml`. Release those.
+A switch of "Online play" alone changes `meta.json`, `catalog.json` and `source/level.toml`. Release those.
 
 ## How it works
 
 - `tools/tracks/batch.py` runs the list, one road at a time, each with `tools/tracks/build_all.py`. What a build printed is in `data/raw/tracks/<id>_build.log`.
 - While a level is built, `.building` stands in its folder and the list of levels leaves it out. If the build fails or is cut off, the level is as it was before.
 - After the last road, the tests of the game that ride every level run once over all of them. A new level that fails one is taken out.
-- `online` is true or false in the level's `meta.json` (the game reads it) and in `catalog.json` (the server reads it). It comes from `online = true` under `[track]` in the level's `.toml`.
+- `online` is true or false in the level's `meta.json` (the game reads it) and in `catalog.json` (the server reads it). It comes from `online` under `[track]` in `source/level.toml`; without that line a build switches it on.
+- Where a road is dirt or really bad pavement, `[[surface]]` says so: `kind = "dirt"` or `"bad"` (or `"good"`, against a wrong tag in the map), `from` and `to` = `"lat,lon"` on the road. Only from someone who knows the road: the laser and the photos take dark dirt for asphalt. The map's own `surface` and `smoothness` tags are read by themselves, but a street that the map calls unpaved is still left out when the streets are built. After a change: `python tools/tracks/surface.py site/v3/game/tracks/<id>`; the level need not be built again.
+- A road closed to traffic has `closed = true` under `[track]` in `source/level.toml`. The next build puts it in `roads.json`; the level then has no uphill traffic and no bumper car.
+- `tools/tracks/level_api.py` does the work of **Manage**, `levels.py` the checkpoints and runs, `sources.py` the list of sources.
+- `routes.json` holds the line of the road once. Its `runs` say where on it each run begins and ends; the page and the server cut them out alike (`site/v3/game/world/runs.js`).
 - A level is about 2 MB in about 18 files, kept in git, and every rebuild adds that much again to the history. From about 100 levels on they belong in a storage bucket; that needs George's yes.
+
+## The Overworld map
+
+One map for players and for this tool. From afar it is flat (`overworld.js`). A tap on a road flies there, then the flat map fades off that level's own ground in 3D
+(`overworld_flyover.js`, camera maths in `overworld_fly.js`), flies down the road and ends on a view of all of it. Pins, names and taps use `worldToScreen()` in both.
+Names keep clear of each other in `overworld_labels.js`; the line under a name runs on to its point, and a tap on either picks it. The chosen road has its own lettering (`overworld_callout.js`): a stem, the name on a line, drop and length; as the map flies in the name stays at the head of the map. The line between map and list is `setSplit()`. A level needs nothing extra for this: it reads `terrain_city.bin`,
+`terrain_vista.bin`, `ground_albedo.jpg` and `routes.json`; the land around comes from the map's USGS air photos.
+
+**How sharp the ground is.** Under everything lies a coarse picture (the level's `ground_albedo.jpg`, tiles of zoom 11 around it). On top come the USGS tiles that this view can make use of, up to zoom 16 (1.9 m a pixel):
+`overworld_tiles.js` says which and in what order, `overworld_sharp.js` keeps them in one stack on the graphics card (64 tiles on touch devices, 128 elsewhere) and draws them. Right beside the road the level's own `near_color.webp` is added when the camera comes close.
+Nothing of it holds up the first picture. With data saver or a slow connection it stays coarser.
+
+**The line of the road** has three layers (`line()`): a thin faint one where a hill hides it, a dark rim, and the line itself. The stencil paints each pixel once per layer, because the pieces of a `Line2` overlap.
+
+## A place builds itself (beta)
+
+`site/v3/overworld_build.js`. While the camera flies in, the place is built from the game's own files with the game's own code: ground, streets, freeways, buildings, trees, poles and wires (`PARTS`, one list for San Francisco and every generated road).
+- The dark flat map stays laid over the hills until the scan has passed, so no terrain photo is seen before the 3D place. San Francisco loads no photos at all; on the roads the scan uncovers the level's own ground, drawn by the game's own material (`levelGround()` in `game/render/city.js`) in the light of a clear day (`DAY`), and the streets have the brightness of the game's asphalt.
+- It begins halfway to three quarters through the flight there: at most `NEAR` zoom steps before its end and with the place near the middle (`MIDDLE`), if the terrain is here by then. The files are asked for at the tap, also while the place one leaves still shows (`ahead()`). The flat map goes on around the land of the place for `ROUND` m, so that no edge shows from so high up. The scan needs no further file: it uncovers the land of `terrain_city.bin`, and the city's finer ground follows as a wave of its own. Of the parts the buildings come first, right behind the scan; the others are put up beside them as their files arrive.
+- A part that fails is left out; choosing the place again asks for it once more. A file from which nothing comes for 20 s counts as failed (`steady()`). On the way down a road, hills hide its line; at rest the hidden stretches show faintly.
+- Each part runs out as a wave from the spot the camera goes to, as soon as its file is here and at least `GAP` seconds after the part before it. `CROSS`: seconds to the far end.
+- Only where the files lie differs (`city()` and `road()` in `overworld_prepare.js`). That file also does the heavy work on them, in a worker beside the page, so the flight stays smooth. A new kind of part: one maker, one entry in `PARTS`, one loader in `overworld_prepare.js`.
+- With data saver nothing of this is loaded. Off: `&feat=-buildup`.
+
+## From the map into the street (beta)
+
+`site/v3/overworld_drop.js`. Skate (and Go for San Francisco) opens the game's own page, unchanged, in a frame under the map, and the map's camera sets off at the same moment: one zoom to the start of the road (`dive()` in `overworld_flyover.js`). The loading happens during it.
+- Speed: `PACE` doublings a second. While the game is not there the zoom slows down over the start (`WAITS`), without ever standing still; the browser also magnifies the last picture by itself (`GROW`), for the moments in which building the game keeps the page busy.
+- Ready before the tap (`getReady()` in `overworld.js`, `warm()` in `overworld_drop.js`): once a place stands and the map is still, its game already starts in the unseen frame, goes on for `SETTLE` ms and then rests, so that Skate finds it there. Another road, run, weather or time of day, or a page nobody looks at, ends it; after half an hour it starts anew, for the light. One that fails says nothing and is not tried again. Not with playing online on (it would join), and not where the browser tells of less than 4 GB of memory.
+- Light: the ground takes on the hour of the level on the way (`game/render/light.js`, the same numbers as the game's sky), and once the game is there its exact light and, near the ground, its haze. San Francisco keeps its own.
+- When the game has drawn its first pictures, both cameras go on together, and from `BELOW` m on the map fades (`SEEN`). The buttons of the map go at the tap; after 5 s "Back to the map" appears.
+- The two pages share only numbers: `game/main.js` and `app.js` each tell the map where their camera stands and take its place on the way (`HOST`). Each keeps its own three.js.
+- Once down, the address is the game's: a reload opens its page by itself. Back, and the way out in the game's menu, lead up to the map; Forward opens the game's page.
+- Choosing another place while the game still loads calls it off. A failed start, a script that does not come, or 90 s without an answer, opens the page as before. So does data saver. With animations off there is no flight.
+- Off: `&feat=-drop`.
+
+## The map of a level (beta)
+
+`site/v3/game/open/aloft.js`. Pause, Map lifts the camera from the skater to a view over the road. One flies around as over San Francisco and comes down anywhere: Start skating (the middle of the picture), a checkpoint or parked cars, zooming in close, or Back to where the skater was left. No page loads; it is the level itself with the same renderer.
+- Shared with San Francisco, so a change there reaches both: the way up and down (`city/arrive.js`), bar, pins and cards (`city/guide.js`, its `level` option), skaters and cars from above (`city/above.js`), the way out to the Overworld by zooming out or World (`city/outward.js`). The camera's handling is `play/camera.js`; its test holds the numbers to the map's.
+- Pins come from the level's own checkpoints and parked cars. A level needs nothing extra.
+- Where the land ends: the spot one looks at stays within `MARGIN` m of the roads, with a soft pull back, and `landOf()` limits how far out one can zoom.
+- Cost: from above the level draws about half the triangles of the street, because the haze is thinner but nothing new is built above `DETAIL` m. Far up and still, it draws about ten pictures a second. The road lines are two draws a road.
+- Off: `&feat=-map`.
+
+## Roads on the device (beta)
+
+`site/v3/held.js`. The road one chooses on the map is loaded in the background once the map is still and has its pictures: first the scripts of the game (once per version), then the files of that road, 1.1 to 3.6 MB. Choosing another road stops it.
+- What stays: the last 3 roads and at most 12 MB (`ROADS`, `BYTES`); the one used longest ago goes first. A road that was played stays too. San Francisco (about 16 MB) is never loaded ahead.
+- It holds back with data saver, on 2G and 3G, and where it measures less than 100 KB a second.
+- Old and new files can't mix: `live_ci/stamp_version.py` writes `game/tracks/files.json` with the hash of every file; it is asked for anew each time, and a kept file is used only under the hash it names. Scripts are not kept by us, only fetched into the browser's cache, which checks them each time.
+- The same script puts the names of all scripts of a level into `game.html`, so that on beta they are asked for at once instead of one finding the next.
+- Locally there is no `files.json`, so nothing is kept. To try it, stamp a copy of `site/v3` and serve that. Off: `&feat=-ahead` (on the map and on the level). Browsers may throw kept files away; Safari does after a while without a visit. Then the level loads as ever.

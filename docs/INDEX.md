@@ -12,7 +12,7 @@ Last verified: 2026-11-18
 - [`AGENT_ERGONOMICS_PLAN.md`](AGENT_ERGONOMICS_PLAN.md) — Plan for drift-safe code navigation (`tools/codemap.py`), token efficiency, local previewing, and agent skills.
 - [`AGENTIC_WORKFLOW_PLAN.md`](AGENTIC_WORKFLOW_PLAN.md) — Self-contained parallel worktree, DAG task tracker (`tools/task.py`), per-feature beta switch, and model-agnostic `.agents/skills/` workflow.
 - [`STATUS.md`](STATUS.md) — Current production/beta status and active engineering backlog.
-- [`PLAYGROUNDS.md`](PLAYGROUNDS.md) — Comparing ways to draw the clouds or build the city in the real app, publishing that as a private page, and rolling the choice out.
+- [`PLAYGROUNDS.md`](PLAYGROUNDS.md) — The list of playgrounds, when to ask George about one, how to publish and add one, rides to watch, and rolling a choice out.
 - [`journal/README.md`](journal/README.md) — Research journal for the [fog](journal/fog.md), [city](journal/city.md) and [animation](journal/animation.md) algorithms: what runs where, what was tried, and one entry per experiment.
 - [`DESIGN_LANGUAGE.md`](DESIGN_LANGUAGE.md) — How the app's and the game's 2D interface looks (Bare view), and the rules for adding to it.
 - [`PIPELINE_DISCREPANCIES.md`](PIPELINE_DISCREPANCIES.md) — Graded audit (H1–H5, M1–M4, L1–L3) of code and data vs. guides and config.
@@ -21,17 +21,24 @@ Last verified: 2026-11-18
 ## Game
 - [`game/DESIGN.md`](game/DESIGN.md) — Game design: vision, levels, modes, feel, what is still being refined.
 - [`game/SKATING.md`](game/SKATING.md) — Agreed direction for skating and the skater's body: principles, form, slides, controls, open questions.
+- [`../tools/physics-bench/README.md`](../tools/physics-bench/README.md) — **Physics benchmark:** what a good one has to do, scoring the skating physics against recorded rides, adding a rider's RaceBox files.
+- [`../tools/gear-test/README.md`](../tools/gear-test/README.md) — **Gear test:** what every board and skater setting does to the ride, measured in the simulation; run before and after a change to the skating physics.
+- [`../tools/gear-lab/README.md`](../tools/gear-lab/README.md) — **Gear test bench:** slow, detailed models of the parts (urethane, road friction, wheel and its contact solved in 3D, truck, bushings, deck and feet, weights so far) and the tables the game is to read from them; where every input comes from.
+- [`game/TRAINING.md`](game/TRAINING.md) — How the skater's trained part is trained, repeated and compared, and the proposed rules for adding data.
 - [`game/PLAN.md`](game/PLAN.md) — Game status, current work and what comes next.
 - [`game/ANIMATION.md`](game/ANIMATION.md) — How the skater's body moves: key poses, stance, slides, falls, and how to change them.
 - [`game/ANIMATION_REFERENCE.md`](game/ANIMATION_REFERENCE.md) — Downhill freeride keyframe analysis, annotated reference strips, and MediaPipe 3D pose data.
 - [`journal/animation.md`](journal/animation.md) — Skater animation research journal: full audit, expected-move coverage matrix, empirical findings, and roadmap (`site/v3/animations.html`).
 - [`game/CONTRACTS.md`](game/CONTRACTS.md) — Shared rules for game code: branch, file ownership, determinism, module interfaces.
+- [`game/SPLIT_SCREEN.md`](game/SPLIT_SCREEN.md) — Up to four players on one computer, a controller each: how the page is built, its controls and traps (on trial, beta only).
+- [`game/REWIND.md`](game/REWIND.md) — Going back in time in the middle of a ride: what is kept, how it looks, online, saved rides (beta only).
 - [`game/NETWORK.md`](game/NETWORK.md) — Multiplayer: how devices and the relay stay in one city, messages, what is trusted. Setup: [`server/relay/README.md`](../server/relay/README.md), on Cloudflare [`server/cloud/README.md`](../server/cloud/README.md).
 
 ## Architecture & Pipeline Atlas
 - [`runbooks/RELEASE.md`](runbooks/RELEASE.md) — **Beta and the live page:** put work on beta with one command; publish, check, undo live, with buttons or `tools/release.py`.
 - [`runbooks/LEVELS.md`](runbooks/LEVELS.md) — **New levels from real roads:** build several at once on the Overworld page, choose online play, put them on beta.
 - [`architecture/branches_and_deploy.md`](architecture/branches_and_deploy.md) — How `main`, `v3-dev`, `data`, and `live-archive` interact in GitHub Actions.
+- [`architecture/webgpu.md`](architecture/webgpu.md) — The WebGPU port behind `gpu=1`: how the game's shaders get there, what it shares to be fast, how to compare pictures and time it.
 - [`fog_pipeline.html`](fog_pipeline.html) — Self-contained visual atlas of the fog pipeline (deployed at `/v3/pipeline.html`).
 - [`pipeline_doc/README.md`](pipeline_doc/README.md) — Generator scripts (`build.py`, `gen.py`, `shot.py`, `probe.py`, `facts.json`) for the pipeline atlas.
 

@@ -10,16 +10,19 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import re
 import sys
 import threading
 from functools import lru_cache, partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 V3_DIR = ROOT / "site" / "v3"
+LOCAL = ("localhost", "127.0.0.1", "::1")
 
 
 def _main_v3_dir() -> Path | None:
@@ -51,6 +54,12 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
         if not self.quiet:
             super().log_message(fmt, *args)
 
+    def end_headers(self) -> None:
+        """A browser asks for every file anew (a short "not changed" if it is the same). Without this it goes on using old scripts for hours, also after a reload."""
+        if not any(h.lower().startswith(b"cache-control:") for h in getattr(self, "_headers_buffer", [])):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def _send_json(self, code: int, payload: dict) -> None:
         raw = json.dumps(payload).encode("utf-8")
         self.send_response(code)
@@ -60,8 +69,18 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _from_here(self) -> bool:
+        """Whether the address asked for is this computer's own. A website whose name was made to point here could otherwise read what the API gives."""
+        try:
+            return urlsplit(f"//{self.headers.get('Host') or ''}").hostname in LOCAL
+        except ValueError:
+            return False
+
     def do_GET(self):
         path = self.path.split("?", 1)[0]
+        if self.enable_api and path.startswith("/api/") and not self._from_here():
+            self._send_json(403, {"ok": False, "error": "Only from this computer's own page"})
+            return
         if self.enable_api and path == "/api/catalog":
             sys.path.insert(0, str(ROOT / "tools" / "tracks"))
             from catalog import build_catalog
@@ -73,39 +92,75 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
         if self.enable_api and path == "/api/batch":
             self._send_json(200, _batch().view())
             return
+        if self.enable_api and path in ("/api/level", "/api/level-roads", "/api/level-file"):
+            q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+            try:
+                sys.path.insert(0, str(ROOT / "tools" / "tracks"))
+                import level_api
+
+                if path == "/api/level":
+                    self._send_json(200, {"ok": True, **level_api.view(q.get("id", ""), road_id=q.get("road", ""))})
+                elif path == "/api/level-roads":
+                    self._send_json(200, {"ok": True, **level_api.roads(q.get("id", ""))})
+                else:
+                    self._send_file(level_api.file(q.get("id", ""), q.get("file", "")))
+            except Exception as ex:
+                self._send_json(400, {"ok": False, "error": str(ex)})
+            return
         super().do_GET()
+
+    def _send_file(self, p: Path) -> None:
+        """A file of this computer, or the part of it that was asked for: a video is looked at in parts."""
+        size = p.stat().st_size
+        m = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
+        a, b = (int(m[1]), min(size - 1, int(m[2] or size - 1))) if m else (0, size - 1)
+        if a > b:
+            self.send_error(416)
+            return
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", self.guess_type(str(p)))
+        self.send_header("Accept-Ranges", "bytes")
+        if m:
+            self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
+        self.send_header("Content-Length", str(b - a + 1))
+        self.end_headers()
+        with contextlib.suppress(ConnectionError), open(p, "rb") as f:
+            f.seek(a)
+            left = b - a + 1
+            while left > 0 and (part := f.read(min(left, 1 << 20))):
+                self.wfile.write(part)
+                left -= len(part)
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
-        if not self.enable_api or path not in ("/api/build-track", "/api/update-track", "/api/delete-track", "/api/batch", "/api/online"):
+        if not self.enable_api or path not in ("/api/build-track", "/api/delete-track", "/api/batch", "/api/online", "/api/level"):
             self._send_json(404, {"ok": False, "error": "Not found"})
             return
         # any website could otherwise post here while the preview runs: JSON makes the browser ask first, and the page must be a local one
         host = urlsplit(self.headers.get("Origin") or "http://localhost").hostname
-        if host not in ("localhost", "127.0.0.1", "::1") or "application/json" not in (self.headers.get("Content-Type") or ""):
+        if host not in LOCAL or not self._from_here() or "application/json" not in (self.headers.get("Content-Type") or ""):
             self._send_json(403, {"ok": False, "error": "Only from this computer's own page"})
             return
         try:
-            import re
             import shutil
 
             n = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(n).decode("utf-8"))
             sys.path.insert(0, str(ROOT))
             sys.path.insert(0, str(ROOT / "tools" / "tracks"))
-            from batch import build_level, is_online, not_building, only_builder, set_online, write_catalog
-            from catalog import dynamic_spec, slugify_track_id, validate_waypoints, write_dynamic_spec
-            from microclimate.paths import data_dir
+            import level_api
+            from batch import build_level, only_builder, set_online, write_catalog
+            from catalog import dynamic_spec, slugify_track_id, validate_waypoints
 
             tracks_dir = V3_DIR / "game" / "tracks"
-            raw_tracks = Path(data_dir()) / "raw" / "tracks"
 
             if path == "/api/batch":
                 batch, act, tid = _batch(), body.get("do"), str(body.get("id") or "")
                 if act == "add":
                     pts = validate_waypoints(body.get("waypoints", []))
                     name = str(body.get("name") or "").strip()[:80] or "Custom Hill"
-                    batch.add(slugify_track_id(name, pts), name, [f"{a:.5f},{b:.5f}" for a, b in pts], bool(body.get("lidar")))
+                    new = slugify_track_id(name, pts)
+                    batch.add(new, name, dynamic_spec(track_id=new, name=name, waypoints=pts), bool(body.get("lidar")))
                 elif act in ("remove", "retry"):
                     getattr(batch, act)(tid)
                 elif act == "start":
@@ -113,6 +168,21 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
                 else:
                     raise ValueError("Unknown step")
                 self._send_json(200, batch.view())
+                return
+
+            if path == "/api/level":
+                tid, act = str(body.get("id") or ""), body.get("do")
+                if act == "save":
+                    out = level_api.save(tid, body)
+                elif act == "build":
+                    out = level_api.build(tid, body, _batch())
+                elif act == "folder":
+                    out = level_api.open_folder(tid)
+                elif act == "source":
+                    out = level_api.source(tid, {**body, "do": body.get("step")})
+                else:
+                    raise ValueError("Unknown step")
+                self._send_json(200, out)
                 return
 
             if path == "/api/online":
@@ -125,66 +195,14 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
                 tid = str(body.get("id") or "").strip()
                 if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,63}", tid):
                     raise ValueError("Invalid track id")
-                if (ROOT / "tracks" / f"{tid}.toml").exists():
-                    raise ValueError("Cannot delete built-in curated track")
+                if level_api.published(tid):
+                    raise ValueError("This level is published. It can only be taken away with a pull request.")
                 with only_builder():
                     if (tracks_dir / tid).is_dir():
                         shutil.rmtree(tracks_dir / tid)
-                    (raw_tracks / f"{tid}.toml").unlink(missing_ok=True)
                     _batch().remove(tid)
                     write_catalog()
                 self._send_json(200, {"ok": True, "deleted": tid})
-                return
-
-            if path == "/api/update-track":
-                tid = str(body.get("id") or "").strip()
-                if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,63}", tid):
-                    raise ValueError("Invalid track id")
-                tdir = tracks_dir / tid
-                if not (tdir / "meta.json").is_dir() and not (tdir / "meta.json").exists():
-                    raise ValueError(f"Track {tid} not found")
-                name = re.sub(r'["\\\r\n]+', " ", str(body.get("name") or tid)).strip()[:80] or tid
-                toml_p = raw_tracks / f"{tid}.toml"
-                old_wps = None
-                for cand_toml in (toml_p, ROOT / "tracks" / f"{tid}.toml"):
-                    if cand_toml.exists():
-                        import tomllib
-                        sp = tomllib.loads(cand_toml.read_text(encoding="utf-8"))
-                        old_wps = (sp.get("route") or [{}])[0].get("waypoints")
-                        if old_wps:
-                            break
-                new_raw = body.get("waypoints")
-                pts = validate_waypoints(new_raw) if new_raw else None
-                wps_changed = bool(pts and (not old_wps or [f"{a:.5f},{b:.5f}" for a, b in pts] != [f"{float(x.split(',')[0]):.5f},{float(x.split(',')[1]):.5f}" for x in old_wps]))
-
-                if not wps_changed and not body.get("rebuild"):
-                    # Fast in-place rename across meta.json, routes.json, and .toml
-                    not_building(tid)
-                    meta = json.loads((tdir / "meta.json").read_text(encoding="utf-8"))
-                    meta["name"] = name
-                    if meta.get("routes"):
-                        meta["routes"][0]["name"] = name
-                    (tdir / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
-                    rp = tdir / "routes.json"
-                    if rp.exists():
-                        rj = json.loads(rp.read_text(encoding="utf-8"))
-                        if rj.get("routes"):
-                            rj["routes"][0]["name"] = name
-                        rp.write_text(json.dumps(rj, separators=(",", ":")), encoding="utf-8")
-                    if pts:
-                        write_dynamic_spec(toml_p, track_id=tid, name=name, waypoints=pts, has_ocean=bool(body.get("ocean")), online=is_online(tid))
-                    elif toml_p.exists() and old_wps:
-                        write_dynamic_spec(toml_p, track_id=tid, name=name, waypoints=validate_waypoints(old_wps), has_ocean=bool(meta.get("has_ocean")), online=is_online(tid))
-                    write_catalog()
-                    self._send_json(200, {"ok": True, "status": "ready", "id": tid, "renamed": True})
-                    return
-
-                # Waypoints changed or rebuild requested: rebuild in-place with same id (force frame/cache refresh)
-                if not pts:
-                    pts = validate_waypoints(old_wps or [])
-                build_level(dynamic_spec(track_id=tid, name=name, waypoints=pts, has_ocean=bool(body.get("ocean")), online=is_online(tid)), tid, lidar=bool(body.get("lidar")), force=True)
-                write_catalog()
-                self._send_json(200, {"ok": True, "status": "ready", "id": tid})
                 return
 
             pts = validate_waypoints(body.get("waypoints", []))

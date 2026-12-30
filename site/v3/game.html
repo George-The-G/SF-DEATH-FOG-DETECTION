@@ -20,12 +20,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1020;color:#e9eefb;
 </style>
 <link rel="stylesheet" href="ui/tokens.css">
 <link rel="stylesheet" href="game/ui/game.css">
+<script src="gpu/map.js"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
 } }
 </script>
+<!-- scripts ahead: live_ci/stamp_version.py names the scripts of a level here -->
 </head>
 <body>
 <canvas id="gl" aria-label="Game view"></canvas>

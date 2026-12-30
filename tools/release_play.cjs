@@ -7,7 +7,7 @@ const [target, version, shots] = process.argv.slice(2);
 const LIVE = 'https://george-the-g.github.io/SF-DEATH-FOG-DETECTION';
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
 const SLOW = 120000;       // the flight down counts frames, not seconds: a runner that draws one frame a second needs a minute for it
-const THREE = path.dirname(path.dirname(require.resolve('three')));
+const PACKED = Object.fromEntries(['three', 'three-gpu'].map((n) => path.dirname(path.dirname(require.resolve(n)))).map((d) => [JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')).version, d])); // version -> folder. Beta asks for the newer one first, finds no graphics chip here and starts again with 0.160 (site/v3/gpu/index.js), so both are loaded and the older one is played
 
 /** Serve a site folder; files of the live weather that it does not hold come from the live site. */
 function serve(root) {
@@ -39,9 +39,9 @@ async function browser() {
   const ctx = await b.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 }), page = await ctx.newPage();
   await ctx.addInitScript(() => { window.__frames = 0; const n = () => { window.__frames++; requestAnimationFrame(n); }; requestAnimationFrame(n); });
   const problems = [], addresses = new Map(); let files = 0; const said = [];
-  await ctx.route(/cdn\.jsdelivr\.net\/npm\/three@/, (r) => r.fulfill({ path: path.join(THREE, new URL(r.request().url()).pathname.replace(/^\/npm\/three@[^/]+\//, '')), contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
+  await ctx.route(/cdn\.jsdelivr\.net\/npm\/three@/, (r) => { const [, v, f] = /three@([^/]+)\/(.*)/.exec(new URL(r.request().url()).pathname), file = PACKED[v] && path.join(PACKED[v], f); if (!file || !fs.existsSync(file)) { problems.push(`three.js ${v} has no ${f} here`); return r.abort(); } return r.fulfill({ path: file, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }); });
   page.on('pageerror', (e) => problems.push('script error: ' + e.message.slice(0, 200)));
-  page.on('console', (m) => { if (/error|warning/.test(m.type()) && !/GL Driver|ReadPixels/.test(m.text())) said.push(m.text().slice(0, 160)); });
+  page.on('console', (m) => { if (/map file not in the measured city|(laser city|laser ground|finer ground) left out/.test(m.text())) problems.push('part of the city is missing: ' + m.text().slice(0, 160)); if (/error|warning/.test(m.type()) && !/GL Driver|ReadPixels/.test(m.text())) said.push(m.text().slice(0, 160)); });
   page.on('response', (r) => {
     const u = new URL(r.url()); if (u.host !== host) return;       // the bus feed only answers the live page, so other hosts are not judged here
     files++;
@@ -50,12 +50,12 @@ async function browser() {
   });
   const shot = (n) => page.screenshot({ path: path.join(shots, n + '.png') });
   const start = page.locator('button.cl-drop:visible').first(), map = page.locator('button.cl-back:visible').first();
-  let readySeconds = null, step = 'opening the page';
+  let readySeconds = null, drawn = null, step = 'opening the page';
   try {
     const t0 = Date.now();
     await page.goto(url, { waitUntil: 'load', timeout: 60000 });
-    step = 'waiting for the start button'; await start.waitFor({ timeout: 90000 }); readySeconds = Math.round((Date.now() - t0) / 1000);
-    await page.waitForTimeout(2000); await shot('1-map');
+    step = 'waiting for the start button'; await start.waitFor({ timeout: SLOW }); readySeconds = Math.round((Date.now() - t0) / 1000);
+    await page.waitForTimeout(2000); await shot('1-map'); drawn = await page.evaluate(() => (window.__gpu ? 'WebGPU' : 'WebGL'));
     step = 'going from the map to the street'; mark = Date.now(); lap.f = await page.evaluate(() => window.__frames);
     await start.evaluate((e) => e.click()); await map.waitFor({ timeout: SLOW }); await lap('down');
     await page.waitForTimeout(4000); await shot('2-street'); await lap('street');
@@ -71,6 +71,6 @@ async function browser() {
     else if (![...q][0].includes(version)) wrong.push(f + [...q][0]);
   }
   if (wrong.length) problems.push(`${wrong.length} files were not loaded as version ${version}: ${wrong.slice(0, 3).join(', ')}`);
-  console.log(JSON.stringify({ problems: [...new Set(problems)], readySeconds, files, times }));
+  console.log(JSON.stringify({ problems: [...new Set(problems)], readySeconds, drawn, files, times }));
   await b.close(); srv?.close(); srv?.closeAllConnections?.();
 })().catch((e) => { console.log(JSON.stringify({ problems: [e.message], readySeconds: null, files: 0 })); process.exit(0); });

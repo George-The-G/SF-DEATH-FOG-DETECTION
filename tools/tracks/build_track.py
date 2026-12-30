@@ -1,7 +1,7 @@
 """Generalized SF-quality track builder: turn any road coordinates (TOML spec or CLI waypoints) into a playable Death Fog level.
 
 Usage:
-    python tools/tracks/build_track.py tracks/mt-hamilton.toml [--view-ex 1.0] [--out DIR]
+    python tools/tracks/build_track.py site/v3/game/tracks/mt-hamilton/source/level.toml [--view-ex 1.0] [--out DIR]
     python tools/tracks/build_track.py --id my-hill --name "My Hill" --waypoints 37.3414,-121.6429 37.3679,-121.8256
 """
 from __future__ import annotations
@@ -13,7 +13,6 @@ import json
 import math
 import sys
 import time
-import tomllib
 from collections import defaultdict
 from pathlib import Path
 
@@ -29,16 +28,19 @@ from microclimate.live.roadnet import RIDE_HIGHWAYS  # noqa: E402
 from microclimate.paths import data_dir  # noqa: E402
 from build_roads import home_bases, junction_control, pack, press_terrain, ribbon_samples, write_terrain  # noqa: E402
 from dem import MultiTileDEM, ensure_dem_tiles, sample_vista_grid, utm_epsg  # noqa: E402
-from osm import extract_osm_buildings, fetch_track_osm, pack_scene_buildings  # noqa: E402
+from pavement import road_points, survey_roads  # noqa: E402
+from levels import all_runs, read_spec, route_diagnostics, write_runs  # noqa: E402
+from osm import dirt_tails, extract_osm_buildings, fetch_track_osm, pack_scene_buildings  # noqa: E402
 from roadgraph import build_topology, chain, incident, length  # noqa: E402
 from roadshape import arc_len, at_arc, fit_widths, part_levels, shape_roads  # noqa: E402
 
 # @sec: defaults & config parsing
+# What every level gets. A level's level.toml says which road it is and where, nothing else (KEYS in levels.py); tests/test_tracks_pipeline.py checks that.
 DEFAULT_TRACK = {
-    "corridor_m": 2200.0,
-    "road_corridor_m": 550.0,
-    "fine_corridor_m": 250.0,
-    "fine_patch_m": 2400.0,
+    "corridor_m": 1600.0,
+    "road_corridor_m": 450.0,
+    "fine_corridor_m": 400.0,
+    "fine_patch_m": 2000.0,
     "terrain_cell_m": 20.0,
     "fine_cell_m": 10.0,
     "view_ex": 1.0,
@@ -50,23 +52,26 @@ DEFAULT_TRACK = {
 }
 
 DEFAULT_SHAPING = {
-    "max_grade": 0.33,
-    "max_bank": 0.045,
-    "pad_grade": 0.10,
-    "smooth_m": 9.0,
+    "max_grade": 0.24,
+    "max_bank": 0.055,
+    "pad_grade": 0.12,
+    "smooth_m": 14.0,
     "bend_extra_r": 3.5,
-    "press_down_m": 16.0,
+    "press_down_m": 18.0,
     "press_up_m": 8.0,
     "under_m": 0.15,
+    "true_bank": False,
+    "bank_smooth_m": 38.0,
+    "survey": True,  # measure the route's own road from the laser points at full density (pavement.py)
 }
 
 DEFAULT_DRESSING = {
-    "lamps": True,
-    "parked_cars": True,
-    "wires": True,
+    "lamps": False,
+    "parked_cars": False,
+    "wires": False,
     "trees": True,
-    "sidewalks": True,
-    "guardrails": False,
+    "sidewalks": False,
+    "guardrails": True,
 }
 
 
@@ -79,19 +84,17 @@ def parse_latlon(text: str) -> tuple[float, float]:
 
 
 def load_track_spec(path: Path) -> dict:
-    """Load a track .toml file and merge defaults for [track], [shaping], [dressing], and [[route]]."""
-    raw = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    """Load a track .toml file: the place it names, with the settings every level gets."""
+    raw = read_spec(path)
     trk = {**DEFAULT_TRACK, **raw.get("track", {})}
-    shp = {**DEFAULT_SHAPING, **raw.get("shaping", {})}
-    drs = {**DEFAULT_DRESSING, **raw.get("dressing", {})}
     routes = raw.get("route", [])
     if not trk.get("id"):
-        trk["id"] = Path(path).stem
+        raise ValueError(f"{path}: [track] needs an id")
     if not trk.get("name"):
         trk["name"] = trk["id"]
     if not routes:
         raise ValueError(f"{path}: at least one [[route]] is required")
-    return {"track": trk, "shaping": shp, "dressing": drs, "routes": routes}
+    return {"track": trk, "shaping": dict(DEFAULT_SHAPING), "dressing": dict(DEFAULT_DRESSING), "routes": routes, **{k: raw.get(k, []) for k in ("checkpoint", "run")}}
 
 
 # @sec: projection, bbox & route solving
@@ -139,6 +142,34 @@ def compute_frame(spec: dict) -> dict:
         "wp_scene": wp_scene,
         "tr": tr,
     }
+
+
+def first_zero(meta_path: Path, x0: float, y0: float) -> dict:
+    """What meta.json says of the zero point a level was first built with: {"first_zero": [x0, y0]} once the level has another one, else {}.
+    Rides that players saved before clips named their zero point (movedBy in site/v3/game/core/clip.js) count from it."""
+    if not meta_path.exists():
+        return {}
+    old = json.loads(meta_path.read_text(encoding="utf-8"))
+    first = [float(v) for v in old.get("first_zero") or (old["x0"], old["y0"])]
+    return {} if first == [float(x0), float(y0)] else {"first_zero": first}
+
+
+STUB_M, STUB_TURN = 30.0, 45.0  # a run that begins with less than this many metres of another road, and then turns by more than this many degrees, begins after the turn
+
+
+def _heading(e: dict, d: int, leaving: bool, over: float = 10.0) -> float:
+    """Direction of travel (degrees) in the first metres of an edge driven in direction d, or in its last ones when leaving it."""
+    line = LineString(e["xy"] if d > 0 else e["xy"][::-1])
+    a, b = (line.interpolate(max(0.0, line.length - over)), line.interpolate(line.length)) if leaving else (line.interpolate(0.0), line.interpolate(min(over, line.length)))
+    return math.degrees(math.atan2(b.y - a.y, b.x - a.x))
+
+
+def starts_on_a_stub(edges: list[dict], path: list[list[int]], rem: float) -> bool:
+    """Whether a run begins with only a few metres (rem) of another road and then turns off it: nobody rides that, and who does not steer at once leaves the road."""
+    (a, da), (b, db) = path[:2]
+    same = edges[a].get("name") and edges[a].get("name") == edges[b].get("name")
+    turn = abs((_heading(edges[b], db, False) - _heading(edges[a], da, True) + 180.0) % 360.0 - 180.0)
+    return rem < STUB_M and not same and turn > STUB_TURN
 
 
 def solve_route_on_graph(edges: list[dict], pos: dict, waypoints_scene: list[tuple[float, float]]) -> tuple[list[list[int]], float, float]:
@@ -266,10 +297,17 @@ def solve_route_on_graph(edges: list[dict], pos: dict, waypoints_scene: list[tup
         full_path.extend(shortest_node_to_edge(via_nodes[-1], e1, s1_last))
 
     # Drop immediate back-and-forth U-turn pairs (e, +d) followed by (e, -d) that can occur if a via node snapped onto a side stub
+    # At either end of the route such a pair is no detour but the way itself: a via node past the end, or behind the start
     cleaned: list[list[int]] = []
-    for step in full_path:
+    for k, step in enumerate(full_path):
         if cleaned and cleaned[-1][0] == step[0] and cleaned[-1][1] == -step[1]:
+            if k == len(full_path) - 1:
+                if len(cleaned) == 1:  # the route begins and ends on this one road
+                    cleaned = [[step[0], 1 if s1_last >= s0_first else -1]]
+                break
             cleaned.pop()
+            if not cleaned:
+                cleaned.append(step)
         else:
             cleaned.append(step)
     if cleaned:
@@ -279,7 +317,7 @@ def solve_route_on_graph(edges: list[dict], pos: dict, waypoints_scene: list[tup
     if len(full_path) > 1:
         L0 = lines[full_path[0][0]].length
         rem0 = L0 - s0_first if full_path[0][1] > 0 else s0_first
-        if rem0 < 3.0:
+        if rem0 < 3.0 or starts_on_a_stub(edges, full_path, rem0):
             full_path = full_path[1:]
             s0_first = 0.0 if full_path[0][1] > 0 else lines[full_path[0][0]].length
     if len(full_path) > 1:
@@ -327,50 +365,7 @@ def prune_to_corridor(edges: list[dict], route_edge_sets: list[set[int]], corrid
     return [e for e in kept if e["a"] in seen_nodes and e["b"] in seen_nodes]
 
 
-# @sec: gravity diagnostics & fine terrain tiling
-def route_diagnostics(poly: list[list[float]]) -> dict:
-    """Measure gravity-first metrics (same physics formula as tests_js/game/levels.test.mjs): length, drop, climb, pushed_m."""
-    G_ACC = 9.81
-    ROLL = 0.06
-    DRAG_TUCK = 0.0018
-    PUSH_V = 4.0
-    TOP_V = 25.0
-    v2 = PUSH_V * PUSH_V
-    pushed_m = 0.0
-    total_len = 0.0
-    climb_m = 0.0
-    max_grade = 0.0
-    ys = [p[1] for p in poly]
-    for i in range(1, len(poly)):
-        x0, y0, z0 = poly[i - 1]
-        x1, y1, z1 = poly[i]
-        L = math.hypot(x1 - x0, z1 - z0)
-        if L < 1e-6:
-            continue
-        total_len += L
-        dy = y1 - y0
-        if dy > 0:
-            climb_m += dy
-        if L >= 0.5:
-            max_grade = max(max_grade, abs(dy) / L)
-        n = max(1, math.ceil(L))
-        d = L / n
-        for _ in range(n):
-            v2 = min(TOP_V * TOP_V, v2 - 2.0 * (G_ACC * (dy / n) + (ROLL + DRAG_TUCK * v2) * d))
-            if v2 <= 0.0:
-                v2 = 0.0
-                pushed_m += d
-    return {
-        "length_m": round(total_len, 1),
-        "start_m": round(ys[0], 1),
-        "end_m": round(ys[-1], 1),
-        "drop_m": round(ys[0] - ys[-1], 1),
-        "climb_m": round(climb_m, 1),
-        "max_grade": round(max_grade, 3),
-        "pushed_m": round(pushed_m, 1),
-    }
-
-
+# @sec: fine terrain tiling
 def plan_fine_patches(
     route_polys: list[np.ndarray],
     x_min: float,
@@ -421,6 +416,7 @@ def build_track(
     force_osm: bool = False,
     fetch_only: bool = False,
     use_lidar_ground: bool = True,
+    download_survey: bool = True,
     log: Callable[[str], None] = print,
 ) -> dict:
     """Run the full generalized track creation algorithm and write an SF-quality game level package."""
@@ -467,9 +463,15 @@ def build_track(
         z_m = dem_obj.sample_utm(ux, uy)
         return inside & (z_m > 0.5)
 
+    ends = [parse_latlon(r["waypoints"][k]) for r in spec["routes"] for k in (0, -1)]
+    tails, roads_osm = dirt_tails(osm_data, ends), osm_cache
+    if tails:
+        roads_osm = out / "roads_osm.tmp"
+        roads_osm.write_text(json.dumps({"elements": [*osm_data["elements"], *tails]}), encoding="utf-8")
+        log(f"[{tid}] a run meets a dirt road: {len(tails)} go on beyond it")
     hw_set = set(trk["osm_highways"])
     edges, pos, sig_xy, st1 = build_topology(
-        osm_cache,
+        roads_osm,
         land_mask,
         log=log,
         x0=x0,
@@ -480,6 +482,8 @@ def build_track(
         keep_bay_islands=False,
         keep_points=frame["wp_scene"],
     )
+    if tails:
+        roads_osm.unlink()
     if not edges:
         raise RuntimeError(f"[{tid}] No drivable OSM roads found in bbox {frame['bbox']}")
 
@@ -529,6 +533,15 @@ def build_track(
             rural_hw = max(2.8, min(4.2, 1.85 * lanes))
             if e["hw"] > rural_hw:
                 e["hw"] = rural_hw
+
+    # 6b. Put the route's own road where the laser survey shows its asphalt, with the height and camber measured there
+    if use_lidar_ground and shp["survey"]:
+        on_route = {i for wps in route_wp_scene for i, _ in solve_route_on_graph(edges, pos, wps)[0]}
+        pts = road_points([edges[i]["xy"] for i in sorted(on_route)], epsg, x0, y0, raw / "tracks" / f"{tid}_lidar", download=download_survey, log=log)
+        road = survey_roads(edges, pos, on_route, pts, log=log)
+        if road is not None:
+            dem = road.wrap(dem)
+
     part_levels(edges, dem, log=log)
     nodes, arms, st2, _ = shape_roads(
         edges,
@@ -542,6 +555,8 @@ def build_track(
         bend_extra_r=float(shp["bend_extra_r"]),
         min_elev=float(trk["min_elev_m"]),
         smooth_plan=True,
+        true_bank=bool(shp.get("true_bank", False)),
+        bank_smooth_m=float(shp.get("bank_smooth_m", 38.0)),
     )
     n_sig, n_stop = junction_control(edges, pos, nodes, arms, sig_xy)
     homes = home_bases(edges, polys, bheights)
@@ -603,14 +618,23 @@ def build_track(
             f"[{tid}] route {r['id']}: {diag['length_m']:.0f}m, drop {diag['drop_m']:.1f}m, "
             f"climb {diag['climb_m']:.1f}m, max_grade {diag['max_grade']*100:.1f}%, pushed {diag['pushed_m']:.0f}m"
         )
-    (out / "routes.json").write_text(json.dumps({"routes": out_routes}, separators=(",", ":")), encoding="utf-8")
+    doc = {"routes": out_routes}
+
+    def to_scene(la: float, lo: float) -> tuple[float, float]:
+        ux, uy = tr.transform(lo, la)
+        return float(ux - x0), float(-(uy - y0))
+    runs, without = all_runs(spec, out_routes, to_scene)
+    write_runs(doc, runs)
+    for line in [f"run {r['name']}: {r['length']:.0f}m, drop {r['drop']:.0f}m" for r in runs] + [f"no run {w}" for w in without]:
+        log(f"[{tid}] {line}")
+    (out / "routes.json").write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8")
 
     # 10. Press outer terrain & fine 10m corridor patches, write DFT2 (or DFT1 if within +-300m)
     for n, dn in nodes.items():
         dn["span"] = all(edges[i]["flags"] & 3 for i in arms[n])
     press_kw = {"down_lim": float(shp["press_down_m"]), "up_lim": float(shp["press_up_m"]), "under_m": float(shp["under_m"])}
     P_all = ribbon_samples(edges, nodes, pos)
-    H_outer, bad_o, tot_o = press_terrain(h_outer, 0.0, z0_outer, cell, P_all, **press_kw)
+    H_outer, bad_o, tot_o = press_terrain(h_outer, 0.0, z0_outer, cell, P_all, below=ribbon_samples(edges, nodes, pos, bridges=True), **press_kw)
     write_terrain(out / "terrain_city.bin", H_outer, 0.0, z0_outer, cell)
     log(f"[{tid}] terrain_city.bin ({nx}x{ny}@{cell:.0f}m): {bad_o}/{tot_o} points above pavement")
 
@@ -631,12 +655,13 @@ def build_track(
         old_p.unlink(missing_ok=True)
     districts = {}
     for pname, px0, pz0, psize in patches:
-        P_loc = ribbon_samples(edges, nodes, pos, (px0 - 30, pz0 - 30, px0 + psize + 30, pz0 + psize + 30))
+        box = (px0 - 30, pz0 - 30, px0 + psize + 30, pz0 + psize + 30)
+        P_loc = ribbon_samples(edges, nodes, pos, box)
         if len(P_loc) == 0:
             continue
         pn = int(round(psize / fine_cell)) + 1
         f_raw = dem_obj.sample_grid(px0, pz0, pn, pn, fine_cell)
-        F, bad_f, tot_f = press_terrain(f_raw, px0, pz0, fine_cell, P_loc, **press_kw)
+        F, bad_f, tot_f = press_terrain(f_raw, px0, pz0, fine_cell, P_loc, below=ribbon_samples(edges, nodes, pos, box, bridges=True), **press_kw)
         if tot_f == 0:
             continue
         fname = f"terrain_{pname}.bin"
@@ -681,16 +706,18 @@ def build_track(
         "districts": districts,
         "streets": streets,
         "stats": stats,
+        **({"closed": True} if trk.get("closed") is True else {}),  # to traffic: traffic/climb.js
     }
     (out / "roads.json").write_text(json.dumps(roads_meta, separators=(",", ":")), encoding="utf-8")
 
     track_meta = {
         "id": tid,
         "name": trk["name"],
-        "online": trk.get("online") is True,
+        "online": trk.get("online") is not False,  # with friends, unless the level says no
         "crs": f"EPSG:{epsg}",
         "x0": x0,
         "y0": y0,
+        **first_zero(out / "meta.json", x0, y0),
         "cell_m": cell,
         "nx": nx,
         "ny": ny,
@@ -717,7 +744,7 @@ def build_track(
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for building a track from a TOML spec or direct road coordinates."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("spec", nargs="?", type=Path, help="Path to track TOML spec (e.g. tracks/mt-hamilton.toml)")
+    ap.add_argument("spec", nargs="?", type=Path, help="Path to track TOML spec (e.g. site/v3/game/tracks/mt-hamilton/source/level.toml)")
     ap.add_argument("--id", dest="track_id", help="Track slug when building directly from --waypoints")
     ap.add_argument("--name", help="Display name for the track")
     ap.add_argument("--waypoints", nargs="+", help="Ordered 'lat,lon' road coordinates (start [via...] end)")
@@ -754,7 +781,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.no_buildings:
         spec["track"]["include_buildings"] = False
 
-    build_track(spec, out_dir=args.out, osm_path=args.osm, download_dem=not args.no_download, force_osm=args.force_osm, fetch_only=args.fetch_only)
+    build_track(spec, out_dir=args.out, osm_path=args.osm, download_dem=not args.no_download, download_survey=not args.no_download, force_osm=args.force_osm, fetch_only=args.fetch_only)
     return 0
 
 

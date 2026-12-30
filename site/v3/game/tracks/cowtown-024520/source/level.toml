@@ -1,0 +1,37 @@
+# Auto-generated Overworld track spec
+[track]
+online = true
+closed = true
+id = "cowtown-024520"
+name = "Cowtown"
+has_ocean = false
+
+[[route]]
+id = "cowtown-024520-run"
+name = "Cowtown"
+color = "#5ef2ff"
+ends_at = "stop-yylv"
+waypoints = [
+  "38.38473,-122.08792",
+  "38.38541,-122.06156",
+]
+
+[[checkpoint]]
+id = "stop-yylv"
+name = "Checkpoint 1"
+at = "38.38875,-122.07854"
+
+[[surface]]
+kind = "bad"
+from = "38.389813,-122.079481"
+to = "38.389423,-122.077855"
+
+[[surface]]
+kind = "dirt"
+from = "38.389423,-122.077855"
+to = "38.388488,-122.065871"
+
+[[surface]]
+kind = "bad"
+from = "38.388488,-122.065871"
+to = "38.385423,-122.061554"

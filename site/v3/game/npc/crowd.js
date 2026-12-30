@@ -50,6 +50,14 @@ const I = ['st', 'e', 'dir', 'group', 'mate', 'skill', 'timer', 'drift', 'side',
 /* How full a level is, as the player chose at the top (open/hilltop.js). share: of the crowd kept around the player; most: the largest group. 'event' is what every level had before there was a choice, 'none' is an empty road. A saved ride keeps the place in this list: new ones go last. */
 export const FULL = Object.freeze({ light: { share: 0.17, most: 5 }, medium: { share: 0.4, most: 11 }, large: { share: 0.7, most: 11 }, event: { share: 1, most: 30 }, none: { share: 0, most: 0 } });
 
+/// The bus stops at the bottom of the runs. n: toward the street.
+const stopsOf = (world, traffic) => ((traffic && traffic.lines) || []).map((l, line) => {
+  const k = l.stops.findIndex((q) => q.end === 'low'), q = l.stops[k], r = q && world.nearestRoad(q.x, q.z, 60); if (!r) return null;
+  const m = Math.sqrt((r.x - q.x) * (r.x - q.x) + (r.z - q.z) * (r.z - q.z)) || 1; return { line, k, x: q.x, y: q.y, z: q.z, nx: (r.x - q.x) / m, nz: (r.z - q.z) / m };
+}).filter(Boolean);
+/// world.bays: where nobody parks, because a bus stops there (world/parking.js, render/dress.js). The same in every session on a map. Whoever checks a run needs it too, or there would be cars where the player had none.
+export const baysOf = (world, traffic, stops = stopsOf(world, traffic)) => stops.map((q) => ({ x: q.x, z: q.z, r: BAY }));
+
 /** createCrowd({ graph, session, world, traffic, size }). step({ x, z, vx, vz, h }) every slow tick; without h there is no front, after traffic. */
 export function createCrowd({ graph: g, session, world, traffic, size = CROWD.med, crowds = false, run = null }) { // run: a level's own road, { edges: [[edge, dir], ...], s1 } downhill as in routes.json: they ride it to its end, over its small rises too; crowds: mixed group sizes, the parade, short huddles at stops (beta)
   let spare = crowds ? PARADE.most : 0, n = size ? size + spare : 0, steps = 0, born = 0, px = NaN, pz = NaN, C = {};
@@ -88,12 +96,9 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
   }
 
   // @sec: coming and going
-  const stops = ((traffic && traffic.lines) || []).map((l, line) => {
-    const k = l.stops.findIndex((q) => q.end === 'low'), q = l.stops[k], r = q && world.nearestRoad(q.x, q.z, 60); if (!r) return null;
-    const m = Math.sqrt((r.x - q.x) * (r.x - q.x) + (r.z - q.z) * (r.z - q.z)) || 1; return { line, k, x: q.x, y: q.y, z: q.z, nx: (r.x - q.x) / m, nz: (r.z - q.z) / m }; // n: toward the street
-  }).filter(Boolean);
+  const stops = stopsOf(world, traffic);
   const kerbs = () => stops.forEach((q, k) => { q.kerb = crowds ? stops.findIndex((o) => (o.x - q.x) * (o.x - q.x) + (o.z - q.z) * (o.z - q.z) < SAME_KERB * SAME_KERB) : k; }); kerbs(); // with crowds, runs that stop at one place share its queue
-  world.bays = stops.map((q) => ({ x: q.x, z: q.z, r: BAY })); // drawing only: nobody parks at a bus stop (render/dress.js)
+  world.bays = baysOf(world, traffic, stops);
   const free = (i) => { C.st[i] = ON.FREE; C.v[i] = 0; };
   const d2 = (i, x, z) => (C.x[i] - x) * (C.x[i] - x) + (C.z[i] - z) * (C.z[i] - z);
   const settle = (i) => { for (const k of ['x', 'y', 'z', 'h', 'slide']) C[k + '0'][i] = C[k][i]; };

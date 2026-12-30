@@ -21,8 +21,8 @@ export const PARTS = {
 export const MODES = ['./modes/roam.js', './modes/run.js', './modes/freeskate.js', './modes/race.js', './modes/group.js', './modes/bus_crazy.js', './modes/bus_line.js', './modes/film.js', './modes/film_crew.js', './modes/film_friend.js', './modes/car.js', './modes/drive_up.js', './modes/ride_along.js'];
 
 /// Import every part. Returns one object of factories. A part that fails to load falls back to its stand-in, except in the finished build where that is an error.
-/// newSkater: the player gets the skater of skater/player.js, which nobody else downloads. If it does not load, the player keeps today's.
-export async function loadParts({ real = [], stub = [], newSkater = false } = {}) {
+/// newSkater: the player gets the skater of skater/player.js, which nobody else downloads. sim2: loads the 4-wheel + 10-DOF biomechanical skater/player2.js.
+export async function loadParts({ real = [], stub = [], newSkater = false, sim2 = false } = {}) {
   const F = {}, from = {};
   await Promise.all(Object.entries(PARTS).map(async ([name, p]) => {
     const want = real.includes(name) || real.includes('all') || (p.on && !stub.includes(name) && !stub.includes('all'));
@@ -32,7 +32,8 @@ export async function loadParts({ real = [], stub = [], newSkater = false } = {}
     for (const f of p.need) F[f] = m[f];
     if (name === 'world') F.stubRoutes = from.world === 'stub' ? m.gridRoutes : null;
   }));
-  if (newSkater) try { const m = await import('./skater/player.js'); F.createPlayerBody = m.createBody; F.dress = m.dress; F.blend = m.blend; } catch (e) { console.warn('game: the new skater did not load:', e.message); }
+  if (sim2) try { const m = await import('./skater/player2.js'); F.createPlayerBody = m.createBody; F.dress = m.dress; F.blend = m.blend; F.sim2 = true; } catch (e) { console.warn('game: sim2 skater did not load:', e.message); }
+  else if (newSkater) try { const m = await import('./skater/player.js'); F.createPlayerBody = m.createBody; F.dress = m.dress; F.blend = m.blend; } catch (e) { console.warn('game: the new skater did not load:', e.message); }
   F.from = from; F.modes = await Promise.all(MODES.map((m) => import(m)));
   F.modes.sort((a, b) => a.meta.order - b.meta.order);
   return F;

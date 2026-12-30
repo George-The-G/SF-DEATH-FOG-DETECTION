@@ -14,13 +14,14 @@ jobs:
   beta:
     if: github.repository == 'George-The-G/SF-DEATH-FOG-DETECTION'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10             # usually 4
     environment: cloudflare         # holds the token, and lets only v3-dev and the side branch have it
     concurrency:
       group: beta
-      cancel-in-progress: true      # a newer merge holds this one's work too
+      cancel-in-progress: false     # a run that has begun finishes, or many merges in a row would keep beta's page old beside a new server. Of those that wait, GitHub keeps only the newest, which holds the others' work too
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 3          # it once hung for 15 minutes, and everything that waits, waits with it
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -44,7 +45,7 @@ jobs:
 
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25             # usually 7; the JavaScript tests alone may take 20 (tests() in tools/release.py)
     concurrency:
       group: beta-tests
       cancel-in-progress: true

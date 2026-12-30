@@ -1,4 +1,4 @@
-/* Playgrounds: the real app with a panel on top, to compare ways of doing one thing and pick one. ?beta=1&play=<name> loads this file and play/<name>.js; without play= neither is loaded. Over a level play/level.js does the same.
+/* Playgrounds: the real app with a panel on top, to compare ways of doing one thing and pick one. ?beta=1&play=<name> loads this file and play/<name>.js; without play= neither is loaded. Over a level play/level.js does the same, and 'world' is play/road.js there.
    This part knows nothing about clouds or buildings. play/<name>.js has a default export (host) => playground, or a promise of one:
      title, intro, param     param = the name in the address that picks a technique without the playground (?clouds=, ?city=)
      list                    the techniques, or a function or promise that gives them: { id, name, where, how, good, bad, controls, presets: { phone, strong }, reload }
@@ -9,11 +9,11 @@
      use(id, side)           may return a promise; nothing is flipped or measured before it is done
      id(side) set(side, values) values(side) show('A' | 'B' | 'both', cut 0..1), which may return a promise
                              the base adds restart(change): the app starts again with the same camera, hour and choice, and these words in its address
-     optional: updates(side) = pictures drawn since the last call, measure(side) = rows [label, value], waiting(side), options [{ label, hint, get, set }] for both sides, extra(element, side)
+     optional: clock: false = no clock to set, updates(side) = pictures drawn since the last call, measure(side) = rows [label, value], waiting(side), options [{ label, hint, get, set }] for both sides, extra(element, side)
                              extra(element, side) adds to the panel of side 'A' or 'B', or, with side undefined, to the one panel a phone has. One that takes no side is shown once.
    play/notes.json, when it is there, brings the explanations and results from the research journal (tools/play/journal.mjs), instead of texts in the list: { <name>: { <technique id>: { name, how, good, bad, where, score, looks, decision, file } } }.
    Published as a private page by tools/play/build.mjs. */
-const GROUNDS = { clouds: () => import('./clouds.js'), world: () => import('./world.js') }; // plain quoted paths, so that a release gives them their version (live_ci/stamp_version.py)
+const GROUNDS = { clouds: () => import('./clouds.js'), world: (host) => (host.level ? import('./road.js') : import('./world.js')) }; // plain quoted paths, so that a release gives them their version (live_ci/stamp_version.py)
 const LAST = 'deathfog.play', WIDE = 1000 /* px: room for two panels */, JOURNAL = 'https://github.com/George-The-G/SF-DEATH-FOG-DETECTION/blob/claude/project-thread-3tee9c/';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const SPEEDS = [['Pause', -1], ['Real time', 0], ['1 min/s', 1], ['10 min/s', 2]];
@@ -68,10 +68,12 @@ body.play-wide #playp .body>label.row{grid-template-columns:1fr 24px;min-height:
 body.play-wide:not(.play-hide) #rail{right:calc(320px + 2*var(--ui-edge))}
 @media (min-width:1400px){body.play-wide .playside{max-height:calc(100dvh - 2*var(--ui-edge))}}`;
 
-export async function start(name, host) {
-  if (!GROUNDS[name]) throw new Error('no such playground');
-  const G = await (await GROUNDS[name]()).default(host), list = await (typeof G.list === 'function' ? G.list() : G.list);
-  const by = (id) => list.find((x) => x.id === id), q = host.q; let wide = innerWidth >= WIDE;
+/// ground: the playground itself, (host) => playground, for one that is a page of its own (stage.js) and not in GROUNDS.
+export async function start(name, host, ground = null) {
+  if (!ground && !GROUNDS[name]) throw new Error('no such playground');
+  const G = await (ground || (await GROUNDS[name](host)).default)(host), list = await (typeof G.list === 'function' ? G.list() : G.list);
+  const by = (id) => list.find((x) => x.id === id), q = host.q, one = list.length === 1; // one: nothing to compare yet, so no choosers
+  let wide = innerWidth >= WIDE;
   let chose = false, mode = ['A', 'B', G.both && 'both'].find((m) => m && m === q.get('side')) || (G.both && wide && !host.isTouch ? 'both' : 'A'), cut = .5, edit = 'A', busy = '', speed = -1; const rows = {}, failed = {};
   const pick = { A: by(q.get('a')) ? q.get('a') : G.start.A, B: by(q.get('b')) ? q.get('b') : G.start.B }, level = host.isTouch ? 'phone' : 'strong';
 
@@ -80,7 +82,7 @@ export async function start(name, host) {
   panel.setAttribute('aria-label', G.title); panel.append(el('div', { className: 'bar' }, el('b', { textContent: G.title }), rate, fold), body);
   const side = Object.fromEntries(['A', 'B'].map((k) => { const e = el('section', { id: 'play' + k, className: 'playpan playside' }), b = el('div', { className: 'body' }); e.setAttribute('aria-label', `Panel ${k}`); e.append(b); return [k, { e, b }]; }));
   const line = el('div', { id: 'playcut' }), nameA = el('div', { className: 'playname' }), nameB = el('div', { className: 'playname' }), flip = el('button', { id: 'playflip', type: 'button' });
-  document.body.append(panel, side.A.e, side.B.e, line, nameA, nameB, flip);
+  document.body.append(panel, side.A.e, ...(one ? [] : [side.B.e]), line, nameA, nameB, flip);
   /* a wide screen: one panel a side and what they share in the middle, with a button that puts the two away; a phone: one panel that folds */
   const page = document.body.classList; let hidden = false;
   fold.onclick = () => { if (wide) hidden = !hidden; else panel.classList.toggle('shut'); layout(); setLine(); };
@@ -118,7 +120,7 @@ export async function start(name, host) {
   function place() {
     const both = mode === 'both', x = innerWidth * cut; line.style.display = both ? 'block' : 'none'; line.style.left = `${x}px`; const names = nameOf(pick.A) + ' ', nb = nameOf(pick.B);
     nameA.style.display = nameB.style.display = both ? 'block' : 'none'; nameA.textContent = names; nameB.textContent = nb; nameA.style.right = `${innerWidth - x + 12}px`; nameB.style.left = `${x + 12}px`;
-    flip.style.display = both ? 'none' : 'block'; flip.textContent = both ? '' : busy ? `Loading ${nameOf(pick[mode])}…` : `${nameOf(pick[mode])}  ⇄  ${nameOf(pick[mode === 'A' ? 'B' : 'A'])}`; if (!both) flip.setAttribute('aria-label', `Showing ${nameOf(pick[mode])}. Tap to flip.`);
+    flip.style.display = both || one ? 'none' : 'block'; flip.textContent = both ? '' : busy ? `Loading ${nameOf(pick[mode])}…` : `${nameOf(pick[mode])}  ⇄  ${nameOf(pick[mode === 'A' ? 'B' : 'A'])}`; if (!both) flip.setAttribute('aria-label', `Showing ${nameOf(pick[mode])}. Tap to flip.`);
   }
   flip.onclick = () => { if (!busy) setMode(mode === 'A' ? 'B' : 'A'); };
   line.onpointerdown = (e) => { line.setPointerCapture(e.pointerId); line.onpointermove = (m) => { cut = m.clientX / innerWidth; keepIn(); G.show(mode, cut); place(); }; };
@@ -137,12 +139,12 @@ export async function start(name, host) {
   function chooser(k) { const s = el('select'); s.setAttribute('aria-label', `Side ${k}`); for (const x of list) s.append(el('option', { value: x.id, textContent: nameOf(x.id), selected: x.id === pick[k] })); s.onchange = () => use(s.value, k); s.disabled = !!busy; return el('div', { className: 'pick' }, el('b', { textContent: k }), s); }
   const menu = (label, items, on) => { const s = el('select'); s.setAttribute('aria-label', label); for (const [v, text, sel] of items) s.append(el('option', { value: v, textContent: text, selected: !!sel })); s.onchange = () => on(s.value, s); return s; };
   const setClock = (i) => { speed = i; if (i < 0) host.setPlaying(false); else { host.setSpeed(i); host.setPlaying(true); } draw(); }, goTo = (v) => { chose = true; host.fly(v.p, v.t, 1400); };
-  const modes = () => el('div', { className: 'seg' }, chip('Only A', mode === 'A', () => setMode('A'), busy), ...(G.both ? [chip('Side by side', mode === 'both', () => setMode('both'), busy)] : []), chip('Only B', mode === 'B', () => setMode('B'), busy));
+  const modes = () => el('div', { className: 'seg', hidden: one, style: one ? 'display:none' : '' }, chip('Only A', mode === 'A', () => setMode('A'), busy), ...(G.both ? [chip('Side by side', mode === 'both', () => setMode('both'), busy)] : []), chip('Only B', mode === 'B', () => setMode('B'), busy));
   function shared() { // what goes for both sides
     const out = [], opts = (G.options || []).flatMap((o) => { const i = el('input', { type: 'checkbox', checked: o.get() }); i.onchange = () => o.set(i.checked); const l = el('label', { className: 'row two', title: o.hint }, el('span', { textContent: o.label }), i); return wide ? [l] : [l, el('div', { className: 'hint', textContent: o.hint })]; });
-    if (wide) out.push(modes(), menu('View', [['', 'Go to a view', true], ...G.views.map((v) => [v.id, v.name])], (id, s) => { goTo(G.views.find((v) => v.id === id)); s.value = ''; }), menu('Clock', SPEEDS.map(([n, i]) => [String(i), `Clock: ${n}`, i === speed]), (v) => setClock(+v)), ...opts);
-    else out.push(el('p', { textContent: G.intro }), chooser('A'), chooser('B'), modes(), el('h3', { textContent: 'View' }), el('div', { className: 'chips' }, ...G.views.map((v) => chip(v.name, false, () => goTo(v)))),
-      el('h3', { textContent: 'Clock' }), el('div', { className: 'chips' }, ...SPEEDS.map(([n, i]) => chip(n, speed === i, () => setClock(i)))), ...opts);
+    if (wide) out.push(modes(), menu('View', [['', 'Go to a view', true], ...G.views.map((v) => [v.id, v.name])], (id, s) => { goTo(G.views.find((v) => v.id === id)); s.value = ''; }), ...(G.clock === false ? [] : [menu('Clock', SPEEDS.map(([n, i]) => [String(i), `Clock: ${n}`, i === speed]), (v) => setClock(+v))]), ...opts);
+    else out.push(el('p', { textContent: G.intro }), ...(one ? [] : [chooser('A'), chooser('B')]), modes(), el('h3', { textContent: 'View' }), el('div', { className: 'chips' }, ...G.views.map((v) => chip(v.name, false, () => goTo(v)))),
+      ...(G.clock === false ? [] : [el('h3', { textContent: 'Clock' }), el('div', { className: 'chips' }, ...SPEEDS.map(([n, i]) => chip(n, speed === i, () => setClock(i))))]), ...opts);
     return out;
   }
   const more = (side) => { const x = el('div'); G.extra(x, side); return x; }, perSide = G.extra && G.extra.length > 1;
@@ -162,8 +164,8 @@ export async function start(name, host) {
   }
   function draw() {
     const fill = (b, nodes) => { const down = b.scrollTop; b.replaceChildren(...nodes); b.scrollTop = down; };
-    if (wide) { fill(body, shared()); for (const k of ['A', 'B']) fill(side[k].b, [chooser(k), ...details(k), ...(perSide ? [more(k)] : G.extra && k === 'A' ? [more()] : [])]); return; }
-    fill(body, [...shared(), el('h3', { textContent: 'About and settings' }), el('div', { className: 'seg' }, ...['A', 'B'].map((k) => chip(`${k}: ${nameOf(pick[k])}`, edit === k, () => { edit = k; draw(); }))), ...details(edit), ...(G.extra ? [more()] : [])]);
+    if (wide) { fill(body, shared()); for (const k of ['A', 'B']) fill(side[k].b, [...(one ? [] : [chooser(k)]), ...details(k), ...(perSide ? [more(k)] : G.extra && k === 'A' ? [more()] : [])]); return; }
+    fill(body, [...shared(), el('h3', { textContent: 'About and settings' }), ...(one ? [] : ['']).map(() => el('div', { className: 'seg' }, ...['A', 'B'].map((k) => chip(`${k}: ${nameOf(pick[k])}`, edit === k, () => { edit = k; draw(); })))), ...details(edit), ...(G.extra ? [more()] : [])]);
   }
 
   /* frames of the page each second, and how many of them had newly drawn clouds */

@@ -1,5 +1,6 @@
 /* In-run display: speed and time top left, score and combo top centre, progress along the top edge. Every field is optional. */
-import { formatTime } from './menu.js';
+import { formatTime, wholeTime } from './menu.js';
+import { padHere, padInUse } from './pad.js';
 
 export const MPH = 2.236936;
 const DRIFT_IDS = new Set([30, 36, 37, 38, 40]); // drift trick ids in sim/tricks.js
@@ -29,15 +30,16 @@ export function createHud({ doc = document, root = doc.body, tidy = false } = {}
   /* what the player presses to drift, on whatever they are holding */
   const driftKey = () => {
     if (doc.querySelector('.df-touch:not([hidden])')) return 'Drift';
-    try { if ([...(win.navigator.getGamepads?.() || [])].some(Boolean)) return 'RB'; } catch { /* no gamepad API */ }
+    if (!padHere(doc)) try { if ([...(win.navigator.getGamepads?.() || [])].some(Boolean)) return 'RB'; } catch { /* no gamepad API */ }
     return 'Space';
   };
   /* until the first good drift, say how to do one */
   const coach = (s) => {
     if (praising) return;
-    const thumb = oneThumb(), off = !api.hints || (thumb && !twoSticks()) || (learned && (popped || !thumb)) || (doc.body.dataset.dfKind || 'skater') !== 'skater' || !!s.riding; // in a bus or the film car a drift costs you
+    const pad = padInUse(doc), thumb = oneThumb() && !pad, off = !api.hints || (thumb && !twoSticks()) || (learned && (popped || !thumb)) || (doc.body.dataset.dfKind || 'skater') !== 'skater' || !!s.riding; // in a bus or the film car a drift costs you
     n.coach.hidden = off;
     if (off) return;
+    if (pad) { set(n.coach, (s.speed || 0) < 3 ? 'Hold A to push' : s.drift ? 'Hold the left stick over to keep it sliding' : 'Flick the right stick to a side to slide'); return; }
     if (thumb) { set(n.coach, (s.speed || 0) < 3 ? 'Tap Push to get going' : learned ? 'Flick the right stick up to ollie, and to a side to flip' : s.drift ? (s.drift.level >= 1 ? 'Back to the middle for a boost!' : 'Keep your thumb out there…') : 'Flick the right stick to a side to slide'); return; }
     set(n.coach, s.drift ? (s.drift.level >= 1 ? 'Let go for a boost!' : 'Keep steering…')
       : (s.speed || 0) < 4 ? `Push forward, then hold ${driftKey()} and steer` : `Hold ${driftKey()} and steer`);
@@ -62,12 +64,12 @@ export function createHud({ doc = document, root = doc.body, tidy = false } = {}
       coach(s);
       set(n.speed, String(Math.round((s.speed || 0) * MPH)));
       const left = s.limitMs != null ? s.limitMs - (s.timeMs || 0) : null; // count down when the mode has a limit
-      set(n.time, left != null ? formatTime(left) : s.timeMs == null ? '' : formatTime(s.timeMs));
+      set(n.time, left != null ? wholeTime(left) : s.timeMs == null ? '' : doc.body.dataset.dfKind === 'bus' ? wholeTime(s.timeMs - 999) : formatTime(s.timeMs));
       n.time.classList.toggle('low', left != null && left < 10000);
       // one warning line: speed wobble (0..1, the rider falls at 1) matters more than the direction
-      const wobble = s.wobble > 0.4;
+      const wobble = s.wobble > 0.4 || s.rail > 0.1;
       n.wrong.hidden = !wobble && !s.wrongWay;
-      if (!n.wrong.hidden) set(n.wrong, wobble ? 'Wobble! Slow down' : 'Wrong way');
+      if (!n.wrong.hidden) set(n.wrong, s.rail > 0.1 ? 'Caught in the rail! Ollie out' : wobble ? 'Wobble! Slow down' : 'Wrong way');
       set(n.score, s.score == null || (tidy && !Math.round(s.score)) ? '' : Math.round(s.score).toLocaleString('en-US'));
       set(n.combo, s.pot > 0 ? `+${Math.round(s.pot).toLocaleString('en-US')}${s.combo > 1 ? ` × ${+Number(s.combo).toFixed(1)}` : ''}` : '');
       set(n.trick, s.trick || '');
@@ -93,11 +95,11 @@ export function createHud({ doc = document, root = doc.body, tidy = false } = {}
       else if (type === 'combo_bank' && a > 0) toast(`+${pts(a)}`, 'good');
       else if (type === 'combo_lost' && a > 0) toast(`Lost ${pts(a)}`, 'bad');
       else if (type === 'block_score') toast(`Block +${pts(a)}${b > 1 ? ` × ${+Number(b).toFixed(1)}` : ''}`, 'good');
-      else if (type === 'pass_score') toast(`PASS +${pts(a)}`, 'good');
-      else if (type === 'checkpoint') toast('CHECKPOINT');
-      else if (type === 'gate') toast(`GATE +${pts(a)}${b > 1 ? `, ${b} in a row` : ''}`, 'good'); // a already includes the chain
-      else if (type === 'gate_miss') toast('CHAIN LOST', 'bad');
-      else if (type === 'start') toast('GO', 'good');
+      else if (type === 'pass_score') toast(`Pass +${pts(a)}`, 'good');
+      else if (type === 'checkpoint') toast('Checkpoint');
+      else if (type === 'gate') toast(`Gate +${pts(a)}${b > 1 ? `, ${b} in a row` : ''}`, 'good'); // a already includes the chain
+      else if (type === 'gate_miss') toast('Chain lost', 'bad');
+      else if (type === 'start') toast('Go', 'good');
     },
     show(v) { el.hidden = !v; if (!v) { clearTimeout(toastTimer); n.toast.classList.remove('on'); } },
     destroy() { clearTimeout(toastTimer); clearTimeout(praiseTimer); el.remove(); },

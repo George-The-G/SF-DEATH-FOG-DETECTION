@@ -1,0 +1,12 @@
+import {N,newThumb,W} from './lib.mjs';const med=a=>a.sort((x,y)=>x-y)[a.length>>1];const mix=(a,b,q)=>a+(b-a)*Math.min(1,Math.max(0,q));
+export function run({v=14,st=1,d=1,board='ryan_zm1',path,until=3200,g=.08,sk=.55,follow=true}){const b=N(W(g),'skater');b.setPreset(board);b.s.skill=sk;b.s.stance=st;b.place(0,0,0,v);const th=newThumb();th.follow=follow;th.stance=st;th.size(390,844,590,1);th.down(1,195,700,0);const out=[];let l=0,lost=0;
+for(let k=1;k*16.667<until;k++){const T=k*16.667,[x,yy]=path(T);th.move(1,195+d*x,yy,T);th.feel(b.s.air>0,b.s.on);const i=th.read(T);b.step({steer:i.steer,thr:i.thr,btn:i.btn,intent:th.intent(T,b.s.speed)},{});const q=b.sim.bio.s;if(b.s.speed>4.5&&Math.max(Math.abs(q.tipLat),Math.abs(q.tipLon))>1){if(++l>12)lost=1}else l=0;out.push([T,d*b.sim.s.slide*57.3,b.sim.s.speed,d*q.psiUpper*57.3,lost,b.sim.s.fakie,q.gloveLoad])}return out}
+const at=[0.8,1.1,1.4,1.7,2.0,2.4,3.0];
+export const all=(path,o={})=>{const c=[];let lost=0,n=0,fk=0,hand=0;for(const v of o.vs||[8,11,14,18])for(const st of [1,-1])for(const d of [1,-1])for(const board of ['ryan_zm1','freeride','cruiser']){const r=run({v,st,d,board,path,...o});n++;lost+=r.at(-1)[4];fk+=r.at(-1)[5];hand+=r[72][6]>30;c.push(at.map(s=>r[Math.round(s*60)-1][1]))}return at.map((_,i)=>{const a=c.map(q=>q[i]).sort((x,y)=>x-y);return `${med(a).toFixed(0)}(${a[n>>3].toFixed(0)}..${a[n-1-(n>>3)].toFixed(0)})`.padStart(13)}).join('')+`  lost ${lost}/${n} sw ${fk} hand ${hand}`};
+if(process.argv[1].endsWith('f.mjs')){console.log(' '.repeat(34)+at.map(s=>(s+' s').padStart(13)).join(''));
+const P={ // x(T) after a swipe at .5 s
+'hold 60':[60],'hold 90':[90],'hold 120':[120],'hold 150':[150],
+'90, out 30 slowly at 1.1 (300ms)':[90,120,300],'90, out 60 (300ms)':[90,150,300],'90, out 75 slow (900ms)':[90,165,900],'90, out 75 (450ms)':[90,165,450],'90, out 75 quick (150ms)':[90,165,150],
+'90, back 25':[90,65,250],'90, back 45':[90,45,250],'90, back 60':[90,30,250],
+'pendulum 110-55 x':'pend','out 75 then back 40 at +350ms':'catch'};
+for(const [nm,y] of [['stand',765],['low',640]]){console.log(nm);for(const [k,p] of Object.entries(P)){const f=T=>{const s=T<500?0:null;let x;if(p==='pend')x=T<500?0:T<1000?mix(0,100,(T-500)/110):77+23*Math.cos((T-1000)/900*2*Math.PI);else if(p==='catch')x=T<500?0:T<1100?mix(0,90,(T-500)/100):T<1550?mix(90,165,(T-1100)/400):mix(165,120,(T-1550)/180);else x=T<500?0:T<1100||p.length<2?mix(0,p[0],(T-500)/(p[0]*1.05)):mix(p[0],p[1],(T-1100)/p[2]);return[x,mix(700,y,T/350)]};console.log(k.padEnd(34)+all(f))}}}

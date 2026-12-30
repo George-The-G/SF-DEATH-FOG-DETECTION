@@ -4,6 +4,8 @@
 /site/*
 !/site/v3/
 /site/v3/replay_synth/
+# recorded runs of real skaters stay on George's PC (full runs in data/calibration/)
+/site/v3/game/tracks/*/replay_*.json
 # variants of the laser city for trying things (spikes/pointcloud/beta.py)
 /site/v3/lasercity/try/
 /_archive/
@@ -24,3 +26,10 @@ pip.*
 /bench/
 
 /edge/beta/.files/
+
+# Rides to watch, made with tools/play/watch.mjs
+/site/v3/play/rides/
+# Playground pages ready to publish, made with tools/play/playground.mjs
+/playground_pages/
+# cut from the roads by spikes/controller/corners.mjs when it is missing or out of date
+spikes/controller/corners.json*

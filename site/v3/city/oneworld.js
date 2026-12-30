@@ -59,6 +59,7 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base, me
     /// Near the street: 'haze' = haze that ends the view and stands in for the clouds, 'clear' = clear air with the clouds overhead, 'weather' = that with the weather's own haze.
     /// any: for a picture with two sides, set before each one is drawn: does one of them have the clouds overhead? Then the whole city is drawn, and each side decides about its clouds itself (clouds/switch.js).
     setNear(v, any) { near = v; clear = v !== 'haze'; two = any !== undefined; far = two ? any : clear; sky.setClear(clear); },
+    get parts() { return P; }, terrain: () => host.terrain(),
     get air() { return air; }, get height() { return h; }, covered: true, look: () => look,
     /// focus = the spot looked at, or the player. weather = the weather there (createStreetAir). onStreet: the player is there, so build at once what is missing.
     update(focus, minute, weather, onStreet = false) {

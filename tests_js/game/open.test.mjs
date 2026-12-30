@@ -9,6 +9,7 @@ import { loadParts } from '../../site/v3/game/wire.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
 import { createCitySession } from '../../site/v3/game/net/city.js';
 import { createActivities, activitiesAt } from '../../site/v3/game/world/activities.js';
+import { spotRoute } from '../../site/v3/city/levels.js';
 import { createWayfinder, busesOf } from '../../site/v3/game/world/wayfind.js';
 import { createMe, JACKETS } from '../../site/v3/game/open/me.js';
 import { EV } from '../../site/v3/game/core/const.js';
@@ -139,5 +140,19 @@ test('a generated level: every event is offered at the top of each run, and no b
     const dir = `game/tracks/${id}/`, d = await W.loadWorld({ base: new URL('../../site/v3/', import.meta.url).href, dataDir: dir, buildings: `${dir}buildings.bin`, read }), w = W.createWorld(d), list = createActivities({ world: w, routes: d.routes, traffic: { lines: [{ id: d.routes[0].id, stops: [{ end: 'low', x: 0, z: 0, h: 0 }] }] }, level: true });
     assert.ok(!list.some((a) => a.kind === 'ride' || a.kind === 'bus'));
     for (const r of d.routes) { const p = makeRoute(r).start, here = activitiesAt(list, p.x, p.z); for (const m of ['run', 'race', 'group', 'film', 'car']) assert.ok(here.some((a) => a.modeId === m && a.route.id === r.id), `${id}: ${m} on ${r.id}`); }
+  }
+});
+
+test('one can get off the bus on the way, and stop waiting for one', () => {
+  const g = city().start({ mode: roam, route: spot(routes[0]) }); assert.equal(g.mode.off(), false); let n = 0;
+  assert.ok(g.mode.board(0)); while (g.mode.ride !== roam.ABOARD && n++ < 60 * 600) run(g, 1); run(g, 60); const { x, z } = g.mode.body.s; assert.equal(g.mode.ride, roam.ABOARD);
+  assert.equal(g.mode.off(), true); assert.equal(g.mode.ride, roam.FOOT); const s = g.mode.body.s; assert.ok(Math.hypot(s.x - x, s.z - z) < 1 && s.speed === 0); run(g, 120, push); assert.ok(g.mode.body.s.speed > 1, 'free to skate');
+});
+
+test('a place on the map takes you where its activity is on offer, and the parked cars are down the street from a hilltop', () => {
+  const list = createActivities({ world, routes, traffic: city().parts.traffic });
+  for (const a of list) {
+    const down = spotRoute(world, a.x, a.z).start; assert.ok(activitiesAt(list, down.x, down.z).some((q) => q.place === a.place), `${a.id}: landing there offers it`);
+    if (a.kind === 'film' || a.kind === 'bumper') assert.ok(list.some((q) => q.kind === 'hill' && Math.hypot(q.x - a.x, q.z - a.z) < 100), `${a.id} is near a hilltop`);
   }
 });

@@ -110,3 +110,9 @@ test('view: moves smoothly between steps and near leaves out parked cars', () =>
   const t = small(), a = {}, b = {}, ids = []; run(t, 200); t.near(400, 400, 1e5, ids); assert.ok(ids.length > 100 && ids.length < 300); for (const i of ids) { assert.equal(t.view(i, 1, a).parked, false); t.view(i, 0.5, b); assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 1.5 && Number.isFinite(b.y)); }
   assert.deepEqual(ids, [...ids].sort((p, q) => p - q));
 });
+
+test('a curve made anew after the memory for curves was full is the same curve', () => {
+  const { net } = small(), pick = (c) => ({ ...c, hit: 0 }), a = net.curve(0, 1), was = structuredClone(pick(a)); let made = 1;
+  for (let i = 0; i < net.nLanes && made < 7000; i++) for (let j = 0; j < net.nLanes && made < 7000; j++, made++) net.curve(i, j);
+  const b = net.curve(0, 1); assert.ok(made > 3000); assert.notEqual(b, a, 'the online server has no room for all of them'); assert.deepEqual(structuredClone(pick(b)), was); assert.equal(net.crosses(b, net.curve(2, 3), false), net.crosses(a, net.curve(2, 3), false));
+});

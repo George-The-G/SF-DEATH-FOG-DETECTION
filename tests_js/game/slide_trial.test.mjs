@@ -134,6 +134,19 @@ test('steady: a stroke up or down leaves the lean alone, a slanted one steers, a
   assert.ok(Math.abs(now.b.thr - now.c.thr) <= 3, `leaning ${now.b.thr}, upright ${now.c.thr}`);
 });
 
+test('steady: a slide thrown over to the other side leaves the middle of the deck where it was', () => {
+  for (const dir of [1, -1]) for (const wait of [250, 700]) {
+    const th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }); th.size(390, 844, 591, 1); let t = 0, x = 195, last = null;
+    const go = (to, ms) => { const from = x, n = Math.max(1, Math.round(ms * 60 / 1000)); for (let i = 1; i <= n; i++) { t += 1000 / 60; x = from + (to - from) * i / n; th.move(1, x, 740, t); last = th.read(t); } };
+    th.down(1, x, 740, 0); const middle = th.view.deck.ox;
+    go(195 + dir * 100, 90); assert.ok(last.btn & 4, 'the first swipe slides'); go(x, wait);
+    go(195 - dir * 100, 100); assert.ok(last.btn & 4 && last.steer * dir < 0, 'the swipe back slides the other way'); go(x, wait);
+    assert.ok(Math.abs(last.steer) > 110, `held out there he stays leaned over: ${last.steer}`);
+    go(195, 400); go(195 + dir * 90, 700); // easing home and on, no swipe
+    assert.ok(Math.abs(th.view.deck.ox - middle) < 2, `the middle moved ${th.view.deck.ox - middle} px`); assert.ok(last.steer * dir > 60, `leaning that way again: ${last.steer}`);
+  }
+});
+
 /* George, 2026-12-26: turns tighter than the board can roll */
 test('rolling, no board turns in a tighter circle than its trucks allow, and the deck leans over as far as the turn needs', () => {
   const radius = (board, trucks, v, steer, press = 0) => {

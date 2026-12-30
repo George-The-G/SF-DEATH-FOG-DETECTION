@@ -50,6 +50,8 @@ export function create(ctx) {
     },
     /// Stand or roll at (x, z) facing h, m/s: practising a trick from the same spot again.
     put(x, z, h, speed = 0) { if (ride !== FOOT) return false; p.body.place(x, z, h, speed); ghost = GHOST; fill(); return true; },
+    /// Get off the bus, or stop waiting for it: on your board where it is now. The page puts you on the street with put().
+    off() { if (ride === FOOT) return false; const { x, z, h } = p.body.s; ride = FOOT; line = car = -1; ghost = GHOST; p.body.place(x, z, h, 0); fill(); return true; },
     /// Go straight to the top.
     skip() { if (ride === FOOT) return false; arrive(); return true; },
     start() { p.body.place(route.start.x, route.start.z, route.start.h, 0); fill(); },

@@ -1,0 +1,18 @@
+# Old San Marcos Road (Santa Barbara, CA) — iconic Santa Ynez Mountains coastal chaparral & sandstone canyon descent.
+# Build: python tools/tracks/build_all.py tracks/old-san-marcos.toml
+[track]
+id = "old-san-marcos"
+online = true # with friends (docs/game/NETWORK.md, Levels)
+name = "Old San Marcos Road (Santa Barbara)"
+has_ocean = true
+
+[[route]]
+id = "old-san-marcos-run"
+name = "Old San Marcos: Hwy 154 to Cathedral Oaks"
+color = "#ffd166"
+start_label = "San Marcos Pass / Hwy 154 (2,160 ft)"
+end_label = "Cathedral Oaks Rd (240 ft)"
+waypoints = [
+  "34.49125,-119.79538",
+  "34.44220,-119.79730",
+]

@@ -1,0 +1,20 @@
+{
+ "what": "body",
+ "commit": "unknown",
+ "data": [],
+ "road": null,
+ "seed": 1103,
+ "settings": {
+  "rounds": 60,
+  "from": "bedc86f450eb",
+  "mix": "straight",
+  "tense": true,
+  "code": "8e5cb6247bae",
+  "pairs": 40,
+  "slides": 24,
+  "sigma": 0.05,
+  "weights": "844429ccc025"
+ },
+ "node": "v22.24.0",
+ "scores": []
+}

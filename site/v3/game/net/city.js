@@ -9,6 +9,7 @@ import { createLoopback } from './loopback.js';
 import { createCrowd } from '../npc/crowd.js';
 
 export const WARM_TICKS = 90 * TICK_HZ; // every car starts indoors: run this much first, so the streets are busy at first sight
+const NPC_ID = 1e6;                     // the city's own skaters are people from here on (modes/block.js), and stay
 const MAX_STEP = 0.25;                  // seconds of city moved in one frame at most: after a hidden tab the city does not race to catch up
 
 /** F = { createTraffic, createNpc, createBody, createScore }, data = loadWorld(), world = createWorld(data). minute = the time of day shown in the app.
@@ -37,6 +38,7 @@ export function createCitySession({ F, data, world, minute = 1290, density = 2, 
     if (!game) return;
     clock.leave(game); game.dispose(); for (const off of offs) off(); offs = []; game = null; extra = 0;
     for (const p of claims.values()) send(NET.VACATE, p); claims.clear();
+    for (const q of traffic.junctions?.people?.() || []) if (q.who < NPC_ID) send(NET.VACATE, { node: q.node, player: q.who }); // one who went back in time (core/rewind.js) can stand in a junction that no message told of
   }
   return {
     session, parts, clock, net, leave,

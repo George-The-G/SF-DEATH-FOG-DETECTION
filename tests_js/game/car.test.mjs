@@ -52,3 +52,15 @@ test('two runs agree, and a saved game carries on the same', () => {
   for (let i = 0; i < 20 * TICK_HZ; i++) { a.step(ram(a)); c.step(ram(c)); }
   assert.equal(a.hash(), c.hash());
 });
+
+test('getting out ends the round and keeps the points; not in the count-in, and only once', () => {
+  const g = make(); assert.equal(g.mode.leave(), false); while (g.mode.score.total + (g.mode.status.pot || 0) < 300 && g.tick < 40 * TICK_HZ) g.step(ram(g));
+  const had = g.mode.score.total + (g.mode.status.pot || 0); assert.ok(had >= 300); assert.equal(g.mode.leave(), true); const r = g.mode.result;
+  assert.ok(g.mode.done && r.score >= had, `${r.score} of ${had}`); assert.equal(r.timeMs, 0); assert.equal(r.title, 'Got out'); assert.equal(g.mode.leave(), false);
+});
+
+test('jammed on the gas, the car is put back on the street by itself; parked, it is left alone', () => {
+  const g = make(0), idle = { steer: 0, thr: 0, btn: 0 }, back = () => g.takeEvents().filter((e) => e.type === 'respawn').length; for (let k = 0; k < 200; k++) g.step(idle); back();
+  const { x, z, h } = g.mode.body.s, jam = (thr) => { let n = 0; for (let k = 0; k < 4 * TICK_HZ; k++) { g.mode.body.place(x, z, h, 0); g.step({ steer: 0, thr, btn: 0 }); n += back(); } return n; };
+  assert.equal(jam(0), 0); assert.equal(jam(127), 1);
+});

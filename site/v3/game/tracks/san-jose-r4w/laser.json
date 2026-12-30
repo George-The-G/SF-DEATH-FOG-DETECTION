@@ -1,0 +1,51 @@
+{
+ "source": "CA_SantaClaraCounty_2020",
+ "url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/CA_SantaClaraCounty_2020",
+ "squares": 10,
+ "points_processed": 10092996,
+ "ground": {
+  "cell_m": 5,
+  "valid_cells": 95255
+ },
+ "trees": {
+  "file": "trees.bin",
+  "bytes": 18803,
+  "gz_bytes": 11328,
+  "count": 3735,
+  "squares": 10
+ },
+ "tree_kinds": {
+  "broad": 558,
+  "airy": 138,
+  "gum": 218,
+  "conifer": 16,
+  "column": 150,
+  "palm": 68,
+  "oak": 1284,
+  "foothill_pine": 299,
+  "chaparral": 1004
+ },
+ "city": {
+  "file": "city.bin",
+  "bytes": 946,
+  "gz_bytes": 720,
+  "buildings": 40,
+  "solids": 1,
+  "squares": 4
+ },
+ "seconds": 12.6,
+ "stand": {
+  "file": "stand.bin",
+  "bytes": 52216,
+  "gz_bytes": 34392,
+  "count": 3728,
+  "woods": 3173,
+  "parametric": true
+ },
+ "roofs": {
+  "file": "roofs.bin",
+  "bytes": 168,
+  "gz_bytes": 170,
+  "count": 40
+ }
+}

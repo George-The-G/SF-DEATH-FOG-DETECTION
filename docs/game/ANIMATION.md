@@ -3,7 +3,7 @@
 Purpose: how the skater's body is posed, blended and dropped, and how to change it.
 Status: current
 Last verified: 2026-12-23
-Where it should go, and why: [`SKATING.md`](SKATING.md). This page describes the first skater; beta's new one is posed by rules in `render/pose.js`, with no key poses.
+Where it should go, and why: [`SKATING.md`](SKATING.md). This page describes the first skater; the skater on the live page and beta since is posed by rules in `render/pose.js`, with no key poses, and has no page of its own yet (one is due after the new body lands).
 Reference study: [`ANIMATION_REFERENCE.md`](ANIMATION_REFERENCE.md) (keyframe breakdown, pose strips, and 3D pose data)
 
 The physics decides everything. The body on top only shows it, so a replay of the same inputs always rides the same line. Nothing here may write to a `body.s`.
@@ -16,6 +16,7 @@ The physics decides everything. The body on top only shows it, so a replay of th
 | `site/v3/game/render/frames.js` | 57 more key poses and the 21 rows of key frames that run through them, as data. Beta only |
 | `site/v3/game/render/moves.js` | Everything done on foot, as data: shapes, moves, and how the board is carried |
 | `site/v3/game/render/walk.js` | Where the feet go on foot. Each stays where it was put down |
+| `site/v3/game/render/carry.js` | The board popped up into the hand when the player steps off, and held under the arm |
 | `site/v3/game/render/human.js` | What a person's joints can do, in degrees (`LIMIT`), and how a body is brought back inside it |
 | `site/v3/game/render/ragdoll.js` | A fall: the same 17 joints as weights on bones |
 | `site/v3/game/render/entities.js` | Puts the joints on the street and draws the figure from them |
@@ -82,7 +83,7 @@ A pose is written once as (along the way you travel, up, toward the toes). Goofy
 
 `balance` in `rig.js` keeps the weight over the board, 62% of it toward the front foot, plus what a slide holds off it. `feet` turns the feet, `counter` moves the arms against a lean.
 
-Feet are the quickest springs and hands the loosest (`STIFF`, `DAMP`). Board and wheels stay flat on the road however far the rider leans.
+Feet are the quickest springs and hands the loosest (`STIFF`, `DAMP`). Board and wheels stay flat on the road however far the rider leans. The realistic skater's deck leans as his simulation says (SKATING.md).
 
 ## Key frames
 

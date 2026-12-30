@@ -1,0 +1,15 @@
+# Auto-generated Overworld track spec
+[track]
+id = "jamison-creek"
+online = true # with friends (docs/game/NETWORK.md, Levels)
+name = "Jamison Creek Road"
+has_ocean = false
+
+[[route]]
+id = "jamison-creek-run"
+name = "Jamison Creek Road"
+color = "#5ef2ff"
+waypoints = [
+  "37.14245,-122.18651",
+  "37.14902,-122.16369",
+]

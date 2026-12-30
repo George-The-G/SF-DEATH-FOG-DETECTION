@@ -12,6 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "tracks"))
 import batch  # noqa: E402
+import levels  # noqa: E402
+import sources  # noqa: E402
 
 DOWN = [[0, 100, 0], [50, 101, 0], [500, 20, 0]]
 
@@ -36,24 +38,28 @@ class Rules(unittest.TestCase):
         self.assertEqual(batch.reason("KeyError: 'x'\n"), "KeyError: 'x'")
         self.assertTrue(batch.reason(""))
 
-    def test_online_is_written_once_and_taken_away(self):
+    def test_online_is_written_once(self):
         text = '# a\n[track]\nid = "x"\n\n[[route]]\nid = "r"\n'
         on = batch.spec_online(batch.spec_online(text, True), True)
         self.assertIs(tomllib.loads(on)["track"]["online"], True)
-        self.assertEqual(batch.spec_online(on, False), text)
+        off = batch.spec_online(on, False)
+        self.assertIs(tomllib.loads(off)["track"]["online"], False)
+        self.assertEqual(off.count("online"), 1)
+        self.assertEqual(levels.spec_text(tomllib.loads(off)).count("online = false"), 1, "and kept when the level is saved")
 
     def test_online_of_a_level(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
             write_level(t / "hill")
-            (t / "raw").mkdir()
-            (t / "raw" / "hill.toml").write_text('[track]\nid = "hill"\n')
+            spec = levels.spec_path("hill", t)
+            spec.parent.mkdir()
+            spec.write_text('[track]\nid = "hill"\n')
             self.assertFalse(batch.is_online("hill", t))
-            batch.set_online("hill", True, tracks_dir=t, raw=t / "raw", specs=t)
+            batch.set_online("hill", True, tracks_dir=t)
             self.assertTrue(batch.is_online("hill", t))
-            self.assertTrue(tomllib.loads((t / "raw" / "hill.toml").read_text())["track"]["online"])
+            self.assertTrue(tomllib.loads(spec.read_text())["track"]["online"])
             with self.assertRaises(ValueError):
-                batch.set_online("../hill", True, tracks_dir=t, raw=t, specs=t)
+                batch.set_online("../hill", True, tracks_dir=t)
 
     def test_every_level_there_is_may_be_published(self):
         cat = json.loads((batch.TRACKS_DIR / "catalog.json").read_text(encoding="utf-8"))["tracks"]
@@ -61,9 +67,8 @@ class Rules(unittest.TestCase):
             meta = json.loads((batch.TRACKS_DIR / t["id"] / "meta.json").read_text(encoding="utf-8"))
             self.assertEqual(batch.level_faults(batch.TRACKS_DIR / t["id"]), [], t["id"])
             self.assertIs(t["online"], meta.get("online") is True, t["id"])
-            spec = ROOT / "tracks" / f"{t['id']}.toml"
-            if spec.exists():
-                self.assertIs(tomllib.loads(spec.read_text(encoding="utf-8"))["track"].get("online") is True, t["online"], t["id"])
+            spec = levels.spec_path(t["id"])
+            self.assertIs(tomllib.loads(spec.read_text(encoding="utf-8"))["track"].get("online") is True, t["online"], t["id"])
 
 
 class OneLevel(unittest.TestCase):
@@ -79,7 +84,8 @@ class OneLevel(unittest.TestCase):
 
     def test_a_good_one_stays(self):
         self.build(lambda *a: write_level(self.dir / "tracks" / "hill") or 0)
-        self.assertEqual(sorted(p.name for p in (self.dir / "tracks" / "hill").iterdir()), ["meta.json", "routes.json"])
+        self.assertEqual(sorted(p.name for p in (self.dir / "tracks" / "hill").iterdir()), ["meta.json", "routes.json", "source"])
+        self.assertEqual({s["kind"] for s in sources.read(self.dir / "tracks" / "hill")["sources"]}, {"elevation", "map", "aerial", "plants"})
         self.assertFalse((self.dir / "repo" / "artifacts" / "levels_before" / "hill").exists())
 
     def test_a_failed_new_one_leaves_nothing(self):
@@ -88,7 +94,6 @@ class OneLevel(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 self.build(run)
             self.assertFalse((self.dir / "tracks" / "hill").exists())
-            self.assertFalse((self.dir / "raw" / "hill.toml").exists())
 
     def test_a_silent_server_is_asked_once_more(self):
         tries = []
@@ -106,30 +111,31 @@ class OneLevel(unittest.TestCase):
 
     def test_a_failed_rebuild_brings_the_old_one_back(self):
         write_level(self.dir / "tracks" / "hill", online=True)
-        (self.dir / "raw").mkdir()
-        (self.dir / "raw" / "hill.toml").write_text("old")
+        spec = levels.spec_path("hill", self.dir / "tracks")
+        spec.parent.mkdir()
+        spec.write_text("old")
+
+        def said_meanwhile(*a):
+            sources.write(self.dir / "tracks" / "hill", {"sources": [{"id": "a", "kind": "video"}]})
+            return write_level(self.dir / "tracks" / "hill", DOWN[::-1]) or 0
         with self.assertRaises(RuntimeError):
-            self.build(lambda *a: write_level(self.dir / "tracks" / "hill", DOWN[::-1]) or 0, force=True)
+            self.build(said_meanwhile, force=True)
         self.assertTrue(batch.is_online("hill", self.dir / "tracks"))
-        self.assertEqual((self.dir / "raw" / "hill.toml").read_text(), "old")
+        self.assertEqual(spec.read_text(), "old")
+        self.assertEqual(sources.read(self.dir / "tracks" / "hill")["sources"][0]["id"], "a")
 
     def test_a_build_cut_off_is_undone(self):
         write_level(self.dir / "tracks" / "hill", online=True)
         kept = batch._kept(self.dir / "tracks" / "hill")
-        raw = self.dir / "raw"
-        raw.mkdir()
         for live_folder in (True, False):  # cut off while building, or while undoing it
-            (raw / "hill.toml").write_text("new")
             write_level(kept, online=True)
-            kept.with_name("hill.toml").write_text("old")
             batch._aside(self.dir / "tracks" / "hill")
             if live_folder:
                 write_level(self.dir / "tracks" / "hill")
                 (self.dir / "tracks" / "hill" / batch.BUILDING).touch()
-            batch.recover(self.dir / "tracks", raw)
+            batch.recover(self.dir / "tracks")
             self.assertTrue(batch.is_online("hill", self.dir / "tracks"))
             self.assertFalse((self.dir / "tracks" / "hill" / batch.BUILDING).exists())
-            self.assertEqual((raw / "hill.toml").read_text(), "old")
 
     @unittest.skipUnless(sys.platform == "win32", "only Windows keeps open files in place")
     def test_a_file_in_use_loses_nothing(self):
@@ -143,7 +149,7 @@ class OneLevel(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.build(run, force=True)
         held[0].close()
-        batch.recover(self.dir / "tracks", self.dir / "raw")
+        batch.recover(self.dir / "tracks")
         self.assertTrue(batch.is_online("hill", self.dir / "tracks"))
 
     def test_one_build_at_a_time(self):
@@ -173,7 +179,7 @@ class Many(unittest.TestCase):
             return say
         b = batch.Batch(self.dir / "list.json", build=made, tests=tests, finish=lambda: None, tracks_dir=self.dir)
         for i in ("one", "two", "three"):
-            b.add(i, i.title(), ["1,1", "1,2"], True)
+            b.add(i, i.title(), "spec", True)
         return b
 
     def run_all(self, b):
@@ -206,12 +212,12 @@ class Many(unittest.TestCase):
 
     def test_the_list(self):
         b = self.batch(lambda j: "ok")
-        b.add("one", "One", ["1,1", "1,2"], False)
+        b.add("one", "One", "spec", False)
         self.assertEqual([j["id"] for j in b.jobs], ["two", "three", "one"])
         b.remove("two")
         self.run_all(b)
         with self.assertRaisesRegex(ValueError, "already a level"):
-            b.add("one", "One", ["1,1", "1,2"], False)
+            b.add("one", "One", "spec", False)
         with self.assertRaisesRegex(ValueError, "no road waiting"):
             b.start()
 

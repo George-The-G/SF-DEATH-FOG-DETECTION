@@ -41,8 +41,9 @@ def at_arc(xy, arc, s):
 
 
 # @sec: plan shape
-def round_bends(xy, r):
-    """Replace each bend by an arc of radius r (smaller where the neighbours leave no room), in steps of about 9 degrees."""
+def round_bends(xy, r, step_deg=9.0, off=0.0):
+    """Replace each bend by an arc of radius r (smaller where the neighbours leave no room), in steps of about step_deg.
+    off: a slight bend gets a wider arc, as wide as stays this near (m) to its corner."""
     xy = _simplify_xy_2d(xy, 0.25)
     keep = np.concatenate([[True], np.hypot(*np.diff(xy, axis=0).T) > 0.3])
     if len(xy) > 2 and not keep[-1]:
@@ -63,11 +64,12 @@ def round_bends(xy, r):
             out.append(p)
             continue
         th_c = min(abs(th), math.radians(170))
-        t = min(r * math.tan(th_c / 2), (0.49 if i > 1 else 0.9) * lu, (0.49 if i < n - 2 else 0.9) * lv)
+        wide = max(r, off / (1 / math.cos(th_c / 2) - 1))
+        t = min(wide * math.tan(th_c / 2), (0.49 if i > 1 else 0.9) * lu, (0.49 if i < n - 2 else 0.9) * lv)
         rr = t / math.tan(th_c / 2)
         sg = 1 if th > 0 else -1
         c = p - u * t + np.array([-u[1], u[0]]) * rr * sg
-        k = max(1, math.ceil(abs(th) / math.radians(9)))
+        k = max(1, math.ceil(abs(th) / math.radians(step_deg)))
         s0 = p - u * t - c
         for q in range(k + 1):
             f = th * q / k
@@ -163,12 +165,13 @@ def _centripetal_catmull_rom(xy, *, step_m=1.5):
     return np.asarray(out, dtype=np.float64)
 
 
-def smooth_plan_spline(xy, hw, bend_extra_r=3.5, *, step_m=1.5, max_deg=2.0):
+def smooth_plan_spline(xy, hw, bend_extra_r=3.5, *, step_m=1.5, max_deg=2.0, max_off=1.6, measured=False):
     """Scale-aware C2 highway spline: centripetal Catmull-Rom + turn-scale curvature regularization + hairpin relief."""
     xy = np.asarray(xy, dtype=np.float64)
     if len(xy) < 3:
         return xy
-    r_min = max(hw * 2.15, hw + 3.8)
+    # A measured road keeps its real bends: only what would fold the asphalt over itself is opened
+    r_min = hw + 1.0 if measured else max(hw * 2.15, hw + 3.8)
 
     # 1. Interpolate raw OSM vertices directly with a centripetal Catmull-Rom spline (turns whole curves, not just joints!)
     base = _centripetal_catmull_rom(xy, step_m=step_m)
@@ -213,16 +216,16 @@ def smooth_plan_spline(xy, hw, bend_extra_r=3.5, *, step_m=1.5, max_deg=2.0):
             lam = (sm_len / h) ** 4
             sx = _smooth(out[a:b, 0], out[a - 2, 0], out[a - 1, 0], out[b, 0], out[b + 1, 0], h, lam)
             sy = _smooth(out[a:b, 1], out[a - 2, 1], out[a - 1, 1], out[b, 1], out[b + 1, 1], h, lam)
-            # Keep lateral deviation from raw OSM centerline bounded (<= 1.6 m) so the road stays on its real LiDAR bed
+            # Keep lateral deviation from raw OSM centerline bounded (<= max_off) so the road stays on its real LiDAR bed
             dx, dy = sx - p[a:b, 0], sy - p[a:b, 1]
             dev = np.hypot(dx, dy)
-            cap = np.where(dev > 1.6, 1.6 / np.maximum(dev, 1e-6), 1.0)
+            cap = np.where(dev > max_off, max_off / np.maximum(dev, 1e-6), 1.0)
             out[a:b, 0] = p[a:b, 0] + dx * cap
             out[a:b, 1] = p[a:b, 1] + dy * cap
         i = j
 
     # Gentle global micro-polish (4.5 m) to erase any residual stitch seam between turn windows
-    lam_g = (4.5 / h) ** 4
+    lam_g = ((2.0 if measured else 4.5) / h) ** 4  # 4.5 m pulls a hairpin of 7 m radius 1 m inward
     out[2:-2, 0] = _smooth(out[2:-2, 0], p[0, 0], p[1, 0], p[-2, 0], p[-1, 0], h, lam_g)
     out[2:-2, 1] = _smooth(out[2:-2, 1], p[0, 1], p[1, 1], p[-2, 1], p[-1, 1], h, lam_g)
 
@@ -256,7 +259,7 @@ def smooth_plan_spline(xy, hw, bend_extra_r=3.5, *, step_m=1.5, max_deg=2.0):
                 spans[-1] = (spans[-1][0], max(spans[-1][1], b))
             else:
                 spans.append((a, b))
-        lam = (9.5 * (1.25 ** it) / h) ** 4
+        lam = ((2.0 * 1.3 ** it if measured else 9.5 * 1.25 ** it) / h) ** 4
         for a, b in spans:
             if b - a < 2:
                 continue
@@ -562,6 +565,15 @@ def profile(e, La, Ra, Rb, pa, pb, t_fn, bump=None, *, smooth_m=SMOOTH_M, max_gr
     return s, y, worst
 
 
+def apart(s, least=0.4):
+    """Sorted places along a street without those that nearly touch the one before: rounded to centimetres, so short a piece points anywhere. Both ends stay."""
+    keep = [s[0]]
+    for v in s[1:-1]:
+        if v - keep[-1] >= least and s[-1] - v >= least:
+            keep.append(v)
+    return np.array([*keep, s[-1]])
+
+
 def thin(cols, tol, *, max_seg_m=250.0, max_dy_m=math.inf, max_deg=0.0):
     """Fewest points that keep every column within its tolerance (and optional bend angle cap) when joined by straight lines."""
     n = len(cols)
@@ -616,10 +628,12 @@ def find_spans(edges):
     return out
 
 
-def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX_BANK, pad_grade=PAD_GRADE, smooth_m=SMOOTH_M, bend_extra_r=3.5, min_elev=0.6, smooth_plan=False):
-    """Fill in each edge's final polyline: e['pts'] = rows of x, z, y, bank, and node pads. -> (node data, stats)."""
+def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX_BANK, pad_grade=PAD_GRADE, smooth_m=SMOOTH_M, bend_extra_r=3.5, min_elev=0.6, smooth_plan=False, smooth_bends=False, true_bank=False, bank_smooth_m=38.0):
+    """Fill in each edge's final polyline: e['pts'] = rows of x, z, y, bank, and node pads. -> (node data, stats).
+
+    smooth_bends: every bend as wide as stays within 0.4 m of its corner, in fine steps. For streets whose line is fitted to real curbs: smooth_plan pulls their bends off them."""
     for e in edges:
-        e["xy"] = smooth_plan_spline(e["xy"], e["hw"], bend_extra_r) if smooth_plan else round_bends(e["xy"], e["hw"] + bend_extra_r)
+        e["xy"] = smooth_plan_spline(e["xy"], e["hw"], bend_extra_r, max_off=0.2 if e.get("true_line") else 1.6, measured=bool(e.get("true_line"))) if smooth_plan else round_bends(e["xy"], e["hw"] + bend_extra_r, 3.0, 0.4) if smooth_bends else round_bends(e["xy"], e["hw"] + bend_extra_r)
     R, arms = pad_radii(edges, pos)
     grp = group_nodes(edges, pos, R)
     for e in edges:
@@ -717,6 +731,8 @@ def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX
         pa, pb = planes[grp[e["a"]]], planes[grp[e["b"]]]
         if same[i]:
             s = np.unique(np.concatenate([e["arc"], [min(ra, L / 2)]]))
+            if smooth_bends:
+                s = apart(s)
             p = at_arc(e["xy"], e["arc"], s)
             y = plane_y(pa, p[:, 0], p[:, 1])
             m = miters(p)
@@ -729,6 +745,8 @@ def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX
             s = np.unique(np.concatenate([e["arc"], ps]).round(4))
             s = s[np.concatenate([[True], np.diff(s) > 0.02])]
             s[-1] = L
+            if smooth_bends:
+                s = apart(s)
             p = at_arc(e["xy"], e["arc"], s)
             y = np.interp(s, ps, py)
             m = miters(p)
@@ -736,8 +754,29 @@ def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX
             y[in_a] = plane_y(pa, p[in_a, 0], p[in_a, 1])
             y[in_b] = plane_y(pb, p[in_b, 0], p[in_b, 1])
             hw = e["hw"]
+            measured = bool(e.get("true_line"))  # the survey's own camber: kept up to what roads are built with, and hardly smoothed
+            bank_cap, bank_sm = (max(max_bank, 0.18), min(float(bank_smooth_m), 6.0)) if measured else (max_bank, float(bank_smooth_m))
             if e["flags"] & 3:
                 raw = np.zeros(len(s))
+            elif true_bank or measured:
+                # Sample cross-slope across multiple interior stencils strictly inside [-0.6*hw, +0.6*hw] and take the
+                # elementwise median so an uphill roadcut cliff or culvert grazing one edge never contaminates asphalt camber.
+                d_step = max(0.8, 0.28 * hw)
+                offs = (-0.32 * hw, -0.10 * hw, 0.10 * hw, 0.32 * hw)
+                stencils = np.stack([
+                    (dem(p[:, 0] + m[:, 0] * (c + 0.5 * d_step), p[:, 1] + m[:, 1] * (c + 0.5 * d_step))
+                     - dem(p[:, 0] + m[:, 0] * (c - 0.5 * d_step), p[:, 1] + m[:, 1] * (c - 0.5 * d_step))) / d_step
+                    for c in offs
+                ], axis=0)
+                raw = np.clip(np.median(stencils, axis=0), -bank_cap, bank_cap)
+                if len(s) >= 6:
+                    s_uni = np.linspace(s[0], s[-1], max(6, int(math.ceil(L / 2.0)) + 1))
+                    h_b = s_uni[1] - s_uni[0]
+                    r_uni = np.interp(s_uni, s, raw)
+                    lam_b = (max(4.0, bank_sm) / h_b) ** 4
+                    b_sm = r_uni.copy()
+                    b_sm[1:-1] = _smooth(r_uni[1:-1], r_uni[0], r_uni[0], r_uni[-1], r_uni[-1], h_b, lam_b)
+                    raw = np.clip(np.interp(s, s_uni, b_sm), -bank_cap, bank_cap)
             else:
                 raw = np.clip((dem(p[:, 0] + m[:, 0] * hw, p[:, 1] + m[:, 1] * hw) - dem(p[:, 0] - m[:, 0] * hw, p[:, 1] - m[:, 1] * hw)) / (2 * hw), -max_bank, max_bank)
                 if smooth_plan and len(s) >= 6:
@@ -773,12 +812,14 @@ def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX
             must[np.searchsorted(s, L - rb - 0.02).clip(0, len(s) - 1)] = True
         tol = np.array([0.015, 0.015, 0.01, 0.006 / e["hw"]]) if smooth_plan else np.array([0.05, 0.05, 0.02, 0.02 / e["hw"]])
         cols = np.column_stack([s, p, y, bank])
+        if smooth_bends and same[i]:
+            cols = cols[thin(cols, tol, max_deg=3.0)]
         if not same[i]:
             cut = [0, *np.nonzero(must)[0].tolist(), len(s) - 1]
             keep = must.copy()
             for a, b in zip(cut, cut[1:]):
                 if b > a:
-                    keep[a:b + 1] |= thin(cols[a:b + 1], tol, max_dy_m=55.0 if smooth_plan else math.inf, max_deg=2.2 if smooth_plan else 0.0)
+                    keep[a:b + 1] |= thin(cols[a:b + 1], tol, max_dy_m=55.0 if smooth_plan else math.inf, max_deg=2.2 if smooth_plan else 3.0 if smooth_bends else 0.0)
             cols = cols[keep]
         e["pts"] = cols[:, 1:]
         n_pt += len(cols)

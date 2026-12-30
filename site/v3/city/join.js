@@ -6,18 +6,19 @@ import { createCitySession, WARM_TICKS } from '../game/net/city.js';
 import { wetMinute } from '../game/core/clock.js';
 import { makeRoute } from '../game/core/routes.js';
 import { createActivities } from '../game/world/activities.js';
-import { createAbove } from './above.js';
+import { createAbove, onTap } from './above.js';
 import { CROWD } from '../game/npc/crowd.js';
 import { createFogReader, createStreetAir, wetWindow, localMinute, CLEAR } from './weather.js';
-import { createTrips, poseOf } from './arrive.js';
+import { createTrips, createLanding, poseOf, DROP, REARM } from './arrive.js';
 import { createOneWorld } from './oneworld.js';
 import { createGuide } from './guide.js';
 import { makeLevels, spotRoute, runWet, wetWord, fogWord } from './levels.js';
 import { withOthers } from './cities.js';
-import { createParking, PARKED_ID } from '../game/world/parking.js';
-import { keepWanted } from '../game/net/switch.js';
+import { makeCity } from './made.js';
+import { createSigns } from '../game/world/signs.js';
+import { Files } from './ground.js';
+import { keepWanted, loadedWhole, mayReload } from '../game/net/switch.js';
 
-const DROP = 72, REARM = 260;      // zoomed in closer than DROP metres you land; after coming back up you must first be REARM away
 const NEAR_BY = 3500;              // camera nearer than this (m): what moves is drawn on every frame
 const BASE = new URL('../', import.meta.url).href;
 const css = (href) => new Promise((ok) => { const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: ok, onerror: ok }); document.head.append(l); });
@@ -28,13 +29,14 @@ const pause = () => new Promise((ok) => setTimeout(ok, 0)); // let the page draw
 /** host = cityHost() in app.js. show = skaters and traffic are wanted on the map. Resolves once the map has its look; `awake` resolves once the city runs and can be joined. */
 export async function createCityView(host, { show = true } = {}) {
   const { THREE, scene, camera, controls, canvas, renderer } = host, quality = host.quality();
-  const files = new Map(host.ground().files), laser = host.laser ? await host.laser() : null, fetched = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
+  const files = new Files(host.ground().files), laser = host.laser ? await host.laser() : null, fetched = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
   if (laser) files.set('data/buildings.bin', NO_WALLS); // the walls come with the laser city, so the old one's are not fetched
-  const [F, , , data] = await Promise.all([loadParts({ newSkater: !!host.newSkater }), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
+  const [F, , , data] = await Promise.all([loadParts({ newSkater: !!host.newSkater, sim2: !!host.sim2 }), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
-  if (host.ground().measured) { data.worldId += '-land'; data.solo = true; }
-  if (laser) { data.walls = laser.walls(); data.graph = Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: laser.passages }); data.worldId += `-laser${laser.name ? `-${laser.name}` : ''}`; data.solo = true; } // other walls make another world: no online play in it
-  const world = F.createWorld(data), laid = []; if (host.parking) { createParking(world, data.routes); data.worldId += PARKED_ID; data.solo = true; } await pause(); // cars one can run into are another world too
+  const { world, whole } = await makeCity({ F, data, measured: !!host.ground().measured, fine: host.ground().fine, plain: !!host.ground().plain, laser, parking: !!host.parking }), laid = []; await pause(); // everything that can be felt, as the server makes it
+  if (host.place === null || (host.place && !whole)) data.solo = true; else loadedWhole(() => sessionStorage); // nobody to meet in this city, or a part of it did not load
+  if (laser && laser.signs) await laser.signs().then((s) => createSigns(world, s)).catch((e) => console.warn('stop signs and lights left out:', e)); // stop signs and traffic lights, only for the eye
+  if (laser && laser.real) { const R = await laser.real().catch((e) => { console.warn('colors and bushes left out:', e); return null; }); if (R) { world.photo = R; world.bushes = R.bushes; } } // for the eye only (real.js)
   if (laser && host.greens) world.greens = true; // the trees of game/render/trees.js
   if (laser) laid.push(laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e))); // they come after the city, and only for the eye
   if (laser) laid.push((host.poles ? import('./poles.js').then((m) => m.loadPoles((f) => fetched(BASE + f), world, laser.poles)).catch((e) => { console.warn('real poles left out:', e); return laser.overhead(world); }) : laser.overhead(world)).then((w) => { world.overhead = w; host.invalidate(4); }).catch((e) => console.warn('measured wires left out:', e)));
@@ -55,6 +57,9 @@ export async function createCityView(host, { show = true } = {}) {
     get holds() { return !!life && life.state !== 'above'; },
     /// The player is on the street.
     get street() { return !!life && life.state === 'street'; },
+    get world() { return world; },
+    /// Once the page has drawn the picture: the blur of speed goes over it.
+    over() { if (life && life.state === 'street') life.app?.smear(); },
     get state() { return life ? life.state : 'above'; }, get app() { return life && life.app; },
     /// Camera height over the ground (m).
     get height() { return one.height; },
@@ -83,13 +88,14 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   let state = 'above', app = null;
   const running = () => (state === 'street' && app && app.running) || city; // online the player is in another city than the one on the map
+  if (world.signs) world.signs.light = (node, edge) => running().parts.traffic.light(node, edge); // the lamps show what the cars obey
   function feedWeather() { const c = running(), w = wetWindow(host.wet(), host.frame(), c.session, c.tick); if (w) world.setWet(w); }
   feedWeather(); if (levels[0]) fogAt(levels[0].route.start.x, levels[0].route.start.z); // fetch the fog sheet now, so the guide can tell
   for (let t = 0; t < WARM_TICKS;) { const t0 = performance.now(); while (t < WARM_TICKS && performance.now() - t0 < 12) city.clock.run(t = Math.min(WARM_TICKS, t + 30)); await pause(); } // in short bites: the map stays smooth meanwhile
   feedWeather();
 
   /* people and vehicles are drawn by one set of models, from above and on the street */
-  const groundAt = (x, z) => world.surface(x, z, 0, 0, groundAt.o).y; groundAt.o = {};
+  const groundAt = (x, z, y) => world.surface(x, z, 0, 0, groundAt.o, y).y; groundAt.o = {};
   const models = F.createEntities({ THREE, scene, groundAt, morePoses: !!host.morePoses }), entities = Object.assign(Object.create(models), { dispose() {} });
   const above = createAbove({ THREE, scene, entities, city, heightAt: host.heightAt, covered: one, pixelRatio: () => renderer.getPixelRatio() });
   const trips = createTrips({ THREE, camera, heightAt: host.heightAt });
@@ -111,14 +117,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   async function visit(id) { const q = app && app.crew && app.crew.spot(id); if (!q) { guide.message('No sign of them on the street right now.'); return; } const route = hereRoute(q); await join({ modeId: 'roam', route, at: route.start }); if (state === 'street') app.crew.goTo(id); } // they rode on meanwhile
 
   // @sec: taps on the map
-  let down = null;
-  const onDown = (e) => { down = state === 'above' && on() && e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; };
-  const onUp = (e) => {
-    if (!down || state !== 'above') return; const d = down; down = null;
-    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || e.timeStamp - d.t > 440) return;
-    const o = above.pick(e.clientX, e.clientY, innerWidth, innerHeight, camera); if (o) guide.thing({ ...o }); else guide.close();
-  };
-  canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointerup', onUp);
+  onTap(canvas, () => state === 'above' && on(), (x, y) => { const o = above.pick(x, y, innerWidth, innerHeight, camera); if (o) guide.thing({ ...o }); else guide.close(); });
 
   /* phones start sound only inside a touch, and the tap that led here was over before the game had loaded */
   const sound = () => { if (audio && app && app.phase === 'play') audio.unlock(); };
@@ -129,20 +128,20 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   function ensureApp() {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
-      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends }, others,
+      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { place: host.place || '', online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, rewind: host.rewind || false, fastCam: !!host.fastCam, pads: !!host.pads, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends, sim2: !!host.sim2 }, others,
       sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, graphics: host.graphics, sharp: (k) => { life.sharp = k; host.invalidate(4); },
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
-  /* online play is in the old city for now: the page opens again in it, or back in its own, on the same street (trail.js) */
-  function others(on) {
-    if (!on && !new URLSearchParams(location.search).has('city')) return false; // already in the page's own city
-    keepWanted(() => localStorage, on); location.search = withOthers(location.search, on); return true;
+  /* online play in another city than this page's: the page opens again in it, or back in its own, on the same street (trail.js) */
+  function others(on, byItself = false) {
+    if (!on && (host.ownCity || !new URLSearchParams(location.search).has('city'))) return false; // already in the page's own city
+    const to = withOthers(location.search, on, host.ownCity), again = to === location.search; if (again && byItself && !mayReload(() => sessionStorage)) return false; // the same address: a part of the city had not loaded
+    keepWanted(() => localStorage, on); if (again) location.reload(); else location.search = to; return true;
   }
   function dropIn() { const t = controls.target, route = spotRoute(world, t.x, t.z); if (route) land(route); else guide.message('No street here. Move the map over a street and try again.'); }
 
   /* where the game's camera will sit for a body standing at `at` */
-  const probe = new THREE.PerspectiveCamera(62, 1, 0.3, 1000), chase = F.createChaseCamera({ THREE, camera: probe, groundAt, roofAt: (x, z) => world.roofAt(x, z) * 1.5 });
-  function landingPose(b) { if (host.tidyMenus && app) chase.setView?.(app.me.view); chase.reset(b); for (let i = 0; i < 3; i++) chase.update(b, 0.1); return poseOf(probe); }
+  const landingPose = createLanding({ THREE, create: F.createChaseCamera, groundAt, roofAt: (x, z) => world.roofAt(x, z) * 1.5, tune: (chase) => { if (host.tidyMenus && app) chase.setView?.(app.me.view); if (host.fastCam && app) chase.setFeel?.(app.me.feel); } });
   const VEHICLE = { bus_line: 'bus', bus_crazy: 'bus', film: 'car', car: 'car' };
 
   async function join({ modeId, route, at, activity, goal, street, cut = false }) {

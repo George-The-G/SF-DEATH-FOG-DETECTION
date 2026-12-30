@@ -37,6 +37,7 @@ XZ_Q, Y_Q, BANK_Q = 0.01, 0.002, 1 / 800
 HOME_GAP_M = 16.0
 WET_GAP_M = 25.0
 SIDE_M = 3.0           # sidewalk width the terrain must stay under
+BRIDGE_SIDE_M = 0.8    # and on a bridge, which has only an edge there (site/v3/game/render/roads.js)
 UNDER_M = 0.15         # how far the terrain stays below the pavement
 DISTRICTS = {"potrero": (12480, -8240, 1200), "ggh": (6900, -7330, 1300)}  # centre x, z and half size of the fine terrain (m)
 
@@ -168,11 +169,13 @@ def home_bases(edges, polys, height):
 
 
 # @sec: terrain
-def ribbon_samples(edges, nodes, pos, box=None):
-    """Points on every street and sidewalk with the pavement height there. -> (x, z, y)."""
+def ribbon_samples(edges, nodes, pos, box=None, *, bridges=False):
+    """Points on every street and sidewalk with the pavement height there. -> (x, z, y). bridges: those on the bridges instead, which are left out otherwise."""
+    tunnel = {n for e in edges if e["flags"] & 2 for n in (e["a"], e["b"])} if bridges else ()
+    side = BRIDGE_SIDE_M if bridges else SIDE_M
     P = []
     for e in edges:
-        if e["flags"] & 3:
+        if e["flags"] & 3 != (1 if bridges else 0):
             continue
         q = e["pts"]
         if box and (q[:, 0].max() < box[0] or q[:, 0].min() > box[2] or q[:, 1].max() < box[1] or q[:, 1].min() > box[3]):
@@ -180,31 +183,35 @@ def ribbon_samples(edges, nodes, pos, box=None):
         arc = arc_len(q[:, :2])
         m = miters(q[:, :2])
         s = np.linspace(0, arc[-1], max(2, math.ceil(arc[-1] / 3) + 1))
-        w = e["hw"] + SIDE_M + 0.3
+        w = e["hw"] + side + 0.3
         c = [np.interp(s, arc, v) for v in (q[:, 0], q[:, 1], q[:, 2], q[:, 3], m[:, 0], m[:, 1])]
         for f in np.linspace(-w, w, max(5, 2 * math.ceil(w / 3) + 1)):
             P.append(np.column_stack([c[0] + f * c[4], c[1] + f * c[5], c[2] + f * c[3]]))
     a = np.arange(12) * math.pi / 6
     for n, d in nodes.items():
-        if d["span"]:
+        if bool(d["span"]) != bridges or n in tunnel:
             continue
-        for rr in (0.5 * d["r"], d["r"] + SIDE_M):
+        for rr in (0.5 * d["r"], d["r"] + side):
             x, z = pos[n][0] + rr * np.cos(a), pos[n][1] + rr * np.sin(a)
             p = d["plane"]
             P.append(np.column_stack([x, z, p[2] + p[3] * (x - p[0]) + p[4] * (z - p[1])]))
     return np.vstack(P) if P else np.zeros((0, 3), dtype=float)
 
 
-def press_terrain(h, x0, z0, cell, P, *, down_lim=8.0, up_lim=3.0, under_m=UNDER_M):
-    """Move the ground to just under the streets. h[j, i] at x0 + i*cell, z0 + j*cell, cells split (i+1, j) to (i, j+1)."""
+def press_terrain(h, x0, z0, cell, P, *, down_lim=8.0, up_lim=3.0, under_m=UNDER_M, below=None):
+    """Move the ground to just under the streets. h[j, i] at x0 + i*cell, z0 + j*cell, cells split (i+1, j) to (i, j+1).
+    below: points the ground is only kept under, however far (bridges)."""
     nz, nx = h.shape
+    n_meet = 0 if P is None else len(P)
+    if below is not None and len(below):
+        P = np.vstack([P, below]) if n_meet else below
     if P is None or len(P) == 0:
         return h.astype(float).copy(), 0, 0
     fx, fz = (P[:, 0] - x0) / cell, (P[:, 1] - z0) / cell
     ok = (fx >= 0) & (fz >= 0) & (fx < nx - 1) & (fz < nz - 1)
     if not ok.any():
         return h.astype(float).copy(), 0, 0
-    fx, fz, y = fx[ok], fz[ok], P[ok, 2] - under_m
+    fx, fz, y, meet = fx[ok], fz[ok], P[ok, 2] - under_m, np.arange(len(P))[ok] < n_meet
     i, j = fx.astype(int), fz.astype(int)
     u, v = fx - i, fz - j
     lo = u + v <= 1
@@ -216,11 +223,11 @@ def press_terrain(h, x0, z0, cell, P, *, down_lim=8.0, up_lim=3.0, under_m=UNDER
     f = h.ravel().astype(float).copy()
     base = f.copy()
     for _ in range(10):  # meet the streets from both sides, gently
-        r = np.clip(y - (f[idx] * w).sum(0), -4, 4)
+        r = np.clip(y - (f[idx] * w).sum(0), -4, 4)[meet]
         num, den = np.zeros(len(f)), np.full(len(f), 0.15)
         for k in range(3):
-            np.add.at(num, idx[k], w[k] * r)
-            np.add.at(den, idx[k], w[k])
+            np.add.at(num, idx[k][meet], w[k][meet] * r)
+            np.add.at(den, idx[k][meet], w[k][meet])
         f = base + np.clip(f + num / den - base, -down_lim, up_lim)
     for k in range(60):  # then never above them
         over = (f[idx] * w).sum(0) - y
@@ -228,8 +235,16 @@ def press_terrain(h, x0, z0, cell, P, *, down_lim=8.0, up_lim=3.0, under_m=UNDER
         if not bad.any():
             break
         full = k > 45
+        deck = bad & ~meet  # a bridge: only the corners that stand above it, and no farther than to it, or a hillside beside it becomes a pit
+        if deck.any():
+            c, yd = f[idx[:, deck]], y[deck]
+            wd = w[:, deck] * (c > yd)
+            c = np.where(c > yd, yd if full else np.maximum(yd, c - over[deck] * wd / (wd * wd).sum(0)), c)
+            bad &= meet
         for q in range(3):
             np.minimum.at(f, idx[q, bad], f[idx[q, bad]] - (over[bad] if full else over[bad] * w[q, bad] / sq[bad]))
+        if deck.any():
+            np.minimum.at(f, idx[:, deck], c)
     over = (f[idx] * w).sum(0) - y
     return f.reshape(nz, nx), int((over > under_m).sum()), len(y)
 
@@ -400,12 +415,14 @@ def pack(edges, nodes, pos, arms, homes, wet_xy, passages):
     add("edgeStreet", "<u2", [st[e["name"]] for e in E])
     add("edgeFlags", "u1", [e["flags"] | (F_MEASURED if e.get("curb") else 0) for e in E])
     add("edgePts", "<u2", [len(e["pts"]) for e in E])
+    max_bank_abs = max((float(np.abs(e["pts"][:, 3]).max()) for e in E if len(e["pts"])), default=0.0)
+    bank_q = BANK_Q if max_bank_abs <= 127.0 * BANK_Q else max_bank_abs / 127.0
     D, B = [], []
     for e in E:
         q = np.column_stack([np.round(e["pts"][:, :2] / XZ_Q), np.round(e["pts"][:, 2] / Y_Q)]).astype(int)
         q[0], q[-1] = NX[nid[e["a"]]], NX[nid[e["b"]]]
         D.append(np.diff(q, axis=0))
-        B.append(np.round(e["pts"][:, 3] / BANK_Q).astype(int))
+        B.append(np.round(e["pts"][:, 3] / bank_q).astype(int))
     D = np.vstack(D)
     for k, c in enumerate(("dx", "dz", "dy")):
         add(c, "<i2", D[:, k])
@@ -436,7 +453,7 @@ def pack(edges, nodes, pos, arms, homes, wet_xy, passages):
             tiles[-1][3] += 1
         else:
             tiles.append([*t, k, 1])
-    head = {"v": 1, "xzQ": XZ_Q, "yQ": Y_Q, "bankQ": BANK_Q, "tileM": TILE_M, "nWet": n_wet, "arrays": []}
+    head = {"v": 1, "xzQ": XZ_Q, "yQ": Y_Q, "bankQ": bank_q, "tileM": TILE_M, "nWet": n_wet, "arrays": []}
     body = b""
     for name, dt, v in A:
         body += b"\0" * (-len(body) % 4)

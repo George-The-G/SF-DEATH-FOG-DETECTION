@@ -7,7 +7,7 @@ import { createStreet } from './street.js';
 const AIR = 1, SLIDE = 2, BAIL = 4; // body.s.state, STATE in core/const.js
 const KEY = 'deathfog.muted', MUSIC_KEY = 'deathfog.music';
 
-export function createAudio({ win = window } = {}) {
+export function createAudio({ win = window, unseen = () => false } = {}) { // unseen(): the game waits under the map, where nobody expects to hear it
   const Ctx = win.AudioContext || win.webkitAudioContext;
   let ac = null, out = null, noise = null, loops = null, muted = false, level = 0;
   let music = null, street = null, musicOn = true, count = '';
@@ -25,7 +25,7 @@ export function createAudio({ win = window } = {}) {
     noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
     const d = noise.getChannelData(0); let brown = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; brown = (brown + 0.02 * w) / 1.02; d[i] = w * 0.6 + brown * 2; }
-    loops = { wind: loop('lowpass', 400, 0.5), wheels: loop('bandpass', 200, 1.2), hiss: loop('highpass', 3000, 0.5), slide: loop('bandpass', 2200, 4), scrub: loop('bandpass', 700, 1.5) };
+    loops = { wind: loop('lowpass', 400, 0.5), wheels: loop('bandpass', 200, 1.2), hiss: loop('highpass', 3000, 0.5), slide: loop('bandpass', 2200, 4), scrub: loop('bandpass', 700, 1.5), rumble: loop('lowpass', 90, 2.5), stones: loop('bandpass', 1500, 0.7) };
   }
 
   /* a pitched blip from f0 to f1 */
@@ -81,6 +81,7 @@ export function createAudio({ win = window } = {}) {
 
   return {
     unlock() {
+      if (unseen()) return;
       if (!Ctx) return;
       if (!ac) { ac = new Ctx(); build(); }
       if (ac.state !== 'running' && ac.state !== 'closed') ac.resume()?.catch(() => {}); // iOS also reports 'interrupted'
@@ -93,6 +94,8 @@ export function createAudio({ win = window } = {}) {
       const roll = down ? clamp01(v / 18) : 0, wet = clamp01((s.wet || 0) / 100);
       to(loops.wind.g.gain, 0.5 * clamp01(v / 22) ** 2); to(loops.wind.f.frequency, 250 + v * 55);
       to(loops.wheels.g.gain, roll * (s.onRoad === false || s.onRoad === 0 ? 0.9 : 0.6)); to(loops.wheels.f.frequency, 110 + v * 22);
+      const rough = s.onRoad === false || s.onRoad === 0 ? 0 : clamp01(s.rough || 0); // bad pavement rumbles, dirt also crunches: s.pave as in world/pave.js
+      to(loops.rumble.g.gain, 1.6 * rough * Math.sqrt(roll)); to(loops.rumble.f.frequency, 55 + v * 7); to(loops.stones.g.gain, s.pave === 2 ? 0.34 * roll : 0); to(loops.stones.f.frequency, 900 + v * 70);
       to(loops.hiss.g.gain, 0.18 * roll * wet);
       // the drift is the loudest thing on the road: a screech that rises with angle and speed, over a low scrub
       const angle = clamp01(Math.abs(s.slide ?? 0.6)), grip = state === SLIDE ? clamp01(v / 10) : 0, near = down && state !== SLIDE ? clamp01(((s.load || 0) - 0.8) * 5) * clamp01(v / 10) : 0; // near: a carve about to let go chirps

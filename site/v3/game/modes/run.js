@@ -6,13 +6,14 @@ import { createSkater } from './skater.js';
 import { createGates } from './gates.js';
 import { layClimbs, climbCue } from './climbs.js';
 import { createAlong } from './along.js';
+import { MODE, ranksOf } from '../sim/points.js';
 
 export const meta = { id: 'run', name: 'Hill run', blurb: 'Top to bottom. Drift through the gates, link slides for boost, and beat the clock.', kind: 'skater', needsRoute: true, order: 10, density: 1 };
 
 const COUNT_IN = 3 * TICK_HZ, GHOST = 4 * TICK_HZ, // cars cannot hit you while you wait and for the first 4 s
-  PAR_SPEED = 8, TIME_PTS = 200; // par is the time at 8 m/s; each second under it is worth 200 points
+  { parSpeed: PAR_SPEED, timePts: TIME_PTS } = MODE.run; // par is the time at that speed; each second under it pays
 const END_R = 14;
-const RANKS = [[129, 'S'], [64, 'A'], [21, 'B'], [5, 'C'], [0, 'D']]; // points per metre of route: about 120,000 for an S on the 930 m Potrero run
+const RANKS = ranksOf('run'); // points per metre of route: about 120,000 for an S on the 930 m Potrero run
 const IDLE = Object.freeze({ steer: 0, thr: -127, btn: 0 });
 
 export function create(ctx) {
@@ -26,7 +27,7 @@ export function create(ctx) {
       if (t < 0) { p.step(tick, IDLE, true); t++; if (t === 0) p.emit(EV.START); fill(); return; }
       const reset = input.btn & ~held & BTN.RESPAWN; held = input.btn; t++;
       if (reset) { const a = route.at(s, pr); p.body.place(a.x, a.z, atan2(a.tz, a.tx), 0); p.emit(EV.RESPAWN); } // back to where you left the route, so the run can always be finished
-      inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn & ~BTN.RESPAWN; p.step(tick, inp, t < GHOST);
+      inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn & ~BTN.RESPAWN; inp.intent = input.intent; p.step(tick, inp, t < GHOST);
       const b = p.body.s; way.step(b, pr); s = way.s;
       gates.step(b, s);
       wrong = pr.d > 60 || (b.speed > 2 && b.vx * pr.tx + b.vz * pr.tz < -1) ? wrong + 1 : 0;

@@ -7,14 +7,17 @@ import { endZone, MY_CAR } from '../world/endzone.js';
 import { createPlayer, fillStatus, hashFields } from './util.js';
 import { wedged } from './bus_crazy.js';
 
-export const meta = { id: 'drive_up', name: 'Drive back up', blurb: 'Take the car back to the top. Skip when you like.', kind: 'car', needsRoute: true, order: 60, hidden: true };
+export const meta = { id: 'drive_up', name: 'Drive back up', blurb: 'Take a car back up. Skip when you like.', kind: 'car', needsRoute: true, order: 60, hidden: true };
 
 const GHOST = 4 * TICK_HZ, TOP = 14, BACK = 60, AHEAD = 120, ON = 40, HERE = 8; // ticks cars pass through at first; this near the start of the run is there; how far down and up the run progress is looked for, how near its line it counts, and how near after a short cut over the slope between two bends (m)
+
+/** How far it still is, s metres from where a drive up the route ends: a checkpoint further down has its name, the top of the road is the top. */
+export const wayUp = (route, s) => `${s > 950 ? `${(s / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(s / 10) * 10)} m`} to ${route.from && route.from.id !== 'top' ? route.from.name : 'the top'}`;
 
 export function create(ctx) {
   const p = createPlayer(ctx, 'car'), { route, world } = ctx, status = {}, inp = { steer: 0, thr: 0, btn: 0 }, pr = {}, jam = { t: 0, x: 0, z: 0 };
   const from = (world.endZones || []).find((q) => q.runs.includes(route.id)) || endZone(world, route); // where the car stood
-  let t = 0, s = from && from.route === route.id ? from.s : Math.max(0, route.length - 30); const s0 = s; // s: metres of the run still above the car's place, falling to 0
+  let t = 0, s = Math.max(0, route.length - (from ? from.back : 30)); const s0 = s; // s: metres of the run still above the car's place, falling to 0
   p.body.s.color = MY_CAR; // for drawing: the car you got into
   const m = {
     body: p.body, score: p.score, actors: [], done: false, result: null, status,
@@ -38,7 +41,7 @@ export function create(ctx) {
   function finish() { m.done = true; }
   function fill() {
     fillStatus(status, p); status.score = null; status.progress = s0 > 0 ? 1 - s / s0 : 1;
-    status.goal = m.done ? '' : s > 950 ? `${(s / 1000).toFixed(1)} km to the top` : `${Math.max(10, Math.round(s / 10) * 10)} m to the top`;
+    status.goal = m.done ? '' : wayUp(route, s);
   }
   return m;
 }

@@ -69,3 +69,12 @@ export function createAbove({ THREE, scene, entities: people, city, heightAt, co
   };
   return api;
 }
+
+/** A tap on the picture, not a drag: may() -> does one count now, f(x, y). -> stops listening. */
+export function onTap(canvas, may, f) {
+  let down = null;
+  const start = (e) => { down = e.isPrimary && may() ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; };
+  const end = (e) => { const d = down; down = null; if (d && may() && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 8 && e.timeStamp - d.t <= 440) f(e.clientX, e.clientY); };
+  canvas.addEventListener('pointerdown', start); canvas.addEventListener('pointerup', end);
+  return () => { canvas.removeEventListener('pointerdown', start); canvas.removeEventListener('pointerup', end); };
+}

@@ -41,7 +41,7 @@ export const CREDITS = [
 /** The switches the San Francisco game has, so a level rides and looks the same. */
 const LEVEL_SWITCHES = ['newskater', 'crowds', 'clipcam', 'poses', 'tidy', 'friends'];
 
-/** Can this level be ridden with others? Off unless it is switched on, `online = true` in the level's .toml, from where it comes into its meta.json (read by the page) and its entry in catalog.json (read by the server, which has sessions only for these). */
+/** Can this level be ridden with others? A build switches it on unless the level's .toml says `online = false`. From there it comes into its meta.json (read by the page) and its entry in catalog.json (read by the server, which has sessions only for these). */
 export const isOnline = (level) => level?.online === true;
 
 /** Validate a track slug so query parameters can never inject path traversals. */
@@ -184,9 +184,19 @@ export function pointToPolylineDist(px, py, pts) {
   return best;
 }
 
+/** The file that tells the generator which road to build: letter for letter what dynamic_spec in tools/tracks/catalog.py writes, for the generator refuses any other setting. waypoints: [[lat, lon], ...] */
+export function trackSpec({ id, name, waypoints }) {
+  const safe = [...String(name || '').replace(/["\\\r\n]+/g, ' ').trim()].slice(0, 80).join('').trim() || id;
+  return `# Auto-generated Overworld track spec\n[track]\nonline = true\nid = "${id}"\nname = "${safe}"\nhas_ocean = false\n\n[[route]]\nid = "${id}-run"\nname = "${safe}"\ncolor = "#5ef2ff"\nwaypoints = [\n${waypoints.map(([la, lo]) => `  "${la.toFixed(5)},${lo.toFixed(5)}",`).join('\n')}\n]\n`;
+}
+
+/** The commands that build a road from its file in the folder of the level and put it in the list. lidar false: from maps alone. */
+export const buildCommand = (id, lidar) => `python tools/tracks/build_all.py site/v3/game/tracks/${id}/source/level.toml${lidar ? '' : ' --sd'}\npython tools/tracks/catalog.py`;
+
 /** Build the playable game.html URL for a catalog entry or route (defaults to roam: you stand at the top and choose what to do there). */
-export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false, from = 'overworld' } = {}) {
-  if (!track || track.id === 'sf') return `index.html${beta ? '?beta=1' : ''}`;
+export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false, sim2 = true, outlook = true, from = 'overworld' } = {}) { // sim2, outlook: false when the realistic skating, or the choice of weather, were switched off
+  const gpu = new URLSearchParams(globalThis.location?.search).get('gpu'); // drawn with WebGPU: the choice goes along
+  if (!track || track.id === 'sf') { const q = [beta && 'beta=1', !sim2 && 'feat=-sim2', gpu && `gpu=${encodeURIComponent(gpu)}`].filter(Boolean).join('&'); return `index.html${q ? `?${q}` : ''}`; }
   const p = new URLSearchParams();
   p.set('track', track.id);
   if (track.baseUrl) p.set('trackBase', track.baseUrl);
@@ -195,5 +205,22 @@ export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false,
   if (routeId) p.set('route', routeId);
   if (from) p.set('from', from);
   if (beta) p.set('beta', '1');
+  if (gpu) p.set('gpu', gpu);
+  const off = [!sim2 && '-sim2', !outlook && '-outlook'].filter(Boolean); if (off.length) p.set('feat', off.join());
   return `game.html?${p.toString()}`;
+}
+
+/** The address of a level in the world geometry playground (play/road.js): looked at with a free camera instead of ridden. routeId: which of its roads. */
+export function buildViewUrl(id, routeId = '') {
+  return `game.html?${new URLSearchParams({ track: id, ...(routeId ? { route: routeId } : {}), beta: '1', play: 'world' })}`;
+}
+
+/* The parts of California, each by a place in its middle: a road belongs to the nearest one. */
+const AREAS = [['Far north', 41, -122.4], ['North Coast', 39.8, -123.6], ['Sacramento Valley', 39, -121.6], ['Tahoe and Gold Country', 38.9, -120.4], ['North Bay', 38.2, -122.6], ['East Bay', 37.85, -122.05], ['San Francisco and Peninsula', 37.6, -122.4], ['South Bay', 37.3, -121.75], ['Santa Cruz Mountains', 37.15, -122.1],
+  ['Sierra Nevada', 37.2, -119.1], ['Monterey and Big Sur', 36.4, -121.6], ['Central Valley', 36.4, -119.9], ['San Luis Obispo', 35.3, -120.6], ['Santa Barbara', 34.5, -119.8], ['Desert', 34.6, -116.4], ['Los Angeles', 34.15, -118.4], ['Orange County and Inland', 33.8, -117.4], ['San Diego', 32.95, -116.9]];
+/** The levels by area, both from north to south: [{ area, tracks }]. Roads outside California come last. */
+export function byArea(tracks) {
+  const far = (t, a) => Math.hypot(t.lat - a[1], (t.lon - a[2]) * Math.cos(t.lat * Math.PI / 180)), groups = new Map();
+  for (const t of tracks) { const a = AREAS.reduce((p, q) => (far(t, q) < far(t, p) ? q : p)), [name, lat] = far(t, a) < 1.5 ? a : ['Elsewhere', -90]; if (!groups.has(name)) groups.set(name, { area: name, lat, tracks: [] }); groups.get(name).tracks.push(t); }
+  return [...groups.values()].sort((a, b) => b.lat - a.lat).map((g) => ({ area: g.area, tracks: g.tracks.sort((a, b) => b.lat - a.lat) }));
 }

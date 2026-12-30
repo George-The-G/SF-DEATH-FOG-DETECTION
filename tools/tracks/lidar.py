@@ -5,10 +5,10 @@ from free public USGS 3DEP EPT point clouds (`s3://usgs-lidar-public/`) for any 
 
 Two-phase CLI (sandbox-friendly):
   1. Fetch corridor EPT tiles once to `data/raw/tracks/<id>_lidar/`:
-       python tools/tracks/lidar.py tracks/mt-hamilton.toml --fetch-only
+       python tools/tracks/lidar.py site/v3/game/tracks/mt-hamilton/source/level.toml --fetch-only
   2. Compress cached tiles offline into `site/v3/game/tracks/<id>/{trees.bin,city.bin,laser.json}`
      plus `data/raw/tracks/<id>_lidar/ground.npz` (consumed automatically by `build_track.py`):
-       python tools/tracks/lidar.py tracks/mt-hamilton.toml
+       python tools/tracks/lidar.py site/v3/game/tracks/mt-hamilton/source/level.toml
 """
 from __future__ import annotations
 
@@ -39,12 +39,15 @@ if str(PC_DIR) not in sys.path:
 
 from microclimate.paths import data_dir  # noqa: E402
 from tools.tracks.build_track import load_track_spec  # noqa: E402
+from tools.tracks.pavement import depth_for  # noqa: E402
 from tools.tracks.osm import extract_osm_buildings  # noqa: E402
+from tools.tracks.shapes import snap  # noqa: E402
 
 CATALOG_URL = "https://raw.githubusercontent.com/hobuinc/usgs-lidar/master/boundaries/resources.geojson"
-UA = {"User-Agent": "deathfog-lidar-track/0.1 (github.com/George-The-G/SF-DEATH-FOG-DETECTION)"}
+UA = {"User-Agent": "generic-ept-client/1.0"}
 SQ = 500  # m: square size matching site/v3/city/laser.js (500 m squares)
 CELL = 0.5  # m: raster resolution for corridor tree/building fitting
+WOODS_SPACING = 2.4  # m: distance between the points kept for woods and terrain; around buildings half of it
 GROUND_CELL = 5.0  # m: cached LiDAR bare-earth mosaic cell size for build_track.py
 
 
@@ -195,8 +198,9 @@ def fetch_corridor_lidar(
     *,
     ept_url: str | None = None,
     buffer_m: float = 250.0,
-    maxdepth: int = 9,
-    building_depth: int = 10,
+    spacing_m: float = WOODS_SPACING,
+    maxdepth: int | None = None,
+    building_depth: int | None = None,
     osm_path: Path | None = None,
     workers: int = 16,
     log: Callable[[str], None] = print,
@@ -232,6 +236,11 @@ def fetch_corridor_lidar(
         ept = json.loads(_http_get(f"{src['base']}/ept.json"))
         ept_file.write_text(json.dumps(ept), encoding="utf-8")
     root = ept["bounds"]
+    # The same depth is 1 m between points in one survey and 6 m in another: go by the distance, not by the depth
+    if maxdepth is None:
+        maxdepth = depth_for(root[3] - root[0], ept["span"], spacing_m)
+    if building_depth is None:
+        building_depth = maxdepth + 1
 
     # Determine corridor squares and which squares contain OSM buildings (get higher building_depth)
     sqs = corridor_squares(routes, buffer_m=buffer_m)
@@ -341,6 +350,12 @@ def _rasterize_square(
     veg = (att[:, 2] > 1) | np.isin(att[:, 0], [3, 4, 5]) | ((att[:, 0] == 1) & (h > gnd_at_pt + 0.65))
     veg_cnt = np.bincount(c, veg.astype(np.float32), minlength=n * n).reshape(n, n)
     leaf = (nd.uniform_filter(veg_cnt, 5) / np.maximum(nd.uniform_filter(tot.astype(np.float32), 5), 1e-3)).astype(np.float32)
+    # Roofs go by the split pulses alone, as in San Francisco: some surveys leave every roof unclassified, others call it vegetation, and a leafy cell counts only a tenth in the fit
+    veg_cnt = np.bincount(c, (att[:, 2] > 1).astype(np.float32), minlength=n * n).reshape(n, n)
+    roof_leaf = (nd.uniform_filter(veg_cnt, 5) / np.maximum(nd.uniform_filter(tot.astype(np.float32), 5), 1e-3)).astype(np.float32)
+    # Where a survey records few split pulses, a crown still gives itself away: its surface jumps from cell to cell, a roof's does not
+    jump = (np.abs(solid - nd.median_filter(solid, 3)) > 0.3).astype(np.float32)
+    roof_leaf = np.maximum(roof_leaf, nd.uniform_filter(jump, 7) * 1.5).astype(np.float32)
     deck = np.zeros((n, n), dtype=bool)
     if (att[:, 0] == 17).any():
         deck_flat = np.zeros(n * n, dtype=bool)
@@ -353,6 +368,7 @@ def _rasterize_square(
         "bot": bot_canopy,
         "solid": solid,
         "leaf": leaf,
+        "roof_leaf": roof_leaf,
         "deck": deck,
         "seen": tot > 0,
         "seen_gnd": seen_gnd,
@@ -452,72 +468,104 @@ def _fit_square_buildings(
     import pack as pc_pack  # noqa: E402
     import solids as pc_solids  # noqa: E402
 
+    from tools.tracks.shapes import rounds  # noqa: E402
+
     fit.one.g = g
+    C = g["cell"]
+    lo = g["box"][:2]
     raw = []
-    ring_by_id = {}
+    spot = {}  # building -> its window on the rasters, the heights and weights there, and the round parts found in it
     for b in blds:
         res = fit.one(b, fine=True)
-        if res and "gone" not in res:
-            raw.append(res)
-            ring_by_id[int(b["id"])] = b["ring"]
+        if res is None:
+            continue
+        r = b["ring"]
+        i0, j0 = (max(0, int(math.floor((r[:, k].min() - lo[k] - 6.0) / C))) for k in (0, 1))
+        i1, j1 = (min(g["gnd"].shape[k], int(math.ceil((r[:, k].max() - lo[k] + 6.0) / C))) for k in (0, 1))
+        got = None
+        if fit_solids and i1 - i0 >= 6 and j1 - j0 >= 6:
+            s = np.s_[i0:i1, j0:j1]
+            at = lo + np.array([i0, j0], dtype=np.float64) * C
+            X, Y = np.meshgrid(at[0] + (np.arange(i1 - i0) + 0.5) * C, at[1] + (np.arange(j1 - j0) + 0.5) * C, indexing="ij")
+            ins = shapely.contains_xy(shapely.make_valid(shapely.Polygon(r)), X, Y)
+            if ins.sum() >= 24:
+                base = float(res["base"]) if "base" in res else float(g["gnd"][s][ins].min())
+                over = np.maximum(g["solid"][s] - base, 0.0).astype(np.float64)
+                R = rounds(over, at, nd.binary_dilation(ins, iterations=2), C, g["leaf"][s])
+                own = ins.copy()
+                for q in R:
+                    own |= np.hypot(X - q["x"], Y - q["y"]) < q["r"]
+                got = {"b": b, "s": s, "at": at, "ins": own, "base": base, "R": R, "over": over}
+        if "gone" in res:
+            if not got or not got["R"]:
+                continue
+            # The outline lies mostly on open ground, but something round stands on it: nothing but that
+            res = {"id": b["id"], "ang": 0.0, "lo": r.min(0).tolist(), "n": np.maximum(np.ceil(np.ptp(r, axis=0) / fit.S).astype(int), 1).tolist(), "base": got["base"], "area": 0.0,
+                   "tree": {"r": (0, 1, 0, 1), "c": 0.0, "t": 0, "a": 0.0, "b": 0.0}}
+        raw.append(res)
+        if got:
+            spot[int(b["id"])] = got
     if not raw:
         return b"", 0, 0
 
     trees = pc_pack.at_price(raw, 1)
-    # Optional tapered solids pass (captures domes like Lick Observatory, towers, complex roofs)
     D: dict[int, dict] = {}
     n_solids = 0
-    if fit_solids:
-        C = g["cell"]
-        lo = g["box"][:2]
-        pad = 4.0
-        for t in trees:
-            bid = int(t["id"])
-            r = ring_by_id.get(bid)
-            if r is None:
-                continue
-            i0 = max(0, int(math.floor((r[:, 0].min() - lo[0] - pad) / C)))
-            j0 = max(0, int(math.floor((r[:, 1].min() - lo[1] - pad) / C)))
-            i1 = min(g["gnd"].shape[0], int(math.ceil((r[:, 0].max() - lo[0] + pad) / C)))
-            j1 = min(g["gnd"].shape[1], int(math.ceil((r[:, 1].max() - lo[1] + pad) / C)))
-            if i1 - i0 < 6 or j1 - j0 < 6:
-                continue
-            s = np.s_[i0:i1, j0:j1]
-            at = lo + np.array([i0, j0], dtype=np.float64) * C
-            shape = g["gnd"][s].shape
-            X, Y = np.meshgrid(at[0] + (np.arange(shape[0]) + 0.5) * C, at[1] + (np.arange(shape[1]) + 0.5) * C, indexing="ij")
-            ins = shapely.contains_xy(shapely.make_valid(shapely.Polygon(r)), X, Y)
-            if ins.sum() < 24:
-                continue
-            h = np.where(ins, np.maximum(g["solid"][s] - t["base"], 0.0), 0.0).astype(np.float64)
-            W = np.where(ins, np.where(g["leaf"][s] > 0.35, 0.1, 1.0), 0.5).astype(np.float64)
-            P = pc_pack.pieces([{**t, "base": 0.0}])
+    for n_t, t in enumerate(trees):
+        bid = int(t["id"])
+        p = spot.get(bid)
+        if p is None:
+            continue
+        s, at, ins, shape = p["s"], p["at"], p["ins"], p["over"].shape
+        h = np.where(ins, p["over"], 0.0)
+        W = np.where(ins, np.where(g["leaf"][s] > 0.35, 0.1, 1.0), 0.5).astype(np.float64)
+        rows = [np.asarray(q["k"], dtype=np.float64) for q in p["R"]]
+        if rows:  # what follows a dome this closely is no tree, whatever the survey calls it
+            W[pc_solids.build(rows, np.zeros(shape)) > 0] = 1.0
+
+        def surface(tree: dict) -> np.ndarray:
+            P = pc_pack.pieces([{**tree, "base": 0.0}])
             q = max(shape)
-            z = (
-                measure.paint(P, np.zeros((q, q)), np.array([*at, *(at + q * C)]), C)[:shape[0], :shape[1]].copy()
-                if len(P)
-                else np.zeros(shape)
-            )
-            e0 = np.abs(z - h)
-            c0 = float(((np.minimum(e0, pc_solids.CUT) + pc_solids.FAR * np.minimum(e0, 60.0)) * W * ins).sum())
-            if c0 < solid_over:
-                continue
-            rec_bytes = len(pc_pack.pack([t], plain=True))
-            best = (c0 + rec_bytes, None, None)
-            for only, z0, sz in ((False, z, rec_bytes), (True, np.zeros(shape), 0)):
+            return measure.paint(P, np.zeros((q, q)), np.array([*at, *(at + q * C)]), C)[:shape[0], :shape[1]].copy() if len(P) else np.zeros(shape)
+
+        def cost(z: np.ndarray, n_bytes: int, inside: bool = False) -> float:
+            e = np.abs(z - h)
+            return float(((np.minimum(e, pc_solids.CUT) + pc_solids.FAR * np.minimum(e, 60.0)) * W * (ins if inside else 1.0)).sum()) + n_bytes
+
+        z = surface(t)
+        size = len(pc_pack.pack([t], plain=True))
+        best = (cost(z, size), t, [], z)  # (price, recipe or None, solids, surface)
+        if rows:
+            free = shapely.union_all([shapely.Point(q["x"], q["y"]).buffer(q["r"]) for q in p["R"]])
+            tries = [(None, 0)]
+            again = fit.one({**p["b"], "round": free}, fine=True)
+            if again and "gone" not in again:
+                t2 = pc_pack.at_price([again], 1)[0]
+                t2["base"] = t["base"] = p["base"]
+                tries.append((t2, len(pc_pack.pack([t2], plain=True))))
+            for t2, n2 in tries:
+                y = pc_solids.build(rows, surface(t2) if t2 else np.zeros(shape))
+                v = cost(y, n2 + 10 * len(rows))
+                if v < best[0] * 0.95:
+                    best = (v, t2, rows, y)
+        # Tapered solids for what is still far off (towers, complex roofs)
+        if cost(best[3], 0, True) >= solid_over:
+            was = best
+            for t2, L0, z0, n2 in ((was[1], was[2], was[3], len(pc_pack.pack([was[1]], plain=True)) if was[1] else 0), (None, [], np.zeros(shape), 0)):
                 got = list(pc_solids.describe(h, ins, z0, want=(16,), tries=260, cuts=False, W=W))
                 if not got:
                     continue
                 L, y = pc_solids.settle(got[-1][0], h, W, z0)
-                e1 = np.abs(y - h)
-                v = float(((np.minimum(e1, pc_solids.CUT) + pc_solids.FAR * np.minimum(e1, 60.0)) * W).sum()) + sz + 10 * len(L)
+                v = cost(y, n2 + 10 * (len(L) + len(L0)))
                 if L and v < best[0]:
-                    best = (v, only, L)
-            if best[1] is not None and best[2]:
-                L = np.asarray(best[2], dtype=np.int32)
-                L[:, :2] += np.round(at / C).astype(np.int32)
-                D[bid] = {"only": bool(best[1]), "base": t["base"], "S": L.tolist()}
-                n_solids += len(L)
+                    best = (v, t2, [*L0, *L], y)
+        if best[2]:
+            if best[1] is not None:
+                trees[n_t] = t = best[1]
+            L = np.asarray(best[2], dtype=np.int32)
+            L[:, :2] += np.round(at / C).astype(np.int32)
+            D[bid] = {"only": best[1] is None, "base": t["base"], "S": L.tolist()}
+            n_solids += len(L)
 
     final_trees = [
         {**t, "tree": {"r": t["tree"]["r"], "t": 0}} if D.get(int(t["id"]), {}).get("only") else t
@@ -536,7 +584,7 @@ def _process_one_square(job: tuple) -> dict | None:
 
     (
         sx, sy, epsg, x0, y0, tiles_dir_str, hit_files,
-        sq_blds, mask_rings, fit_buildings, fit_solids, solid_over,
+        sq_blds, mask_rings, fit_buildings, fit_solids, solid_over, ground_cell,
     ) = job
     tiles_dir = Path(tiles_dir_str)
     box = (float(sx), float(sy), float(sx + SQ), float(sy + SQ))
@@ -575,17 +623,22 @@ def _process_one_square(job: tuple) -> dict | None:
         return None
     g = _rasterize_square(xyz[in_sq], att[in_sq], box, cell=CELL)
 
-    step_g = int(round(GROUND_CELL / CELL))
+    step_g = max(1, int(round(ground_cell / CELL)))
     sub_g = g["gnd"][::step_g, ::step_g].copy()
     sub_seen = nd.binary_dilation(g["seen_gnd"], iterations=6)[::step_g, ::step_g].copy()
 
+    g_pad = None
+    if fit_buildings and sq_blds:
+        pad_box = (box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad)
+        g_pad = _rasterize_square(xyz, att, pad_box, cell=CELL)
+        g_pad["leaf"] = g_pad["roof_leaf"]
+        sq_blds = snap(sq_blds, g_pad)
+        mask_rings = [*mask_rings, *(b["ring"] for b in sq_blds)]  # no tree on the part of a dome that the old outline left out
     t_arr = _detect_trees(g, mask_rings)
     packed_t, sorted_t = _pack_trees_square(t_arr, box) if len(t_arr) else (np.zeros((5, 0), dtype=np.uint8), np.zeros((0, 7), dtype=np.float32))
 
     payload, nb, ns = b"", 0, 0
-    if fit_buildings and sq_blds:
-        pad_box = (box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad)
-        g_pad = _rasterize_square(xyz, att, pad_box, cell=CELL)
+    if g_pad is not None:
         payload, nb, ns = _fit_square_buildings(g_pad, sq_blds, fit_solids=fit_solids, solid_over=solid_over)
 
     return {
@@ -602,6 +655,30 @@ def _process_one_square(job: tuple) -> dict | None:
     }
 
 
+def tree_looks(all_t: np.ndarray, raw_tracks: Path, tid: str, meta: dict, corner: tuple[float, float], log: Callable[[str], None] = print) -> tuple[np.ndarray, np.ndarray, dict]:
+    """The kind and leaf color of each measured tree: from the plant map and the aerial photo, from the photo alone if the map could not be had, else a plain leaf green (kind 255: the game's own choice). -> kinds, colors, how many of each kind"""
+    from tools.tracks.biome import BIOME_LEAF_SRGB, KINDS, BiomeSampler, parse_inat_signals
+
+    evt_tif, evt_csv, photo, seen = raw_tracks / f"{tid}_evt.tif", raw_tracks / "LF2025_EVT.csv", raw_tracks / f"{tid}_naip.jpg", raw_tracks / f"{tid}_inat.json"
+    x, y, h, r = all_t[:, 0], all_t[:, 1], all_t[:, 3], all_t[:, 4]
+    if not photo.exists():
+        log(f"no aerial photo for {tid}: all trees in a plain leaf green")
+        return np.full(len(all_t), 255, dtype=np.uint8), np.tile(np.rint(np.array(BIOME_LEAF_SRGB["oak"]) * 255).astype(np.uint8), (len(all_t), 1)), {}
+    signals = parse_inat_signals(json.loads(seen.read_text(encoding="utf-8"))) if seen.exists() else {}
+    if evt_tif.exists() and evt_csv.exists():
+        frame = {"x0": corner[0], "y0": corner[1], "nx": meta["nx"], "ny": meta["ny"], "cell": meta["cell_m"]}
+        kinds, rgb, _ = BiomeSampler(evt_tif, evt_csv, photo, frame).classify_trees(x, y, h, r, all_t[:, 5], all_t[:, 6], inat_signals=signals or None)
+        how = "LANDFIRE+NAIP+LiDAR"
+    else:
+        from tools.tracks.foliage import _global_classify_trees
+
+        kinds, rgb, _ = _global_classify_trees(x, y, h, photo, (meta["nx"] - 1) * meta["cell_m"], (meta["ny"] - 1) * meta["cell_m"], meta["lat"], signals)
+        how = "the aerial photo and LiDAR alone, without LANDFIRE"
+    counts = {KINDS[k]: int((kinds == k).sum()) for k in range(len(KINDS)) if (kinds == k).any()}
+    log(f"classified {len(all_t):,} trees via {how}: {counts}")
+    return kinds, rgb, counts
+
+
 def compress_track_lidar(
     track_dir: Path,
     lidar_dir: Path,
@@ -610,6 +687,7 @@ def compress_track_lidar(
     fit_buildings: bool = True,
     fit_solids: bool = True,
     solid_over: float = 400.0,
+    ground_cell: float = GROUND_CELL,
     workers: int = 8,
     log: Callable[[str], None] = lambda msg: print(msg, flush=True),
 ) -> dict:
@@ -625,9 +703,11 @@ def compress_track_lidar(
     sqs: list[tuple[int, int]] = corridor_squares(routes, buffer_m=250.0)
     tiles_dir = lidar_dir / "tiles"
 
-    node_keys = sorted(p.stem for p in tiles_dir.glob("*.laz")) if tiles_dir.exists() else []
-    if not node_keys:
-        raise FileNotFoundError(f"No cached .laz tiles in {tiles_dir}; run with --fetch-only first")
+    # The tiles of the last fetch, not all in the folder: ones left from a finer build would give the level other trees
+    listed = lidar_dir / "nodes.json"
+    node_keys = sorted(json.loads(listed.read_text(encoding="utf-8"))) if listed.exists() else []
+    if not node_keys or any(not (tiles_dir / f"{k}.laz").exists() for k in node_keys):
+        raise FileNotFoundError(f"The .laz tiles listed in {listed} are not all in {tiles_dir}; run with --fetch-only first")
     node_boxes = np.asarray([node_box(root, tuple(map(int, k.split("-")))) for k in node_keys], dtype=np.float64)
     to_3857 = Transformer.from_crs(epsg, 3857, always_xy=True)
 
@@ -658,16 +738,17 @@ def compress_track_lidar(
         hit_files = [f"{node_keys[idx]}.laz" for idx in hit]
         sq_blds = blds_by_sq.get((sx, sy), [])
         mask_rings = [b["ring"] for dx in (-SQ, 0, SQ) for dy in (-SQ, 0, SQ) for b in blds_by_sq.get((sx + dx, sy + dy), [])]
-        jobs.append((sx, sy, epsg, x0, y0, str(tiles_dir), hit_files, sq_blds, mask_rings, fit_buildings, fit_solids, solid_over))
+        jobs.append((sx, sy, epsg, x0, y0, str(tiles_dir), hit_files, sq_blds, mask_rings, fit_buildings, fit_solids, solid_over, float(ground_cell)))
     jobs.sort(key=lambda j: -len(j[7]))
 
-    # Prepare 5 m corridor ground mosaic spanning all corridor squares
+    # Prepare corridor ground mosaic spanning all corridor squares
+    gc = float(ground_cell)
     min_sx = min(s[0] for s in sqs)
     max_sx = max(s[0] for s in sqs) + SQ
     min_sy = min(s[1] for s in sqs)
     max_sy = max(s[1] for s in sqs) + SQ
-    gnx = int(round((max_sx - min_sx) / GROUND_CELL))
-    gny = int(round((max_sy - min_sy) / GROUND_CELL))
+    gnx = int(round((max_sx - min_sx) / gc))
+    gny = int(round((max_sy - min_sy) / gc))
     g_mosaic = np.full((gnx, gny), np.nan, dtype=np.float32)
 
     tree_rows: list[tuple[int, int, np.ndarray, np.ndarray]] = []
@@ -682,8 +763,8 @@ def compress_track_lidar(
         if res is not None:
             sx, sy = res["sx"], res["sy"]
             total_pts += res["pts"]
-            gi = int(round((sx - min_sx) / GROUND_CELL))
-            gj = int(round((sy - min_sy) / GROUND_CELL))
+            gi = int(round((sx - min_sx) / gc))
+            gj = int(round((sy - min_sy) / gc))
             sub_g, sub_seen = res["sub_g"], res["sub_seen"]
             g_slice = g_mosaic[gi:gi + sub_g.shape[0], gj:gj + sub_g.shape[1]]
             g_slice[sub_seen] = sub_g[sub_seen]
@@ -711,12 +792,12 @@ def compress_track_lidar(
     tree_rows.sort(key=lambda r: (r[0], r[1]))
     city_rows.sort(key=lambda r: (r[0], r[1]))
 
-    # Save 5 m LiDAR bare-earth ground mosaic with UTM frame metadata for alignment verification in MultiTileDEM
+    # Save LiDAR bare-earth ground mosaic with UTM frame metadata for alignment verification in MultiTileDEM
     np.savez_compressed(
         lidar_dir / "ground.npz",
         x0=np.float64(min_sx),
         y0=np.float64(min_sy),
-        cell=np.float64(GROUND_CELL),
+        cell=np.float64(gc),
         utm_x0=np.float64(x0),
         utm_y0=np.float64(y0),
         epsg=np.int32(epsg),
@@ -729,7 +810,7 @@ def compress_track_lidar(
         "url": src["base"],
         "squares": len(sqs),
         "points_processed": int(total_pts),
-        "ground": {"cell_m": GROUND_CELL, "valid_cells": int(np.isfinite(g_mosaic).sum())},
+        "ground": {"cell_m": gc, "valid_cells": int(np.isfinite(g_mosaic).sum())},
     }
     if tree_rows:
         n_trees = sum(r[2].shape[1] for r in tree_rows)
@@ -756,22 +837,9 @@ def compress_track_lidar(
         taper_u8 = np.clip(np.rint(all_t[:, 6] * 255.0), 0, 255).astype(np.uint8)
         raw_tracks = lidar_dir.parent
         tid = meta["id"]
-        evt_tif = raw_tracks / f"{tid}_evt.tif"
-        evt_csv = raw_tracks / "LF2025_EVT.csv"
-        naip_jpg = raw_tracks / f"{tid}_naip.jpg"
-        if evt_tif.exists() and evt_csv.exists() and naip_jpg.exists():
-            from tools.tracks.biome import KINDS as B_KINDS, BiomeSampler, parse_inat_signals
-            frame_info = {"x0": x0, "y0": y0, "nx": meta["nx"], "ny": meta["ny"], "cell": meta["cell_m"]}
-            inat_p = raw_tracks / f"{tid}_inat.json"
-            inat_sig = parse_inat_signals(json.loads(inat_p.read_text(encoding="utf-8"))) if inat_p.exists() else None
-            bs = BiomeSampler(evt_tif, evt_csv, naip_jpg, frame_info)
-            kinds_u8, rgb_u8, _ = bs.classify_trees(all_t[:, 0], all_t[:, 1], all_t[:, 3], all_t[:, 4], all_t[:, 5], all_t[:, 6], inat_signals=inat_sig)
-            k_counts = {B_KINDS[k]: int((kinds_u8 == k).sum()) for k in range(len(B_KINDS)) if (kinds_u8 == k).any()}
-            log(f"classified {n_trees:,} trees via LANDFIRE+NAIP+LiDAR: {k_counts}")
+        kinds_u8, rgb_u8, k_counts = tree_looks(all_t, raw_tracks, tid, meta, (x0, y0), log)
+        if k_counts:
             manifest["tree_kinds"] = k_counts
-        else:
-            kinds_u8 = np.full(n_trees, 255, dtype=np.uint8)
-            rgb_u8 = np.zeros((n_trees, 3), dtype=np.uint8)
         # Compact sidecar: "TRT1" + u32 n + 6*n uint8 [kind, foot, taper, r, g, b]
         traits_raw = b"TRT1" + struct.pack("<I", n_trees) + np.column_stack([kinds_u8, foot_u8, taper_u8, rgb_u8[:, 0], rgb_u8[:, 1], rgb_u8[:, 2]]).tobytes()
         (lidar_dir / "tree_traits.bin").write_bytes(traits_raw)
@@ -805,13 +873,14 @@ def compress_track_lidar(
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for fetching and compressing USGS 3DEP LiDAR for a track."""
     ap = argparse.ArgumentParser(description="Fetch and compress USGS 3DEP EPT LiDAR into SF-style Laser City track layers.")
-    ap.add_argument("spec", help="Path to track .toml spec (e.g. tracks/mt-hamilton.toml)")
+    ap.add_argument("spec", help="Path to track .toml spec (site/v3/game/tracks/<id>/source/level.toml)")
     ap.add_argument("--out", type=Path, default=None, help="Track directory (default: site/v3/game/tracks/<id>)")
     ap.add_argument("--osm", type=Path, default=None, help="Cached OSM JSON path (default: data/raw/tracks/<id>_osm.json)")
     ap.add_argument("--ept-url", default=None, help="Override public USGS EPT base URL")
     ap.add_argument("--buffer-m", type=float, default=250.0, help="Corridor buffer around route polylines (m)")
-    ap.add_argument("--maxdepth", type=int, default=9, help="EPT max octree depth for wooded corridor (default: 9)")
-    ap.add_argument("--building-depth", type=int, default=10, help="EPT max octree depth for squares with buildings (default: 10)")
+    ap.add_argument("--spacing", type=float, default=WOODS_SPACING, help="Metres between laser points in the wooded corridor")
+    ap.add_argument("--maxdepth", type=int, default=None, help="EPT octree depth for the wooded corridor, instead of --spacing")
+    ap.add_argument("--building-depth", type=int, default=None, help="EPT max octree depth for squares with buildings ")
     ap.add_argument("--workers", type=int, default=8, help="Parallel fetch/compression workers (default: 8)")
     ap.add_argument("--fetch-only", action="store_true", help="Only fetch and cache EPT .laz tiles")
     ap.add_argument("--no-buildings", action="store_true", help="Skip LCT1 building/solid fitting")
@@ -832,6 +901,7 @@ def main(argv: list[str] | None = None) -> int:
             lidar_dir,
             ept_url=args.ept_url,
             buffer_m=args.buffer_m,
+            spacing_m=args.spacing,
             maxdepth=args.maxdepth,
             building_depth=args.building_depth,
             osm_path=osm_path,
