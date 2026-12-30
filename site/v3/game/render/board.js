@@ -5,9 +5,10 @@
    b.hit(ray) is the part a ray meets, { part, end }.
    b.group: nose to +x, up +y, metres, 0 at the middle of the deck. b.end(e): how far ahead the axle of the 'front' or 'rear' truck is. Drawing only. */
 import { truckPoints } from '../skater/truck_points.js';
-import { EIGHTH, PAST_BOLT, TIP, beyond, facts, footIn, plateOf, weightsOf } from '../skater/workshop.js';
+import { deckLine } from '../skater/deck_line.js';
+import { EIGHTH, beyond, facts, flatTo, footIn, lineOf, plateOf, weightsOf } from '../skater/workshop.js';
 
-const MM = 0.001, BOLTS = [0, 54], STEP = 22, GRIP = 0x20242c, STEEL = 0xb9c0c9, DARK = 0x15181e, CORE = 0x2b3038;
+const MM = 0.001, BOLTS = [0, 54], GRIP = 0x20242c, STEEL = 0xb9c0c9, DARK = 0x15181e, CORE = 0x2b3038;
 /* a ring of rubber: how wide it is at the end by the hanger, in the middle and at the washer */
 const RUBBER = { cone: [1, 0.82, 0.62], barrel: [1, 1, 1], fatcone: [1, 1, 0.8], chubby: [1, 1.08, 1], eliminator: [1, 1, 0.8] };
 
@@ -15,8 +16,6 @@ const RUBBER = { cone: [1, 0.82, 0.62], barrel: [1, 1, 1], fatcone: [1, 1, 0.8],
 const endAt = (far, x) => (x > 0 ? far.nose : far.tail);
 function kicked(shape, far, x) { if (shape === 'none' || (shape === 'single' && x > 0)) return 0; const [L, flat] = endAt(far, x), span = Math.max(20, L - flat), u = Math.max(0, Math.abs(x) - flat) / span; return (0.4 * span + 15) * u * u * (1.6 - 0.6 * u); }
 
-/** How far the wood lies below its place at the trucks (mm, negative), x along the deck: the micro drop's step, and rocker, which hangs between the trucks. inner: the closest bolts. */
-const step = (x) => Math.min(1, Math.max(0, x)), sag = (b, inner, x) => { const a = Math.abs(x), t = step((inner - STEP - a) / 10 + 0.5); return -b.micro * t * t * (3 - 2 * t) - (a < inner - 12 ? b.rocker * Math.cos((Math.PI * a) / (2 * (inner - 12))) ** 2 : 0); };
 /** How far out the core sits in its wheel, from the middle (mm). It stays at the end of the hanger, so an inset wheel reaches in over that. */
 const setOf = (w) => { const wide = Math.max(w.width, w.patch); return (-w.core / 100) * Math.max(0, (wide - Math.min(w.coreW, wide - 2)) / 2 - 1); };
 /** How high the wood stands across the deck, over its middle: v from -1 to 1. */
@@ -31,23 +30,24 @@ export function createBoard(THREE) {
   const drop = () => { for (const o of made) o.dispose(); made = []; trucks = []; off = []; veil = {}; geo = {}; group.clear(); };
   const keep = (o) => { made.push(o); return o; };
 
-  /** Deck: stations along it, each a shallow bowl across. from, to: which part of the thickness; inset: how much narrower and shorter. */
-  function deckShape(b, W, far, inner, low, high, inset) {
-    const C = 16, P = [], at = [], race = b.shape === 'none', mid = (far.nose[0] - far.tail[0]) / 2, E = (far.nose[0] + far.tail[0]) / 2 - inset, X = [...Array.from({ length: 81 }, (_, i) => mid - E * Math.cos((Math.PI * i) / 80)), ...(b.micro ? [-1, 1].flatMap((s) => Array.from({ length: 7 }, (_, i) => s * (inner - STEP - 6 + 2 * i))) : [])].sort((p, q) => p - q), N = X.length - 1;
+  /** Deck: stations along it, each a shallow bowl across. low, high: which part of the thickness; inset: how much narrower and shorter. pads: where the trucks sit, [from, to] along the deck; the wood under them is level at a height of `seat`, cut away or left standing. */
+  function deckShape(b, W, far, line, low, high, inset, pads, seat) {
+    const C = 18, HALF = 28.5, P = [], at = [], race = b.shape === 'none', mid = (far.nose[0] - far.tail[0]) / 2, E = (far.nose[0] + far.tail[0]) / 2 - inset, X = [...Array.from({ length: 81 }, (_, i) => mid - E * Math.cos((Math.PI * i) / 80)), ...(b.micro ? line.edges.flatMap((e) => Array.from({ length: 7 }, (_, i) => e - 6 + 2 * i)) : []), ...pads.flatMap(([p, q]) => [p - 0.01, p, q, q + 0.01])].filter((x) => Math.abs(x - mid) <= E).sort((p, q) => p - q), N = X.length - 1;
     for (let i = 0; i <= N; i++) {
       const x = X[i], [L, flat] = endAt(far, x), a = Math.abs(x), s = x < 0 ? 0 : 1, over = Math.max(0, a - flat), span = Math.max(20, L - flat), u = over / span, round = race ? 90 : 105;
       const end = Math.min(1, (L - a) / round), waist = race ? 1 - 0.05 * Math.cos(Math.min(1, a / flat) * Math.PI / 2) : 1, tip = race || (s && b.shape === 'single') ? 0.45 : 0.2;
-      const half = Math.max(4, W * waist * (tip + (1 - tip) * Math.sqrt(Math.max(0, 1 - (1 - end) ** 2))) - inset), up = kicked(b.shape, far, x) + sag(b, inner, x);
-      at.push([x, half, up, b.concave * (1 - Math.min(1, u * 1.5))]);
+      const half = Math.max(4, W * waist * (tip + (1 - tip) * Math.sqrt(Math.max(0, 1 - (1 - end) ** 2))) - inset), up = kicked(b.shape, far, x) + line.at(x);
+      at.push([x, half, up, b.concave * (1 - Math.min(1, u * 1.5)), pads.some(([p, q]) => x >= p && x <= q), Math.min(0.6, HALF / half)]);
     }
-    const spot = (i, c, top) => { const [x, half, up, bowl] = at[i], v = (2 * c) / C - 1; return [x * MM, (up + bowl * across[b.contour](v) + (top ? high : low)) * MM, half * v * MM]; }, quad = (p, q, r, s) => P.push(...p, ...q, ...r, ...p, ...r, ...s);
+    const spot = (i, c, top) => { const [x, half, up, bowl, pad, m] = at[i], v = c < 6 ? -1 + ((1 - m) * c) / 5 : c > 12 ? 1 - ((1 - m) * (18 - c)) / 5 : ((c - 9) / 3) * m; // the sides of a mount lie between two rows
+      const wood = up + bowl * across[b.contour](v), cut = pad && c > 5 && c < 13, foot = !cut ? wood + low : inset ? Math.max(wood + low, seat) : seat; return [x * MM, (top ? Math.max(wood + high, foot) : foot) * MM, half * v * MM]; }, quad = (p, q, r, s) => P.push(...p, ...q, ...r, ...p, ...r, ...s);
     for (let i = 0; i < N; i++) { for (let c = 0; c < C; c++) { quad(spot(i, c, 1), spot(i, c + 1, 1), spot(i + 1, c + 1, 1), spot(i + 1, c, 1)); quad(spot(i, c, 0), spot(i + 1, c, 0), spot(i + 1, c + 1, 0), spot(i, c + 1, 0)); } quad(spot(i, C, 1), spot(i, C, 0), spot(i + 1, C, 0), spot(i + 1, C, 1)); quad(spot(i, 0, 1), spot(i + 1, 0, 1), spot(i + 1, 0, 0), spot(i, 0, 0)); }
     for (let c = 0; c < C; c++) { quad(spot(0, c, 1), spot(0, c, 0), spot(0, c + 1, 0), spot(0, c + 1, 1)); quad(spot(N, c, 1), spot(N, c + 1, 1), spot(N, c + 1, 0), spot(N, c, 0)); }
     const g = keep(new T.BufferGeometry()); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
   }
 
   /* the middle of a weight, in mm of the deck's own frame */
-  const hung = (w) => { const { b, inner, far } = whole, x = inner - w.behind * 25.4; return { x, y: kicked(b.shape, far, x) + sag(b, inner, x) - 5.5 - w.below }; };
+  const hung = (w) => { const { b, inner, far, line } = whole, x = inner - w.behind * 25.4; return { x, y: kicked(b.shape, far, x) + line.at(x) - 5.5 - w.below }; };
 
   function make(b, c) {
     drop(); const { hw } = facts(b), kept = (k, how) => { if (!paints.has(k)) paints.set(k, how()); return paints.get(k); }, mat = (hex, shine = 12) => kept(`${hex} ${shine}`, () => new T.MeshPhongMaterial({ color: hex, shininess: shine, specular: shine > 20 ? 0x777777 : 0x1c1c1c, emissive: hex, emissiveIntensity: 0.3 }));
@@ -68,9 +68,11 @@ export function createBoard(THREE) {
     /* a flat piece cut to a shape in mm, `thick` through, its edges broken by `soft`; its middle lies in the plane of the shape */
     const slab = (to, shape, thick, soft, m) => { const g = new T.ExtrudeGeometry(shape, { depth: Math.max(0.1, thick - 2 * soft), bevelEnabled: true, bevelThickness: soft, bevelSize: soft, bevelOffset: -soft, bevelSegments: 2, curveSegments: 10 }); g.translate(0, 0, -(thick / 2 - soft)); g.scale(MM, MM, MM); return add(to, g, m); };
 
-    const IN = 25.4, W = (b.width * IN) / 2, bolt = (e) => 1000 * (e === 'front' ? hw.lf : hw.lr) - 1000 * hw[e].dxAxle, past = beyond(b), wood = (e, k) => { const L = bolt(e) + past[k]; return [L, Math.min(L - 45, Math.max(L - TIP[b.shape][k], bolt(e) + PAST_BOLT))]; }, far = { nose: wood('front', 'nose'), tail: wood('rear', 'tail') }; // nose and tail are the same on every length
-    const inner = bolt('front'); tag = { part: 'deck' }; whole = { W, b, bolt, hw, inner, far };
-    add(group, deckShape(b, W, far, inner, -5.5, 5.5, 0), mat(c.deck)); add(group, deckShape(b, W, far, inner, -1.8, 1.4, -0.25), mat(new T.Color(c.deck).multiplyScalar(0.62).getHex())); /* the plies */ add(group, deckShape(b, W, far, inner, 5.6, 6.6, 3), mat(GRIP, 2));
+    const IN = 25.4, W = (b.width * IN) / 2, bolt = (e) => 1000 * (e === 'front' ? hw.lf : hw.lr) - 1000 * hw[e].dxAxle, past = beyond(b), wood = (e, k) => [bolt(e) + past[k], bolt(e) + flatTo(past[k])], far = { nose: wood('front', 'nose'), tail: wood('rear', 'tail') };
+    const inner = bolt('front'), line = deckLine(lineOf(b)), seat = b.flush - 5.5; tag = { part: 'deck' }; whole = { W, b, bolt, hw, inner, far, line };
+    /* how far a baseplate, and the riser over it, reach out along the deck */
+    const reach = (e) => { const at = truckPoints(b[e]), C = b[e].cupDia / 2; return Math.max(67, at.to(7 + b[e].cupDepth, (C + 4) * 0.75, at.mouth)[0] + 5, b[e].riser ? at.tip[0] + 13 : 0); }, pads = [[-bolt('rear') - reach('rear') - 1, -bolt('rear') + 15], [bolt('front') - 15, bolt('front') + reach('front') + 1]];
+    const wood1 = (low, high, inset, m) => add(group, deckShape(b, W, far, line, low, high, inset, pads, seat), m); wood1(-5.5, 5.5, 0, mat(c.deck)); wood1(-1.8, 1.4, -0.25, mat(new T.Color(c.deck).multiplyScalar(0.62).getHex())); /* the plies */ wood1(5.6, 6.6, 3, mat(GRIP, 2));
     tag = { part: 'deck', weight: true }; for (const w of weightsOf(b)) {
       const { x, y } = hung(w), thick = plateOf(w.lb); block(group, x, y, 0, 100, thick, 80, mat(0x8d949b, 40)); for (const n of [-36, 36]) for (const z of [-26, 26]) { rod(group, [x + n, y + w.below, z], [x + n, y - thick / 2 - 2, z], 3, 3, steel, 10); rod(group, [x + n, y - thick / 2, z], [x + n, y - thick / 2 - 3.5, z], 6, 5, steel, 6); }
     }
@@ -90,7 +92,7 @@ export function createBoard(THREE) {
       const inSeat = lap(-15, 0, sit), outSeat = lap(15, 0, sit), dip = [(outSeat[0] + lipIn[0]) / 2, pad + 9];
       slab(group, sideOf(({ move, line, curve }) => { move([Math.min(-6, inSeat[0] - 6), pad + 3]); line([Math.min(-4, inSeat[0] - 2), pad + 12]); line(inSeat); line(outSeat); curve(lap(6, -14, outSeat), dip); curve([lipIn[0] - 2, pad + 7], lipIn); line(lipOut); curve(lap(6, 1, lipOut), back); line([far - 4, pad + 3]); }), 2 * wall - 4, 1.8, body);
       rod(group, along(-(t.gap / 2 + t.bs.high + 9)), along(-(t.gap / 2 + t.bs.high + 2)), 15.5, 15, body, 28); rod(group, nose(5), nose(-0.8), C + 3, C + 2, body, 28); rod(group, nose(t.cupDepth), nose(-1.6), C, C, mat(rubber1(t.cupDuro, 75, 100), 30), 28); // the seat, and the cup's urethane, which stands out a little
-      tag = { ...tag, bolt: true }; for (const z of [-20.5, 20.5]) for (const x of BOLTS) { rod(group, [x0 + dir * x, 6, z], [x0 + dir * x, 8, z], 4.6, 4, steel, 10); rod(group, P(x, pad + 5, z), P(x, pad + 12, z), 5, 5, steel, 6); }
+      tag = { ...tag, bolt: true }; for (const z of [-20.5, 20.5]) for (const x of BOLTS) { { const y = line.at(x0 + dir * x); rod(group, [x0 + dir * x, y + 6, z], [x0 + dir * x, y + 8, z], 4.6, 4, steel, 10); } rod(group, P(x, pad + 5, z), P(x, pad + 12, z), 5, 5, steel, 6); }
       // the stack on the kingpin
       tag = { part: 'bushings', end: e }; const foot = t.gap / 2 + t.rs.high + 9, slip = (far) => { const g = new T.Group(); group.add(g); off.push({ g, e, far, way: new T.Vector3(...kp).multiplyScalar(MM) }); return g; };
       rod(group, along(-(t.gap / 2 + t.bs.high + 8)), along(foot + 3), 4.6, 4.6, steel); rod(slip(50), along(foot - 6), along(foot), 8, 8, steel, 6);
@@ -123,24 +125,31 @@ export function createBoard(THREE) {
   }
   /* what a measure is drawn along: lines through points in mm of the deck's own frame, and where its number goes. Null for what has no place to point at. */
   function lines(key, end, side) {
-    const { W, b, bolt, hw, inner, far } = whole, G = geo[end], { P, at: spot, nose, hub, along, kp, axle, cup, a, s, k, pad, t, dir, x0, zc, R } = G, y = 14, w = b.wheels, wide = Math.max(w.width, w.patch), low = sag(b, inner, 0), top = b.concave + 9;
-    const one = (p, q, more = []) => ({ lines: [[p, q], ...more], at: p.map((v, i) => (v + q[i]) / 2) }), foot = spot.foot, line = [P(...spot.to(t.piv + 12, 0)), P(...spot.to(-Math.max(0, t.offset) - 42, 0))];
+    const { W, b, bolt, hw, inner, far, line: deck } = whole, G = geo[end], { P, at: spot, nose, hub, along, kp, axle, cup, a, s, k, pad, t, dir, x0, zc, R } = G, y = 14, w = b.wheels, wide = Math.max(w.width, w.patch), low = deck.at(0), top = b.concave + 9;
+    const one = (p, q, more = []) => ({ lines: [[p, q], ...more], at: p.map((v, i) => (v + q[i]) / 2) }), foot = spot.foot, inch = (n) => Array.from({ length: 41 }, (_, i) => n[1] + ((n[0] - n[1]) * i) / 40), z1 = W + 12, tick = (x, y1) => [[x, y1 - 9, z1], [x, y1 + 9, z1]], line = [P(...spot.to(t.piv + 12, 0)), P(...spot.to(-Math.max(0, t.offset) - 42, 0))];
     if (key === 'heavy' || key === 'behind' || key === 'below') { const q = weightsOf(b)[+side]; if (!q) return null; const { x, y: mid } = hung(q), z = W + 12;
       if (key === 'behind') return { ...one([inner, -16, z], [x, -16, z], [[[inner, -5, z], [inner, -27, z]], [[x, -16, z], [x, mid, z]]]) }; if (key === 'heavy') return { lines: [], at: [x, mid, 40] };
       /* where each truck's pivot line crosses the upright through its axle: through these two the deck leans */
       return { ...one([x, mid + q.below, z], [x, mid, z]), dashes: [['front', 'rear'].map((e) => { const g = geo[e], n = (g.hub[0] - g.axle[0]) / g.k; const p = g.P(g.axle[0], g.hub[1] + n * g.s); return [p[0], p[1], z]; })] }; }
     if (side) { const q = t[side], tall = q.high, way = side === 'rs' ? 1 : -1, n = way * (t.gap / 2 + tall * 0.5) + (way > 0 ? 20 * (loose[end] || 0) : 0), c = along(n), r = q.dia / 2, u = [dir * k * r, s * r, 0]; if (key === 'high') return one(along(way > 0 ? n - tall / 2 : n + tall / 2).map((v, i) => v + 1.15 * u[i]), along(way > 0 ? n + tall / 2 : n - tall / 2).map((v, i) => v + 1.15 * u[i]));
       return key === 'dia' ? one(c.map((v, i) => v - u[i]), c.map((v, i) => v + u[i])) : { lines: [], at: c.map((v, i) => v + 1.25 * u[i]) }; }
+    const at1 = { front: bolt('front') - footIn(b)[0] * 25.4, rear: -bolt('rear') + footIn(b)[1] * 25.4 }, sole = (e) => { const r = (e === 'front' ? 50 : 88) * (Math.PI / 180), c = Math.cos(r), q = Math.sin(r); return SOLE.map(([p, n]) => [at1[e] + p * q + n * c, deck.at(at1[e]) + top, stance * (n * q - p * c)]); };
     switch (key) {
       case 'length': return one([-far.tail[0], y, W + 18], [far.nose[0], y, W + 18]);
       case 'width': return one([0, y, -W], [0, y, W]);
       case 'wb': return one([-bolt('rear'), y, 0], [bolt('front'), y, 0]);
       case 'axles': return one([-1000 * hw.lr, y, 0], [1000 * hw.lf, y, 0], ['front', 'rear'].map((e) => { const g = geo[e], x = g.dir * 1000 * (e === 'front' ? hw.lf : hw.lr); return [[x, y, 0], g.P(...g.axle)]; }));
       case 'concave': case 'contour': { const rail = low + 9 + b.concave * across[b.contour](1), cut = Array.from({ length: 33 }, (_, i) => { const v = 1 - i / 16; return [0, low + 9 + b.concave * across[b.contour](v), v * W]; }); /* a cut through the deck, and how deep it hangs under its rails */ return { ...one([0, rail, W], [0, rail + 1, W], [cut]), dashes: [[[0, rail, W], [0, rail, -W]]] }; }
-      case 'rocker': return { ...one([0, 7, W + 14], [0, 7 + sag({ ...b, micro: 0 }, inner, 0), W + 14]), dashes: [[[-inner, 7, W + 14], [inner, 7, W + 14]]] };
-      case 'micro': return one([inner - STEP, 7 - b.micro, W + 12], [inner - STEP, 7, W + 12], [[[inner - STEP - 40, 7 - b.micro, W + 12], [inner - STEP, 7 - b.micro, W + 12]], [[inner - STEP, 7, W + 12], [inner - STEP + 40, 7, W + 12]]]);
+      /* the curve itself beside the rail, over the straight line it is measured from */
+      case 'rocker': case 'rockAt': case 'rockF': case 'rockR': {
+        const q = (x) => [x, 7 + deck.bend(x), z1], s = (x) => [x, 7 + deck.flat(x), z1], x0 = deck.low, on = (x) => Math.max(-far.tail[0], Math.min(far.nose[0], x)), [xF, xR] = deck.ends.map(on), curve = inch([xF, xR]).map(q), dashes = [[s(Math.max(xF, inner)), s(Math.min(xR, -inner))]], y0 = 7 + Math.max(0, -b.rocker) + 16;
+        if (key === 'rocker') return { ...one(s(x0), q(x0), [curve]), dashes }; const [p, r] = key === 'rockAt' ? [0, x0] : [x0, key === 'rockF' ? xF : xR];
+        return { ...one([p, y0, z1], [r, y0, z1], [curve, tick(p, y0), ...(deck.ends.includes(r) || key === 'rockAt' ? [tick(r, y0)] : [])]), dashes };
+      }
+      case 'micro': { const e = deck.edges[0], y0 = 7 + deck.bend(e); return one([e, y0 - b.micro, z1], [e, y0, z1], [[[e - 40, y0 - b.micro, z1], [e, y0 - b.micro, z1]], [[e, y0, z1], [e + 40, y0, z1]]]); }
+      case 'dropLen': case 'dropAt': { const [xF, xR] = deck.edges, mid = (xF + xR) / 2, across1 = (x) => [[x, 8 + deck.bend(x), -W], [x, 8 + deck.bend(x), W + 24]], z2 = W + 18; return { ...(key === 'dropLen' ? one([xR, y, z2], [xF, y, z2], [across1(xF), across1(xR)]) : one([0, y, z2], [mid, y, z2], [across1(xF), across1(xR)])), dashes: ['front', 'rear'].map(sole) }; }
       case 'flush': return one(P(-14, b.flush), P(-14, 0));
-      case 'footF': case 'footR': { const at1 = { front: bolt('front') - footIn(b)[0] * 25.4, rear: -bolt('rear') + footIn(b)[1] * 25.4 }, sole = (e) => { const r = (e === 'front' ? 50 : 88) * (Math.PI / 180), c = Math.cos(r), q = Math.sin(r); return SOLE.map(([p, n]) => [at1[e] + p * q + n * c, sag(b, inner, at1[e]) + top, stance * (n * q - p * c)]); }, e = key === 'footF' ? 'front' : 'rear', from = e === 'front' ? bolt('front') : -bolt('rear'); return { lines: [[[from, top, 0], [at1[e], top, 0]], sole(e)], dashes: [sole(e === 'front' ? 'rear' : 'front')], at: [at1[e], top, 0] }; }
+      case 'footF': case 'footR': { const e = key === 'footF' ? 'front' : 'rear', from = e === 'front' ? bolt('front') : -bolt('rear'); return { lines: [[[from, top, 0], [at1[e], top, 0]], sole(e)], dashes: [sole(e === 'front' ? 'rear' : 'front')], at: [at1[e], top, 0] }; }
       case 'riser': return pad ? one(P(74, 0), P(74, pad)) : { lines: [], at: P(74, 4) };
       case 'angle': { const n = 46, arc = Array.from({ length: 13 }, (_, i) => P(cup[0] - n * Math.cos((a * i) / 12), cup[1] + n * Math.sin((a * i) / 12))); return { lines: [[P(...cup), P(cup[0] - 62, cup[1])], arc], dashes: [line], at: arc[6] }; }
       case 'height': return one(P(axle[0], pad), P(...axle));
@@ -172,6 +181,8 @@ export function createBoard(THREE) {
     set stance(v) { stance = v; },
     /// How far the baseplates sit in the wood, m.
     get flush() { return whole ? whole.b.flush * MM : 0; },
+    /// How far ahead the front step of its micro drop is, m.
+    get step() { return whole ? whole.line.edges[0] * MM : 0; },
     measure(key, end = 'front', side = null) { const m = whole && geo[end] ? lines(key, end, side) : null; return m && { lines: m.lines.map((l) => l.map(V)), dashes: (m.dashes || []).map((l) => l.map(V)), at: V(m.at) }; },
     apart(end, x) { loose = { [end]: x }; for (const o of off) o.g.position.copy(o.way).multiplyScalar(o.e === end ? o.far * x : 0); },
     /// urethane: only that turns to glass, and the core stays.

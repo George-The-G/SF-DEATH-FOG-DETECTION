@@ -33,7 +33,7 @@ What counts as noticed (`feel` in `site/v3/game/open/rides.js`) is our own judge
 
 ## Found on 2026-12-29
 - **Nothing, looks only:** glasses, height, stance (mirrored), feet apart, front foot, back foot, In the wind, Slide entry.
-- **Too little to notice:** hanger width, wheel diameter, wheel core, bushing rebound, deck stiffness, flush mount up to 5 mm, bolts to kingpin, space between bushings, bushing height, arms.
+- **Too little to notice:** deck length (since 2026-12-30 it no longer moves the trucks), hanger width, wheel diameter, wheel core, bushing rebound, deck stiffness, flush mount up to 5 mm, bolts to kingpin, space between bushings, bushing height, arms.
 - **Unlike real gear:**
   - Ride height and riser: makers say higher turns more. Here that is so only at walking pace (see "Board workshop" in `docs/game/SKATING.md`).
   - A flat bushing seat holds the deck up more here; guides call it the less stable one.

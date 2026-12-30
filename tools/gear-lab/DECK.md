@@ -67,7 +67,7 @@ Precision: twice as fine a mesh changes sink by under 2 % and twist by under 3 %
 
 ## Open
 
-- **Rocker.** Rockered decks usually have flush mounts that keep the baseplate's true angle ([RIDER], George). So the mounts are level however deep the rocker, on the page and here, and rocker only lowers the feet. `"tilt": 1` lays the mounts along the curve, for an odd deck that is built so. Where a maker gives the mounts' own angles, `"mount": [front, rear]` takes them in degrees, positive steeper: the Genome's are +2 at the nose and 0 at the tail (that + means steeper is our reading).
+- **Rocker.** Rockered decks usually have flush mounts that keep the baseplate's true angle ([RIDER], George). So the mounts are level however deep the rocker, on the page and here, and rocker only lowers the feet. Its curve, with place and reach ahead and behind, comes from `skater/deck_line.js`, as on the page; it may run past the mounts. `"tilt": 1` lays the mounts along the curve, for an odd deck that is built so. Where a maker gives the mounts' own angles, `"mount": [front, rear]` takes them in degrees, positive steeper: the Genome's are +2 at the nose and 0 at the tail (that + means steeper is our reading).
 - Not in it: the deck swinging and ringing (all answers are for a steady load), wheel wells, grip tape's weight, wood that softens with age, loads so large that the bend itself changes the lever.
 
 ## To measure at home
