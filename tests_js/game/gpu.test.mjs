@@ -23,6 +23,7 @@ test('beta takes WebGPU by itself where the browser has it, a device where it fa
   const code = readFileSync(new URL('../../site/v3/gpu/map.js', import.meta.url), 'utf8');
   const way = (search, { gpu = {}, failed = null } = {}) => { const made = [], node = () => ({ after(e) { made.push(e); } }), window = {}; new Function('window', 'location', 'navigator', 'localStorage', 'document', code)(window, { search }, { gpu }, { getItem: () => failed }, { currentScript: { src: 'https://x/v3/gpu/map.js?v=1', ...node() }, createElement: node }); assert.equal(made.some((e) => e.type === 'importmap'), !!window.__gpu, 'a new three.js only with a way'); return window.__gpu; };
   assert.equal(way('?beta=1'), 'auto'); assert.equal(way('?beta=1', { gpu: null }), ''); assert.equal(way('?beta=1', { failed: String(Date.now() - 1000) }), ''); assert.equal(way('?beta=1', { failed: String(Date.now() - 8 * 864e5) }), 'auto');
+  assert.equal(way('?beta=1', { failed: 'chosen' }), '', 'chosen in the settings: for good'); assert.equal(way('?beta=1&gpu=1', { failed: 'chosen' }), '1');
   assert.equal(way('?beta=0'), ''); assert.equal(way('?beta=1&gpu=0'), ''); assert.equal(way('?gpu=1'), '1'); assert.equal(way('?gpu=1', { failed: String(Date.now()) }), '1'); assert.equal(way('?beta=1&gpu=webgl'), 'webgl');
   assert.equal(way('?beta=1&play=clouds'), ''); assert.equal(way('?beta=1&bench=1'), ''); assert.equal(way('?beta=1&bench=ride'), 'auto');
 });
@@ -32,7 +33,14 @@ test('WebGPU that was not asked for and does not start: remembered, and the page
   try {
     put({ __gpu: 'auto', location, navigator: { gpu: { requestAdapter: async () => null } }, localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)) }, console: { ...console, warn() {} } });
     const I = await import('../../site/v3/gpu/index.js?auto'); assert.equal(I.GPU, true); I.createRenderer({}, {}); await new Promise((r) => setTimeout(r, 20)); assert.equal(loads, 1); assert.ok(Date.now() - kept.get('deathfog.nogpu') < 5000);
-    put({ localStorage: { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } } }); assert.equal(I.fallBack('x'), true); assert.deepEqual([loads, to], [1, 'https://x/v3/?beta=1&gpu=0']);
+    assert.equal(I.fallBack('x'), true); assert.equal(loads, 1, 'the page leaves once');
+    const page = async (name, o) => { put(o); to = null; loads = 0; return import(`../../site/v3/gpu/index.js?${name}`); }, blocked = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } }, box = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
+    assert.equal((await page('blocked', { localStorage: blocked })).fallBack('x'), true); assert.deepEqual([loads, to], [0, 'https://x/v3/?beta=1&gpu=0']);
+    kept.clear(); assert.equal((await page('once', { localStorage: box })).fallBack('x', true), true); assert.deepEqual([kept.size, to], [0, 'https://x/v3/?beta=1&gpu=0'], 'a failed download: this visit only');
+    const S = (await page('straws', {})).straws(3); for (const _ of [1, 2, 3]) assert.equal(S.bad('e'), false); S.good(); for (const _ of [1, 2, 3]) assert.equal(S.bad('e'), false); assert.equal(loads, 0); assert.equal(S.bad('e'), true); assert.equal(loads, 1);
+    assert.equal(I.engine, null, 'no choice where the page offers none'); kept.clear();
+    let E = (await page('pick', { __gpuPick: true })).engine; assert.equal(E.get(), 'new'); E.set('new'); assert.equal(loads, 0); E.set('old'); assert.deepEqual([kept.get('deathfog.nogpu'), loads], ['chosen', 1]);
+    location.href = 'https://x/v3/?beta=1&gpu=0'; E = (await page('back', { __gpu: '' })).engine; assert.equal(E.get(), 'old'); E.set('new'); assert.deepEqual([kept.size, to], [0, 'https://x/v3/?beta=1'], 'the word in the address would win, so it goes');
   } finally { for (const k in had) if (had[k]) Object.defineProperty(globalThis, k, had[k]); else delete globalThis[k]; }
 });
 test('conditions of the preprocessor are worked out, and loops of three.js unrolled', () => {

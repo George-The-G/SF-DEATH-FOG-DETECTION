@@ -4,8 +4,8 @@ const $ = (id) => document.getElementById(id);
 const make = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const two = (name, sub) => `<i class="bx-tt"><b>${name}</b><small>${sub}</small></i>`;
 
-/** setSheet(open) and picture(choice) are app.js's, chosen the choice in force for the three performance switches. oneFog: the fog menu is the short one (clouds and quality), so its two settings move here and its button goes. */
-export async function tidy({ setSheet, picture, chosen, oneFog }) {
+/** setSheet(open) and picture(choice) are app.js's, chosen the choice in force for the three performance switches. oneFog: the fog menu is the short one (clouds and quality), so its two settings move here and its button goes. engine: which renderer draws (gpu/index.js), null where there is no choice. */
+export async function tidy({ setSheet, picture, chosen, oneFog, engine }) {
   const sheet = $('sheet'), colour = $('bx-g-color'), map = $('bx-g-map'), time = $('bx-g-play'), gear = $('gear');
   if (!sheet || !colour || !map || !time || !gear || document.body.classList.contains('tidy')) return;
   await new Promise((done) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('ui/menus.css', import.meta.url).href; l.onload = l.onerror = done; document.head.appendChild(l); });
@@ -34,12 +34,16 @@ export async function tidy({ setSheet, picture, chosen, oneFog }) {
   choice.value = now;
   choice.onchange = () => { choice.querySelector('[value="custom"]')?.remove(); if (fogSel) { fogSel.value = choice.value; fogSel.dispatchEvent(new Event('change')); } picture(choice.value); };
 
+  /* the new way of drawing or the one before (beta): the page starts again with it */
+  const drawn = engine && make('<label class="tm-row"><span>Graphics</span><select id="tm-engine"><option value="new">New (WebGPU)</option><option value="old">Classic</option></select></label>');
+  if (drawn) { const s = drawn.querySelector('select'); s.value = engine.get(); s.onchange = () => engine.set(s.value); }
+
   /* what is set rather than looked at, under Settings, as while skating */
   const set = make('<details class="tm-more"><summary class="tm-row"><span>Settings</span><small>Picture, speed test</small></summary></details>');
   /* what is looked at now and then */
   const more = make('<details class="tm-more"><summary class="tm-row"><span>More</span><small>Stations, data</small></summary></details>');
   const bench = $('pf-bench');
-  for (const x of [quality, bench, bench && bench.nextElementSibling]) if (x) set.appendChild(x);
+  for (const x of [quality, drawn, bench, bench && bench.nextElementSibling]) if (x) set.appendChild(x);
   for (const x of [$('bx-g-obs'), $('bx-g-data'), colour.querySelector('.bx-hint')]) if (x) more.appendChild(x);
   sheet.append(colour, map, set, more, time);
 
