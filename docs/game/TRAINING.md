@@ -106,18 +106,19 @@ Trials on random gear, before the new gear physics. 7,200 made-up slides on 300 
 - **Where he falls:** about 9 of 10 falls begin with the board under 20 degrees, mostly swinging over or kicking, where the trained part had no say.
 - **Slip and grip:** a small network sees 91 % of slips and 96 % of grips 0.1 to 0.2 s ahead, with 5 % false alarms. He still tenses his legs only after the grip. Leaning, sinking, twisting or tensing before it prevented no falls, so no score pushes him to do it: bracing is form, and needs a rule or a score of its own.
 
-**In the game since: bracing by a rule** (`BRACE` in `slide_sense.js`, George picked it in the playground on 2026-12-30). He needs no forecast network: the player letting the slide go, and how fast the board comes back, show the grip coming with no false alarms in 400 rides. He sinks and tenses before it, holds it 4 ticks and stands up. As the wheels grip he is 6 to 9 cm lower, with tense legs instead of loose ones.
+**In the game since: bracing by a rule** (`BRACE` in `slide_sense.js`, George picked it in the playground on 2026-12-30). He needs no forecast network: how fast the board comes back shows the grip coming. About 0.15 seconds before it he tenses and sinks, holds it 4 ticks and stands up. As the wheels grip his legs are tense instead of loose (0.12 instead of -0.73), and in the push after it he is 3 to 7 cm lower.
 
 | Same rides, the thumb set as on the page | before | after |
 |---|---|---|
-| linked slides, lost of 3,600 | 345 | 348 |
-| a second swipe to the same side, lost of 3,600 | 389 | 371 |
-| the same, ends backwards | 209 | 233 |
-| a weak swipe after a slide, lost of 3,600 | 47 | 33 |
-| short swipes to the other side that slide over 20 degrees, of 2,111 | 546 | 566 |
-| carving out of a slide, lost of 1,800 | 45 | 27 |
+| linked slides, lost of 3,600 | 366 | 358 |
+| a second swipe to the same side, lost of 3,600 | 328 | 329 |
+| the same, ends backwards | 180 | 187 |
+| a weak swipe after a slide, lost of 3,600 | 47 | 28 |
+| short swipes to the other side that slide over 35 degrees, of 1,197 | 212 | 222 |
+| carving out of a slide, lost of 1,800 | 45 | 32 |
+| let go while riding backwards, not left in switch, of 396 | 10 | 0 |
 
-Held 9 ticks and risen from slowly, a second swipe to the same side ended backwards 1.5 times as often. So test that ride too.
+The playground's first version braced as soon as the player let go, with the board still going out. Let go while riding backwards he then spun round (22 of 396), and a second swipe to the same side ended backwards more often. Held 9 ticks and risen from slowly it was 1.5 times as often. So test both rides too.
 
 **Tried for the game, and left out:** half his say while he swings over from one slide into the next, until the board turns the new way. No new weights, on the gear physics of that day.
 

@@ -66,14 +66,14 @@ function think(intent, w, r, b, p, d, lean, rate, on) {
   for (let j = 0; j < HID; j++) { let s = p[k++]; for (let i = 0; i < IN; i++) s += p[k++] * clamp(x[i], -3, 3); h[j] = squash(s); }
   for (let j = 0; j < outs; j++) { let s = p[k++]; for (let i = 0; i < HID; i++) s += p[k++] * h[i]; y[j] = squash(s); }
 }
-/** Bracing before the wheels grip again (George, 2026-12-30, after trying it in the playground). A slide that ends shows it: the board comes back, and how fast says how soon the wheels hold (`from`, rad). `ahead` ticks before that he sinks (`sink`, share of
+/** Bracing before the wheels grip again (George, 2026-12-30, after trying it in the playground). A slide that ends shows it: the board comes back, and how fast says how soon the wheels hold (`from`, rad). When that is less than `ahead` ticks off (reckoned from a pace that still grows, so in truth 8 or 9) he sinks (`sink`, share of
     his height) and tenses his legs and waist, takes the push in his knees, holds it for `hold` ticks and stands up again. Before, he rose with his legs at their loosest and tensed only once the push had come.
-    He also knows that it ends when the player lets it go. Holding it longer (9 ticks and slowly up), a second swipe to the same side spun him round 1.5 times as often. Not while the player swings him into the next slide or all the way round. */
-export const BRACE = { on: true, from: 0.26, ahead: 14, hold: 4, sink: 0.4, legs: 0.5, waist: 0.2, quick: 0.35, slow: 0.2 };
+    Bracing as soon as the player lets go, with the board still going out, spun him round when he let go riding backwards. Holding it longer (9 ticks and slowly up), a second swipe to the same side spun him round 1.5 times as often. Not while the player swings him into the next slide or all the way round. */
+export const BRACE = { on: true, from: 0.26, ahead: 28, hold: 4, sink: 0.4, legs: 0.5, waist: 0.2, quick: 0.5, slow: 0.2 };
 export function brace(o, w, b) {
   const across = Math.abs(b.slide); w.back += (w.was2 - across - w.back) * 0.5; w.was2 = across;
   const other = w.left || w.round || w.far || w.side && b.slide * w.side < 0.02 || b.speed < 3 || across > 2; // he kicks, goes round, or over into the next one
-  if (other) w.stay = 0; else if (across > BRACE.from) { if (!w.side || w.back > 0.004 && (across - BRACE.from) / w.back < BRACE.ahead) w.stay = BRACE.hold; else if (w.back < 0) w.stay = 0; } else if (w.stay) w.stay--;
+  if (other) w.stay = 0; else if (across > BRACE.from) { if (w.back > 0.004 && (across - BRACE.from) / w.back < BRACE.ahead) w.stay = BRACE.hold; else if (w.back < 0) w.stay = 0; } else if (w.stay) w.stay--;
   w.braced += ((w.stay ? 1 : 0) - w.braced) * (w.stay ? BRACE.quick : other ? 0.3 : BRACE.slow); if (w.braced < 0.01) { w.braced = 0; return o; }
   const k = w.braced * clamp((b.speed - 3) / 6, 0, 1), t = o.tense || [0, 0, 0];
   return { ...o, heightTarget: clamp((o.heightTarget ?? 0.65) - BRACE.sink * k, 0, 1), tense: [t[0] + (Math.max(t[0], BRACE.legs) - t[0]) * k, t[1] + (Math.max(t[1], BRACE.waist) - t[1]) * k, t[2]] };
