@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import * as W from '../../site/v3/game/skater/workshop.js';
 import { mountBoard, PRESETS } from '../../site/v3/game/skater/hardware.js';
 import { createBody } from '../../site/v3/game/skater/player2.js';
-import { sagOf, holdOf, TAKEN } from '../../site/v3/game/skater/deck_ride.js';
+import { sagOf, holdOf, twistOf, TAKEN } from '../../site/v3/game/skater/deck_ride.js';
 import { partsOf, whole } from '../../tools/gear-lab/mass.mjs';
+import { stance } from '../../tools/gear-lab/stance.mjs';
 
 const near = (a, b, tol, say) => assert.ok(Math.abs(a - b) <= tol, `${say}: ${a} against ${b}`), LB = 0.45359237, G = 9.81, SHAPES = ['none', 'single', 'double'];
 const hill = (grade) => ({ minute: 0,
@@ -63,4 +64,9 @@ test('a ride on such a board is the same twice, and goes on the same from where 
   const start = () => { const b = createBody(hill(-0.12)); b.setPreset(null, { build, lb: 210 }); b.place(0, 0, 0, 11); return b; }, go = (b, from, to) => { for (let k = from; k < to; k++) b.step({ steer: Math.round(120 * Math.sin(k / 17)), thr: k % 90 < 40 ? 100 : -40, btn: 0 }, {}, () => {}); return [b.s.x, b.s.y, b.s.z, b.s.speed, b.sim.s.h, b.sim.s.r]; };
   const one = start(), a = go(one, 0, 300), two = start(); assert.deepEqual(go(two, 0, 300), a); assert.ok(a.every(Number.isFinite));
   const half = start(); go(half, 0, 150); const kept = half.save(), on = createBody(hill(-0.12)); on.load(kept); assert.deepEqual(go(on, 150, 300), go(half, 150, 300)); assert.equal(on.hash(), half.hash());
+});
+
+test('twist: as the deck model says, softer when plain, long or narrow, and a ready-made board keeps its own', () => {
+  for (const [stiff, wb, width] of [[0, 17, 9.25], [0, 26, 10.5], [10, 21, 8], [25, 26, 9.25], [50, 21, 10.5], [100, 17, 8]]) { const m = stance({ shape: 'none', length: wb + 13, width, wb, stiff, concave: 12 }, { feet: false }).torsion; near(twistOf({ stiff, wb, width }), m, 0.07 * m, `${stiff} %, ${wb} in, ${width} in wide`); }
+  const b = made('double'); assert.equal(mounted(b).deck.torsionStiff, twistOf(b)); assert.equal(mountBoard(PRESETS.cruiser).deck.torsionStiff, PRESETS.cruiser.deck.torsionStiff);
 });

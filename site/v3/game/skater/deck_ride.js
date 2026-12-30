@@ -4,6 +4,7 @@
    What is in it:
      feet     Rocker, camber and micro drop: how high the wood stands under each foot (deck_line.js). The lower a foot, the shorter the arm over which its weight tips the deck and a turn stands it up. Which truck feels which foot goes by where he stands, and changes as he shifts his weight.
      sag      The loaded deck bends, and that tips both baseplates steeper: more for a soft, flat, long deck, more the harder he presses (a compression, a hard turn). Table by tools/gear-lab/deck.mjs.
+     twist    A soft, long, narrow deck lets the trucks lean apart: `twistOf`, which board_sim.js takes as `deck.torsionStiff`.
      hold     Concave and contour: how much side force a shoe can pass on (tools/gear-lab/foot.mjs). In a slide most of that is used up by the braking, and what is left turns the board. So shape counts most when the slide is hard and his feet are light.
      weights  Under the deck, and the longer end of a deck with one kick: more to swing round, more load on that end's wheels, and in a slide that end is pulled ahead. Measured against tools/gear-lab/mass.mjs.
    Left out: feet that slip off, a foot that needs to move to find the rail, how the deck swings, the push of a rocker's ends against the feet along the board (nothing in the ride lets a foot slip that way).
@@ -29,6 +30,8 @@ export function sagOf({ stiff, wb, concave, width }, foot, at, truck) {
   for (let c = 0; c < 32; c++) { let w = 1, n = 0; for (let k = 0; k < 5; k++) { const up = (c >> k) & 1; w *= up ? p[k][1] : 1 - p[k][1]; n += (p[k][0] + up) * STEP[k]; } if (w) sum += w * TABLE.sag[4 * n + 2 * foot + truck]; }
   return sum * 1e-6;
 }
+/** N m per radian between the trucks: plain maple at 0 %, more carbon cloth above. Fitted to stance.mjs in tools/gear-lab, within 5 % for wheelbases of 17 to 26 in and widths of 8 to 10.5; concave changes it by 2 % and is left out. Nothing measured on a real deck; the cloth is a guess. */
+export const twistOf = ({ stiff, wb, width }) => { const s = stiff / 100; return (0.2 + 0.8 * width / 9.25) * 21 / wb * (104 + s * (1680 + 665 * s)); };
 const along = (row, v) => { const [i, f] = place(TABLE.concave, v); return row[i] + (row[i + 1] - row[i]) * f; };
 /** What foot k passes on over the weight on it: { hold: sideways, twist: turning on the spot, m }. */
 export const holdOf = (contour, concave, k) => ({ hold: along(TABLE.hold[contour][k], concave), twist: along(TABLE.twist[contour][k], concave) });
