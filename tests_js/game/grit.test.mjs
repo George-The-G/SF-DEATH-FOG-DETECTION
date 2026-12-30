@@ -1,7 +1,7 @@
 /** The short bumps under each wheel (skater/grit.js): the same everywhere, softer on big and soft wheels, only where a road is rough. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gritUnder, costOf, sinks, young } from '../../site/v3/game/skater/grit.js';
+import { gritUnder, costOf, sinks, young, lumpAt, GRIT } from '../../site/v3/game/skater/grit.js';
 import { mountBoard, PRESETS } from '../../site/v3/game/skater/hardware.js';
 import * as W0 from '../../site/v3/game/skater/workshop.js';
 import { baseOf } from '../../tools/gear-test/settings.mjs';
@@ -49,4 +49,9 @@ test('a wheel left alone has the usual shape, a deeper or narrower ring gives mo
 test('a board kept before the shape of its wheels counted still loads, with the usual shape', () => {
   const OLD = KEPT[0]; assert.equal(OLD, 59); assert.equal(KEPT.at(-1), PACKED); for (const k of ['none', 'single', 'double']) { const b = freshBuild(k), now = packOwn({ lb: 190, build: b }), old = now.slice(0, 2 + OLD); assert.ok(soundOwn(old)); assert.ok(soundOwn(now)); assert.ok(!soundOwn(now.slice(0, -1))); assert.deepEqual(specOf(unpack(old.slice(2)), 190), specOf(unpack(now.slice(2)), 190)); }
   const b = freshBuild('single'); Object.assign(b.wheels, { width: 60, lipR: 2, coreDia: 40, coreW: 35 }); const w = unpack(packOwn({ lb: 190, build: b }).slice(2)).wheels; assert.deepEqual([w.width, w.lipR, w.coreDia, w.coreW], [60, 2, 40, 35]);
+});
+
+test('a lump is drawn where the wheel meets it', () => {
+  let n = 0; for (let i = 0; i < 60; i++) for (let k = 0; k < 60; k++) { const q = lumpAt(i, k); if (!q || q.high < 0.003) continue; n++; const at = (x) => gritUnder(x, q.z, 1, 0, 0.002, { radius: 0.036, patch: 0.01, duroA: 90 }, 50); assert.ok(at(q.x) > q.high - 0.0008 - GRIT.waves.reduce((m, w) => m + w[2], 0), `${i} ${k}`); }
+  assert.ok(n > 500);
 });
