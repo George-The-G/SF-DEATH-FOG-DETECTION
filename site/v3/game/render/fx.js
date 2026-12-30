@@ -74,7 +74,7 @@ export function createFx({ THREE, scene, camera, quality = 'med' }) {
   const uni = { uColor: { value: new THREE.Color(0.5, 0.5, 0.55) }, uAmt: { value: 0 } };
   const mat = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: WISP_VS, fragmentShader: WISP_FS, transparent: true, depthWrite: false });
   const wisps = new THREE.InstancedMesh(geo, mat, max);
-  wisps.frustumCulled = false; wisps.renderOrder = 20; scene.add(wisps);
+  wisps.name = 'wisps'; wisps.frustumCulled = false; wisps.renderOrder = 20; scene.add(wisps);
   const W = [];
   for (let i = 0; i < max; i++) {
     W.push({ x: (Math.random() - 0.5) * AREA, z: (Math.random() - 0.5) * AREA, up: 0.5 + Math.random() * 5, w: 7 + Math.random() * 13, h: 2 + Math.random() * 3, v: 1.5 + Math.random() * 2.5 });
@@ -167,7 +167,7 @@ export function createFx({ THREE, scene, camera, quality = 'med' }) {
     },
     /** The real weather, read every frame: { wx, wz, rain, real } as in ../../city/weather.js createStreetAir. No made-up fog banks then. */
     setWeather(w) { air = w; },
-    get fog() { return fog; },
+    get fog() { return fog; }, get weather() { return air; },
     /** EV events from the player's body; s is its state (true metres). */
     event(type, a, b, s) {
       if (s) rider = { x: s.x, y: s.y, z: s.z, air: s.air }; // s is reused by the caller

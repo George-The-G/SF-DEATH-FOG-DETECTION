@@ -104,6 +104,21 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #missBanner.show{display:block}
 .drawer.hide{display:none}
 #camrow{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+#rough{display:none;position:fixed;left:50%;bottom:10px;transform:translateX(-50%);width:min(560px,calc(100vw - 20px));background:var(--panel);border:1px solid var(--line);border-radius:var(--r);backdrop-filter:blur(8px);padding:10px;z-index:15;flex-direction:column;gap:8px}
+body.rough #rough{display:flex}
+body.rough .bar,body.rough #right,body.rough #togR,body.rough #cmpMode{display:none}
+body.rough .drawer{bottom:10px}
+#rough .seg button,#left .card .seg button{flex:1;padding:0 6px;min-height:40px}
+#left .card .seg{display:flex}
+#left .card .note{color:var(--soft);margin:6px 0 0}
+#roughTold{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;font:600 14px/1.35 var(--font)}
+#roughTold div{display:flex;flex-direction:column}
+#roughTold i{font-style:normal;color:var(--soft);font-weight:500}
+#roughTold .mid{align-items:center;color:var(--ink)}
+#roughTold .cyan{align-items:flex-end}
+#roughPlot{width:100%;height:64px;background:rgba(0,0,0,.25);border-radius:6px}
+#roughPad{height:150px;border:1px dashed var(--line-hi);border-radius:8px;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 24px;color:var(--soft);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+#roughPad[hidden]{display:none}
 @media (max-width:1100px){
   .drawer{width:260px}
   #right{width:265px}
@@ -122,4 +137,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
   .bar .time{min-width:0;flex:1}
   .seg button,.btn{min-height:38px}
   #left,#right{top:calc(120px + env(safe-area-inset-top));bottom:calc(164px + env(safe-area-inset-bottom));max-width:none}
+}
+@media (max-width:640px){
+  body.rough #rough{bottom:calc(10px + env(safe-area-inset-bottom))}
+  body.rough #left{top:calc(66px + env(safe-area-inset-top));bottom:calc(10px + env(safe-area-inset-bottom))}
+  .tabs{flex-wrap:wrap}
 }

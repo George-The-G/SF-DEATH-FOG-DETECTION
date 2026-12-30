@@ -13,6 +13,8 @@
       kit (the player's own skater and the other players online, open/gear.js; at most KITS at once, the rest in the same colours without it): { helmet, hair, glasses, top, legs, gloves, pads, shoes, board, wheels, trucks }: what they wear and ride, in more detail. Not drawn far away.
     filming = { x, y, z, air } of somebody: the near hand holds a camera out toward them, and lensOf(id) says where its lens is.
     vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional yaw, pitch, air.
+    cloth, kits (render/echoes.js): f(opts) -> the material of everything drawn here, and how many may wear a kit at once. With cloth only bodies are drawn, without shadows, smoke or marks, and every part
+      of a body has the colour p.glow = [r, g, b] instead of its own; under: a second material the same parts are drawn with first.
     morePoses: draw every key pose and key frame there is (frames.js), and lean the torso into every turn; without it, the first 29 poses. Skaters far from the camera always have the first ones.
     Poses blend between frames, keyed by p.id (or call order). Draw calls do not grow with the number of entities. */
 import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, KIND, drawY, drawnPitch } from './models.js';
@@ -76,11 +78,11 @@ function dotTexture(THREE) {
   return t;
 }
 
-export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxFar = 320, maxVehicles = 400, morePoses = false }) {
+export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxFar = 320, maxVehicles = 400, morePoses = false, cloth: ghost = null, under = null, kits: KITS = 12 }) {
   const LEGS = [[J.HIPN, J.KNEEN, J.ANKN, J.TOEN], [J.HIPT, J.KNEET, J.ANKT, J.TOET]], ARMS = [[J.ELBN, J.HANDN], [J.ELBT, J.HANDT]];
   const group = new THREE.Group(); group.name = 'entities'; scene.add(group);
   const meshes = [], owned = [], tmpC = new THREE.Color();
-  const lit = (opts = {}) => { // Lambert that keeps some of its own colour at night
+  const lit = (opts = {}) => { if (ghost) return ghost; // Lambert that keeps some of its own colour at night
     const m = new THREE.MeshLambertMaterial(opts);
     m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.32;'); };
     owned.push(m); return m;
@@ -89,7 +91,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const m = new THREE.InstancedMesh(geo, mat, cap);
     for (let i = 0; i < cap; i++) m.setColorAt(i, tmpC.setHex(0xffffff));
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.userData = { cap, n: 0 };
-    group.add(m); meshes.push(m); return m;
+    group.add(m); meshes.push(m); if (under) { const u = m.userData.under = new THREE.InstancedMesh(geo, under, cap); u.instanceMatrix = m.instanceMatrix; u.instanceColor = m.instanceColor; u.frustumCulled = false; u.count = 0; u.renderOrder = 5; m.renderOrder = 6; group.add(u); } return m;
   };
   const own = (x) => { owned.push(x); return x; };
 
@@ -219,11 +221,11 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const yawQ = new THREE.Quaternion(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = v(), scl = v(), up = new THREE.Vector3(0, 1, 0), dir = v();
   const a = v(), b = v(), c = v(), X = v(), Y = v(), Z = v(), basis = new THREE.Matrix4();
 
-  const push = (mesh, parent, matrix, hex) => {
+  let glowing = null; const push = (mesh, parent, matrix, hex) => {
     const i = mesh.userData.n; if (i >= mesh.userData.cap) return;
     mesh.userData.n = i + 1;
     if (parent) m.multiplyMatrices(parent, matrix); else m.copy(matrix);
-    mesh.setMatrixAt(i, m); mesh.setColorAt(i, tmpC.setHex(hex));
+    mesh.setMatrixAt(i, m); mesh.setColorAt(i, glowing ? tmpC.setRGB(glowing[0], glowing[1], glowing[2]) : tmpC.setHex(hex));
   };
   const local = new THREE.Matrix4();
   const box = (mesh, parent, x, y, z, sx, sy, sz, hex, rx = 0, ry = 0, rz = 0) => {
@@ -253,7 +255,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const jointAt = (out, w, i) => out.set(w[i * 3], w[i * 3 + 1], w[i * 3 + 2]);
 
   /* where the board is drawn against the body: [turn of the whole figure, pitch, yaw, roll, forward, height, right] */
-  const KITS = 12, ON_DECK = 0.015; // the top of the deck above its middle
+  const ON_DECK = 0.015; // the top of the deck above its middle
   const FAR = 45; // metres from the camera beyond which a skater is drawn simply
   const ACTS = [null, 'talk', 'sit'], onFoot = {}, playing = new Map(), byBoard = [0, 0, 0, 0];
   function boardGoal(p, name, out, down, lead) {
@@ -268,6 +270,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const goal = new Float32Array(7);
 
   function skater(p) {
+    glowing = ghost ? p.glow : null;
     const away = eye.on ? (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2 : 0, plain = away > FAR * FAR || nS >= maxSkaters; if (plain && nF >= maxFar) return;
     const id = p.id ?? `#${nS + nF}`; if (plain) nF++; else nS++;
     let mem = memory.get(id);
@@ -322,8 +325,9 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
 
     // board: the feet are placed on it, so it takes no part in the hang
     // p.tilt (the new skater): how far the trucks let the deck lean for the turn it makes. The wheels stay flat on the road, and their axles turn into it
-    const roll = bailing ? 0 : (p.tilt || 0) * Math.cos(turnedBy); if (roll) { local.compose(pos.set(s[4], s[5], s[6]), q.setFromEuler(e.set(s[3], -s[2], s[1], 'YZX')), scl.set(1, 1, 1)); level.multiplyMatrices(root, local); }
-    local.compose(pos.set(s[4], s[5] + TILT_LIFT * Math.abs(Math.sin(roll)), s[6]), q.setFromEuler(e.set(s[3] + (bailing ? 0 : 0.22 * lean * Math.cos(turnedBy)) + roll, -s[2], s[1], 'YZX')), scl.set(1, 1, 1));
+    // The realistic skater's simulation (p.bio) works the deck out by itself, to the right of its nose, in slides and in switch too: it is drawn as it is, and his body's lean adds nothing. Off the wheels (no p.bio) it is still his board, hence mem.real
+    if (p.bio) mem.real = true; const real = !!mem.real, roll = bailing ? 0 : real ? p.tilt || 0 : (p.tilt || 0) * Math.cos(turnedBy); if (roll) { local.compose(pos.set(s[4], s[5], s[6]), q.setFromEuler(e.set(s[3], -s[2], s[1], 'YZX')), scl.set(1, 1, 1)); level.multiplyMatrices(root, local); }
+    local.compose(pos.set(s[4], s[5] + TILT_LIFT * Math.abs(Math.sin(roll)), s[6]), q.setFromEuler(e.set(s[3] + (bailing || real ? 0 : 0.22 * lean * Math.cos(turnedBy)) + roll, -s[2], s[1], 'YZX')), scl.set(1, 1, 1));
     board.multiplyMatrices(root, local); steered = roll;
     if (!wk && !p.bare) drawBoard(mem, p, plain);
 
@@ -350,8 +354,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     mem.lag = 0; mem.plain = plain; mem.name = name; mem.facing = facing; mem.py = yy; mem.sy = drawY(p.y, p.air || 0); mem.scale = K; mem.joints.set(world); mem.speed = p.speed; mem.seen = frame; mem.pushHold = pushHold; mem.state = p.state; mem.x = p.x; mem.z = p.z;
     if (plain) simple(world, mem, p, name); else figure(world, mem, p, name, facing, hoodie, pants);
     shade(p, facing, wk ? yy : gy);
-    drift(p, 0.3, 0.26, WHEELS);
-    mark(id, p, facing, BOARD_WHEELS, 0.07);
+    if (!ghost) drift(p, 0.3, 0.26, WHEELS);
+    if (!ghost) mark(id, p, facing, BOARD_WHEELS, 0.07);
   }
   /* filming: the hand on the side of whoever is being filmed holds a small camera out toward them. p.filming = { x, y, z } of them, true metres; unseen: this is the picture
      the camera itself takes, so it is not in it. Only the drawn joints move */
@@ -374,7 +378,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     local.compose(b.copy(spot).addScaledVector(way, 0.05 * K), q, scl.set(0.1 * K, 0.1 * K, 0.13 * K)); push(P.grip, null, local, 0x15171c); local.compose(b.addScaledVector(way, 0.06 * K), q, scl.set(0.05 * K, 0.06 * K, 0.06 * K)); push(P.grip, null, local, 0x8fa6bd);
   }
   function shade(p, facing, gy) {
-    if (eye.on && (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2 > (2 * FAR) ** 2) return;
+    if (ghost || eye.on && (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2 > (2 * FAR) ** 2) return;
     const fade = Math.max(0.35, 1 - (p.air || 0) / 4), sc = SKATER_SCALE / ENTITY_SCALE;
     q.setFromEuler(e.set(0, -facing, 0, 'YZX'));
     local.compose(pos.set(p.x, gy + 0.05, p.z), q, scl.set(1.5 * fade * sc, 1, 0.9 * fade * sc));
@@ -384,7 +388,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   /* the board, from `board` in the scene */
   function drawBoard(mem, p, plain) {
     const under = steered ? level : board, turned = Math.atan(Math.sin(steered)); steered = 0;
-    mem.boardAt.copy(board); if (plain) return; const deck = p.deck ?? 0xefe6cf; if (mem.kit) { own1.board(mem.kit, board, under, turned, deck); return; }
+    mem.boardAt.copy(board); if (plain) return; const deck = p.deck ?? 0xefe6cf; if (mem.kit) { own1.board(mem.kit, board, under, turned, deck, mem.real); return; }
     box(P.deck, board, 0, 0, 0, 0.66, 0.03, 0.23, deck);
     box(P.grip, board, 0, 0.019, 0, 0.65, 0.008, 0.21, 0x20242c);
     for (const sx of [-1, 1]) {
@@ -469,7 +473,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     }
     // head: the eyes on the road, or wherever the fall leaves them
     const limp = mem.fall ? Math.max(0, 1 - (mem.fall.left || 0) * 3) : 0, face = facing + mem.rig.face; look.set(Math.cos(face), -0.12, Math.sin(face)); if (limp) look.lerp(fwd, limp).normalize();
-    Y.subVectors(at[J.HEAD], at[J.CHEST]).normalize().lerp(up, 0.35 * (1 - limp)).normalize(); X.copy(look).addScaledVector(Y, -look.dot(Y)); if (X.lengthSq() < 1e-6) X.set(1, 0, 0); X.normalize(); Z.crossVectors(X, Y);
+    const crown = mem.fall ? null : mem.rig.top, cf = Math.cos(facing), sf = Math.sin(facing); if (crown) Y.set(crown[0] * cf - crown[2] * sf, crown[1], crown[0] * sf + crown[2] * cf); else Y.subVectors(at[J.HEAD], at[J.CHEST]).normalize().lerp(up, 0.35 * (1 - limp)).normalize(); X.copy(look).addScaledVector(Y, -look.dot(Y)); if (X.lengthSq() < 1e-6) X.set(1, 0, 0); X.normalize(); Z.crossVectors(X, Y);
     basis.makeBasis(X, Y, Z); q.setFromRotationMatrix(basis);
     a.copy(at[J.HEAD]).addScaledVector(Y, 0.03 * K).addScaledVector(X, 0.015 * K); local.compose(a, q, scl.set(0.225 * K, 0.26 * K, 0.2 * K)); push(G.head, null, local, SKIN);
     if (kit) { own1.head(kit, a, q, X, Y, K, p.hat ?? 0x1d2b52); own1.top(kit, at, spine, out, fwd, K, hoodie); /* after the head: it uses X, Y and q again */ } else {
@@ -539,7 +543,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
         skidGeo.setDrawRange(0, skidUsed * 6); skidNew = 0;
       }
       for (const x of meshes) {
-        x.count = x.userData.n; x.visible = x.count > 0;
+        x.count = x.userData.n; x.visible = x.count > 0; const u = x.userData.under; if (u) { u.count = x.count; u.visible = x.visible; }
         for (const at of [x.instanceMatrix, x.instanceColor]) { // send only the used part of each buffer
           at.clearUpdateRanges(); at.addUpdateRange(0, x.count * at.itemSize); at.needsUpdate = x.count > 0;
         }
@@ -565,7 +569,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       memory.clear(); tracks.clear(); playing.clear();
       skidUsed = skidNew = skidNext = 0; skidGeo.setDrawRange(0, 0);
       for (const o of pool) o.t = o.life;
-      for (const x of meshes) { x.userData.n = 0; x.count = 0; x.visible = false; }
+      for (const x of meshes) { x.userData.n = 0; x.count = 0; x.visible = false; if (x.userData.under) x.userData.under.visible = false; }
     },
     dispose() {
       scene.remove(group); tracks.clear(); for (const x of meshes) x.dispose(); for (const x of owned) x.dispose(); cars1.dispose(); memory.clear();

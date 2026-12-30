@@ -4,11 +4,11 @@
 import { J } from './rig.js';
 
 /* boards. along: from tail to nose, [x, half the width, height, how far up it tilts is what the heights say]; axle: where the trucks are drawn; wheel: [size, width, how far out]. The feet stand at ±0.26 and
-   grabs take the deck at ±0.43 (GRABS in pose.js), whatever the board, so all are about as long */
+   grabs take the deck at ±0.43 (GRABS in pose.js), whatever the board, so all are about as long. turns: tan of the front and the rear truck's angle on the board the simulation rides for it (PRESETS in skater/hardware.js) */
 export const SHAPES = {
-  plain: { along: [[-0.455, 0.045, 0.046], [-0.435, 0.085, 0.039], [-0.39, 0.112, 0.022], [-0.33, 0.118, 0], [0, 0.12, 0], [0.33, 0.118, 0], [0.39, 0.112, 0.022], [0.435, 0.085, 0.039], [0.455, 0.045, 0.046]], axle: 0.27, wheel: [0.09, 0.05, 0.11] },
-  kick: { along: [[-0.455, 0.05, 0.05], [-0.435, 0.088, 0.042], [-0.39, 0.112, 0.022], [-0.33, 0.115, 0], [-0.2, 0.118, 0], [0.1, 0.124, 0], [0.3, 0.112, 0], [0.4, 0.078, 0.004], [0.45, 0.03, 0.008]], axle: 0.25, wheel: [0.084, 0.055, 0.108] },
-  race: { along: [[-0.44, 0.07, 0.004], [-0.42, 0.094, 0.002], [-0.3, 0.104, 0], [-0.12, 0.1, -0.008], [0.12, 0.1, -0.008], [0.3, 0.106, 0], [0.4, 0.096, 0.004], [0.43, 0.075, 0.008], [0.445, 0.04, 0.012]], axle: 0.225, wheel: [0.088, 0.066, 0.098] },
+  plain: { along: [[-0.455, 0.045, 0.046], [-0.435, 0.085, 0.039], [-0.39, 0.112, 0.022], [-0.33, 0.118, 0], [0, 0.12, 0], [0.33, 0.118, 0], [0.39, 0.112, 0.022], [0.435, 0.085, 0.039], [0.455, 0.045, 0.046]], axle: 0.27, wheel: [0.09, 0.05, 0.11], turns: [1.19, 1.19] },
+  kick: { along: [[-0.455, 0.05, 0.05], [-0.435, 0.088, 0.042], [-0.39, 0.112, 0.022], [-0.33, 0.115, 0], [-0.2, 0.118, 0], [0.1, 0.124, 0], [0.3, 0.112, 0], [0.4, 0.078, 0.004], [0.45, 0.03, 0.008]], axle: 0.25, wheel: [0.084, 0.055, 0.108], turns: [0.97, 0.97] },
+  race: { along: [[-0.44, 0.07, 0.004], [-0.42, 0.094, 0.002], [-0.3, 0.104, 0], [-0.12, 0.1, -0.008], [0.12, 0.1, -0.008], [0.3, 0.106, 0], [0.4, 0.096, 0.004], [0.43, 0.075, 0.008], [0.445, 0.04, 0.012]], axle: 0.225, wheel: [0.088, 0.066, 0.098], turns: [1.43, 0.36] },
 };
 const GRIP = 0x20242c, CORE = 0x5b6472, EYES = 0x1a1512, SHADES = 0x0c0e12, VISOR = 0x10141c, THICK = 0.026;
 
@@ -74,15 +74,15 @@ export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, loc
       if (!M.deck.own) { M.deck.own = inst(own(new THREE.BufferGeometry())); M.grip.own = inst(own(new THREE.BufferGeometry())); } const key = `${k} ${long}`; if (key === mine) return; mine = key;
       const l = stretched(SHAPES[k].along, long); for (const [m, gap] of [[M.deck.own, 0], [M.grip.own, 0.05]]) { m.geometry.dispose(); m.geometry.copy(deckOf(THREE, l, gap)); }
     },
-    /** board: the deck. under: the same, level: what the wheels hang from. turned: how far the axles steer. */
-    board(kit, board, under, turned, deck) {
+    /** board: the deck. under: the same, level: what the wheels hang from. turned: how far an axle steers whose truck stands at 45 degrees. real: on the simulated board, where each steers by its own angle. */
+    board(kit, board, under, turned, deck, real = false) {
       if (!M) make(); const k = SHAPES[kit.board] ? kit.board : 'plain', B = SHAPES[k], W = kit.built, [size, wide] = W ? W.wheel : B.wheel, L = B.along;
       /* one from the workshop is as long and wide as he made it, though never so short that his hands miss it in a grab */
       const d = W ? 'own' : k, wz = W ? W.wide / 2 / Math.max(...L.map((q) => q[1])) : 1;
       if (W) this.cut(k, Math.min(1.07, Math.max(0.86, W.long)));
       push(M.deck[d], board, local.compose(a.set(0, 0, 0), flat, s.set(1, 1, wz)), deck); local.compose(a.set(0, 0.006, 0), flat, s.set(0.985, 1, 0.94 * wz)); push(M.grip[d], board, local, GRIP);
       for (const sx of [-1, 1]) {
-        const T = W && (sx > 0 ? W.front : W.rear), x = sx * (T ? T.x : B.axle), out = T ? T.half : B.wheel[2], turns = T ? turned * T.steer : turned, yaw = -sx * turns, sn = Math.sin(turns) * sx;
+        const T = W && (sx > 0 ? W.front : W.rear), x = sx * (T ? T.x : B.axle), out = T ? T.half : B.wheel[2], turns = Math.atan(Math.tan(turned) * (T ? T.steer : real ? B.turns[sx > 0 ? 0 : 1] : 1)), yaw = -sx * turns, sn = Math.sin(turns) * sx;
         box(M.box, board, x, -0.02, 0, 0.1, 0.014, 0.06, kit.trucks); box(M.box, under, x - 0.012 * sx, -0.036, 0, 0.045, 0.03, 0.04, kit.trucks); box(M.box, under, x, -0.052, 0, 0.03, 0.026, out * 2 - wide, kit.trucks, 0, yaw);
         for (const sz of [-1, 1]) { const z = sz * out; box(M.wheel, under, x - sz * sn * out, -0.1 + size / 2, z, size, size, wide, kit.wheels, 0, yaw); box(M.wheel, under, x - sz * sn * out, -0.1 + size / 2, z, size * 0.46, size * 0.46, wide + 0.006, CORE, 0, yaw); }
       }

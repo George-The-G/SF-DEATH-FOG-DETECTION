@@ -1,0 +1,52 @@
+/** The board is drawn leaning as the simulation leans it: straight, in a slide, in switch, on a ready-made and an own board. Needs three.js (THREE_PATH or node_modules), skipped without it. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mount } from '../../site/v3/game/open/rides.js';
+import { dress } from '../../site/v3/game/skater/player2.js';
+import { gearOf, wearOf, builtOf } from '../../site/v3/game/open/gear.js';
+import { freshBuild } from '../../site/v3/game/skater/workshop.js';
+import { newThumb } from '../../site/v3/game/ui/hand.js';
+import { createEntities } from '../../site/v3/game/render/entities.js';
+
+let THREE = null;
+for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) { try { THREE = await import(p); break; } catch { /* not installed */ } }
+const skip = THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)', DEG = 180 / Math.PI, across = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+
+/** Draws him every tick and reads the picture: how far the deck leans to the right of its nose, and how far the front and the rear wheels turn to the right, in degrees. */
+function picture(kit) {
+  const ents = createEntities({ THREE, scene: new THREE.Scene(), groundAt: () => 0 }), m = new THREE.Matrix4(), size = new THREE.Vector3();
+  return (b) => {
+    const p = dress(Object.assign({}, b.s, { id: 1, kit })); ents.begin(); ents.skater(p); ents.end(1 / 60);
+    let deck = null; const wheels = [];
+    for (const q of ents.group.children) if (q.isInstancedMesh && !q.material.transparent) for (let i = 0; i < q.count; i++) {
+      q.getMatrixAt(i, m); q.geometry.computeBoundingBox(); q.geometry.boundingBox.getSize(size); const e = m.elements, l = [0, 4, 8].map((c, a) => Math.hypot(e[c], e[c + 1], e[c + 2]) * size.getComponent(a));
+      if (l[0] > 0.75 && l[2] > 0.2 && l[2] < 0.6 * l[0] && l[1] < 0.4 * l[0]) deck = [...e];
+      if (Math.abs(l[0] - l[1]) < 1e-3 && l[0] > 0.06 && l[0] < 0.2 && l[2] > 0.03 && l[2] < 0.12 && e[13] < 0.2) wheels.push([...e]);
+    }
+    assert.equal(wheels.length, 4); const nose = Math.atan2(deck[2], deck[0]), ahead = (w) => (w[12] - deck[12]) * deck[0] + (w[14] - deck[14]) * deck[2], turn = (front) => { const w = wheels.filter((o) => ahead(o) > 0 === front); return w.reduce((n, o) => n + across(Math.atan2(o[2], o[0]), nose), 0) / w.length * DEG; };
+    const up = (e) => new THREE.Vector3(e[4], e[5], e[6]).normalize(), road = up(wheels[0]), side = new THREE.Vector3(deck[0], deck[1], deck[2]).normalize().cross(road).normalize(); // on a hill the road under a board turned sideways leans too: the deck counts against its own wheels
+    return { lean: Math.asin(up(deck).dot(side)) * DEG, front: turn(true), rear: turn(false), flat: Math.max(...wheels.map((w) => up(w).angleTo(road))) * DEG };
+  };
+}
+const own = { build: freshBuild('single'), lb: 180 }, kit = (board, built) => ({ ...wearOf(gearOf({})).kit, board, ...(built ? { built } : {}) });
+const BOARDS = { cruiser: [{ preset: 'cruiser' }, kit('plain')], freeride: [{ preset: 'freeride' }, kit('kick')], race: [{ preset: 'ryan_zm1' }, kit('race')], own: [own, kit('kick', builtOf(own.build, own.lb))] };
+
+function follow(name, b, draw, n, input) {
+  let most = 0, wide = 0;
+  for (let k = 0; k < n; k++) {
+    b.step(input(k, b), {}, () => {}); const o = draw(b), bs = b.sim.s, say = `${name}, tick ${k}: ${JSON.stringify(o)}, simulation ${(bs.tilt * DEG).toFixed(2)}`; most = Math.max(most, Math.abs(bs.tilt * DEG)); wide = Math.max(wide, Math.abs(bs.slide * DEG));
+    // the deck is drawn stiff, at the mean of its two ends; twisted under the feet each axle steers by up to 2 degrees more or less than that
+    assert.ok(Math.abs(o.lean - bs.tilt * DEG) < 0.1, say); assert.ok(o.flat < 0.1, `the wheels stay on the road. ${say}`);
+    assert.ok(Math.abs(o.front - bs.deltaF * DEG) < 2 && Math.abs(o.rear - bs.deltaR * DEG) < 2, `wheels ${(bs.deltaF * DEG).toFixed(2)} ${(bs.deltaR * DEG).toFixed(2)}. ${say}`);
+  }
+  return { most, wide };
+}
+const weave = (k) => ({ steer: Math.round(90 * Math.sin(k / 17)), thr: 0, btn: 0 });
+
+for (const [name, [setup, k]] of Object.entries(BOARDS)) test(`${name}: deck and wheels are drawn as the simulation has them`, { skip }, () => {
+  assert.ok(follow(`${name}, carving`, mount(setup, 0.03, 4), picture(k), 150, weave).most > 4);
+  const b = mount(setup, 0.03, 8); b.sim.s.psi += Math.PI; b.sim.s.fakie = true; follow(`${name}, switch`, b, picture(k), 150, weave); assert.ok(b.sim.s.fakie);
+  const th = newThumb(); th.stance = 1; th.size(390, 844, 590, 1); th.down(1, 195, 690, 0);
+  const slid = follow(`${name}, slide`, mount(setup, 0.06, 14), picture(k), 130, (i, c) => { const t = (i + 1) * 1000 / 60, f = Math.min(1, Math.max(0, (t - 400) / 90)), out = t < 1500 ? f : f * Math.max(0, 1 - (t - 1500) / 200); th.feel(false, c.s.on); th.move(1, 195 + 105 * out - 20 * Math.min(1, t / 200) * (1 - f), 690, t); const o = th.read(t); return { steer: o.steer, thr: o.thr, btn: o.btn, intent: th.intent(t, c.sim.s.speed) }; });
+  assert.ok(slid.wide > 40 && slid.most > 8, JSON.stringify(slid));
+});

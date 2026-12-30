@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { preprocess, parse } from '../../site/v3/gpu/glsl.js';
 import { toWGSL, LOWEST } from '../../site/v3/gpu/wgsl.js';
 import { toGLSL } from '../../site/v3/gpu/fallback.js';
-import { createRoom, createPools } from '../../site/v3/gpu/pool.js';
+import { createRoom, createPools, keepShared } from '../../site/v3/gpu/pool.js';
 import { GPU, createRenderer } from '../../site/v3/gpu/index.js';
 import { CHUNKS, LIB } from '../../site/v3/gpu/chunks.js';
 
@@ -70,4 +70,10 @@ test('a level that loses the graphics chip starts again twice and says so, and t
     let gone = 0; visit({ unseen: () => true, gone: () => gone++ }); assert.deepEqual([gone, loads], [1, 3]); // it only waited under the map
     fake.localStorage.getItem = () => { throw new Error('blocked'); }; assert.match(visit().words, /keeps losing/); assert.equal(loads, 3);
   } finally { for (const k in had) if (had[k]) Object.defineProperty(kept, k, had[k]); else delete kept[k]; }
+});
+test('numbers that shapes share stay on the graphics card when one of the shapes goes', () => {
+  const gone = [], renderer = { _geometries: { attributes: { delete: (a) => gone.push(a.name) } }, backend: { getBufferAttribute: (a) => a } }; keepShared(renderer);
+  const corners = { name: 'corners' }, places = { name: 'places', isInstancedBufferAttribute: true }, tint = { name: 'tint', isInstancedBufferAttribute: true }, thing = (object, attributes) => ({ object, geometry: { attributes }, getAttributes: () => [corners, places, tint] });
+  renderer._geometries.deleteNodeAttributes(thing({ gpuKind: {} }, {})); assert.deepEqual(gone, []); // drawn together: all of it belongs to others too
+  renderer._geometries.deleteNodeAttributes(thing({}, { tint })); assert.deepEqual(gone, ['places']); // its corners were taken off before it went, so they are somebody else's
 });

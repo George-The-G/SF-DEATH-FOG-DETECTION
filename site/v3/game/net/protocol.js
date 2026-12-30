@@ -3,7 +3,7 @@
 import { NET } from '../core/const.js';
 import { MIND, NO_MIND } from '../core/inputlog.js';
 
-export const PROTO = 7;
+export const PROTO = 8;
 export const FRAME = Object.freeze({ POSES: 1, SNAPSHOT: 2, RUN: 3 }); // first byte of a binary message; one without it, POSE_BYTES or BODY_BYTES long, is one pose
 export const POSE_BYTES = 24, POSE_EVERY = 6;       // a device sends its pose every 6th tick
 export const FIGURE = 78, FINE = 2000, BODY_BYTES = POSE_BYTES + 4 + 2 * FIGURE; // the new skater sends what his drawing needs too: body.figure (MORE numbers, skater/player.js) in steps of 1 / FINE
@@ -45,12 +45,12 @@ export function packPose(d, o, tick, s, kind = 'skater') {
 }
 /// The same with the whole body of the new skater behind it, for a state with `figure`: BODY_BYTES long.
 export function packBody(d, o, tick, s, kind) {
-  packPose(d, o, tick, s, kind); o += POSE_BYTES; d.setUint8(o, (s.fakie ? 1 : 0) | (s.stance < 0 ? 2 : 0) | (s.move === 'walk' ? 4 : 0));
+  packPose(d, o, tick, s, kind); o += POSE_BYTES; d.setUint8(o, (s.fakie ? 1 : 0) | (s.stance < 0 ? 2 : 0) | (s.move === 'walk' ? 4 : 0) | (s.warp ? 8 : 0)); // warp: outside of time (open/rewind.js)
   d.setInt8(o + 1, Math.round(clamp(s.low || 0, -1.5, 1.5) * 80)); d.setUint8(o + 2, Math.round(clamp(s.light || 0, 0, 1) * 255)); d.setInt8(o + 3, Math.round(clamp(s.slideV || 0, -12, 12) * 10));
   for (let i = 0; i < FIGURE; i++) d.setInt16(o + 4 + 2 * i, Math.round(clamp(s.figure[i], -16, 16) * FINE), true);
 }
 function unpackBody(d, o, p) {
-  const a = d.getUint8(o); p.fakie = (a & 1) > 0; p.stance = a & 2 ? -1 : 1; p.move = a & 4 ? 'walk' : undefined; p.low = d.getInt8(o + 1) / 80; p.light = d.getUint8(o + 2) / 255; p.slideV = d.getInt8(o + 3) / 10;
+  const a = d.getUint8(o); p.fakie = (a & 1) > 0; p.stance = a & 2 ? -1 : 1; p.move = a & 4 ? 'walk' : undefined; p.warp = (a & 8) > 0; p.low = d.getInt8(o + 1) / 80; p.light = d.getUint8(o + 2) / 255; p.slideV = d.getInt8(o + 3) / 10;
   const f = p.figure ||= new Float32Array(FIGURE); for (let i = 0; i < FIGURE; i++) f[i] = d.getInt16(o + 4 + 2 * i, true) / FINE; p.slide = turn(p.yaw - p.h - (p.fakie ? PI : 0)); return p;
 }
 /// Is this how long a pose may be?

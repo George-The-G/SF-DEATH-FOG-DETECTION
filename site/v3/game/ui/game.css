@@ -256,6 +256,7 @@ body:has(.df-clip.cams:not([hidden])) .df-lesson { visibility: hidden; }
 .df-clip-cam { display: grid; grid-template-columns: 1fr; column-gap: 28px; }
 .df-clip-pick { display: flex; align-items: center; gap: 8px; min-height: 48px; }
 .df-clip-pick span { flex: 1; font-size: var(--ui-t3); font-weight: 600; }
+.df-clip[data-state="making"] .df-clip-tries { visibility: hidden; }
 .df-clip-pick button { min-width: 76px; min-height: var(--ui-tap); padding: 0 12px; border: 0; border-radius: var(--ui-round); background: none; box-shadow: var(--ui-ring); color: inherit; font: inherit; font-weight: 600; text-shadow: inherit; cursor: pointer; }
 .df-clip-pick button[aria-pressed="true"] { background: var(--ui-ink); color: rgb(var(--ui-deep)); text-shadow: none; }
 .df-clip-cam .df-wheels { display: grid; grid-template-columns: 76px 46px 1fr 34px 50px; gap: 8px; }
@@ -510,3 +511,22 @@ body:has(.df-say.warn:not([hidden])) .df-hud :is(.df-goal, .df-cue, .df-trick) {
 /* ---------- a controller in the hand (ui/pad.js): nothing to touch, and what its buttons do in a menu. A touch on the screen brings the touch controls back */
 body[data-df-pad="on"] .df-touch { display: none !important; }
 body[data-df-pad="on"] .df-menu::after { content: 'A  Select      B  Back'; white-space: pre; position: fixed; right: max(var(--ui-edge), env(safe-area-inset-right, 0px)); bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 32px); color: var(--ui-soft); font-size: var(--ui-t2); pointer-events: none; }
+
+/* ---------- back in time (ui/rewind.js): the button beside Pause, and the few words while one chooses. The timeline itself is out in the world */
+.df-rewind { position: fixed; z-index: 13; top: calc(env(safe-area-inset-top, 0px) + 8px); right: calc(max(6px, env(safe-area-inset-right, 0px)) + 48px); width: var(--ui-tap); height: var(--ui-tap); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ui-ink); cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.df-rewind[hidden], .df-time-back[hidden] { display: none; }
+.df-rewind:disabled { opacity: .35; }
+.df-rewind:active { background: rgba(255, 255, 255, .4); }
+.df-rewind svg { width: 27px; height: 27px; margin: auto; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 2px rgba(var(--ui-deep), .8)); }
+.df-time-back { position: fixed; inset: 0; z-index: 28; touch-action: none; cursor: grab; outline: 0; font: 500 16px/1.3 var(--ui-font); font-variant-numeric: tabular-nums; color: var(--ui-ink); text-shadow: var(--ui-halo); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.df-time-back:active { cursor: grabbing; }
+.df-back-low { position: absolute; left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); right: max(var(--ui-edge), env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); max-width: 420px; margin: 0 auto; text-align: center; pointer-events: none; }
+.df-back-low output { display: inline-block; padding: 0 2px 4px; font-size: var(--ui-t6, 34px); line-height: 1.1; font-weight: 600; border-bottom: 3px solid var(--at, var(--ui-ink)); }
+.df-back-low p { margin: 8px 0 0; min-height: 21px; font-size: var(--ui-t3); }
+.df-back-acts { display: flex; gap: 10px; margin-top: 10px; pointer-events: auto; }
+.df-back-acts .df-btn { flex: 1; min-height: 52px; color: var(--ui-ink); text-shadow: inherit; }
+.df-back-acts .df-btn.primary { flex: 1.8; color: rgb(var(--ui-deep)); text-shadow: none; }
+.df-back-acts .df-btn:disabled { opacity: .45; }
+@media (max-height: 460px) { .df-back-low { display: grid; grid-template-columns: 150px 1fr; align-items: center; max-width: 620px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); } .df-back-low p { grid-row: 1; grid-column: 2; margin: 0; } .df-back-low output { grid-row: 2; justify-self: start; font-size: var(--ui-t5, 26px); } .df-back-acts { grid-row: 2; margin-top: 4px; } } /* sideways: all in one row, clear of you */
+body[data-df-back] :is(.df-say, .df-hud, .df-touch, .df-ask, .df-way, .df-turn, .df-lesson, .df-toast, .df-mates, .cl-back) { visibility: hidden; }
+body:has(:is(.df-menu, .df-clip):not([hidden])) .df-rewind { visibility: hidden; }
