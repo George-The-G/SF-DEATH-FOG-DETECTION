@@ -33,6 +33,11 @@ test('a junction the player stood in is given back when they leave', () => {
   c.net.send(NET.OCCUPY, { node: 5 }); g.step(IDLE); c.leave(); c.net.onOrdered((e) => sent.push(e.type)); c.clock.run(c.tick + 60); // a mode's listeners go when it ends
   assert.deepEqual(sent, [NET.OCCUPY, NET.VACATE]);
 });
+test('so is one they went back in time into', () => {
+  const c = make(), g = c.start({ mode: freeskate, route: levels[0].route }), go = (n) => { for (; n > 0; n--) g.step(IDLE); }, who = () => c.parts.traffic.junctions.people().filter((q) => q.who < 1e6).length;
+  c.net.send(NET.OCCUPY, { node: 5 }); go(40); assert.equal(who(), 1); const then = g.save(); c.net.send(NET.VACATE, { node: 5 }); go(40); assert.equal(who(), 0);
+  g.load(then); assert.equal(who(), 1); c.leave(); c.clock.run(c.tick + 60); assert.equal(who(), 0);
+});
 test('from above the city moves at real speed, and a hidden tab is not caught up on', () => {
   const c = make(); for (let i = 0; i < 100; i++) { c.advance(1 / 50); assert.ok(c.alpha >= 0 && c.alpha <= 1); }
   assert.ok(Math.abs(c.tick - 120) <= 1); const t = c.tick; c.advance(600); assert.ok(c.tick - t <= 16);

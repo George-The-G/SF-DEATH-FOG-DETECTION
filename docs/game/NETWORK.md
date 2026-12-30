@@ -59,6 +59,7 @@ JSON text, except poses, snapshots and finished runs.
 - Player numbers start at 1 and are not reused in a session. The token gives a returning device its number back.
 - A session opens with the first player and is forgotten a minute after the last one leaves. A device that comes back later gets a new session and starts its mode again.
 - Remote players are drawn at least 150 ms behind, more when their poses need longer to arrive.
+- Somebody who goes back in time ([REWIND.md](REWIND.md)) stands still and then flies back: bit 8 of the pose's flags says so. Others draw them glowing, and neither carry them on past their last pose nor jump to the new place. Such a run is not confirmed.
 - Pausing does not stop the city. After 3 s without a pose the relay takes a player out of every junction (`VACATE` with `away: 1`) and others stop drawing them. The device claims its junction again when it returns.
 
 ## Levels
