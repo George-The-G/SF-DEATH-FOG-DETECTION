@@ -1,5 +1,5 @@
 /* Low fog on the road that moves: it opens in front of a rider, curls in behind them, and cars and other skaters push it aside. Only with gpu=1, because the graphics chip works out the moving air itself
-   (compute shaders, which WebGL does not have). `air=0` in the address leaves it out, `air=1` shows it in any weather.
+   (compute shaders, which WebGL does not have). Only with `air=1` in the address: George liked the effect and saw no use for it on the road (2026-12-30).
    A box of small cells goes along with the rider. It lies on the ground and follows its slopes. Every picture: the air carries itself and the fog along, is pushed by who moves through it, and is
    made to flow around instead of piling up (pressure); then each cell gets its light. The fog is drawn as curtains across the view, one behind the other, each standing on the road. */
 const NX = 128, NY = 12, NZ = 128, CELL = 0.45, RISE = 0.2; // cells, and their size along the ground and upwards (m)

@@ -10,7 +10,7 @@ Last verified: 2026-12-30
 | nothing | three.js 0.160's WebGL renderer, as always. Of this folder only `index.js` is loaded |
 | `gpu=1` | three.js 0.187's WebGPU renderer; on a browser without WebGPU it falls back to WebGL 2 by itself |
 | `gpu=webgl` | that fallback, on any browser |
-| `gpu=1&air=1`, `gpu=1&air=0` | WebGPU with the moving road fog in any weather, or never |
+| `gpu=1&air=1` | WebGPU with the moving road fog, a trial that is off otherwise |
 | `gpu=1&pool=0` | WebGPU with one draw for each object, to see what sharing buffers saves |
 
 Works on the map, on the street and on level pages. The clouds and San Francisco's street fog are the game's own (`fog2.js`, `skydeck.js`, `clouds/`), translated like the rest; there is no second set of them. Not tried: buses, online play, the overworld, story and animation pages.
@@ -57,7 +57,7 @@ Fourth run (`ways=parts`, 2026-12-30, ms in a row, WebGPU / today): as it is 4.7
 - Targets marked `once` (`aaRT` in `app.js`) do not store their 4 samples of colour and depth after a picture: 32 bytes a pixel that nobody reads. three.js stores them by default. Never mark a target that is drawn into twice without clearing, or whose depth is read. On the phone it saved nothing in a row (5.44 against 5.4 ms); `samples stored` in `ways=cost` is the old way, and is drawn without clouds: they draw the scene into a target of their own.
 
 ## Moving road fog (`air.js`, WebGPU only, a trial)
-- Low fog that opens in front of a rider, curls in behind, and is pushed by cars and other skaters. It shows where the weather has fog on the street (`LOW` to `FULL`), and then takes the place of the drifting wisps of `fx.js`.
+- Low fog that opens in front of a rider, curls in behind, and is pushed by cars and other skaters. Off unless `air=1` asks for it, then in any weather: George liked the effect but saw no use for it on the road (2026-12-30). It takes the place of the drifting wisps of `fx.js`; `LOW` to `FULL` would tie it to the weather's fog.
 - A box of 128 x 12 x 128 cells (58 x 2.4 x 58 m) goes along with the player and follows the ground. Its cells are reused around the edges, so nothing is copied when it moves. Each picture runs compute shaders written in WGSL: the air carries itself and the fog, is pushed by up to 16 movers (everybody `entities` draws), then `ROUNDS` rounds of pressure, then light (shade from the fog above, headlights and tail lights at night).
 - It is drawn as 26 curtains across the view that stand on the ground, each for the air up to the next one. So it needs no depth picture, and buildings and people cover it as they cover anything else.
 - Fog runs off steep ground. Walls and buildings do not hold the air back. The speed blur is laid over it, so at high speed the fog near the camera turns into streaks.

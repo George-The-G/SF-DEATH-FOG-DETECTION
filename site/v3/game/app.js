@@ -180,7 +180,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const fx = own(F.createFx({ THREE, scene, camera, renderer, quality }));
   if (Number.isFinite(trackFog) && fx.setFog) fx.setFog(trackFog);
   const entities = own(F.createEntities({ THREE, scene, groundAt, morePoses: !!setup.poses })), gateView = own(createGateView({ THREE, scene, groundAt })), trips = trackDir && setup.aloft && !hostCamera ? createTrips({ THREE, camera, heightAt: (x, z) => groundAt(x, z) * VIEW_EX }) : null, cam = (trips ? trips.wrap(F.createChaseCamera) : F.createChaseCamera)({ THREE, camera, groundAt, roofAt, bendAt: setup.fastCam ? createBend(world) : null });
-  let roadAir = null; if (renderer.gpu?.name === 'webgpu' && !/[?&]air=0(&|$)/.test(location.search)) try { roadAir = own((await import('../gpu/air.js')).createAir({ THREE, renderer, scene, camera, groundAt, drawY, up: VIEW_EX, always: /[?&]air=1(&|$)/.test(location.search) })); roadAir.watch(entities); } catch (e) { console.warn('moving fog left out:', e); } // gpu=1: low fog that people and cars push around
+  let roadAir = null; if (renderer.gpu?.name === 'webgpu' && /[?&]air=1(&|$)/.test(location.search)) try { roadAir = own((await import('../gpu/air.js')).createAir({ THREE, renderer, scene, camera, groundAt, drawY, up: VIEW_EX, always: true })); roadAir.watch(entities); } catch (e) { console.warn('moving fog left out:', e); } // gpu=1&air=1: low fog that people and cars push around, a trial
   await Promise.all([sky, city, roads, fx, entities].map((p) => p.ready));
   /* the weather and the hour the player chose for a level (open/outlook.js) */
   const madeUp = trackDir && setup.outlook ? await optional(import('../clouds/madeup.js')) : null;
