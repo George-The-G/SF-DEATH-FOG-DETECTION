@@ -73,10 +73,10 @@ export function slide(setup, q) {
   const ok = on >= 0 && n > 20; return { slid: ok ? 100 : 0, startMs: ok ? on : NaN, peakDeg: ok ? peak : NaN, holdDeg: ok ? sum / n : NaN, slowG: ok ? (v0 - v1) / ((t1 - t0) / 1000) / 9.81 : NaN, backMs: ok ? (Number.isNaN(back) ? 3900 : back) : NaN, lostPct: lost > 45 ? 100 : 0 };
 }
 function slides(setup) { const all = SWIPES.map((q) => slide(setup, q)), o = {}; for (const k in all[0]) o[k] = all.map((q) => q[k]); return o; }
-/** A tiny nudge at speed, standing still on the board. What is left of the swing after three seconds, as a share of the first quarter second: over 100 % it grows. wobbleMph: from which speed it grows, tried upward from 30 in steps of 10 and then halved twice; 100 when it doesn't below that. */
+/** A tiny nudge at speed, standing still on the board, the speed held as a hill does. What is left of the swing after three seconds, as a share of the first quarter second: over 100 % it grows. wobbleMph: from which speed it grows, tried upward from 30 in steps of 10 and then halved twice; 100 when it doesn't below that. */
 function nudged(setup, mph) {
   const b = mount(setup, 0, mph / MPH), bs = b.sim.s; for (let k = 0; k < 40; k++) keys(b, 0, 0.5);
-  bs.phiFV += 0.6; bs.phiRV += 0.6; bs.r += 0.15; let early = 0, late = 0; for (let k = 0; k < 240; k++) { keys(b, 0, 0.5); const r = Math.abs(bs.r); if (k < 15) early = Math.max(early, r); if (k >= 180) late = Math.max(late, r); } return 100 * late / early;
+  bs.phiFV += 0.6; bs.phiRV += 0.6; bs.r += 0.15; let early = 0, late = 0; const v = bs.speed; for (let k = 0; k < 240; k++) { keys(b, 0, 0.5); const q = v / Math.max(0.1, bs.speed); bs.vx *= q; bs.vz *= q; /* a swing brakes: rolling free it would slow below the speed it starts at and look calm */ const r = Math.abs(bs.r); if (k < 15) early = Math.max(early, r); if (k >= 180) late = Math.max(late, r); } return 100 * late / early;
 }
 function wobble(setup) {
   let hi = 30; while (hi < 100 && nudged(setup, hi) <= 100) hi += 10; if (hi < 100) for (let lo = hi - 10, i = 0; i < 2; i++) { const m = (lo + hi) / 2; if (nudged(setup, m) > 100) hi = m; else lo = m; } return { wobble45Pct: nudged(setup, 45), wobbleMph: hi };
