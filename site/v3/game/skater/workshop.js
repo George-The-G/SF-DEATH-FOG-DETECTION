@@ -75,7 +75,7 @@ export const lipped = (w) => ({ width: Math.min(75, Math.round(w.patch + 1.4 * R
 export const HIGH = { standard: 14, tall: 17 }; // mm, bushings as they are sold
 /** Only the short ones run on bearings: what a truck of this kingpin to cup length (mm) carries for that. */
 const ballOf = (kpb) => (kpb < 35 ? { pivot: 'ball', guide: 'ball' } : {});
-/** The pivot of a truck whose kingpin stands `to` mm from the mouth of its cup, along the pivot line: the tip reaches 12.5 mm in on cast trucks, 8.5 on the short precision ones (Riot's measurements, tools/gear-lab/TRUCK.md). The short ones run on bearings: `pivot` and `guide` 'ball' tell the truck model there so; no ride knows it yet. */
+/** The pivot of a truck whose kingpin stands `to` mm from the mouth of its cup, along the pivot line: the tip reaches 12.5 mm in on cast trucks, 8.5 on the short precision ones (Riot's measurements, tools/gear-lab/TRUCK.md). The short ones run on bearings: `pivot` and `guide` 'ball' tell the truck model there so. The ride takes such a pivot as the usual one, which already counts as a bearing (bench_trucks.js). */
 const cupOf = (to) => { const deep = to < 35 ? 8.5 : 12.5; return { piv: Math.round((to + deep) * 2) / 2, cupDepth: deep, cupDia: 17.8 }; };
 /** A ready-made board (PRESETS) taken apart. */
 export function buildOf(spec, shape) {

@@ -38,7 +38,7 @@ export const EFFECTS = {
   'measure.seat': 'A cup holds the deck up a little more: 7° of lean in a slow turn instead of 7.5°. Chamfer and flat ride alike.',
   'stack.nut': 'Tighter leans less: in a slow turn 8.2° finger tight, 6.8° after 1¼ turns.',
   'stack.tall': 'Tall leans more: in a slow turn 8.2° instead of 7.3°.',
-  'bushing.duro': '16A harder leans less, a slow turn going from 2.0 to 3.1 m. A double kick wobbles a little later then.',
+  'bushing.duro': '16A harder leans less, a slow turn going from 2.0 to 3.1 m.',
   'bushing.shape': 'In a slow turn: cone 2.1 m, fat cone 2.4, barrel and stepped 2.5, chubby 2.9.',
   'bushing.dia': 'Wider leans less: a slow turn is 2.1 m at 22 mm and 3.0 m at 26.5 mm.',
   'bushing.reb': 'Livelier shimmies 16 % more on bad pavement, from 35 to 85 %. On smooth roads it is too little to feel.',

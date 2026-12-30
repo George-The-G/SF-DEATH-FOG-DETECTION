@@ -92,6 +92,7 @@ Rough road, wheels, trucks, bushings, deck and weights in one ride (2026-12-30),
 - **Light swipes** (192, 56 to 68 px, 18 to 49 mph) begin a slide as before: 97, 98 before. Without a kick 29 of 64, 28 before.
 - **Shimmy on bad pavement** is 4 % more without a kick, 8 on the single kick, 13 on the double. Longest wheelbase and heaviest rider shake most: 17 to 26 in gives 5.8 to 11.4 deg/s, 140 to 260 lb 8.2 to 12.6. What the other settings change of it, in percent, stayed about the same.
 - **The double kick** wobbles sooner, most with the front foot back (4 in: from 73 mph, was 80).
+- **Got worse:** a light rider (140 lb) riding switch on the no kick board loses his balance for 0.2 s in about 6 % of hard slides, 2.4 % before (500 slides, two seeds; found in the review of PR 472). It comes from the truck table; at 200 and 350 lb nothing clear changes.
 - **Added weights** need nothing more against rough road. The 15 % less shaking of `tools/gear-lab/MASS.md` is for a stutter above about 60 Hz; the short bumps here come at 22 to 58 Hz at 22 mph, where a heavier board moves the same.
 
 ### Rough road and wheel shape
