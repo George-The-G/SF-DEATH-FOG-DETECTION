@@ -1,19 +1,27 @@
 # The WebGPU port (`site/v3/gpu/`)
 
 Purpose: how the game draws with WebGPU, how to switch it on, how its pictures are checked.
-Status: off for everyone; on only with `gpu=1` in the address. George decides when players get it.
+Status: beta's default since 2026-12-30 (George's decision, for the effects it allows, not for speed); the normal page draws as always, and gets it only with his own yes.
 Last verified: 2026-12-30
 
 ## Switch
 | Address | Draws with |
 |---|---|
-| nothing | three.js 0.160's WebGL renderer, as always. Of this folder only `index.js` is loaded |
+| nothing, normal page | three.js 0.160's WebGL renderer, as always. Of this folder only `index.js` is loaded |
+| nothing, beta | WebGPU where the browser has it and it starts, otherwise 0.160 (below) |
+| `gpu=0` | 0.160, also on beta: the way back, and the one to compare with |
 | `gpu=1` | three.js 0.187's WebGPU renderer; on a browser without WebGPU it falls back to WebGL 2 by itself |
 | `gpu=webgl` | that fallback, on any browser |
 | `gpu=1&air=1` | WebGPU with the moving road fog, a trial that is off otherwise |
 | `gpu=1&pool=0` | WebGPU with one draw for each object, to see what sharing buffers saves |
 
-Works on the map, on the street and on level pages. The clouds and San Francisco's street fog are the game's own (`fog2.js`, `skydeck.js`, `clouds/`), translated like the rest; there is no second set of them. Not tried: buses, online play, the overworld, story and animation pages.
+Works on the map, on the street and on level pages. The clouds and San Francisco's street fog are the game's own (`fog2.js`, `skydeck.js`, `clouds/`), translated like the rest; there is no second set of them. The Overworld's own map, the story and the animation pages keep 0.160; a level or San Francisco opened from the Overworld runs in a frame with its own three.js.
+
+**The player's choice.** Nobody but the player can see that a picture is wrong or slow. So on beta, where the browser has WebGPU, "Graphics" in the map's Settings and in the pause menu's Settings says New (WebGPU) or Classic (`engine` in `index.js`). Classic is kept as `chosen` in `deathfog.nogpu` until the player changes it back; New also forgets an earlier failure. A `gpu=` in the address wins over it, and goes when the choice is made.
+
+**When WebGPU is not there.** `map.js` decides before any module loads, so the page cannot change its three.js later. If beta chose WebGPU by itself and there is no graphics chip for it, it does not start within 8 s (downloads not counted), the chip is lost for the third time in five minutes, or more than 60 pictures in a row cannot be drawn (`straws()`, on the street, the map and levels), `fallBack()` (`index.js`) notes the time in `deathfog.nogpu` and the page starts again with 0.160, for a week. If the renderer's file could not be downloaded, only this visit gets 0.160 (`gpu=0` in the address). three.js's own WebGL 2 fallback is never taken by itself: on George's iPhone it was slower than 0.160 (6.12 against 5.01 ms). An effect made only for WebGPU asks `renderer.gpu?.name === 'webgpu'` and is left out otherwise; nothing a player needs may depend on it.
+
+The map's benchmark (`bench=`, not `bench=ride`) and the playgrounds (`play=`) keep 0.160, because they read its pictures back. Add `gpu=1` to look at one with WebGPU.
 
 ## How it works
 - `map.js` puts an import map ahead of the page's own, so `three` means `gpu/three.js` (0.187 plus a few old names).
@@ -28,6 +36,10 @@ Page code for 60 pictures at 14th Ave 1647 m, 553 draws (container, no graphics 
 
 ## Checking the pictures
 `node tools/gpu/shots.cjs today /tmp/a` and `... gpu /tmp/b` draw the same places of a level, a run or the map in a container; `tools/gpu/alike.py` compares them. The header of `shots.cjs` has the words. Look at the pictures as well: missing shoes on far skaters were within its limits.
+
+`node tools/gpu/modes.cjs today /tmp/a run,race,bus_line,car` and `... auto /tmp/b ...` play every mode for some seconds, take one picture and print what the console said.
+
+Checked 2026-12-30 in a container, both renderers: hill run, race, group run, crazy bus, bus line, film car, bumper car, free roam, the drive back up, filming a friend; San Francisco from the map to the street; the Overworld's way down; two players online on a relay of its own; one player on the split screen page; a browser without a chip; a chip lost three times. Not tried: a real phone losing its chip, four players on one computer, other cloud kinds than the default.
 
 ## Timing on a phone
 `index.html?beta=1&bench=ride&ways=1` draws 14th Ave 1647 m with today's renderer, WebGPU and the fallback, there and back again, clouds left out in all three, and shows one table. `&at=`, `&runs=` choose another place, `&track=old-san-marcos&route=<route>` a level. See [perf/README.md](../perf/README.md). Container times say nothing about a phone.

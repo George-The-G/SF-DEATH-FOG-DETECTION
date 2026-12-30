@@ -23,7 +23,7 @@ export async function createGPURenderer(W, opt, webgl = false) {
   /// Resolves when the graphics chip has drawn all it was given, for speed tests.
   const gl = renderer.backend.gl, px = new Uint8Array(4), done = () => { if (!gl) return renderer.backend.device.queue.onSubmittedWorkDone(); const at = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, at); };
   /// The graphics chip was taken away. three.js then draws nothing for ever, also when the chip comes back. So the page hears what it hears from WebGL, and nothing of a return: it starts itself again (app.js in San Francisco, lost.js on a level).
-  const gone = renderer.onDeviceLost; let lost = false; renderer.onDeviceLost = (info) => { gone.call(renderer, info); if (lost) return; lost = true; if (info.api === 'WebGPU') opt.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true })); };
+  const gone = renderer.onDeviceLost; let lost = false; renderer.onDeviceLost = (info) => { gone.call(renderer, info); if (lost) return; lost = true; if (info.api === 'WebGPU') opt.canvas.gpuLost = true, opt.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true })); };
   opt.canvas.addEventListener('webglcontextrestored', (e) => e.stopImmediatePropagation());
   renderer.gpu = { ...B, W, done, clock, took, keep: false, pools: pools?.stats, name: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl' };
   return renderer;
@@ -31,6 +31,8 @@ export async function createGPURenderer(W, opt, webgl = false) {
 
 /// What the game asks a WebGLRenderer about its machine. Speed tests ask for the graphics card's own clock and get none.
 function old(renderer) {
-  const native = renderer.backend.gl, most = { MAX_SAMPLES: 4, MAX_TEXTURE_SIZE: 8192, MAX_ARRAY_TEXTURE_LAYERS: 256, MAX_3D_TEXTURE_SIZE: 2048 }, gl = native || { ...Object.fromEntries(Object.keys(most).map((k) => [k, k])), getParameter: (k) => most[k] ?? null, getExtension: () => null, isContextLost: () => false, finish() {}, flush() {}, readPixels() {} };
+  const native = renderer.backend.gl, most = { MAX_SAMPLES: 4, MAX_TEXTURE_SIZE: 8192, MAX_ARRAY_TEXTURE_LAYERS: 256, MAX_3D_TEXTURE_SIZE: 2048 }, gl = native || { ...Object.fromEntries(Object.keys(most).map((k) => [k, k])), getParameter: (k) => (k === 'name' ? chip() : most[k] ?? null), getExtension: (k) => (k === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 'name' } : null), isContextLost: () => false, finish() {}, flush() {}, readPixels() {} };
   if (!native) renderer.getContext = () => gl; const caps = { isWebGL2: true, maxTextureSize: 8192, maxSamples: 4, precision: 'highp', getMaxAnisotropy: () => renderer.getMaxAnisotropy() }; renderer.capabilities = caps; renderer.extensions = { has: () => true, get: () => null };
 }
+/// The name of the graphics chip. WebGPU tells only its family, and the page looks for old phones by name: a small WebGL picture is asked for it and given back.
+let known = null; function chip() { if (known !== null) return known; known = ''; try { const gl = document.createElement('canvas').getContext('webgl'), x = gl.getExtension('WEBGL_debug_renderer_info'); known = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* not told */ } return known; }
