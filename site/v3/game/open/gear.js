@@ -53,7 +53,7 @@ export const TABS = [
     { key: 'strength', name: 'Strength', kind: 'range', from: 0.5, ends: ['Light', 'Strong'], say: () => 'How hard you throw the board into a slide, and from one side to the other' },
     { key: 'skill', name: 'Skill', kind: 'range', from: 0.55, ends: ['New', 'Expert'], say: () => 'How practised you are' },
     { key: 'push', name: 'Top push speed', kind: 'range', from: 0.5, ends: ['10 mph', '30 mph'], only: 'sim2', say: (g) => `Pushing takes you up to ${Math.round(pushMph(g))} mph. Hills take you faster` },
-    { key: 'tension', name: 'Tension', kind: 'range', from: 0.5, ends: ['Loose', 'Locked in'], only: 'sim2', say: () => 'How much your body swings before it settles. You tense and loosen by yourself around it' },
+    { key: 'tension', name: 'Tension', kind: 'range', from: 0.5, ends: ['Loose', 'Locked in'], only: 'sim2', say: () => 'How much your arms and legs swing before they settle; back and neck stay firm. You tense and loosen by yourself around it' },
     { key: 'stance', name: 'Stance', kind: 'pick', old: true, head: 'Feet', say: () => 'Goofy has the right foot in front, regular the left' },
     { key: 'width', name: 'Feet apart', kind: 'range', bolts: true, from: 1, ends: ['Narrow', 'Wide'], say: () => 'How far apart you stand on the deck' },
     { key: 'front', name: 'Front foot', kind: 'range', from: 0.5, ends: ['Forward', 'Across'], say: () => 'Which way it points: along the board or across it' },
@@ -94,9 +94,9 @@ export function builtOf(b, lb) {
 export const setupOf = (g) => ({ preset: g.setup === 'own' ? null : g.setup });
 const pushMph = (g) => 10 + 20 * g.push;
 /** For the ride: numbers on body.s. Strength is a factor, 1 in the middle, and from half to twice that (opt.body in skater/slide.js). */
-export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength, pushTop: pushMph(g) * 0.44704, skill: g.skill, arms: g.arms, damp: 0.4 * 6.25 ** g.tension });
+export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength, pushTop: pushMph(g) * 0.44704, skill: g.skill, arms: g.arms, damp: 0.6 * 4.34 ** g.tension /* 1.25 in the middle; at 1 the controller learned to ride */ });
 /** With others everyone rides the same board (or the ready-made or own one they picked, which is handed in with the run), as strong as the next and in the same clothes, so that the relay can ride a run again: app.js and server/relay/check.mjs set it. */
-export const TOGETHER = Object.freeze({ slick: 0.4, strength: 1, trucks: 0.3, rebound: 0.5, ride: 0, pushTop: rideOf(FRESH).pushTop });
+export const TOGETHER = Object.freeze({ slick: 0.4, strength: 1, trucks: 0.3, rebound: 0.5, ride: 0, pushTop: rideOf(FRESH).pushTop, skill: rideOf(FRESH).skill, arms: rideOf(FRESH).arms, damp: 1.25 }); // damp is written out: a power can differ in its last digit from browser to browser. Everything of rideOf but the stance: what is left out keeps the value from before he went online, and the check refuses his run
 const HW_BY_BOARD = { plain: PRESETS.cruiser, kick: PRESETS.freeride, race: PRESETS.ryan_zm1 };
 /** Map simple Board tab selections & sliders cleanly onto a full physical HardwareSpec for sim2.js (real gear presets supported via g.realPreset). */
 export function hardwareForGear(g, wheelSlick = null) {

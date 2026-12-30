@@ -184,6 +184,9 @@ export const CHEST = { on: 1, hips: 0.75, tall: 0.3, low: 0.1, settle: 3.5, open
     road: share of a sudden bump or dip that his legs, at his style, hand straight on to the rest of him; braced they hand on all of it and hold the board more exactly, loose they fold and the wheels stay evenly loaded; used: how much of the new push of the road he has got used to in a tick [ASSUMED]. */
 export const TENSE = { quick: 0.18, hard: 0.9, most: 1.2, least: 0.45, effort: [140, 70, 50], road: 0.55, used: 0.06 };
 const feel = [1, 1], braced = (t, more) => 1 + t * (t > 0 ? more : 1 - TENSE.least);
+/** What the Tension slider (cfg.damp, 1 as he learned it) does to legs, back and arms: how much of it each takes, loosened and locked. A person hangs loose in the arms first and in the legs next; back and neck keep hold of him. All loosened alike, his limbs swung through each other [ASSUMED] */
+export const LOOSENS = [[0.5, 0.5], [0.3, 1], [0.6, 1]];
+export const styleOn = (limb, damp) => 1 + (damp - 1) * LOOSENS[limb][damp < 1 ? 0 : 1];
 /** How hard joints hold (o[0]) and how they settle (o[1]) at this style and tension. */
 export function braceAt(o, damp, t) { o[0] = braced(t, TENSE.hard); o[1] = damp * braced(t, TENSE.most); return o; }
 
@@ -404,8 +407,8 @@ export function createBiomech(opts = {}) {
     if (CHEST.on) {
       const to = intent.tense;
       s.tenseLegs += (clamp(to ? to[0] : 0, -1, 1) - s.tenseLegs) * TENSE.quick; s.tenseWaist += (clamp(to ? to[1] : 0, -1, 1) - s.tenseWaist) * TENSE.quick; s.tenseArms += (clamp(to ? to[2] : 0, -1, 1) - s.tenseArms) * TENSE.quick;
-      braceAt(feel, 0.5 + 0.5 * cfg.damp, s.tenseLegs); kLegs = feel[0]; cLegs = feel[1]; // his legs carry him, so his style shows half as much in them
-      braceAt(feel, cfg.damp, s.tenseWaist); kWaist = feel[0]; cWaist = feel[1]; braceAt(feel, cfg.damp, s.tenseArms); kArms = feel[0]; cArms = feel[1];
+      braceAt(feel, styleOn(0, cfg.damp), s.tenseLegs); kLegs = feel[0]; cLegs = feel[1]; // his legs carry him, so his style shows half as much in them
+      braceAt(feel, styleOn(1, cfg.damp), s.tenseWaist); kWaist = feel[0]; cWaist = feel[1]; braceAt(feel, styleOn(2, cfg.damp), s.tenseArms); kArms = feel[0]; cArms = feel[1];
     }
     s.roadG = CHEST.on ? s.roadG + (gEff - s.roadG) * TENSE.used : gEff; const gLegs = CHEST.on ? s.roadG + (gEff - s.roadG) * clamp(TENSE.road * kLegs, 0.2, 1) : gEff; // what his legs hold up: a bump comes before he has answered it
     let azCmd = wnV * wnV * kLegs * (hDes - s.hCom) - (2 * 0.88 * wnV) * cLegs * s.hComV;
