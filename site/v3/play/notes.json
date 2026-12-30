@@ -52,6 +52,19 @@
    "decision": "2026-12-25: stays in the playground.",
    "file": "docs/journal/fog/column-haze.md"
   },
+  "column-hills": {
+   "name": "Fog that runs over the hills",
+   "where": "In the clouds playground, not on beta",
+   "date": "2026-12-30",
+   "status": "open",
+   "how": "Low cloud is treated as heavy air on the real ground. It climbs the canyons, pours through the low gaps and dries up behind the crest. It only shows fog the weather has. In San Francisco the wind simulation says where fog is, and this adds what runs out of it.",
+   "good": "From the road, fog slides over the next crest. In San Francisco it pours past both sides of Twin Peaks. It moves with the wind.",
+   "bad": "Seen from above, fog in a canyon can look like one round blob. Power lines in front of it get a jagged edge.",
+   "score": "Not timed on a phone yet. The clouds are drawn on every frame, as with smooth motion.",
+   "looks": "Not judged by George yet. He asked for it on 2026-12-30 (finger wisps over the next crest, also in San Francisco).",
+   "decision": "2026-12-30: George chose to see it in the clouds playground before beta.",
+   "file": "docs/journal/fog/column-hills.md"
+  },
   "column-next": {
    "name": "Beta clouds, improved",
    "where": "On beta from 2026-12-24 to the release after 2026-12-25",

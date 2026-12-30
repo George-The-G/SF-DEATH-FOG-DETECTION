@@ -52,6 +52,14 @@ export const CLOUDS = [
     create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, starts: .25, spread: ctx.isTouch ? 3 : 2 }, soft: true, tech }),
   },
   {
+    id: 'column-hills', name: 'Fog that runs over the hills', density: 1, near: 'weather', // needs ctx.landAt (spill.js); without it the same as column-glide
+    controls: [['Fog on the hills'], ['hillFar', 'How far it runs', 'range', 0.4, 2.5, 0.1, 'How long it lasts on the far side of a crest before the dry air eats it'], ['hillWisp', 'Threads', 'range', 0, 2, 0.1, 'How much thin fog tears into threads along the flow'], ['hillBulge', 'Billows', 'range', 0, 1.6, 0.1, 'How deep the hollows between the billows are'],
+      ['Speed'], SPREAD, ...COLUMN.slice(3)],
+    presets: { phone: { tier: 1, spread: 3, hillFar: 1, hillWisp: 1, hillBulge: 1 }, strong: { tier: 3, spread: 2, hillFar: 1, hillWisp: 1, hillBulge: 1 } },
+    load: () => Promise.all([import('./steady.js'), import('./spill.js')]).then(([m, spill]) => ({ steady: m.steady, spill })),
+    create: (ctx, { steady, spill }) => createFogVol({ ...ctx, params: { ...ctx.params, starts: .25, spread: ctx.isTouch ? 3 : 2 }, soft: true, tech: steady, spill }),
+  },
+  {
     id: 'column-next', name: 'Beta clouds, improved', density: 1, near: 'weather',
     controls: [['Speed'], SPREAD, RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'On, as this technique ran on beta'], ['belly', 'Patches underneath', 'range', 0, 1.5, 0.05, 'How much thick and thin parts show from below'], ['veil', 'High clouds as a thin veil', 'check', null, null, null, 'Streaks along the high wind, thin enough to see the coast through. Off: George prefers the sheet'], ...LIGHT],
     presets: { phone: { tier: 1, close: 1, belly: 1, veil: 0, spread: 3 }, strong: { tier: 3, close: 1, belly: 1, veil: 0, spread: 2 } },

@@ -17,7 +17,7 @@
 import { createFog as createSheets } from './fog.js';
 import { solveWind } from './fogflow.js';
 import { colMax, volumeHeight, usable, createLru, emptyEntry } from './fog3dview.js';
-import { createSkyDeck, skyShader, LAND_HAZE, CITY_A, CITY_B } from './skydeck.js';
+import { createSkyDeck, skyShader, DECK_AT, DECK_U, LAND_HAZE, CITY_A, CITY_B } from './skydeck.js';
 import { parseIndex, buildLine, bracket, strideFor, kindAt, swapIsInvisible, isNewer } from './fogtravel.js';
 
 const PX_REF = 16; // sprite value that maps to full density after the sqrt stretch (same as fog.js)
@@ -472,7 +472,7 @@ export function topAt(series, h, P) {
 
 // @sec: createFogVol controller
 /// Create the volumetric fog controller (march + 3D voxel bake + TAA + occupancy skipping).
-export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, toast, tier0, params, soft = false, tech = null }) { // tech: a technique of its own (clouds/film.js), on top of soft
+export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, toast, tier0, params, soft = false, tech = null, spill = null, landAt = null, landVersion }) { // tech: a technique of its own (clouds/film.js), on top of soft
   const P = { ...DEFAULTS, ...(params || {}) };
   const noiseTex = makeNoise3D(THREE, soft);
   const sheets = createSheets({ THREE, scene, EX, isTouch, getMeta, getTerrainH, toast });
@@ -497,8 +497,9 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   const marchScene = quad(FOG_FS, U), voxScene = quad(VOX_FS, U), voxMRTScene = quad(VOX_FS, U, { MRT: 1 });
   const deck = createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin: () => getMeta(), soft });
   Object.assign(U, deck.uniforms);
+  const hills = spill && landAt && soft && !(tech && tech.march) ? spill.createSpill({ THREE, quad, ortho, U, deck, deckFn: DECK_U + DECK_AT, landAt, landVersion, params: () => P }) : null; // low cloud that runs over the land (clouds/spill.js)
   let skyScene = null, skyMRTScene = null, sky3 = false; // sky3: this frame is drawn as one sky
-  const skyScenes = () => { if (!skyScene) { const fs = skyShader(COMMON_U, RAY_HEAD, RAY_TAIL, MAX_RAY_DIST_M.toFixed(1), soft, tech); skyScene = quad(fs, U); skyMRTScene = quad(fs, U, { MRT: 1 }); } };
+  const skyScenes = () => { if (!skyScene) { const fs = skyShader(COMMON_U, RAY_HEAD, RAY_TAIL, MAX_RAY_DIST_M.toFixed(1), soft, tech, hills && { fun: spill.SPILL_MARCH }); skyScene = quad(fs, U); skyMRTScene = quad(fs, U, { MRT: 1 }); } };
   const CU = { uScene: { value: null }, uFog: { value: null }, uDepthC: { value: null }, uFogTexel: { value: V2() }, uNearC: { value: 8 }, uFarC: { value: 90000 }, uEndC: { value: .99999 }, uBlur: { value: 1 }, uMix: { value: 1 }, uStreet: { value: 0 }, uGlow: { value: 0 }, uFogD: { value: null }, uUp: { value: 0 }, uFogN: { value: V2() }, uFogAt: { value: V2() } };
   if (tech) Object.assign(U, tech.uniforms(THREE, deck.uniforms));
   const even = soft && (!tech || tech.even); // no random start for the samples
@@ -916,6 +917,11 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     U.uSteps.value = steps; U.uJit.value = jit; passes++;
     renderer.setRenderTarget(target); renderer.render(P.mode === 'voxel' ? (target.isWebGLMultipleRenderTargets ? (sky3 ? skyMRTScene : voxMRTScene) : (sky3 ? skyScene : voxScene)) : marchScene, ortho);
   }
+  /// The hills that matter are those in view: around somebody on the road, ahead of a camera high up
+  function hillsAt(camera) {
+    const e = camera.matrixWorld.elements, x = -e[8], z = -e[10], l = Math.hypot(x, z) || 1, up = camera.position.y / EX - (landAt(camera.position.x, camera.position.z) || 0), f = Math.min(Math.max(up - 40, 0) * 9, 2600);
+    return { x: camera.position.x + x / l * f, z: camera.position.z + z / l * f };
+  }
   /* the same for a place without the city's fog: the wide clouds alone. The frame is hours since t0ms of setSky */
   function prepWide(renderer) {
     const L = lastL || { sunDir: [0, 1, 0], moonDir: [0, -1, 0] }, s = deck.prep(renderer, { ms: tv.t0ms + U.uFrame.value * 3600000, sunDir: L.sunDir, moonDir: L.moonDir, wind: null, city: null });
@@ -1005,9 +1011,10 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     const vox = P.mode === 'voxel', prev = renderer.getRenderTarget(), now = performance.now();
     ensureRT(renderer);
     if (!tvOn()) { const hnow = hoursOf(U.uFrame.value); if (tv.lastH !== null && hnow !== tv.lastH) { const dt = Math.max(0.001, (now - tv.lastT) / 1000); tv.hps = tv.hps * 0.7 + 0.3 * (Math.abs(hnow - tv.lastH) / dt); tv.lastChange = now; } if (now - tv.lastChange > 500) tv.hps = 0; tv.lastH = hnow; tv.lastT = now; }
-    const vsig = vox ? prepVoxel(renderer) : '';
+    let vsig = vox ? prepVoxel(renderer) : '';
     if (vox && vsig === null) { renderer.setRenderTarget(prev); draw(); phase = 'waiting for data'; return; }
     setCamUniforms(camera);
+    if (hills && sky3 && deck.frame && hills.frame(renderer, hillsAt(camera), now, deck.frame.a.wind)) { vsig += `|${now}`; U.uYmax.value += spill.SPILL.reach * EX; } // the fog on the hills moves on every frame
     renderer.setRenderTarget(sceneRT); renderer.render(scn, camera); CU.uUp.value = 0;
     if (!vox) { // procedural march: unchanged pipeline (its noise drifts with wall time, so every frame is new)
       fogPass(renderer, fogRT, stepsFor(false), 0); CU.uFog.value = fogRT.texture; CU.uBlur.value = qs.get('blur') === '0' ? 0 : P.blur;
@@ -1110,7 +1117,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     /// How often the clouds were traced since the start: the playground shows it beside the frame rate, because a page can run at 60 while its clouds move at 10.
     get passes() { return passes; },
     /// Free the graphics memory: the playground swaps whole controllers.
-    dispose() { this.setSky(null); this.setTravel(null); this.setData3d(null); disposeRT(); clearVolStore(); deck.dispose(); if (own) own.dispose(); sheets.clear(); ready = false; want = false; },
+    dispose() { this.setSky(null); this.setTravel(null); this.setData3d(null); disposeRT(); clearVolStore(); deck.dispose(); if (hills) hills.dispose(); if (own) own.dispose(); sheets.clear(); ready = false; want = false; },
     /// How much of the volume is laid over the picture, 0..1: it hands over to the street's own fog on the way down (city/oneworld.js).
     /// 0 seen from above, 1 on the street (city/oneworld.js): tones the night fog down where you stand in it.
     /// Haze of the weather near the street: how many times the clearest day's (city/weather.js airHaze), 1 = none added. glow 0..1: low cloud that sends the city's light back. The setting "air" makes it stronger or weaker.
@@ -1163,7 +1170,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     get oneSky() { return !!(P.oneSky && deck.on && (wide || d3On())); },
     /// In place of build() for a place outside the city (clouds/anywhere.js): no fog files, only the wide clouds that setSky brings. Needs a soft technique. The ground under the city's box is moved out of sight.
     openWide() { wide = ready = true; U.uEnd.value = CU.uEndC.value = .9999998; /* the near plane is at 0.3 m there, so .99999 is only 20 km away and far hills would count as sky */ U.uGo.value.set(1e7, 1e7); applyParams(); },
-    skyInfo() { return deck.frame; },
+    skyInfo() { return deck.frame; }, hills, hillsAt,
     /* the kind (observed | interpolated | forecast) of the 5-minute fog frame at app time f (data hours), or null outside the 5-minute window or with the switch off */
     travelKind(f) { if (!tvOn()) return null; return kindAt(tvLine(), hoursOf(f)); },
     setLight,

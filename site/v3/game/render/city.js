@@ -716,7 +716,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
       const vistaMat = material(GND_VS, GND, { ...groundLook, uHole: vistaHole }, { side: THREE.DoubleSide, defines: { LEVEL: 1, VISTA: 1, ...(rim ? { AFAR: 1, ALOFT: 1 } : {}) } });
       (async () => (await read?.(trackDir + meta.vista)) || get(new URL(trackDir + meta.vista, base).href))().then((buf) => {
         if (!group.parent) return;
-        const vt = parseTerrain(buf);
+        const vt = parseTerrain(buf); world.around = vt; // the land past the level's own
         const vg = new THREE.BufferGeometry();
         const vp = new Float32Array(vt.nx * vt.nz * 3), vi = new Uint32Array((vt.nx - 1) * (vt.nz - 1) * 6);
         for (let j = 0, k = 0; j < vt.nz; j++) for (let i = 0; i < vt.nx; i++) {

@@ -324,9 +324,20 @@ const MARCH_SOFT = `
     }
 `;
 
+/// The deck over a point: R water, G the city's share, B light, A top (m); blurred to t * uPix metres
+export const DECK_AT = `  vec4 deckAt(vec2 xz, float t){
+    vec2 n = (xz - uShift - uDeckRN.xy) / uDeckRN.zw, m = min(n, 1. - n); float k = smoothstep(.01, .16, min(m.x, m.y)), l = log2(max(t * uPix, 1.)); // l: metres per pixel
+    vec4 w = vec4(0.); if (k < 1.) { vec2 u = (xz - uShiftW - uDeckRW.xy) / uDeckRW.zw; if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.)))) w = textureLod(uDeckW, u, max(l - log2(uDeckRW.z / float(textureSize(uDeckW, 0).x)), 0.)); }
+    return k > 0. ? mix(w, textureLod(uDeckN, n, max(l - log2(uDeckRN.z / float(textureSize(uDeckN, 0).x)), 0.)), k) : w;
+  }
+`;
+export const DECK_U = `uniform sampler2D uDeckW, uDeckN; uniform vec4 uDeckRW, uDeckRN; uniform float uPix; uniform vec2 uShift, uShiftW;
+`;
+/// The march on fog that lies on the hills (clouds/spill.js): its lower edge is the ground's or its own, not one height for the whole deck, and it may be thin
+const laid = (glsl) => glsl.slice(0, glsl.indexOf('vec4 dk = deckAt')) + glsl.slice(glsl.indexOf('vec4 dk = deckAt')).replaceAll('uBaseM', 'bAt').replace('max(zt - bAt, 40.)', 'max(zt - bAt, 12.)').replace("      if (bel > 0. && tau > 1e-5)", "      if (spK > 0.) { vec3 q = sheetAt(z, hw, pn); q.x *= dt * uTauLen; if (q.x > tau) { float w = q.x / (q.x + tau); tot = mix(tot, max(tot, q.z), w); tAb = mix(tAb, q.y, w); dk.b = mix(dk.b, spS.b, w); tau = q.x; } }\n      if (bel > 0. && tau > 1e-5)").replace('dk.a + pn * 80.', 'dk.a + pn * min(80., .8 * (dk.a - bAt))').replace('hw = max(dz, 6.) * .5', 'hw = max(dz, clamp(.15 * hd * dt, 6., 60.)) * .5');
 /* the ray march. commonU, rayHead and rayTail are fog2.js's: the same camera, depth, jitter and 1-in-16 set-up */
 /// tech (with soft): another march in the place of MARCH_SOFT, as { march, fun } (clouds/film.js); without a march of its own it draws MARCH_SOFT its own way (clouds/steady.js)
-export const skyShader = (commonU, rayHead, rayTail, maxDist, soft = false, tech = null) => commonU + `
+export const skyShader = (commonU, rayHead, rayTail, maxDist, soft = false, tech = null, spill = null) => commonU + `
   uniform sampler3D uVolA, uVolB; uniform sampler2D uDeckW, uDeckN, uHiT, uWind;
   uniform vec4 uDeckRW, uDeckRN; uniform float uVHa, uVHb, uMixT, uSig, uTau, uBaseM, uTopM, uCityOn, uFlowOn, uFlowT, uWindScale, uShadow, uPix, uHiOn, uGlowC, uDens3, uTcS, uTauLen; uniform vec2 uNoff, uShift, uShiftW, uShiftHi, uHiAt; uniform vec3 uHaze, uHazeLo; float phS = 0., phM = 0., day_ = 0.;
 #ifdef MRT
@@ -343,12 +354,7 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist, soft = false, tech
     float a = texture(uNoise, (q - vel * f0 * 120.) / 230. + fract(vec3(.7548776, .5698403, .4142136) * floor(x))).g, b = texture(uNoise, (q - vel * f1 * 120.) / 230. + fract(vec3(.7548776, .5698403, .4142136) * (floor(x + .5) + 37.))).g;
     return (w0 * (a - .5) + w1 * (b - .5)) * inversesqrt(w0 * w0 + w1 * w1);
   }
-  vec4 deckAt(vec2 xz, float t){
-    vec2 n = (xz - uShift - uDeckRN.xy) / uDeckRN.zw, m = min(n, 1. - n); float k = smoothstep(.01, .16, min(m.x, m.y)), l = log2(max(t * uPix, 1.)); // l: metres per pixel
-    vec4 w = vec4(0.); if (k < 1.) { vec2 u = (xz - uShiftW - uDeckRW.xy) / uDeckRW.zw; if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.)))) w = textureLod(uDeckW, u, max(l - log2(uDeckRW.z / float(textureSize(uDeckW, 0).x)), 0.)); }
-    return k > 0. ? mix(w, textureLod(uDeckN, n, max(l - log2(uDeckRN.z / float(textureSize(uDeckN, 0).x)), 0.)), k) : w;
-  }
-${soft ? '  vec3 sunC(); uniform float uClose;\n' : ''}  vec3 lightIn(float ta, float tot, float lit, float up, float city){ // two-stream: light sent back up by the cloud below, and what comes through from above; up = 1 looking up, 0 looking down
+${spill ? spill.fun + DECK_AT.replace('deckAt(', 'deckSky(') : DECK_AT}${soft ? '  vec3 sunC(); uniform float uClose;\n' : ''}  vec3 lightIn(float ta, float tot, float lit, float up, float city){ // two-stream: light sent back up by the cloud below, and what comes through from above; up = 1 looking up, 0 looking down
     float q = 1. / (1. + ${GAMMA.toFixed(3)} * tot), U = ${GAMMA.toFixed(3)} * max(tot - ta, 0.) * q, D = q * (.25 + .75 * up), nearTop = exp(-ta * .16);
     float rel = mix(1., .3 + .7 * lit, nearTop), mu = max(uSun.y, 0.), dir = exp(-ta * .32 / max(mu, .12));
 ${soft ? `    float Us = ${GAMMA.toFixed(3)} * max(tot - ta, 0.) / (min(.35 + mu, 1.) + ${GAMMA.toFixed(3)} * tot); // the sun crosses a thin layer at a slant and meets more of it
@@ -359,7 +365,7 @@ ${soft ? `    float Us = ${GAMMA.toFixed(3)} * max(tot - ta, 0.) / (min(.35 + mu
     L += am * (U * 1.05 + D * .85 + .12) * mix(1., .72 + .28 * lit, nearTop) * mix(1., ${soft ? 'mix(.36, .42, uClose)' : '.36'}, day_);
     return L + vec3(1., .56, .24) * uCity * uGlowC * city / (1. + .22 * max(tot - ta, 0.));
   }
-` + HAZE + (soft ? SUMC : '') + (tech && tech.fun || '') + `  void main(){
+` + HAZE + (soft ? (spill ? SUMC.replace('uBaseM + (d.a - uBaseM) * smoothstep(0., .1, d.r)', 'bAt + (d.a - bAt) * smoothstep(0., .02, d.r)').replace('30. * uClose * inCity(p.xz); }', '30. * uClose * inCity(p.xz) + 70. * (1. - smoothstep(0., .015, d.r)); }').replace('float above(vec3 p, float t){ vec4 d = deckAt(p.xz, t); return', 'float above(vec3 p, float t){ vec4 d = deckAt(p.xz, t); return min(spK > 0. ? p.y / uEX - spS.a - 38. * uDetail * (1. - smoothstep(2500., 6000., t)) + 70. * (1. - smoothstep(0., .015, spS.r * spK)) : 1e6,').replace('smoothstep(0., .015, d.r)); }', 'smoothstep(0., .015, d.r))); }') : SUMC) : '') + (tech && tech.fun || '') + `  void main(){
 #ifdef MRT
     pc_depth = vec4(1., 0., 0., 1.);
 #endif
@@ -395,7 +401,7 @@ ${soft ? '        LH *= mix(1., mix(.72, 1.5, day_), ve); // by day ice crystals
     }
     vec3 hz = airC(mix(uHaze, uHazeLo, smoothstep(0., .35, -rd.y))); // as the sky dome under the horizon
     float WD = 0.; bool hiDone = aH <= 0.; 
-${soft ? (tech && tech.march || MARCH_SOFT).replaceAll('FARM', maxDist) : MARCH}    if (!hiDone) { C += T * aH * LH;${soft ? ` WD += uHiDist * T * aH * min(tH, ${maxDist});` : ''} T *= 1. - aH; }
+${soft ? (tech && tech.march || (spill ? laid(MARCH_SOFT) : MARCH_SOFT)).replaceAll('FARM', maxDist) : MARCH}    if (!hiDone) { C += T * aH * LH;${soft ? ` WD += uHiDist * T * aH * min(tH, ${maxDist});` : ''} T *= 1. - aH; }
     gl_FragColor = vec4(C, 1. - T);
 #ifdef MRT
     { float fa = 1. - T, td = WD > 0. && fa > .02 ? clamp(WD / fa / ${maxDist}, 0., .9) : 1., sc = td * 255.; pc_depth = vec4(floor(sc) / 255., fract(sc), 0., 1.); }

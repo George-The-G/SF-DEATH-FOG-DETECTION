@@ -755,7 +755,7 @@ const LAB = FOGV; // fog menu (foglab.js): a small cloud button on beta to play 
 let CLOUD = pickCloud(BETA, QP), SOFT = CLOUD.id !== 'classic'; // how the clouds are drawn (clouds/registry.js: one word there rolls another one out, on beta or on the public page); on beta ?clouds=<id> picks, ?oldclouds shows the old clouds. SOFT: the short fog menu
 let labParams = null; if (LAB && !SOFT) { try { labParams = JSON.parse(localStorage.getItem('foglab.v2') || 'null'); } catch (e) { labParams = null; } }
 let MACRO = null, MACROSRC = null; // beta (guide 09): the wide-area view; loaded after the fog, used when the fog lab switch macro is on
-const fogCtx = { THREE, scene, EX, isTouch, getMeta: () => meta, getTerrainH: () => terrainH, toast };
+const fogCtx = { THREE, scene, EX, isTouch, getMeta: () => meta, getTerrainH: () => terrainH, toast, landAt: (x, z) => (terrainH ? terrainH.at(x, z) / EX : NaN), landVersion: () => (terrainH ? 1 : 0) };
 let fog; if (!FOGV) fog = createFog(fogCtx); else if (!CLOUD.load) fog = CLOUD.create({ ...fogCtx, params: labParams || undefined });
 else { ({ cloud: CLOUD, fog } = await startCloud(CLOUD, BETA, fogCtx)); SOFT = CLOUD.id !== 'classic'; } // code of its own: fetched only by the pages that use it
 let macroAsked = false;

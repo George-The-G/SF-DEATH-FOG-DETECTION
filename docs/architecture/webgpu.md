@@ -60,6 +60,8 @@ Fourth run (`ways=parts`, 2026-12-30, ms in a row, WebGPU / today): as it is 4.7
 
 `&ways=air` times that fog, WebGPU only: as it is, worked out but not drawn, without it. All other tests leave it out.
 
+`&ways=hills` times the fog that runs over the hills (docs/fog/one-sky.md) on Old San Marcos Road over a sea of fog, both renderers: as it is, the flat fog as before, without clouds.
+
 ## Fewer corners for the buildings (`city/laser.js`, both renderers)
 - Every shape shares its corners through an index (`shared`), so each is worked out once and not once a triangle.
 - A box brings two walls and its roof, 12 corners instead of 30. Nobody sees more than two walls of a box, so `TURN` in the vertex shader turns each to the side the camera is on. A new material for these shapes must call `turned()` as `together()` and `turning` do, or half of the walls are missing. Such a wall is marked by `normal.y = -.6`.
