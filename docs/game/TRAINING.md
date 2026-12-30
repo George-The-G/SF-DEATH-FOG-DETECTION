@@ -88,6 +88,35 @@ Corners stay in the scores, because a later change of the physics could break th
 
 2026-12-29, five seeds with corner practice: 102 to 135 falls of 12,000, untrained 131. Seed 4 (105) went on, because the one with 102 fell more than twice as often after a U. Numbers: `spikes/controller/README.md`, "Fifth training". Trainings on faulty physics just before gained nothing: nearly all falls were between slides, where the trained part does nothing. So sort the untrained falls first (which moment, how far across), and train only when they lie in slides.
 
+### What limits him, tested on 2026-12-30
+
+Trials on random gear, before the new gear physics. 7,200 made-up slides on 300 random boards, five trainings each.
+
+| Version | Would have fallen | Five trainings |
+|---|---|---|
+| the skater in the game | 2.43 % | |
+| more practice on his four boards | 2.29 % | 2.11 to 2.60 % |
+| practice on random gear | 2.17 % | 2.11 to 2.28 % |
+| a say while the wheels hold, also at firm first swipes, no practice | 1.68 % | |
+| the same, then practice on hard slides | 1.67 % | 1.35 to 1.94 % |
+| the same, and a forecast of slip and grip as input | 1.76 % | 1.68 to 1.88 % |
+| the same, and a reward for taking the grip well | 1.65 % | 1.57 to 1.74 % |
+
+- **Gear:** random boards make him fall no more than his own four. Gear as an input tells him nothing he doesn't feel already.
+- **Where he falls:** about 9 of 10 falls begin with the board under 20 degrees, mostly swinging over or kicking, where the trained part had no say.
+- **Slip and grip:** a small network sees 91 % of slips and 96 % of grips 0.1 to 0.2 s ahead, with 5 % false alarms. He still tenses his legs only after the grip. Leaning, sinking, twisting or tensing before it prevented no falls, so no score pushes him to do it: bracing is form, and needs a rule or a score of its own.
+
+What went into the game is the smallest part of it (`HOLDS` in `slide_sense.js`): half his say while he swings over from one slide into the next, until the board turns the new way. No new weights. On the gear physics of that day:
+
+| | before | after |
+|---|---|---|
+| linked slides through the game's thumb, falls of 18,000 | 142 | 99 |
+| the same, past 95 degrees | 42 | 46 |
+| low slides, falls of 18,000 | 36 | 36 |
+| made-up slides on random and own boards, falls of 16,000 | 2.21 % | 2.02 % |
+
+First swipes ride exactly as before. A say there too cut made-up falls further (to 1.8 %), but a stick held for a full circle then ended wrong at 1 to 6 of 33 speeds, and toes and heels differed more.
+
 ### What decides which version is used
 
 In this order, by the thread that trains (2026-12-29): falls in linked and low slides, slides past 95 degrees, Ryan's slides, plain carves, then the tests `player2`, `pose_bio` and `one_body`. The trainer's own cost hardly helps: it barely moves between versions that ride quite differently. About 3,600 rides are needed to tell close versions apart by falls.
