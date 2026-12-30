@@ -181,6 +181,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const fx = own(F.createFx({ THREE, scene, camera, renderer, quality }));
   if (Number.isFinite(trackFog) && fx.setFog) fx.setFog(trackFog);
   const entities = own(F.createEntities({ THREE, scene, groundAt, morePoses: !!setup.poses })), gateView = own(createGateView({ THREE, scene, groundAt })), trips = trackDir && setup.aloft && !hostCamera ? createTrips({ THREE, camera, heightAt: (x, z) => groundAt(x, z) * VIEW_EX }) : null, cam = (trips ? trips.wrap(F.createChaseCamera) : F.createChaseCamera)({ THREE, camera, groundAt, roofAt, bendAt: setup.fastCam ? createBend(world) : null });
+  let roadAir = null; if (renderer.gpu?.name === 'webgpu' && /[?&]air=1(&|$)/.test(location.search)) try { roadAir = own((await import('../gpu/air.js')).createAir({ THREE, renderer, scene, camera, groundAt, drawY, up: VIEW_EX, always: true })); roadAir.watch(entities); } catch (e) { console.warn('moving fog left out:', e); } // gpu=1&air=1: low fog that people and cars push around, a trial
   await Promise.all([sky, city, roads, fx, entities].map((p) => p.ready));
   /* the weather and the hour the player chose for a level (open/outlook.js) */
   const madeUp = trackDir && setup.outlook ? await optional(import('../clouds/madeup.js')) : null;
@@ -509,7 +510,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   function offMap() { if (phase !== 'above') return; map.close(); sky.setMix?.(1); city.aloft?.(0); phase = 'idle'; clear(); }
   function stop(stay = false) { if (phase === 'above') { offMap(); city1 = null; } if (phase === 'idle') { if (!stay && aloft) { ground(); shared.rest(); } return; } rewind?.drop(); matchUp?.quit(''); cinema.close(); if (wardrobe) wardrobe.close(); menu.dropPassing(); pals.length = 0; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); sim2Hud?.show(false); message.hide(); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); if (stay && crewUp?.code && shared.wanted && shared.state !== 'failed') soar(); else shared.rest(); using = host; last = 0; clear(); }
   /* nothing of a finished game stays in a scene that is still drawn */
-  function clear() { entities.begin(); entities.end(0); tags.begin(); tags.end(); mateView?.clear(); rewind?.echoes.hide(); mark.visible = false; gateView.update(null, focus, 0); guide(null, 0, 0); if (fx.hide) fx.hide(); }
+  function clear() { entities.begin(); entities.end(0); tags.begin(); tags.end(); mateView?.clear(); rewind?.echoes.hide(); mark.visible = false; gateView.update(null, focus, 0); guide(null, 0, 0); if (fx.hide) fx.hide(); roadAir?.hide(); }
   undo.push(() => { if (host && phase !== 'idle') host.pump(false); phase = 'idle'; end(); });
   on(doc, 'visibilitychange', () => { clearTimeout(away); if (doc.hidden) { if (roaming()) street.save(); pause(); away = setTimeout(() => shared.rest(), AWAY_MS); } else if ((phase !== 'idle' && phase !== 'above') || aloft) shared.open(); });
   undo.push(() => clearTimeout(away));
@@ -601,7 +602,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (flown) { flown(camera); focus.x = camera.position.x; focus.z = camera.position.z; } // the fine ground is where the camera is
     if (laserGroup && laserGroup.userData.refine) laserGroup.userData.refine(camera.position);
     const ms = outside.epochMs ? outside.epochMs() : trackDir ? levelTime() : Date.UTC(2026, 9, 1, 7) + minute * 60000; sky.setTime(ms);
-    if (clouds && sky.setCloud) sky.setCloud(clouds.air(ms)?.low || 0); sky.update(); city.update(focus, t); roads.update(focus, game ? world.minute : 0, phase === 'above'); if (edgeView) edgeView.update(focus); if (fenceView) fenceView.update(focus); fx.update(focus, dt, wet);
+    if (clouds && sky.setCloud) sky.setCloud(clouds.air(ms)?.low || 0); sky.update(); city.update(focus, t); roads.update(focus, game ? world.minute : 0, phase === 'above'); if (edgeView) edgeView.update(focus); if (fenceView) fenceView.update(focus); fx.update(focus, dt, wet); if (roadAir) roadAir.update(focus, dt, fx.weather, fx.fog);
     if (render) render(scene, camera); else if (clouds) clouds.render(ms, sky.dome, sky.light.night); else if (fx.render) fx.render(); else if (sky.render) sky.render(renderer, scene, camera); else renderer.render(scene, camera);
     if (!render) smear();
   }
