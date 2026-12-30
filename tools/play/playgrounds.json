@@ -62,5 +62,13 @@
   "open": "animations.html",
   "build": {"page":"site/v3/animations.html","files":["play/notes.json"]},
   "note": "Moves, Clips and Poses show the figure of the other skaters. The player's own skater is in its Physics Lab, and in Trucks and deck and Rough road: the ride before and the new one side by side."
+ },
+ {
+  "id": "clothes",
+  "name": "Clothes in the wind",
+  "link": "https://claude.ai/artifact/JWRcsyxXvFN2BqY3Zeyre9",
+  "covers": "How the skater's clothes move in wind, at speed and in a storm",
+  "paths": ["site/v3/game/render/cloth.js","site/v3/game/render/garments.js"],
+  "build": {"page":"spikes/playgrounds/clothes/index.html"}
  }
 ]
