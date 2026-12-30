@@ -111,11 +111,12 @@ Trials on random gear, before the new gear physics. 7,200 made-up slides on 300 
 | Same rides, before and after | before | after |
 |---|---|---|
 | linked slides, the thumb without the page's settings: past catching himself, of 18,000 | 142 | 99 |
+| the same script on new seeds, by the reviewer, of 4,200 | 31 | 35 |
 | the author's strokes, the thumb set as on the page, of 10,800 | 70 | 50 |
 | fresh firm linked slides, the thumb set as on the page, of 24,200 | 2,415 | 2,267 |
 | weak swipes (25 to 70 px) after a slide that slide over 20 degrees, of 15,246 | 46.4 % | 48.5 % |
 
-- Most of the gain is swipes that failed before and now slide. The same thing breaks weak swipes loose that should not slide. A say in lean and fore and aft only, or at hard kicks only, adds no slides and hardly any gain.
+- Most of the gain is swipes that failed before and now slide. The same thing breaks weak swipes loose that should not slide. A say in lean and fore and aft only adds hardly any slides and hardly any gain (514 to 504 of 5,200). At hard kicks only it still adds about half of the extra slides, with no gain (591 to 589 of 5,900).
 - At the first swipe too, a stick held for a full circle ended wrong at some speeds, and toes and heels differed more.
 - **So for the next trial:** set the thumb as the page does (follow on, told slide and round), and count weak swipes after a slide as well as first ones. The trials in the table at the top did neither.
 
