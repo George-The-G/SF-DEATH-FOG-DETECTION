@@ -1,7 +1,7 @@
 /** The Rough road page of the animations playground: what it calls the old ride is the ride without the new parts, and both sides get the same thumb. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRough, RIDES, ROADS } from '../../site/v3/animations/rough.js';
+import { createRough, bare, GEAR, RIDES, ROADS } from '../../site/v3/animations/rough.js';
 
 const go = (set, s = 6) => { const R = createRough(); Object.assign(R.set, set); R.reset(); for (let k = 0; k < s * 60; k++) R.step(1 / 60); return R; };
 
@@ -15,3 +15,13 @@ test('every road and ride runs, and he slides where he should', () => {
 test('against the start wheels only the wheels differ', () => {
   const same = go({ against: 'stock' }); assert.equal(same.a.body.sim.s.x, same.b.body.sim.s.x); const sharp = go({ against: 'stock', wheels: { lipR: 1 } }); assert.ok(sharp.b.shake > 1.2 * sharp.a.shake, `${sharp.a.shake} ${sharp.b.shake}`);
 });
+const gear = (set, s = 6) => { const R = createRough(); R.show('gear'); Object.assign(R.set, set); R.reset(); for (let k = 0; k < s * 60; k++) R.step(1 / 60); return R; };
+test('trucks and deck: the old side has none of the new parts, the new side has them, and the race board leans more', () => {
+  const R = gear({}); assert.ok(!R.a.body.sim.hw.ride && !R.a.body.sim.hw.front.sag && !R.a.body.sim.hw.front.bush.K); assert.ok(R.b.body.sim.hw.ride && R.b.body.sim.hw.front.bush.K); assert.ok(R.b.value > 1.05 * R.a.value, `${R.a.value} ${R.b.value}`);
+  const q = bare(R.build(), 200); assert.ok(!q.front.bench && !q.deck.ride);
+});
+test('every slider of trucks and deck reaches the build and rides at both ends, and against the start board nothing differs until one is moved', () => {
+  const same = gear({ against: 'stock' }, 3); assert.equal(same.a.body.sim.s.x, same.b.body.sim.s.x);
+  for (const list of Object.values(GEAR)) for (const [k, , min, max, , , read] of list) for (const v of [min, max]) { const R = gear({ against: 'stock', gear: k === 'behind' ? { lb: 4, behind: v } : { [k]: v } }, 1); assert.ok(Number.isFinite(R.b.body.sim.s.x), `${k} ${v}`); const b = read(R.build()); assert.ok(b >= min - 1e-9 && b <= max + 1e-9, `${k} ${v} ${b}`); }
+});
+test('each tab keeps its own settings', () => { const R = createRough(); R.show('gear'); R.set.mph = 30; R.show('wheels'); assert.equal(R.set.mph, 22); R.show('gear'); assert.equal(R.set.mph, 30); });
