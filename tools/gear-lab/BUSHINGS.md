@@ -64,4 +64,4 @@ Both bushings 87A barrels, 25.4 x 15 mm, large flat washers, nut half a turn pas
 
 ## Not in it
 
-Break-in and set of old bushings. Heat from working. A bushing with more than one hardness, except the hard insert. Twist about the kingpin and sideways motion across the lean are plain springs, as if stuck to the metal. The live game reads nothing from here yet.
+Break-in and set of old bushings. Heat from working. A bushing with more than one hardness, except the hard insert. Twist about the kingpin and sideways motion across the lean are plain springs, as if stuck to the metal. The live game puts its bushings together from these: README.md, "The truck table the game rides on".

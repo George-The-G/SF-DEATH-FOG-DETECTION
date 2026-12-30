@@ -97,7 +97,7 @@ export function benchTruck(t, N, rule, usual, most, cap) {
   const { K, z } = curve(t, N), sh = BENCH_T.share, at = (r, deg) => r.k1 + r.k3 * (deg * DEG) * (deg * DEG);
   return {
     K: K.map((k, i) => { const own = at(rule, LEANS[i]), bench = at(usual, LEANS[i]) * k / REF.K[i]; return own * pow(clamp(bench / own, 0.15, 6), sh); }),
-    sag: z.map((v, i) => atan(v / Math.max(12, t.piv)) - REF_SAG[i]),
+    sag: z.map((v, i) => clamp(atan(v / Math.max(12, t.piv)) - REF_SAG[i], -12 * DEG, 6 * DEG)), // further down the hanger lies on its baseplate [GUESS]
     reach: clamp(Math.min(reachOf(t.bs, t, most[0]), reachOf(t.rs, t, most[1])), 10 * DEG, cap),
     give: t.ball ? 0 : cupGive(t) - cupGive({ ...t, piv: USUAL.piv, cupDepth: USUAL.cupDepth, cupDia: USUAL.cupDia, cupDuro: USUAL.cupDuro }),
   };

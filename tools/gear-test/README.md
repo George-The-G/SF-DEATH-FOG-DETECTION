@@ -33,10 +33,10 @@ What counts as noticed (`feel` in `site/v3/game/open/rides.js`) is our own judge
 
 ## Found on 2026-12-29
 - **Nothing, looks only:** glasses, height, stance (mirrored), feet apart, front foot, back foot, In the wind, Slide entry.
-- **Too little to notice:** deck length (since 2026-12-30 it no longer moves the trucks), hanger width, wheel diameter, wheel core, bushing rebound, deck stiffness, flush mount up to 5 mm, bolts to kingpin, space between bushings, bushing height, arms.
+- **Too little to notice:** deck length (since 2026-12-30 it no longer moves the trucks), hanger width, wheel diameter, wheel core, bushing rebound, deck stiffness, flush mount up to 5 mm, bolts to kingpin, arms. Since the trucks of own boards come from the gear bench (2026-12-30): pivot length, all three pivot cup sizes, washers, a washer cup's height and wall. Space between bushings and bushing height no longer belong here.
 - **Unlike real gear:**
   - Ride height and riser: makers say higher turns more. Here that is so only at walking pace (see "Board workshop" in `docs/game/SKATING.md`).
-  - A flat bushing seat holds the deck up more here; guides call it the less stable one.
+  - 16 degrees more baseplate angle leans the deck far less in a slow turn for about the same radius (2026-12-30); makers say steeper turns tighter, which holds per degree of lean, not per push.
   - Contact patch and wheel core hardly change grip in a turn, wheel hardness hardly changes the slide angle.
   - Wheel diameter should help on rough roads, but the simulation's roads are smooth.
 
