@@ -97,11 +97,12 @@ Rough road, wheels, trucks, bushings, deck and weights in one ride (2026-12-30),
 
 ### Speed wobble
 
-Until 2026-12-30 firm ankles (`CALM` in `board_sim.js`) hid what gear does here. On own boards they now firm up half as much while the board rolls, so every setting that riders name shows, and the way they say it: steeper trucks, sharper edges, livelier bushings, a front foot further back and more weight wobble sooner; harder bushings, a tighter nut and round lips later. On the double kick, mph at which a nudge begins to grow: trucks 8 degrees flatter or steeper 78 or 53, front foot 0 or 4 in back 70 or 58, rider 140, 200, 260 lb 90, 65, 58.
+Until 2026-12-30 firm ankles (`CALM` in `board_sim.js`) hid what gear does here. On own boards they now firm up less while the board rolls, so the settings riders name show, the way they say it: a steep rear truck, sharper edges, livelier bushings, a front foot further back and more weight wobble sooner; a steeper front truck, harder bushings, a tighter nut and round lips later. On the double kick, mph at which a nudge begins to grow: both trucks 8 degrees flatter or steeper 83 or 55, only the rear one 85 or 53, front foot 0 or 4 in back 73 or 63, rider 140, 200, 260 lb 90, 68, 63.
 
-- With half of it in slides too, the kick boards ended hard slides far off balance more often, so sliding keeps all of it (`CALM.slides`).
-- Of 1,296 hard slides nobody fell; past 25 degrees off balance 147 of 432 without a kick (160 before), 117 (119) on the single, 213 (187) on the double.
-- Bad pavement shakes own boards 15 to 25 % more than before. Set up to shake (double kick, 8 degrees steeper, 200 lb), 5 of 24 fast slides leave the board shaking after them.
+- Between what people use no setup wobbles below 48 mph, standing or low (`gear_wobble.test.mjs`). With the ankles firming up as slowly as on the ready-made boards (18 instead of 11 m/s) a second, slower swing began at 24 mph on steep trucks, which `wobbleMph` here does not see: it starts at 30 and he stands low.
+- With less of it in slides too, the kick boards ended hard slides far off balance more often, so sliding keeps all of it (`CALM.slides`).
+- Of 1,296 hard slides nobody fell; past 25 degrees off balance 150 of 432 without a kick (160 before), 112 (119) on the single, 192 (187) on the double.
+- Bad pavement shakes own boards about 10 % less than before, because his ankles are firm sooner.
 
 ### Rough road and wheel shape
 
