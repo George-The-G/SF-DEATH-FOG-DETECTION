@@ -133,6 +133,11 @@ test('the fast view goes down with his head in a tuck and up as he stands, not w
   const at = (head, o) => height(() => ({ head, ...o })), easy = at(FAST.head.usual), tuck = at(0.67), stand = at(1.63);
   assert.ok(easy - tuck > 0.25 && easy - tuck < 0.5 && stand - easy > 0.12 && stand - easy < 0.3, `${tuck} ${easy} ${stand}`);
   assert.ok(Math.abs(at(0.2, { state: STATE.BAIL }) - easy) < 0.01 && Math.abs(height((i) => ({ head: FAST.head.usual + 0.1 * Math.sin(i / 2) })) - easy) < 0.03);
+  /* pushing every 1.2 s: the head dips and rises with each stride, and the camera stays where it was; a tuck after the pushes is still followed */
+  const stride = (i) => (i % 72 < 36 ? { feetOff: true, head: 0.9 + 0.5 * Math.sin((i % 72) / 6) } : { feetOff: false, head: FAST.head.usual });
+  const swing = (() => { const camera = new THREE.PerspectiveCamera(60, PHONE, 0.3, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0 }), s = { x: 0, y: 0, z: 0, h: 0, vx: 10, vz: 0, speed: 10, air: 0, state: 0, kind: 'skater' }; cam.setFeel({}); cam.setFollow(true); let low = 1e9, high = -1e9; for (let i = 0; i < 720; i++) { s.x += 10 / 60; Object.assign(s, stride(i)); cam.update(s, 1 / 60); if (i > 360) { low = Math.min(low, camera.position.y); high = Math.max(high, camera.position.y); } } return high - low; })();
+  assert.ok(swing < 0.02, `bobs ${swing}`);
+  assert.ok(easy - height((i) => (i < 180 ? stride(i) : { feetOff: false, head: 0.67 })) > 0.25, 'the tuck after pushing');
   assert.equal(height(() => ({ head: 0.67 }), null), height(() => ({}), null));
   assert.equal(height(() => ({ head: 0.67 }), {}, false), height(() => ({}), {}, false), 'with the preview off the head is not asked');
 });
