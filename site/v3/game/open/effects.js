@@ -4,7 +4,7 @@
    Written from `node tools/gear-test/gear.mjs run`; what each text says is kept as numbers in tools/gear-test/claims.json, and `gear.mjs check` tells which ones no longer hold after a change to the physics. */
 export const EFFECTS = {
   'deck.shape': 'Changes little: turns, slides and ollies come out alike. No kick only rides a touch lower.',
-  'deck.length': 'Longer turns wider when slow, 2.9 m at 40 in and 2.3 m at 30 in.',
+  'deck.length': 'Too little to feel, as long as the trucks stay where they are.',
   'deck.width': 'Wider turns tighter for the same lean: begun at 18 mph, 12 m on an 8 in deck, 9.5 m on a 10 in one.',
   'deck.wb': 'Longer turns wider when slow, 2.8 m at 26 in and 2.3 m at 17 in. A double kick wobbles from 88 mph then, not 83.',
   'deck.micro': 'A deeper drop turns tighter: begun at 18 mph, 10.6 m at 0, 9 m at 10 mm. It eases into the turn a little later.',
@@ -12,7 +12,7 @@ export const EFFECTS = {
   'deck.footR': 'Further ahead, slides start a little later. A double kick is calm up to 100 mph at 4 in, and wobbles from 83 at 0.',
   'deck.flush': 'Too little to feel up to 5 mm. At 8 mm a turn begun at 31 mph is 30 m instead of 34 m.',
   'deck.stiff': 'Hardly changes the ride.',
-  'truck.angle': '16° more turns tighter, 9.4 m instead of 11.2 m if begun at 18 mph, but double kicks wobble sooner, mostly from the back truck.',
+  'truck.angle': '16° more turns tighter, 10 m instead of 11 m if begun at 18 mph, but double kicks wobble sooner, mostly from the back truck.',
   'truck.height': '20 mm lower turns tighter, 8.7 m instead of 11.9 m if begun at 18 mph, and corners harder.',
   'truck.rake': 'More turns tighter at speed: begun at 31 mph, 31 m at 12 mm, 36 m at none. It also corners harder.',
   'truck.hanger': 'Hardly changes the ride here. On real boards a narrow one answers quicker and a wide one is steadier.',
