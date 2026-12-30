@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRough, bare, GEAR, RIDES, ROADS } from '../../site/v3/animations/rough.js';
+import { BRACE } from '../../site/v3/game/skater/slide_sense.js';
 
 const go = (set, s = 6) => { const R = createRough(); Object.assign(R.set, set); R.reset(); for (let k = 0; k < s * 60; k++) R.step(1 / 60); return R; };
 
@@ -25,3 +26,8 @@ test('every slider of trucks and deck reaches the build and rides at both ends, 
   for (const list of Object.values(GEAR)) for (const [k, , min, max, , , read] of list) for (const v of [min, max]) { const R = gear({ against: 'stock', gear: k === 'behind' ? { lb: 4, behind: v } : { [k]: v } }, 1); assert.ok(Number.isFinite(R.b.body.sim.s.x), `${k} ${v}`); const b = read(R.build()); assert.ok(b >= min - 1e-9 && b <= max + 1e-9, `${k} ${v} ${b}`); }
 });
 test('each tab keeps its own settings', () => { const R = createRough(); R.show('gear'); R.set.mph = 30; R.show('wheels'); assert.equal(R.set.mph, 22); R.show('gear'); assert.equal(R.set.mph, 30); });
+test('bracing: the new side is lower and tenser as the wheels grip, the same skater with it off, and the game rides without it', () => {
+  const grip = (set, s = 10) => { const R = createRough(); R.show('grip'); Object.assign(R.set, set); R.reset(); for (let k = 0; k < s * 60; k++) R.step(1 / 60); return R; };
+  const R = grip({}); assert.ok(R.a.grip && R.b.grip); assert.ok(R.b.grip.tense > R.a.grip.tense + 0.4, `${R.a.grip.tense} ${R.b.grip.tense}`); assert.ok(R.b.grip.high < R.a.grip.high - 0.02, `${R.a.grip.high} ${R.b.grip.high}`);
+  assert.equal(BRACE.on, false); R.b.braces = false; R.reset(); R.b.braces = false; for (let k = 0; k < 300; k++) R.step(1 / 60); assert.equal(R.a.body.sim.s.x, R.b.body.sim.s.x);
+});

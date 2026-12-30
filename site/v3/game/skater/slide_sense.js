@@ -65,10 +65,25 @@ function think(intent, w, r, b, p, d, lean, rate, on) {
   for (let j = 0; j < HID; j++) { let s = p[k++]; for (let i = 0; i < IN; i++) s += p[k++] * clamp(x[i], -3, 3); h[j] = squash(s); }
   for (let j = 0; j < outs; j++) { let s = p[k++]; for (let i = 0; i < HID; i++) s += p[k++] * h[i]; y[j] = squash(s); }
 }
+/** Bracing before the wheels grip again [trial, off: only the playground turns it on]. A slide that ends shows it: the board comes back, and how fast says how soon the wheels hold (`from`, rad). `ahead` ticks before that he sinks (`sink`, share of
+    his height) and tenses his legs and waist, takes the push in his knees, holds it for `hold` ticks and stands up again. Before, he rose with his legs at their loosest and tensed only once the push had come.
+    He also knows that it ends when the player lets it go. Holding it longer (9 ticks and slowly up), a second swipe to the same side spun him round 1.5 times as often. Not while the player swings him into the next slide or all the way round. */
+export const BRACE = { on: false, from: 0.26, ahead: 14, hold: 4, sink: 0.4, legs: 0.5, waist: 0.2, quick: 0.35, slow: 0.2 };
+const at = new WeakMap(); // per wish: how braced he is, how fast the board comes back, ticks he still holds it
+export function brace(o, w, b) {
+  let q = at.get(w); if (!q) at.set(w, q = { now: 0, was: 0, back: 0, left: 0, slid: 0 });
+  const across = Math.abs(b.slide); q.back += (q.was - across - q.back) * 0.5; q.was = across;
+  const other = w.left || w.round || w.far || w.side && b.slide * w.side < 0.02 || b.speed < 3 || across > 2; // he kicks, goes round, or over into the next one
+  if (other) q.left = 0; else if (across > BRACE.from) { if (!w.side || q.back > 0.004 && (across - BRACE.from) / q.back < BRACE.ahead) q.left = BRACE.hold; else if (q.back < 0) q.left = 0; } else if (q.left) q.left--;
+  q.now += ((q.left ? 1 : 0) - q.now) * (q.left ? BRACE.quick : other ? 0.3 : BRACE.slow); if (q.now < 0.01) { q.now = 0; return o; }
+  const k = q.now * clamp((b.speed - 3) / 6, 0, 1), t = o.tense || [0, 0, 0];
+  return { ...o, heightTarget: clamp((o.heightTarget ?? 0.65) - BRACE.sink * k, 0, 1), tense: [t[0] + (Math.max(t[0], BRACE.legs) - t[0]) * k, t[1] + (Math.max(t[1], BRACE.waist) - t[1]) * k, t[2]] };
+}
 /** The intent for the body: `intent` from the thumb, the wish `w`, body `r` (sim.bio.s), board `b` (sim.s). `p` other weights, for training.
     The thumb sets how he stands, how far he leans and how hard he kicks; he only brings his body across first and keeps his balance, and the
     board does what comes of it. */
-export function sense(intent, w, r, b, p = WEIGHTS) {
+export function sense(intent, w, r, b, p = WEIGHTS) { const o = wants(intent, w, r, b, p); return BRACE.on ? brace(o, w, b) : o; }
+function wants(intent, w, r, b, p) {
   // Thrown over from one slide into the next: until the board has come through straight he goes by his lean alone, or he would hold on to the old angle and never swing over.
   if (!w.side || w.far || w.round || b.slide * w.side > -OVER.thrown) w.thrown = 0; else if (w.left === KICK) w.thrown = 1;
   if (w.thrown && intent.turn !== undefined) intent = { ...intent, turn: undefined };
