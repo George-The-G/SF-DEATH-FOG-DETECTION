@@ -12,8 +12,9 @@ const squash = (x) => x / (1 + (x < 0 ? -x : x));
 /** The slide the player asks for: side 0 none, 1 right, -1 left; since in ticks; last the side it was mirrored to;
     kick how hard the thumb swiped (0..1) and left how many ticks of that kick his legs still have.
     round: he brings the board all the way round, to this side, and rides on with the other end in front; 0 he doesn't. more: and then once more, a full circle. led: his shoulders bring it round (`turn`).
-    far: the board has come past square in his hands and the other end leads: he hangs over the same edge, the same hand down, and that is now the other side of his path. was: the end that led a tick ago. angle: how far round that slide is, for the thumb: 0 as it began, PI with the other end in front (rad), 0 without `turn`. thrown: he kicked for this slide while the board still lay in the last one, the other way. */
-export const freshWish = () => ({ side: 0, since: 60, last: 1, kick: 0, left: 0, round: 0, end: 0, more: 0, led: 0, far: 0, was: 0, angle: 0, thrown: 0 });
+    far: the board has come past square in his hands and the other end leads: he hangs over the same edge, the same hand down, and that is now the other side of his path. was: the end that led a tick ago. angle: how far round that slide is, for the thumb: 0 as it began, PI with the other end in front (rad), 0 without `turn`. thrown: he kicked for this slide while the board still lay in the last one, the other way.
+    braced: 0 to 1, how far he has braced for the wheels to grip; was2: how far across the board lay a tick ago and back: how fast it comes back from there (rad a tick); stay: ticks he still stays down (BRACE). */
+export const freshWish = () => ({ side: 0, since: 60, last: 1, kick: 0, left: 0, round: 0, end: 0, more: 0, led: 0, far: 0, was: 0, angle: 0, thrown: 0, braced: 0, was2: 0, back: 0, stay: 0 });
 export const KICK = 6; // ticks one kick lasts at speed, a tenth of a second [ASSUMED]. Short enough that it matters what the wheels carry at that moment: leaning into a turn, or light as he swings over from the other side, he needs up to half as much
 // The slower he rolls the longer he has to push until the wheels let go: from SLOW[1] m/s down, SLOW[2] ticks at SLOW[0]. The same from a deep crouch, his middle LOW[1] to LOW[0] m
 // above the board: with no room left to drop he can't jab, he shoves [ASSUMED]
@@ -65,10 +66,23 @@ function think(intent, w, r, b, p, d, lean, rate, on) {
   for (let j = 0; j < HID; j++) { let s = p[k++]; for (let i = 0; i < IN; i++) s += p[k++] * clamp(x[i], -3, 3); h[j] = squash(s); }
   for (let j = 0; j < outs; j++) { let s = p[k++]; for (let i = 0; i < HID; i++) s += p[k++] * h[i]; y[j] = squash(s); }
 }
+/** Bracing before the wheels grip again (George, 2026-12-30, after trying it in the playground). A slide that ends shows it: the board comes back, and how fast says how soon the wheels hold (`from`, rad). When that is less than `ahead` ticks off (reckoned from a pace that still grows, so in truth 8 or 9) he sinks (`sink`, share of
+    his height) and tenses his legs and waist, takes the push in his knees, holds it for `hold` ticks and stands up again. Before, he rose with his legs at their loosest and tensed only once the push had come.
+    Bracing as soon as the player lets go, with the board still going out, spun him round when he let go riding backwards. Holding it longer spun him round there too. Not with the thumb right up, down with his hand on the road (heightTarget under 0.25, all of it from 0.35): there he has nowhere to sink to, and a second swipe to the same side went wrong more often. Not while the player swings him into the next slide or all the way round. */
+export const BRACE = { on: true, from: 0.26, ahead: 28, hold: 2, sink: 0.4, legs: 0.5, waist: 0.2, quick: 0.5, slow: 0.25 };
+export function brace(o, w, b) {
+  const across = Math.abs(b.slide); w.back += (w.was2 - across - w.back) * 0.5; w.was2 = across;
+  const other = w.left || w.round || w.far || w.side && b.slide * w.side < 0.02 || b.speed < 3 || across > 2; // he kicks, goes round, or over into the next one
+  if (other) w.stay = 0; else if (across > BRACE.from) { if (w.back > 0.004 && (across - BRACE.from) / w.back < BRACE.ahead) w.stay = BRACE.hold; else if (w.back < 0) w.stay = 0; } else if (w.stay) w.stay--;
+  w.braced += ((w.stay ? 1 : 0) - w.braced) * (w.stay ? BRACE.quick : other ? 0.3 : BRACE.slow); if (w.braced < 0.01) { w.braced = 0; return o; }
+  const k = w.braced * clamp((b.speed - 3) / 6, 0, 1) * clamp(((o.heightTarget ?? 0.65) - 0.25) / 0.1, 0, 1), t = o.tense || [0, 0, 0];
+  return { ...o, heightTarget: clamp((o.heightTarget ?? 0.65) - BRACE.sink * k, 0, 1), tense: [t[0] + (Math.max(t[0], BRACE.legs) - t[0]) * k, t[1] + (Math.max(t[1], BRACE.waist) - t[1]) * k, t[2]] };
+}
 /** The intent for the body: `intent` from the thumb, the wish `w`, body `r` (sim.bio.s), board `b` (sim.s). `p` other weights, for training.
     The thumb sets how he stands, how far he leans and how hard he kicks; he only brings his body across first and keeps his balance, and the
     board does what comes of it. */
-export function sense(intent, w, r, b, p = WEIGHTS) {
+export function sense(intent, w, r, b, p = WEIGHTS) { const o = wants(intent, w, r, b, p); return BRACE.on ? brace(o, w, b) : o; }
+function wants(intent, w, r, b, p) {
   // Thrown over from one slide into the next: until the board has come through straight he goes by his lean alone, or he would hold on to the old angle and never swing over.
   if (!w.side || w.far || w.round || b.slide * w.side > -OVER.thrown) w.thrown = 0; else if (w.left === KICK) w.thrown = 1;
   if (w.thrown && intent.turn !== undefined) intent = { ...intent, turn: undefined };
