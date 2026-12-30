@@ -161,10 +161,14 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   /* camera.feel, where there is one: the same three for the sliders of render/feel.js, 0 to 1.5 */
   const SPEED = [['ahead', 'Look ahead', 'How far the camera looks into a bend at most: little on a straight, all of it in a hairpin'], ['bank', 'Lean', 'Camera leans into turns'], ['slide', 'Slide zoom', 'How close the camera comes in a slide'], ['rush', 'Rush', 'How much lower, closer and wider the view gets with speed'], ['blur', 'Blur', 'Motion blur at speed'], ['wind', 'Wind', 'Wind streaks at speed'], ['shake', 'Shake', 'Camera shake near the edge of grip, in slides and on rough road']];
   /* camera.follow, where there is one: the preview that goes by the skater (their turn and head) instead of the road */
-  const followBtn = () => (camera.follow ? `<button type="button" class="df-btn" data-a="cam-follow" aria-pressed="${camera.follow.get()}">New camera preview: ${camera.follow.get() ? 'on' : 'off'}</button>` : '');
+  const TIMING = [['turnTime', 'Turn timing', 'How long the new camera takes to follow a turn, from quick to slow'], ['headTime', 'Height timing', 'How long the new camera takes to go down and up with your head, from quick to slow']];
+  const followBtn = () => (camera.follow ? `<button type="button" class="df-btn" data-a="cam-follow" aria-pressed="${camera.follow.get()}">New camera preview: ${camera.follow.get() ? 'on' : 'off'}</button><div class="df-tune" data-timing${camera.follow.get() ? '' : ' hidden'}>${TIMING.map(([k, name, say]) => slider(`cam-feel-${k}`, name, 'Quick', 'Slow', 0, 150, 5, camera.feel.get()[k], say)).join('')}</div>` : '');
+  /* on beta (camera.feel) the camera has a screen of its own, with its own button beside Settings; without it the three sliders stay in Settings */
+  const camBtn = () => (camera?.feel ? `<button type="button" class="df-btn ghost" data-a="camera">${icon('camera')}<span>Camera</span></button>` : '');
+  const openCamera = () => openSub('camera', 'camera', `<h2 class="df-head">Camera</h2>${cameraRows()}`);
   const cameraRows = () => (camera ? `<div class="df-tune df-cam">${followBtn()}${CAMERA.map(([k, name, lo, hi, say]) => slider(`cam-${k}`, name, lo, hi, -100, 100, 5, camera.get()[k], say)).join('')}${camera.feel ? SPEED.map(([k, name, say]) => slider(`cam-feel-${k}`, name, 'Off', 'Max', 0, 150, 5, camera.feel.get()[k], say)).join('') : ''}<button type="button" class="df-btn ghost" data-a="cam-reset">Reset camera</button></div>` : '');
   /* tidy (beta): Settings and How to play, side by side; everything that is set stands behind the first. How the fog is made is left to the map's About */
-  const settings = (p) => (tidy ? (p.wheels || p.settings ? `<div class="df-row"><button type="button" class="df-btn ghost" data-a="settings"${p.wheels ? ' data-wheels' : ''}>${icon('settings')}<span>Settings</span></button>${p.settings ? howBtn() : ''}</div>` : '') : (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `${switches()}${storyLink}${controlsTable()}` : ''));
+  const settings = (p) => (tidy ? (p.wheels || p.settings ? `<div class="df-row"><button type="button" class="df-btn ghost" data-a="settings"${p.wheels ? ' data-wheels' : ''}>${icon('settings')}<span>Settings</span></button>${camBtn()}${p.settings ? howBtn() : ''}</div>` : '') : (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `${switches()}${storyLink}${controlsTable()}` : ''));
   let leaveSub = null;
   /* a screen of its own, from the pause or title screen; Back puts up the one it was opened from, as it was */
   const openSub = (name, from, html, focus) => {
@@ -182,7 +186,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     const t = Date.now(); el.addEventListener('mousedown', (e) => { if (Date.now() - t < 600 && e.target.dataset?.name === undefined) e.preventDefault(); }, { once: true }); // the tap that led here ends in a mouse press on this screen, which would take the focus, and the keyboard, away again
   };
   /* Hints have a line to themselves */
-  const openSettings = (paused) => openSub('settings', 'settings', `<h2 class="df-head">Settings</h2>${performanceRow()}${cameraRows()}${paused ? `<div class="df-tune">${wheelRow()}</div>` : ''}<div class="df-row">${hintsBtn()}</div>${rumbleBtn()}${switches(false, !paused)}${paused && onRideFile ? '<div class="df-row"><button type="button" class="df-btn ghost" data-a="ride-file">Share ride file for a problem report</button></div>' : ''}`); // paused, Online is on the pause screen itself
+  const openSettings = (paused) => openSub('settings', 'settings', `<h2 class="df-head">Settings</h2>${performanceRow()}${camera?.feel ? '' : cameraRows()}${paused ? `<div class="df-tune">${wheelRow()}</div>` : ''}<div class="df-row">${hintsBtn()}</div>${rumbleBtn()}${switches(false, !paused)}${paused && onRideFile ? '<div class="df-row"><button type="button" class="df-btn ghost" data-a="ride-file">Share ride file for a problem report</button></div>' : ''}`); // paused, Online is on the pause screen itself
   /* one thumb: the basics, and on to Tricks for the rest; any other controls: their table */
   const openHow = () => {
     if (padInUse(doc)) { openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${kindOf() === 'skater' ? rows([...padHelp(stance()), ...(rewind ? [['Go back in time', 'D-pad left. Then a stick or the D-pad, and A']] : [])]) : rows(DRIVING.filter((r) => !r[4] || r[4] === kindOf()).map((r) => [r[0], PAD_DRIVING[r[0]]]))}</table></div>`); return; }
@@ -278,7 +282,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'engine') { b.textContent = 'Starting again'; engine.set(engine.get() === 'new' ? 'old' : 'new'); return; }
     if (b.dataset.a === 'picture') { const all = ['auto', 'sharp', 'saver']; graphics.set(all[(all.indexOf(graphics.get()) + 1) % all.length]); b.textContent = `Picture: ${PICTURE[graphics.get()]}`; return; }
     if (b.dataset.a === 'fps') { fps.set(!fps.on()); b.textContent = `Frame rate: ${fps.on() ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(fps.on())); return; }
-    if (b.dataset.a === 'cam-follow') { const on = !camera.follow.get(); camera.follow.set(on); b.textContent = `New camera preview: ${on ? 'on' : 'off'}`; b.setAttribute('aria-pressed', on); return; }
+    if (b.dataset.a === 'cam-follow') { const on = !camera.follow.get(); camera.follow.set(on); b.textContent = `New camera preview: ${on ? 'on' : 'off'}`; b.setAttribute('aria-pressed', on); el.querySelector('[data-timing]').hidden = !on; return; }
     if (b.dataset.a === 'cam-reset') { camera.reset(); camera.feel?.reset(); for (const i of el.querySelectorAll('[data-tune^="cam-"]')) { const k = i.dataset.tune.slice(4); i.value = Math.round((k.startsWith('feel-') ? camera.feel.get()[k.slice(5)] : camera.get()[k]) * 100); } return; }
     if (b.dataset.a === 'online') { online.toggle(); refreshOnline(); return; }
     if (b.dataset.a === 'name') { openName(); return; }
@@ -287,6 +291,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'tricks') { tricks(pauseScreen); return; }
     if (b.dataset.a === 'settings') { openSettings(b.dataset.wheels !== undefined); return; }
     if (b.dataset.a === 'how') { openHow(); return; }
+    if (b.dataset.a === 'camera') { openCamera(); return; }
     if (b.dataset.a === 'how-tricks') { leaveSub(); el.querySelector('[data-a="tricks"], [data-custom="tricks"]').click(); return; } // as its own button would, so that Back there is the pause screen
     if (b.dataset.a === 'ride-file') { onRideFile().then((said) => { b.textContent = said; }); return; }
     if (b.dataset.a === 'clips' || b.dataset.a === 'ride') { const again = el.innerHTML, was = screen, back = () => { if (was === 'pause') pauseScreen(); else { screen = was; el.dataset.screen = was; el.innerHTML = again; el.hidden = false; el.querySelector('.primary')?.focus({ preventScroll: true }); listen(); } }; if (b.dataset.a === 'clips') clips.show(back); else onSaveRide(back).then((said) => { relabel(b, said); }); return; } // the finish panel is put back as it was: making it again would count the run twice
@@ -301,7 +306,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if ((tidy || e.target?.dataset?.slide) && e.target?.type === 'range' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) return;
     if (e.code === 'ArrowDown' || e.code === 'ArrowRight') { e.preventDefault(); step(1); }
     else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') { e.preventDefault(); step(-1); }
-    else if ((screen === 'settings' || screen === 'how' || screen === 'name') && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); acts.back(); }
+    else if ((screen === 'settings' || screen === 'camera' || screen === 'how' || screen === 'name') && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); acts.back(); }
     else if ((screen === 'pause' || screen === 'result') && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); acts.resume(); }
     else if (screen === 'panel' && custom?.onBack && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); custom.onBack(); }
   };
@@ -332,7 +337,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     else { if (down & 1) step(1); if (down & 2) step(-1); }
     if (padInUse(doc)) { let v = 0; for (const g of padsOf(win, doc)) if (g && Math.abs(g.axes[3] || 0) > 0.2) v = g.axes[3]; if (v) el.scrollTop += v * 14; } // the right stick reads on in a long page
     if (down & 4) doc.activeElement?.closest?.('.df-menu') && doc.activeElement.click();
-    if (down & 8 && (screen === 'settings' || screen === 'how' || screen === 'name')) acts.back(); else if (down & 8 && (screen === 'pause' || screen === 'result')) acts.resume(); else if (down & 8 && screen === 'panel') custom?.onBack?.();
+    if (down & 8 && (screen === 'settings' || screen === 'camera' || screen === 'how' || screen === 'name')) acts.back(); else if (down & 8 && (screen === 'pause' || screen === 'result')) acts.resume(); else if (down & 8 && screen === 'panel') custom?.onBack?.();
   }
 
   return {

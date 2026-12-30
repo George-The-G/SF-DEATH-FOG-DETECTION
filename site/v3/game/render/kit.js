@@ -36,8 +36,8 @@ export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, loc
       shell: inst(tri(new T.SphereGeometry(0.5, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.6))), band: inst(tri(new T.CylinderGeometry(0.5, 0.5, 1, 20))),
       visor: inst(tri(new T.SphereGeometry(0.5, 14, 6, Math.PI * 0.6, Math.PI * 0.8, Math.PI * 0.36, Math.PI * 0.27))), chin: inst(tri(new T.TorusGeometry(0.4, 0.13, 8, 14, Math.PI * 1.1).rotateX(Math.PI / 2).rotateY(Math.PI * 0.55))),
       deck: {}, grip: {}, // and the figure itself, which on the skater page is seen from very near: the same shapes as everybody's, finer
-      limbs: inst(limbOf(16)), torso: inst(soft(0.5, 0.22, 10)), hips: inst(soft(0.9, 0, 10)), shoes: inst(soft(0.35, 0, 6)) };
-    M.hands = M.shoes; M.head = M.ball; M.hat = M.shell; M.finger = M.box;
+      limbs: inst(limbOf(16), true), torso: inst(soft(0.5, 0.22, 10), true), hips: inst(soft(0.9, 0, 10), true), shoes: inst(soft(0.35, 0, 6), true), hands: inst(soft(0.35, 0, 6)), bare: inst(limbOf(16)) }; // hands, pads and bare arms are never under clothes
+    for (const k of ['limbs', 'torso', 'hips', 'shoes', 'hands', 'bare', 'ball', 'shell']) M[k].name = k; M.head = M.ball; M.hat = M.shell; M.finger = M.box;
     for (const k in SHAPES) { const l = SHAPES[k].along; M.deck[k] = inst(tri(deckOf(T, l))); M.grip[k] = inst(tri(deckOf(T, l, 0.05))); }
   };
   /* a part on the head: `up` and `on` metres from its middle, along the spine and ahead */
@@ -59,15 +59,15 @@ export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, loc
     /** The back of the neck: a hood lying there, or the hump of race leathers. */
     top(kit, at, spine, out, fwd, K, hex) {
       if (!M) make(); const chest = at[J.CHEST];
-      if (kit.top === 'hoodie') { a.copy(chest).addScaledVector(spine, 0.085 * K).addScaledVector(fwd, -0.085 * K); b.copy(a).addScaledVector(out, 0.1 * K); a.addScaledVector(out, -0.1 * K); bone(M.shoes, a, b, 0.13 * K, 0.1 * K, hex, spine); }
-      else if (kit.top === 'suit') { a.copy(chest).addScaledVector(spine, -0.1 * K).addScaledVector(fwd, -0.105 * K); b.copy(chest).addScaledVector(spine, 0.12 * K).addScaledVector(fwd, -0.075 * K); bone(M.shoes, a, b, 0.09 * K, 0.17 * K, hex, out); bone(M.shoes, a.addScaledVector(spine, 0.03 * K).addScaledVector(fwd, -0.012 * K), b.addScaledVector(fwd, -0.012 * K).addScaledVector(spine, -0.03 * K), 0.09 * K, 0.05 * K, 0xf2f2f2, out); }
+      if (kit.top === 'hoodie') { a.copy(chest).addScaledVector(spine, 0.085 * K).addScaledVector(fwd, -0.085 * K); b.copy(a).addScaledVector(out, 0.1 * K); a.addScaledVector(out, -0.1 * K); bone(M.hands, a, b, 0.13 * K, 0.1 * K, hex, spine); }
+      else if (kit.top === 'suit') { a.copy(chest).addScaledVector(spine, -0.1 * K).addScaledVector(fwd, -0.105 * K); b.copy(chest).addScaledVector(spine, 0.12 * K).addScaledVector(fwd, -0.075 * K); bone(M.hands, a, b, 0.09 * K, 0.17 * K, hex, out); bone(M.hands, a.addScaledVector(spine, 0.03 * K).addScaledVector(fwd, -0.012 * K), b.addScaledVector(fwd, -0.012 * K).addScaledVector(spine, -0.03 * K), 0.09 * K, 0.05 * K, 0xf2f2f2, out); }
       if (kit.top === 'tee') for (const [sh, elb] of [[J.SHN, J.ELBN], [J.SHT, J.ELBT]]) bone(M.limbs, at[sh], b.copy(at[sh]).lerp(at[elb], 0.62), 0.15 * K, 0.15 * K, hex);
     },
-    /** Shorts reach below the knee; a pad sits in front of it. */
-    leg(kit, hip, knee, ank, K, pants, shorts) {
+    /** Shorts reach below the knee; a pad sits in front of it. over: metres further out, over loose cloth. */
+    leg(kit, hip, knee, ank, K, pants, shorts, over = 0) {
       if (!M) make(); if (shorts) bone(M.limbs, a.copy(knee).lerp(hip, 0.3), b.copy(knee).lerp(ank, 0.16), 0.17 * K, 0.17 * K, pants);
       if (kit.pads === null) return; c.copy(hip).add(ank).multiplyScalar(-0.5).add(knee); const l = c.length(); if (l < 0.01 * K) return; c.multiplyScalar(1 / l); // the way the knee points
-      a.copy(knee).addScaledVector(c, 0.055 * K); b.copy(a); a.addScaledVector(s.subVectors(hip, knee).normalize(), 0.07 * K); b.addScaledVector(s.subVectors(ank, knee).normalize(), 0.1 * K); bone(M.shoes, a, b, 0.14 * K, 0.09 * K, kit.pads, c, 0);
+      a.copy(knee).addScaledVector(c, (0.055 + over) * K); b.copy(a); a.addScaledVector(s.subVectors(hip, knee).normalize(), 0.07 * K); b.addScaledVector(s.subVectors(ank, knee).normalize(), 0.1 * K); bone(M.hands, a, b, 0.14 * K, 0.09 * K, kit.pads, c, 0);
     },
     /* the deck from his own workshop: cut anew when its length or shape changed */
     cut(k, long) {

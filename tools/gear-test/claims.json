@@ -64,6 +64,7 @@
  "gear.helmet": [{"measure": "topMph", "more": "full", "than": "beanie", "by": 1.2}],
  "gear.top": [{"measure": "topMph", "at": {"hoodie": 47.7, "tee": 50.7, "suit": 55.5}}],
  "gear.legs": [{"measure": "topMph", "more": "shorts", "than": "long", "by": 1.3}],
+ "gear.fabric": [{"is": "nothing"}],
  "gear.glasses": [{"is": "nothing"}],
  "gear.stance": [{"is": "little"}],
  "gear.width": [{"is": "nothing"}],

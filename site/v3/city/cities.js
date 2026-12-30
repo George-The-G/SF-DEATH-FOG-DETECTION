@@ -1,9 +1,9 @@
 /* The ways to build the city. One entry = one method, or one set of data files, so the app, beta and the playground (play/world.js) all show the same thing.
    To roll one out, change one word in DEFAULT and release; live: 'today' brings the old city back for everyone. On beta ?city=<id> picks another one, and ?feat=-lasercity the old city.
-   ?city=today works on both pages. On beta online play is in the page's own city (DEFAULT.beta); on the normal page it is still in the old one, so the Online button goes there (placeOf, withOthers).
+   ?city=today works on both pages. Online play is in the page's own city on both (placeOf); with ?feat=-owncity in the old one, so the Online button goes there (withOthers).
    A name that is not in the list is a variant for trying things: lasercity/try/<name>.json, written by spikes/pointcloud/beta.py. If it is missing or broken, the app shows the old city, 'today'.
    What each one is, how it works and what was decided about it stands in the research journal: docs/journal/city/<id>.md. */
-export const DEFAULT = { live: 'widths', beta: 'whole' };
+export const DEFAULT = { live: 'whole', beta: 'whole' };
 
 export const CITIES = [{ id: 'laser', name: 'Laser city' }, { id: 'widths', name: 'Real street widths' }, { id: 'whole', name: 'Whole city on closer laser points' }, { id: 'today', name: 'Old city' }];
 

@@ -8,7 +8,7 @@ import world from '../../site/v3/play/world.js';
 const q = (s) => new URLSearchParams(s), OWN = { ...own };
 
 test('the public page gets its default or the old city with online play, whatever else the address says', () => {
-  assert.deepEqual(DEFAULT, { live: 'widths', beta: 'whole' }); assert.deepEqual(pickCity(false, q('city=today')), { id: 'today', laser: false, name: '' });
+  assert.deepEqual(DEFAULT, { live: 'whole', beta: 'whole' }); assert.deepEqual(pickCity(false, q('city=today')), { id: 'today', laser: false, name: '' });
   for (const s of ['', 'city=laser', 'city=some-idea', 'play=world&city=laser', 'feat=lasercity']) assert.deepEqual(pickCity(false, q(s)), { id: DEFAULT.live, laser: DEFAULT.live !== 'today', name: DEFAULT.live });
 });
 
