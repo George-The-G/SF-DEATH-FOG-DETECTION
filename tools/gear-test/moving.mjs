@@ -24,7 +24,7 @@ function road(grade, { kind, stone } = {}) {
       if (stone) { const d = ((x - stone.x) ** 2 + (z - stone.z) ** 2) / stone.wide ** 2; if (d < 9) o.y += stone.high * exp(-d); o.rough = 0.001; } return o; } };
   if (kind) createPave(w, { v: 1, streets: { 0: [[0, 1e5, kind]] } }); return w;
 }
-function mount(setup, v, grade, how) { const b = createBody(road(grade, how)); b.setPreset(null, { build: setup.build, lb: setup.lb }); b.place(0, 0, 0, v); if (setup.also) { const q = specOf(setup.build, setup.lb); setup.also(q); b.sim.setHardware(q); } return b; } // also: to try out a number the page does not reach
+function mount(setup, v, grade, how, i = 0) { const b = createBody(road(grade, how)); b.setPreset(null, { build: setup.build, lb: setup.lb }); b.place(17.3 * i, 3.7 * i, 0, v); if (setup.also) { const q = specOf(setup.build, setup.lb); setup.also(q); b.sim.setHardware(q); } return b; } // also: to try out a number the page does not reach
 const keys = (b, steer, thr = 0) => b.step({ steer: Math.round(steer * 127), thr: Math.round(thr * 127), btn: 0 }, {}, () => {});
 
 // @sec: rides
@@ -41,9 +41,10 @@ function flick(setup) {
   const top = max(...r), i = r.findIndex((q) => q >= top / 2); return { flickTurn: top, flickMs: (i - (r[i] - top / 2) / max(1e-6, r[i] - (r[i - 1] ?? 0))) * 1000 / 60, flickBack: 100 * max(0, -min(...r)) / top };
 }
 /** Straight over the game's bad pavement: how much the board shimmies, how far he is pushed about, what it costs. mph 22 on level ground, and 40 in a tuck down a hill. */
+const STARTS = [0, 1, 2, 3, 4, 5]; // the short bumps differ from place to place
 const rough = (name, v, grade, thr) => (setup) => {
-  const go = (how) => { const b = mount(setup, v, grade, how), bs = b.sim.s, r = [], bal = []; for (let k = 0; k < 480; k++) { keys(b, 0, thr); if (k > 60) { r.push(bs.r * DEG); bal.push(abs(b.sim.bio.s.balanceErr) * DEG); } } return { yaw: rms(r), bal: mean(bal), v: bs.speed, side: abs(bs.z) }; };
-  const a = go(), q = go({ kind: 'bad' }); return { [`${name}Shimmy`]: q.yaw, [`${name}Costs`]: (a.v - q.v) * MPH };
+  const go = (how, i) => { const b = mount(setup, v, grade, how, i), bs = b.sim.s, r = [], bal = []; for (let k = 0; k < 480; k++) { keys(b, 0, thr); if (k > 60) { r.push(bs.r * DEG); bal.push(abs(b.sim.bio.s.balanceErr) * DEG); } } return { yaw: rms(r), bal: mean(bal), v: bs.speed, side: abs(bs.z) }; };
+  const a = go(), q = STARTS.map((i) => go({ kind: 'bad' }, i)); return { [`${name}Shimmy`]: mean(q.map((o) => o.yaw)), [`${name}Costs`]: (a.v - mean(q.map((o) => o.v))) * MPH };
 };
 /** A stone 8 mm high under one side's wheels at 27 mph: how far it knocks the board off its line. */
 function stone(setup) {
