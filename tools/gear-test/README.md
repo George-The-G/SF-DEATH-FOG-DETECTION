@@ -95,6 +95,18 @@ Rough road, wheels, trucks, bushings, deck and weights in one ride (2026-12-30),
 - **Got worse:** a light rider (140 lb) riding switch on the no kick board loses his balance for 0.2 s in about 6 % of hard slides, 2.4 % before (500 slides, two seeds; found in the review of PR 472). It comes from the truck table; at 200 and 350 lb nothing clear changes.
 - **Added weights** need nothing more against rough road. The 15 % less shaking of `tools/gear-lab/MASS.md` is for a stutter above about 60 Hz; the short bumps here come at 22 to 58 Hz at 22 mph, where a heavier board moves the same.
 
+### Speed wobble
+
+Until 2026-12-30 firm ankles (`CALM` in `board_sim.js`) hid what gear does here. On own boards they now firm up less, but sooner, while the board rolls, so the settings riders name show, the way they say it: a steep rear truck, sharper edges, livelier bushings, a front foot further back and more weight wobble sooner; a steeper front truck and round lips later. On the double kick, mph at which a nudge begins to grow: as it comes 60, both trucks 8 degrees flatter or steeper 70 or 50, only the rear one 73 or 48, front foot 0 or 4 in back 63 or 55, rider 140, 200, 260 lb 68, 60, 58.
+
+- **The speed is held** in the nudge, as a hill does. Until the review of PR 474 the board rolled free on the flat; a swing brakes, so it slowed below its own limit before it was read, and every wobble speed here came out 5 to 17 mph too high. Numbers from before that are not comparable.
+- He stands low in it. Standing up a double kick swings from 56 mph (64 before this change), with the rear truck 8 degrees steeper from 40 (52); on a 10 % hill within 4 mph the same. No single setting within what people use goes below that; `gear_wobble.test.mjs` holds the shakiest up to 36 mph.
+- A rider of 260 lb on a steep rear truck wobbled from 20 mph before; now from 40. With the ankles firming up as slowly as on ready-made boards (18 instead of 11 m/s) a second, slower swing begins at 24 mph on steep trucks.
+- In a slide (`CALM.slides`) they are never less firm than before, or the kick boards ended hard slides far off balance more often; between 6 and 18 m/s they are firmer, 2.4 times at 11 m/s, because `ownFull` counts there too.
+- Of 1,296 hard slides begun at 20 to 45 mph nobody fell; past 25 degrees off balance 150 of 432 without a kick (160 before), 112 (119) on the single, 192 (187) on the double. A 350 lb rider in switch without a kick loses his balance in 11 % of slides, 44 before.
+- **Got worse:** on the double kick a rider of skill 0.3 to 0.55 who begins a slide at 47 to 56 mph is off balance for 0.2 s in 24 % of them at 200 lb (6 before), 14 % (4) at 140 lb. Nobody falls; above skill 0.55 hardly anything changes. Found in the review, 400 slides each, two seeds.
+- Bad pavement shakes own boards about 10 % less than before, because his ankles are firm sooner.
+
 ### Rough road and wheel shape
 
 `gear.mjs` rides two things on rough roads: `shimmyDeg`, straight over bad pavement at 18, 22 and 27 mph from four places each, and `dirtMph`, half a minute down a dirt road. Before and after the short bumps and the wheel's shape (2026-12-30, mean of three boards, over what people use; nothing measured on a real road):
