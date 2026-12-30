@@ -26,8 +26,13 @@ test('every slider of trucks and deck reaches the build and rides at both ends, 
   for (const list of Object.values(GEAR)) for (const [k, , min, max, , , read] of list) for (const v of [min, max]) { const R = gear({ against: 'stock', gear: k === 'behind' ? { lb: 4, behind: v } : { [k]: v } }, 1); assert.ok(Number.isFinite(R.b.body.sim.s.x), `${k} ${v}`); const b = read(R.build()); assert.ok(b >= min - 1e-9 && b <= max + 1e-9, `${k} ${v} ${b}`); }
 });
 test('each tab keeps its own settings', () => { const R = createRough(); R.show('gear'); R.set.mph = 30; R.show('wheels'); assert.equal(R.set.mph, 22); R.show('gear'); assert.equal(R.set.mph, 30); });
-test('bracing: the new side is lower and tenser as the wheels grip, the same skater with it off, and the game rides without it', () => {
+test('bracing: the new side is lower and tenser as the wheels grip, and with it off both sides ride alike', () => {
   const grip = (set, s = 10) => { const R = createRough(); R.show('grip'); Object.assign(R.set, set); R.reset(); for (let k = 0; k < s * 60; k++) R.step(1 / 60); return R; };
   const R = grip({}); assert.ok(R.a.grip && R.b.grip); assert.ok(R.b.grip.tense > R.a.grip.tense + 0.4, `${R.a.grip.tense} ${R.b.grip.tense}`); assert.ok(R.b.grip.high < R.a.grip.high - 0.02, `${R.a.grip.high} ${R.b.grip.high}`);
-  assert.equal(BRACE.on, false); R.b.braces = false; R.reset(); R.b.braces = false; for (let k = 0; k < 300; k++) R.step(1 / 60); assert.equal(R.a.body.sim.s.x, R.b.body.sim.s.x);
+  assert.equal(BRACE.on, true); R.b.braces = false; R.reset(); R.b.braces = false; for (let k = 0; k < 300; k++) R.step(1 / 60); assert.equal(R.a.body.sim.s.x, R.b.body.sim.s.x);
+});
+test('a ride saved while he braces goes on bit for bit', () => {
+  const R = createRough(); R.show('grip'); R.reset(); let k = 0; while (R.b.body.sim.bio.s.tenseLegs < 0.2 && k++ < 600) R.step(1 / 60); assert.ok(k < 600);
+  const go = (b) => { for (let i = 0; i < 40; i++) b.step({ steer: 0, thr: 0, btn: 0, intent: { leanTarget: 0, heightTarget: 0.65, kickUrgency: 0, foreAftTarget: 0, twistTarget: 0 } }, {}, () => {}); return b.save(); };
+  const b = R.b.body, kept = b.save().slice(), one = go(b).slice(); b.load(kept); assert.deepEqual(go(b), one);
 });

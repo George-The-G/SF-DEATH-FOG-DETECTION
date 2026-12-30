@@ -1,4 +1,4 @@
-/* The tabs Bracing, Trucks and deck, and Rough road (`R.show(part)`: 'grip', 'gear' or 'wheels'; in Bracing "before" is today's skater and the new one has BRACE of slide_sense.js on): the ride before and the new one beside each other, on the same bumps under the same thumb. Both are the game's own body and board (skater/player2.js); "before" is the same code with the short bumps
+/* The tabs Bracing, Trucks and deck, and Rough road (`R.show(part)`: 'grip', 'gear' or 'wheels'; in Bracing "before" has BRACE of slide_sense.js off, as he rode until 2026-12-30): the ride before and the new one beside each other, on the same bumps under the same thumb. Both are the game's own body and board (skater/player2.js); "before" is the same code with the short bumps
    and the wheel's shape taken out (`plain`), which gives the old ride to the last digit where a wheel is of the usual shape; for trucks and deck without the bench's trucks and the deck's shape and weights (`bare`), which always does (tests_js/game/rough_page.test.mjs).
      const R = createRough(); R.reset(); R.step(dt); R.a / R.b = { body, pose, ... } left and right; R.set is what the page's sliders change. No DOM. */
 import { createBody, dress } from '../game/skater/player2.js';
@@ -12,7 +12,7 @@ export const ROADS = { bad: ['Bad pavement', 0.034], dirt: ['Dirt', 0.062], good
 export const RIDES = { straight: 'Straight', carves: 'Carves', slides: 'Slides', steer: 'You steer' };
 export const PACES = { full: 'Full speed', slow: '5 times slower' };
 export const PARTS = {
-  grip: { title: 'Bracing for the grip', drawer: 'Bracing', stock: 'Today', yours: 'With bracing', rides: ['slides', 'steer'] },
+  grip: { title: 'Bracing for the grip', drawer: 'Bracing', stock: 'Before', yours: 'With bracing', rides: ['slides', 'steer'] },
   gear: { title: 'Trucks and deck', drawer: 'Trucks and deck', stock: 'Start board', yours: 'Your board' },
   wheels: { title: 'Rough road', drawer: 'Wheels and board', stock: 'Start wheels', yours: 'Your wheels' } };
 export const WHEEL = [['dia', 'Size', 58, 85, 1, 'mm'], ['duro', 'Hardness', 72, 92, 1, 'A'], ['lipR', 'Edge radius', 0, 12, 0.5, 'mm'], ['core', 'Core: in to offset', -100, 100, 5, ''], ['patch', 'Contact patch', 28, 75, 1, 'mm'], ['width', 'Width', 30, 75, 1, 'mm'], ['coreDia', 'Core size', 28, 50, 1, 'mm'], ['coreW', 'Core width', 18, 45, 1, 'mm']];
