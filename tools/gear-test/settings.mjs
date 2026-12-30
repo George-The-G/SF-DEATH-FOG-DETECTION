@@ -5,7 +5,10 @@
 import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, freshBuild, setDeck, withHeight, heightOf } from '../../site/v3/game/skater/workshop.js';
 import { TABS } from '../../site/v3/game/open/gear.js';
 
+/* what no ride knows yet [GUESS: the range makers sell] */
+const UNRIDDEN = { 'deck.concave': [6, 20], 'deck.rocker': [-6, 12], 'measure.seatDepth': [0, 4], 'measure.piv': [30, 52], 'measure.cupDepth': [8, 14], 'measure.cupDia': [16, 20], 'measure.cupDuro': [78, 96], 'bushing.high': [12, 18], 'bushing.cupH': [2, 6], 'bushing.wall': [0, 30], 'wheels.width': [40, 70], 'wheels.lipR': [1, 10], 'wheels.coreDia': [32, 46], 'wheels.coreW': [22, 38] };
 const USUAL = {
+  ...UNRIDDEN,
   'deck.length': [30, 40], 'deck.width': [8, 10], 'deck.wb': [17, 26], 'deck.micro': [0, 10], 'deck.flush': [0, 5], 'deck.stiff': [20, 95], 'deck.footF': [0, 4], 'deck.footR': [0, 4],
   'truck.angle': [-8, 8], 'truck.height': [-10, 10], 'truck.rake': [0, 12], 'truck.hanger': [105, 180], 'truck.riser': [0, 3],
   'measure.offset': [0, 15], 'measure.kpb': [24, 40], 'measure.bpa': [15, 30], 'measure.gap': [4, 11], 'measure.kpo': [-3, 7], 'stack.nut': [0, 10],
@@ -24,15 +27,15 @@ const REAL = {
 
 const copy = (o) => structuredClone(o), ENDS = ['front', 'rear'], SIDES = ['bs', 'rs'], cut = (v, f) => Math.min(f.max, Math.max(f.min, v)), tidy = (v) => Math.round(v * 100) / 100;
 /** Every setting: { key, name, unit, list?, ways: [{ way, base, at: [{ v, usual, setup(base) }] }] }. A way is what is turned: both trucks or one, both bushings of each or one of them. One alone is only tried where people set it. */
-export function settings() {
-  const out = [];
+export function settings({ fine = 0, all = false } = {}) { // fine: so many even steps across what people use, in place of three. all: also what no ride knows yet, for the detailed models (tools/gear-lab)
+  const out = [], even = (a, b, least, most) => [...new Set([least, ...Array.from({ length: fine }, (_, i) => tidy(a + (b - a) * i / (fine - 1))), most])];
   const levels = (key, f, now) => {
-    if (f.list) return f.list.map(([v, name]) => ({ v, name, usual: true })); if (BY.has(key)) { const [a, b] = USUAL[key], most = { 'truck.angle': 20, 'truck.height': 20, 'bushing.duro': 18 }[key]; return [-most, a, b, most].map((v) => ({ v, by: true, usual: v === a || v === b })); }
-    const [a, b] = USUAL[key]; return [...new Set([f.min, a, (a + b) / 2, b, f.max])].map((v) => ({ v, usual: v >= a && v <= b }));
+    if (f.list) return f.list.map(([v, name]) => ({ v, name, usual: true })); if (BY.has(key)) { const [a, b] = USUAL[key], most = { 'truck.angle': 20, 'truck.height': 20, 'bushing.duro': 18 }[key]; if (fine) return even(a, b, -most, most).map((v) => ({ v, by: true, usual: v >= a && v <= b })); return [-most, a, b, most].map((v) => ({ v, by: true, usual: v === a || v === b })); }
+    const [a, b] = USUAL[key]; return (fine ? even(a, b, f.min, f.max) : [...new Set([f.min, a, (a + b) / 2, b, f.max])]).map((v) => ({ v, usual: v >= a && v <= b }));
   };
-  const add = (key, f, ways) => out.push({ key, name: f.name, unit: f.unit || '', list: f.list, ways: Object.entries(ways).map(([way, put]) => ({ way, at: levels(key, f).filter((q) => f.list || q.usual || !/front|rear|bs|rs/.test(way)).map((q) => ({ ...q, setup: (base) => { const s = copy(base); put(s.build, q); return s; } })) })) });
+  const add = (key, f, ways) => out.push({ key, name: f.name, unit: f.unit || '', list: f.list, soon: !!f.soon, ways: Object.entries(ways).map(([way, put]) => ({ way, at: levels(key, f).filter((q) => f.list || q.usual || !/front|rear|bs|rs/.test(way)).map((q) => ({ ...q, setup: (base) => { const s = copy(base); put(s.build, q); return s; } })) })) });
   const val = (o, f, q) => (q.by ? tidy(cut(o[f.key] + q.v, f)) : q.v);
-  const live = (list) => list.filter((f) => !f.soon); // what no ride knows yet can't be measured
+  const live = (list) => list.filter((f) => all || !f.soon); // what no ride knows yet can't be measured
   for (const f of live(DECK)) add(`deck.${f.key}`, f, { '': (b, q) => { setDeck(b, f.key, q.v); } }); // as the page does it: a longer deck takes the trucks along
   const truck = (group, list) => { for (const f of live(list)) { const put = (ends) => (b, q) => { for (const e of ends) if (f.key === 'height') b[e].bpa = withHeight(b[e], cut(heightOf(b[e]) + q.v, f)); else b[e][f.key] = val(b[e], f, q); }; add(`${group}.${f.key}`, f, { both: put(ENDS), front: put(['front']), rear: put(['rear']) }); } };
   truck('truck', TRUCK); truck('measure', MEASURES); truck('stack', STACK);

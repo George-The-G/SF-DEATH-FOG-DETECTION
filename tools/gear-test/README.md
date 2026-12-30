@@ -50,8 +50,30 @@ Used for the `!` marks. Makers and riders, no measurements:
 [wheels, Stoked](https://stokedrideshop.com/blogs/ultimate-guides/the-ultimate-longboard-wheel-guide),
 [longboard wiki, skatedeluxe](https://www.skatedeluxe.com/blog/en/wiki/longboarding/longboard-wiki/).
 
+## While things change
+
+The rides above hold a turn and read it off. `moving.mjs` holds nothing: linked carves, a quick flick, the game's bad pavement, a stone under one side, five slides on the same wheels, a nudge at speed, carving on the flat. Every setting goes through in seven even steps, so that a bend, a jump or a turning point shows, and `pairs` turns two at a time. A difference has to be more than a rider notices and more than twice the ride's own luck (the same board under a rider half a pound heavier or lighter).
+
+```
+node tools/gear-test/moving.mjs                              every setting, 50 seconds on 4 cores
+node tools/gear-test/moving.mjs run --only wheels --full     a few, with every measure
+node tools/gear-test/moving.mjs pairs --base single          which settings change what another one does, 90 seconds
+node tools/gear-lab/moving_lab.mjs --board none              the same kind of question to the detailed models, also for settings that are only drawn, 3 minutes
+```
+
+Found 2026-12-30 (made-up rides, nothing measured on a real board):
+
+- **Felt only once the road is not smooth:** hanger width (a stone knocks a 105 mm board round 40 % harder than a 180 mm one), wheel diameter, bushing rebound, foot places. The descriptions on the page come from smooth roads.
+- **The road is too smooth in the small.** The game's bad pavement has no waves shorter than 0.5 m, and good pavement has none at all. Long waves tip a wide axle as much as a narrow one; stones and cracks, which lie under one wheel, do not. So bad pavement hardly tells hangers apart (9.0 to 8.4 deg/s of shimmy; a bump under one wheel in the detailed models: 36 % less at 180 mm). Speed lost on it does not depend on the wheels at all. In a scratch copy with bumps of 0.13 to 0.45 m and at most 1 mm [GUESS], hanger width changed the shimmy 20 to 14.5 deg/s.
+- **Wheel set is the wrong way round.** An offset core sits near the inner lip, so the wheel stands further out and the track is wider (`tools/gear-lab/mass.mjs`: 128 mm centered, 169 fully offset on the race board). `mountTruck` makes it narrower (165 to 129) and does nothing for inset. 36 mm of track is worth as much as that much hanger.
+- **Deck stiffness starts too high.** Twist counts below about 250 Nm per rad; plain maple is at about 130 (DECK.md), the page's softest deck at 400.
+- **Firm ankles hide the wobble.** `CALM` in `board_sim.js` calms every board alike. With it off in a scratch copy, bushing rebound, ride height, wheel hardness and weight count in how a shake dies (from 35 to 85 % of bushing rebound a nudge at 35 mph dies 0.65 a second slower; with it on, 0.05).
+- **Not even.** What a setting does can hang on another one: on the single kick a longer wheelbase adds 3.5 times as much shimmy on bad pavement with trucks 8 degrees steeper as with trucks 8 degrees flatter. Bushings softer than about 5A under the start board's own let a slide hook up much more suddenly; harder than that changes nothing there. Shimmy at 40 mph is worst near a 20 in wheelbase and less on either side. Most other settings act evenly over what people use.
+- **Game and detailed models disagree** on wheelbase over bumps: longer shimmies more in the game (4.2 to 9.2 deg/s from 17 to 26 in), a bump swings it less in the models (10.7 to 6.1 deg/s per mm). Part of it is that `CALM` makes short boards calmer on purpose. Which is right is open.
+- **Little in both the game and the detailed models:** space between bushings, bolts to kingpin, bushing seat, seat depth, the pivot cup's sizes, contour and concave (for the board's own motion; concave is about how the feet hold).
+
 ## Files
-`settings.mjs` what is turned and how far · `site/v3/game/open/rides.js` the rides and measures (the Board tab runs some of them too) · `judge.mjs` verdicts and claims · `claims.json` the numbers behind each text · `gear.mjs` the command
+`settings.mjs` what is turned and how far · `site/v3/game/open/rides.js` the rides and measures (the Board tab runs some of them too) · `judge.mjs` verdicts and claims · `claims.json` the numbers behind each text · `gear.mjs` the command · `moving.mjs` the moving rides
 
 ## Where he stands
 
