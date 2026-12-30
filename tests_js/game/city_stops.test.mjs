@@ -31,7 +31,7 @@ test('at every end and checkpoint stands a row of cars at a real curb, near it, 
   for (const z of world.endZones) {
     assert.ok(z.cars.length >= 3 && z.back < 130, `${z.route}: ${z.cars.length} cars, ${z.back} m from the end`);
     for (const c of z.cars) {
-      assert.ok(g.edgeFlags[c.edge] & MEASURED); const s = world.surface(c.x, c.z, 0, 0, {}); assert.equal(s.edge, c.edge); assert.ok(s.node < 0, `${z.route}: on a crossing`);
+      assert.ok(g.edgeFlags[c.edge] & MEASURED); assert.ok(g.edgeFree[c.edge] < g.edgeHalfW[c.edge], 'others keep clear of them'); const s = world.surface(c.x, c.z, 0, 0, {}); assert.equal(s.edge, c.edge); assert.ok(s.node < 0, `${z.route}: on a crossing`);
       assert.ok(s.halfW - Math.abs(s.lat) < 2, 'at the curb'); assert.ok(world.bays.every((b) => dist(b, c) > 18), `${z.route}: at a bus stop`);
     }
     for (const c of z.cars) assert.equal(world.parking.on(c.edge).filter((q) => dist(q, c) < 4).length, c === z.cars[z.mine] ? 0 : 1, 'nobody else parks there, and yours is drawn by the page');

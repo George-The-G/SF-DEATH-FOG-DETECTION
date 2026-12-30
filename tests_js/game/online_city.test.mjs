@@ -76,6 +76,7 @@ test('the same parked cars for phone and checker, with bus stops kept free', () 
 });
 
 test('traffic and skaters go the same way on a server without walls', () => {
+  assert.deepEqual(checker.world.endZones, phone.world.endZones, 'the cars at the checkpoints'); assert.deepEqual(relay.data.graph.edgeFree, phone.data.graph.edgeFree, 'and the width beside parked cars');
   const session = makeSession({ seed: 9, density: 1, worldId: phone.data.worldId }), run = (c) => { const parts = makeParts(c, session, { player: -1, send() {}, onOrdered: () => () => {} }), q = createEventQueue(), clock = createCityClock(parts, (t, fn) => q.drain(t, fn)), out = []; for (let k = 1; k <= 6; k++) { clock.run(k * 600); out.push(cityHash(parts).join()); } return out; };
   assert.deepEqual(run(relay), run(phone));
 });
