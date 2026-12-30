@@ -25,6 +25,7 @@ It names the playgrounds that cover what your branch changed.
 | [Camera and sense of speed](https://claude.ai/artifact/QubaJuDGHDt8mhBsQgvY4k) (`camera`) | The follow camera, blur, wind and shake at speed |  |
 | [Skater animations](https://claude.ai/artifact/Frp8ryWSqNHxbMe6ArVHzy) (`animations`) | Poses, movements and walking of the skaters, and the realistic skater (Physics Lab) | Moves, Clips and Poses show the figure of the other skaters. The player's own skater is in its Physics Lab, and in Trucks and deck and Rough road: the ride before and the new one side by side. |
 | [Clothes in the wind](https://claude.ai/artifact/JWRcsyxXvFN2BqY3Zeyre9) (`clothes`) | How the skater's clothes move in wind, at speed and in a storm |  |
+| [Skater form check](https://claude.ai/artifact/FuyRVT71yg6qHua1AyA41x) (`form`) | The skater's form: George marks a body part and a stretch of a ride and says what is off | Beta's realistic skater. George's notes are in the page's database; read them with `tools/play/form.mjs`. Build it from your branch to show him then and now. |
 <!-- /playgrounds -->
 
 The list itself is [`tools/play/playgrounds.json`](../tools/play/playgrounds.json): one entry a playground, with the files it covers and how its page is built. Change it there; `playground.mjs list` checks it and writes this table. Tests, by hand after any change to a playground: `PLAYGROUNDS=1 node --test tests_js/test_playgrounds.mjs`.
@@ -110,3 +111,10 @@ A private page with one level as beta would have it, for trying how riding feels
 - Side-by-side A/B compares `classic` (`createRig(false)`, 27 poses) and `frames` (`createRig(true)`, 84 poses + 21 tracks + 8-frame walk) driven by the same `body.s`.
 - Overlays include 17-joint skeleton, live `human.js` `strain()` limit violations, CoM plumb line over the board, foot angles, onion-skin ghost trail, slope/step test, notes from the footage study, expected-move gap checklist, and journal notes (`site/v3/play/notes.json` under `animation`).
 - Variants live in `docs/journal/animation/<id>.md` and compile via `node tools/play/journal.mjs`.
+
+## Form check: George's notes on the skater
+- Page: `spikes/playgrounds/form/`. He watches a set ride (or rides one himself), stops it, taps a body part, marks a stretch of the timeline and says what is off. A yellow bar on the timeline is a note, and that part of the body lights up as the ride passes it.
+- The rides are the game's own skater under a made-up thumb, the same every time. A note keeps what the thumb did and how he was drawn, joint by joint, so a page built from a changed skater shows "When marked", "Now" or both.
+- Read the notes: `db_list` with `as_file` for `notes` and for `films` of the page, then `node tools/play/form.mjs <notes> <films>`. It rides each one again with the skater of your checkout and prints the angles then and now.
+- After a change: build the page from your branch and publish it at the same address (his notes stay), then write `reply` and `state: "changed"` into the note. He answers there with "Looks right now" or "Still off".
+- Turned and tilted are against the road, never against the board. When the shoulder line is nearly upright, "turned" says little; go by `frontLower`.
