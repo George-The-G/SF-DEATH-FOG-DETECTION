@@ -766,8 +766,9 @@ export function createBiomech(opts = {}) {
 
     // The board turns under him. His hips and chest have their own spin and only follow through his muscles, or when a joint
     // reaches its end. Whatever his feet do to the board, they do the other way round to his hips.
-    const legsMax = Math.min(RIDER_BODY.tauLegsMax * str * massScale, FOOT_GRIP * fLeg);
-    const feetPush = clamp(tauBackFootKick + tauSlideTrim * (1 - drift * (1 - lettingGo)) + holdErr * HOLD.feet * kLegs * massScale * (1 - drift) + (under + CHECK.twist * check * massScale * clamp(slideWant - slide, -0.6, 0.6) + (s.holding ? C.feet * kLegs * massScale * clamp(slideWant - slide, -0.6, 0.6) : 0)) * drift * (1 - lettingGo), -legsMax, legsMax);
+    const feetHold = hw.ride ? hw.ride.turns(bs.fakie ? s.legF1 : s.legF0, bs.fakie ? s.legF0 : s.legF1, (bs.fyBoard * m) / (m + hw.mass)) : null, gripL = feetHold ? feetHold[0] : FOOT_GRIP * fLeg, gripR = feetHold ? feetHold[1] : gripL; // what the griptape passes on, nose to the left and to the right; on a workshop board by the deck's shape (deck_ride.js)
+    const legsMost = RIDER_BODY.tauLegsMax * str * massScale, legsL = Math.min(legsMost, gripL), legsR = Math.min(legsMost, gripR);
+    const feetPush = clamp(tauBackFootKick + tauSlideTrim * (1 - drift * (1 - lettingGo)) + holdErr * HOLD.feet * kLegs * massScale * (1 - drift) + (under + CHECK.twist * check * massScale * clamp(slideWant - slide, -0.6, 0.6) + (s.holding ? C.feet * kLegs * massScale * clamp(slideWant - slide, -0.6, 0.6) : 0)) * drift * (1 - lettingGo), -legsL, legsR);
     const gloveTurn = (s.gloveX - s.xCom) * (bs.gloveFy || 0) - s.gloveY * (bs.gloveFx || 0); // the hand on the road turns his shoulders, not the board
     // Leaning over while the board turns under him, his ankles and hips have to go right round with every turn, the faster the further he leans. They can do that only so fast: then they
     // hold his hips back, and his weight is dragged round with them. Without it he lay over sideways and span five or six times under himself.
@@ -786,7 +787,7 @@ export function createBiomech(opts = {}) {
       const waist = clamp((40 + 42 * Math.abs(twistIn) + C.waist * clamp(Math.abs(s.lead) / 0.2, 0, 1) + (joined ? CHEST.firm * Math.max(drift, clamp(3 * kickIn, 0, 1)) : 0)) * kWaist * (joined ? psiUpperDes - turn - s.psiPelvis - goes * (psiPelvisDes - s.psiPelvis) : psiUpperDes - psiPelvisDes - turn) - (8.5 + 2.5 * kickIn) * (joined ? (CHEST.calm[1] + (CHEST.calm[0] + (CHEST.kick - CHEST.calm[0]) * clamp(3 * kickIn, 0, 1) - CHEST.calm[1]) * (1 - drift)) * cWaist * wRel : wRel), -cap, cap)
         + jointEnd(turn, wRel, RIDER_BODY.maxWaistYaw);
       const hipRel = s.wPelvis - bs.r;
-      const hip = clamp(46 * (1 - 0.75 * drift * (1 - CHECK.hips * check)) * (psiPelvisDes - s.psiPelvis) - (10 + TURN.hips * drift) * hipRel - feetPush, -legsMax, legsMax)
+      const hip = clamp(46 * (1 - 0.75 * drift * (1 - CHECK.hips * check)) * (psiPelvisDes - s.psiPelvis) - (10 + TURN.hips * drift) * hipRel - feetPush, -legsR, legsL)
         + jointEnd(s.psiPelvis, hipRel, RIDER_BODY.maxPelvisYaw);
       s.wUpper = clamp(ARMS.on ? toes * stepArms(s, dtYaw, iChest, toes * s.wUpper, toes * (waist + gloveTurn), fold, azActual, m, str, cfg.skill, armTarget, toes * waist, cArms, kArms) : s.wUpper + ((waist + gloveTurn) / iUpper) * dtYaw, -14, 14);
       s.hipOff = s.psiPelvis - psiPelvisDes;
@@ -802,7 +803,7 @@ export function createBiomech(opts = {}) {
       const o = clamp((outWas - s.swingOut) / DT, -150, 150), a = clamp((onWas - s.swingOn) / DT, -150, 150); s.armLat = a * sg - o * toes * cg; s.armLon = o * toes * sg + a * cg;
     }
     const wRel = s.wUpper - s.wPelvis;
-    footYawT = clamp(footYawT, -FOOT_GRIP * fLeg, FOOT_GRIP * fLeg);
+    footYawT = clamp(footYawT, -gripL, gripR);
     s.footYawTorque = footYawT;
 
     // 8. Two-Stage Pose Aerodynamic Drag & Metabolic Energy Accounting

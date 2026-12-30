@@ -12,10 +12,10 @@ const hill = (grade) => ({ minute: 0,
   surface(x, z, dx, dz, o) { const ny = 1 / Math.sqrt(1 + grade * grade); return Object.assign(o, { y: x * grade, nx: -grade * ny, ny, nz: 0, wet: 0, onRoad: true, edge: 0, node: 0 }); },
   collide(x, z, r, o) { return Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }); }, nearestRoad: (x) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) });
 function lots(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }; }
-function anyBuild(rnd) { const a = W.pack(W.freshBuild('none')), lo = [], hi = [];
-  const all = (f) => { if (f.soon) return; lo.push(f.list ? 0 : f.min); hi.push(f.list ? f.list.length - 1 : f.max); }, T = [...W.TRUCK.filter((f) => f.key !== 'height'), ...W.MEASURES, ...W.STACK];
-  W.DECK.forEach(all); for (let e = 0; e < 2; e++) { T.forEach(all); W.BUSHING.forEach(all); W.BUSHING.forEach(all); } W.WHEELS.forEach(all);
-  assert.equal(lo.length, W.PACKED); return W.cleanBuild(W.unpack(a.map((_, i) => { const v = lo[i] + rnd() * (hi[i] - lo[i]); return Number.isInteger(lo[i]) && Number.isInteger(hi[i]) ? Math.round(v) : v; }))); }
+function anyBuild(rnd) { const b = W.freshBuild('none'); let n = 0; /* every number the ride knows, anywhere on its slider; from none to all of the weights */
+  const any = (o, list) => { for (const f of list) if (!f.soon) { n++; const v = f.list ? Math.floor(rnd() * f.list.length) : f.min + rnd() * (f.max - f.min); o[f.key] = f.list ? f.list[v][0] : Number.isInteger(f.min) && Number.isInteger(f.max) ? Math.round(v) : v; } return o; };
+  any(b, W.DECK); for (const e of [b.front, b.rear]) { any(e, [...W.TRUCK.filter((f) => f.key !== 'height'), ...W.MEASURES, ...W.STACK]); any(e.bs, W.BUSHING); any(e.rs, W.BUSHING); } any(b.wheels, W.WHEELS); b.weights = Array.from({ length: W.MOST_WEIGHTS }, () => any({}, W.WEIGHT));
+  assert.equal(n, W.PACKED); b.weights.length = Math.floor(rnd() * (W.MOST_WEIGHTS + 1)); return W.cleanBuild(W.unpack(W.pack(b))); }
 
 /* A truck in space: the hanger turns about a tilted line until its axle lies level under a deck that leans by phi. Returns the axle's steer and where the soles stand over the axle, seen along the board. */
 function inSpace(angle, rake, high, phi) {
@@ -29,7 +29,7 @@ function inSpace(angle, rake, high, phi) {
 
 test('steer and lever arm agree with the truck worked out in space', () => {
   for (const [angle, rake] of [[50, 0], [55, 12], [20, 6], [44, -4], [35, 15]]) {
-    const b = W.freshBuild('none'); Object.assign(b.front, { angle, rake }); const hw = mountBoard(W.specOf(b)), T = { ...hw.front, sag: null } /* on bushings that don't give; what they do to the turn: bench_trucks.test.mjs */, high = T.rideHeight + SOLES - hw.deck.dropHeight;
+    const b = W.freshBuild('none'); Object.assign(b.front, { angle, rake }); const spec = W.specOf(b); spec.deck.ride = null; /* the truck by itself, on a deck that doesn't bend */ const hw = mountBoard(spec), T = { ...hw.front, sag: null } /* and on bushings that don't give; what they do to the turn: bench_trucks.test.mjs */, high = T.rideHeight + SOLES - hw.deck.dropHeight;
     for (const lean of [3, 10, 20]) near(truckSteer(T, lean * DEG).delta, inSpace(angle * DEG, rake * 0.001, high, lean * DEG).steer, 0.3 * DEG, `steer ${angle} at ${lean}`);
     const h = 1e-3, p = inSpace(angle * DEG, rake * 0.001, high, h), m = inSpace(angle * DEG, rake * 0.001, high, -h), o = inSpace(angle * DEG, rake * 0.001, high, 0);
     near(Math.abs(p.side - m.side) / (2 * h), T.leverArm, 1e-5, `side ${angle}/${rake}`); near(-(p.up + m.up - 2 * o.up) / (h * h), T.leverArm, 1e-4, `drop ${angle}/${rake}`);
@@ -158,7 +158,7 @@ test('rocker is a curve with a place and two reaches; the trucks stay level and 
   for (const rocker of [-15, 6, 20]) for (const flush of [0, 8]) for (const at of [-4, 0, 6]) for (const reach of [[24, 24], [6, 20]]) {
     const { b, l, inner } = L({ rocker, flush, rockAt: at, rockF: reach[0], rockR: reach[1] }), mid = inner + MOUNT.mid; assert.ok(Math.abs(l.at(0)) < 40);
     for (const s of [1, -1]) for (let x = MOUNT.from; x <= MOUNT.to; x += 5) assert.ok(l.at(s * (inner + x)) + 5.5 - (flush - 5.5) > 0.3, `the mount leaves wood: ${rocker} ${flush} ${at} ${reach} ${x}`); assert.ok(Math.abs(l.at(mid)) < 12);
-    assert.deepEqual(W.facts(b).heights, W.facts({ ...b, rocker: 0 }).heights); assert.deepEqual(W.specOf(b), W.specOf({ ...b, rocker: 0 }));
+    assert.deepEqual(W.facts(b).heights, W.facts({ ...b, rocker: 0 }).heights); const { deck, ...rest } = W.specOf(b), { deck: flat, ...same } = W.specOf({ ...b, rocker: 0 }); assert.deepEqual(rest, same); assert.deepEqual({ ...deck, ride: 0, dropHeight: 0 }, { ...flat, ride: 0, dropHeight: 0 }, 'only how high he stands differs');
   }
 });
 
@@ -170,7 +170,7 @@ test('a micro drop has a place and a length, stays between the trucks, and board
 
 test('every setting says what it is; measured effects belong to a setting there is', async () => {
   const { EFFECTS } = await import('../../site/v3/game/open/effects.js'), { TABS } = await import('../../site/v3/game/open/gear.js'), { createBench } = await import('../../site/v3/game/open/bench.js');
-  const all = { deck: W.DECK, truck: W.TRUCK, measure: W.MEASURES, stack: W.STACK, bushing: W.BUSHING, wheels: W.WHEELS, gear: TABS.flatMap((t) => t.rows) }; for (const k in all) if (k !== 'gear') for (const f of all[k]) assert.ok(f.say.length > 10, `${k}.${f.key}`);
+  const all = { deck: W.DECK, truck: W.TRUCK, measure: W.MEASURES, stack: W.STACK, bushing: W.BUSHING, wheels: W.WHEELS, weights: W.WEIGHT, gear: TABS.flatMap((t) => t.rows) }; for (const k in all) if (k !== 'gear') for (const f of all[k]) assert.ok(f.say.length > 10, `${k}.${f.key}`);
   for (const r of TABS[2].rows) assert.ok(r.say, r.key);
   for (const k in EFFECTS) { const [of, key, side] = k.split('.'); assert.ok(k === 'weight' || all[of]?.some((f) => f.key === key), k); assert.ok(!side || (of === 'bushing' && ['bs', 'rs'].includes(side)), k); assert.ok(EFFECTS[k].length <= 160 && !/[<>]/.test(EFFECTS[k]), k); }
   const garage = createGarage(null), bench = createBench({ garage, redraw() {} }); assert.ok(!bench.html().includes('data-b="lb"'), 'the weight is on the Skater tab'); assert.ok(bench.weight().includes('data-b="lb"')); EFFECTS['bushing.duro.rs'] = 'only here'; EFFECTS['deck.length'] = 'on the deck';
@@ -187,12 +187,12 @@ test('a board saved with a deck too short for its trucks grows once, and then it
 
 test('what no ride knows yet is kept and drawn, says so, and changes nothing in the ride', async () => {
   const { createBench } = await import('../../site/v3/game/open/bench.js'), garage = createGarage(null), bench = createBench({ garage, redraw() {} }); bench.click({ dataset: { do: 'new' } }); bench.tap({ shape: 'none' });
-  const go = (b, at, by = '1') => bench.click({ dataset: { b, at, by } }), q = () => garage.bench.build, was = W.pack(q()); go('rocker', ''); assert.deepEqual(W.pack(q()), was); assert.ok(garage.dirty && q().rocker === 0.5);
-  bench.click({ dataset: { do: 'part', v: 'deck' } }); const deck = bench.html(); assert.equal(deck.split('Not in the ride yet').length - 1, W.DECK.filter((f) => f.soon).length + 1, 'once for the weights'); bench.click({ dataset: { do: 'part', v: 'ride' } }); const all = deck + bench.html(); assert.match(bench.html(), /and when you skate/); for (const f of W.DECK) assert.ok(all.includes(`data-b="${f.key}"`), f.key);
+  const go = (b, at, by = '1') => bench.click({ dataset: { b, at, by } }), q = () => garage.bench.build, was = W.pack(q()); go('cupDuro', 'rear'); assert.deepEqual(W.pack(q()), was); assert.ok(garage.dirty); go('rocker', ''); assert.notDeepEqual(W.pack(q()), was);
+  bench.click({ dataset: { do: 'part', v: 'deck' } }); const deck = bench.html(); assert.equal(deck.split('Not in the ride yet').length - 1, W.DECK.filter((f) => f.soon).length); bench.click({ dataset: { do: 'part', v: 'ride' } }); const all = deck + bench.html(); assert.match(bench.html(), /and when you skate/); for (const f of W.DECK) assert.ok(all.includes(`data-b="${f.key}"`), f.key);
   bench.click({ dataset: { do: 'part', v: 'trucks' } }); for (const f of [...W.TRUCK.slice(0, 4), ...W.MEASURES]) assert.ok(bench.html().includes(`data-b="${f.key}"`), f.key); bench.click({ dataset: { do: 'part', v: 'wheels' } }); for (const f of W.WHEELS) assert.ok(bench.html().includes(`data-b="${f.key}"`), f.key);
   bench.click({ dataset: { do: 'part', v: 'bushings' } }); const pick = (v) => bench.click({ dataset: { b: 'washer', at: 'front.bs', v } }); pick('cup'); assert.ok(bench.html().includes('data-b="cupH" data-at="front.bs"')); pick('large_flat'); assert.ok(!bench.html().includes('data-b="cupH" data-at="front.bs"'));
   bench.click({ dataset: { b: 'lip', at: 'wheels', v: 'round' } }); assert.equal(q().wheels.lipR, 9); go('patch', 'wheels'); assert.ok(q().wheels.width >= q().wheels.patch);
-  const old = W.freshBuild('single'), low = structuredClone(old); low.micro = 4; low.flush = 3; const deckAt = (b) => W.facts(b).hw.deck.deckHeight; near(deckAt(old) - deckAt(low), 0.007, 1e-9, 'a drop and a flush mount lower him');
+  const old = { ...W.freshBuild('single'), footF: 4, footR: 4 }, low = structuredClone(old); low.micro = 4; low.flush = 3; const deckAt = (b) => W.facts(b).hw.deck.deckHeight; near(deckAt(old) - deckAt(low), 0.007, 1e-9, 'a drop and a flush mount lower him, when he stands in the drop');
 });
 
 test('no setting that says it is not in the ride yet changes the ride, at either end of its slider', async () => {
@@ -207,12 +207,12 @@ test('no setting that says it is not in the ride yet changes the ride, at either
   put('patch', 65); put('width', 70); put('patch', 75); assert.equal(w().width, 75); put('patch', 40); assert.equal(w().width, 45); put('patch', 65); assert.equal(w().width, 70, 'there and back is where it was');
 });
 
-test('weights under the deck: put on, moved, kept, taken off, and the ride knows nothing of them', async () => {
+test('weights under the deck: put on, moved, kept, taken off, and the ride knows them', async () => {
   const { createBench } = await import('../../site/v3/game/open/bench.js'), garage = createGarage(null), bench = createBench({ garage, redraw() {} }), DO = (d, v) => bench.click({ dataset: { do: d, v } }), put = (b, i, value) => bench.input({ dataset: { b, at: `weights.${i}` }, value: String(value) }, true), q = () => garage.bench.build;
   DO('new'); bench.tap({ shape: 'none' }); DO('part', 'deck'); assert.deepEqual(q().weights, []); const was = W.pack(q()), spec = W.specOf(q()), rider = garage.lb; assert.ok(!garage.data.bench.was.weights.length);
-  for (let i = 0; i < 4; i++) DO('load'); assert.equal(bench.at.key, 'behind'); assert.equal(bench.at.side, '3'); DO('load'); assert.equal(q().weights.length, W.MOST_WEIGHTS); assert.match(bench.html(), /Not in the ride yet/); DO('unload', '3'); DO('unload', '2');
+  for (let i = 0; i < 4; i++) DO('load'); assert.equal(bench.at.key, 'behind'); assert.equal(bench.at.side, '3'); DO('load'); assert.equal(q().weights.length, W.MOST_WEIGHTS); assert.doesNotMatch(bench.html(), /Not in the ride yet/); DO('unload', '3'); DO('unload', '2');
   put('lb', 0, 6); assert.equal(bench.at.key, 'heavy'); assert.equal(bench.at.say, '6 lb'); assert.equal(garage.lb, rider, 'not his own weight'); put('below', 0, 1); assert.ok(q().weights[0].below >= W.plateOf(6) / 2, 'never inside the wood'); put('behind', 1, 10); put('behind', 0, 12.25);
-  assert.deepEqual(W.pack(q()), was); assert.deepEqual(W.specOf(q()), spec); const before = W.weightsOf(q()); garage.save(); const kept = createGarage(JSON.parse(JSON.stringify(garage.data))).boards[0]; assert.deepEqual(kept.weights.map((w) => w.behind), [12.25, 10]); assert.deepEqual(W.weightsOf(kept), before);
+  assert.notDeepEqual(W.pack(q()), was); assert.notDeepEqual(W.specOf(q()), spec); assert.deepEqual(W.specOf({ ...q(), weights: [] }), spec); assert.deepEqual(W.unpack(W.pack(q())).weights, q().weights); const before = W.weightsOf(q()); garage.save(); const kept = createGarage(JSON.parse(JSON.stringify(garage.data))).boards[0]; assert.deepEqual(kept.weights.map((w) => w.behind), [12.25, 10]); assert.deepEqual(W.weightsOf(kept), before);
   const far = W.cleanBuild({ ...kept, weights: [{ lb: 3, behind: 30, below: 30 }] }), short = structuredClone(far), end = W.weightsOf(far)[0].behind; W.setDeck(short, 'length', 28); assert.ok(W.weightsOf(short)[0].behind < end); W.setDeck(short, 'length', far.length); near(W.weightsOf(short)[0].behind, end, 0.26, 'there and back');
   for (const bad of [null, 7, 'x', [null, 3, { lb: 'x' }], { length: 9 }]) assert.ok(W.cleanBuild({ ...kept, weights: bad }).weights.every((w) => Number.isFinite(w.lb + w.behind + w.below))); const old = structuredClone(kept); delete old.weights; assert.deepEqual(W.cleanBuild(old).weights, []);
 });
@@ -259,7 +259,7 @@ test('the holes are where makers drill them: inches of wood past the last bolts 
 });
 
 test('axle to axle is the holes plus what each truck reaches past them, once, and the turn follows from it', () => {
-  for (const s of ['none', 'single', 'double']) { const b = W.freshBuild(s), f = W.facts(b), far = structuredClone(b); near(f.hw.wheelbaseAxle, b.wb * 0.0254 + f.hw.front.dxAxle + f.hw.rear.dxAxle, 1e-9, s); far.wb += 2; const g = W.facts(far); near(g.axles - f.axles, 2, 1e-6, 'two inches between the holes'); near(g.turn(10) / f.turn(10), g.axles / f.axles, 2e-3, 'and the turn wider by the same share, but for the weight each truck then carries'); }
+  for (const s of ['none', 'single', 'double']) { const b = W.freshBuild(s), f = W.facts(b), far = structuredClone(b); near(f.hw.wheelbaseAxle, b.wb * 0.0254 + f.hw.front.dxAxle + f.hw.rear.dxAxle, 1e-9, s); far.wb += 2; const g = W.facts(far); near(g.axles - f.axles, 2, 1e-6, 'two inches between the holes'); near(g.turn(10) / f.turn(10), g.axles / f.axles, 0.01, 'and the turn wider by the same share, but for the longer deck bending a little more'); }
 });
 
 test('a saved board with the old holes gets the new ones once; one whose rider chose his own keeps it', () => {

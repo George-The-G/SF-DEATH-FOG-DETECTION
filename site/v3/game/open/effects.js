@@ -1,5 +1,5 @@
 /* What each setting of the Skater and Board tabs does to the ride, as measured in the simulation. The page shows the text under the setting; without an entry it shows nothing, so an effect nobody measured is never claimed.
-   Keys: 'deck.length', 'truck.angle', 'measure.kpb', 'stack.nut', 'bushing.duro' (or 'bushing.duro.bs' and '.rs' where the two bushings differ), 'wheels.dia', after the tables of skater/workshop.js;
+   Keys: 'deck.length', 'truck.angle', 'measure.kpb', 'stack.nut', 'bushing.duro' (or 'bushing.duro.bs' and '.rs' where the two bushings differ), 'wheels.dia', 'weights.lb', after the tables of skater/workshop.js;
    'weight'; 'gear.strength' and so on after the rows of gear.js. About 110 characters: it stands under a slider on a phone. What the part is, is said there (`say`).
    Written from `node tools/gear-test/gear.mjs run`; what each text says is kept as numbers in tools/gear-test/claims.json, and `gear.mjs check` tells which ones no longer hold after a change to the physics. */
 export const EFFECTS = {
@@ -11,6 +11,14 @@ export const EFFECTS = {
   'deck.footF': 'Further back, a double kick wobbles sooner: from 80 mph at 4 in, 90 at 0. Turns hardly change.',
   'deck.footR': 'Further ahead, slides start a little later. A double kick wobbles from 90 mph at 4 in, and from 80 at 0.',
   'deck.flush': 'Too little to feel up to 5 mm. At 8 mm a turn begun at 31 mph is 30 m instead of 34 m.',
+  'deck.concave': 'Deeper is a little calmer on bad pavement, 8 % less shimmy at 20 mm than flat, and slides start a touch sooner. Turns stay the same.',
+  'deck.contour': 'Too little to feel by itself. Tub and W hold your feet better, so a slide comes round a touch quicker.',
+  'deck.rocker': 'Little: your feet are near the ends of the curve. A turn begun at 18 mph is 10.7 m at 15 mm of camber, 10.2 m at 20 mm of rocker.',
+  'deck.rockAt': 'Too little to feel. Turns get a touch tighter when the lowest point is under a foot.',
+  'deck.rockF': 'Too little to feel. A longer reach puts your front foot a little lower, and turns get a touch tighter.',
+  'deck.rockR': 'Too little to feel.',
+  'deck.dropLen': 'Matters once both feet stand in it: with an 8 mm drop, a turn begun at 18 mph is 10.6 m at 4 in long, 9.9 m at 24 in.',
+  'deck.dropAt': 'Too little to feel. What counts is whether your feet stand in the drop.',
   'deck.stiff': 'Hardly changes the ride.',
   'truck.angle': '16° more leans the deck less for about the same turn, 5.8° instead of 9.8° when slow, but shimmies 3 times as much on bad pavement. Double kicks wobble sooner.',
   'truck.height': '20 mm lower turns tighter, 8.7 m instead of 11.9 m if begun at 18 mph, and corners harder.',
@@ -48,6 +56,9 @@ export const EFFECTS = {
   'wheels.lipR': 'Sharper grabs: a slide slows you by 0.41 g at 1 mm, 0.31 at 10. On bad pavement 1 mm shimmies twice as much, and wobble starts sooner.',
   'wheels.coreDia': 'Too little to feel on smooth roads. On bad pavement a big core shimmies a touch more.',
   'wheels.coreW': 'Too little to feel by itself. A wider core puts the wheels a little further out.',
+  'weights.lb': 'Too little to feel up to 4 lb. At 6 lb the board shimmies a touch less on bad pavement.',
+  'weights.behind': 'Between the trucks too little to feel. 3 lb out at the tail start slides later: 382 ms after the swipe, not 354.',
+  'weights.below': 'Too little to feel.',
   'weight': 'More weight is faster: in a tuck 40 mph at 140 lb, 54 at 260. On the same bushings it leans more and wobbles sooner.',
   'gear.setup': 'A half lean begun at 18 mph turns in 8.8 m on the ZM-1, 9.7 on the AP1, 11 on Freeride, 10.2 on Cruiser. Cruiser wobbles soonest.',
   'gear.board': 'In a slow turn Cruiser needs 2.0 m, Race 2.2 and Freeride 2.5. Race is the fastest and the steadiest.',
