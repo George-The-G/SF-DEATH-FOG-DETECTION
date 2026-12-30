@@ -83,7 +83,7 @@ A pose is written once as (along the way you travel, up, toward the toes). Goofy
 
 `balance` in `rig.js` keeps the weight over the board, 62% of it toward the front foot, plus what a slide holds off it. `feet` turns the feet, `counter` moves the arms against a lean.
 
-Feet are the quickest springs and hands the loosest (`STIFF`, `DAMP`). Board and wheels stay flat on the road however far the rider leans.
+Feet are the quickest springs and hands the loosest (`STIFF`, `DAMP`). Board and wheels stay flat on the road however far the rider leans. The realistic skater's deck leans as his simulation says (SKATING.md).
 
 ## Key frames
 
