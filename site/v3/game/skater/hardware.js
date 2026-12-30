@@ -8,7 +8,8 @@
        independent boardside (BS) & roadside (RS) bushing durometer/shape/washer/rebound + kingpin preload
      - Wheels: diameter, contact patch, Shore A durometer, core offset %, lip profile, rebound, mass
      - Simple UI sliders (trucks 0..1, rebound 0..1, slick 0..1) cleanly map onto full physical parameters. */
-import { PI, sin, cos, atan, log, clamp } from '../core/dmath.js';
+import { costOf } from './grit.js';
+import { pow, PI, sin, cos, atan, log, clamp } from '../core/dmath.js';
 import { BENCH, benchUrethane } from './bench_wheels.js';
 
 const DEG = PI / 180;
@@ -40,6 +41,14 @@ const LIP_PROFILES = {
   beveled: [0.96, 8.6, 1.35, 0.92],
   round: [0.89, 9.5, 1.12, 0.84],
 };
+
+/** mm round each of them is as sold (workshop.js ROUND). An edge radius of its own (`lipR`, mm) moves a wheel along the line through them, so sharper grips more and lets go quicker [ASSUMED: straight between the four]. */
+const LIP_AT = [['square', 1.5], ['beveled', 5], ['round', 9]], LIP_MM = { square: 1.5, thin_square: 2.5, beveled: 5, round: 9 };
+function lipOf(table, name, mm) {
+  const own = table[name] || table.beveled, at = LIP_MM[name] ?? 5; if (mm == null || mm === at) return own;
+  const line = (r, k) => { const i = r < LIP_AT[1][1] ? 0 : 1, [a, x] = LIP_AT[i], [b, y] = LIP_AT[i + 1]; return table[a][k] + (table[b][k] - table[a][k]) * (r - x) / (y - x); };
+  return own.map((v, k) => v + line(mm, k) - line(at, k));
+}
 
 /** Approximate Gent / ASTM D2240 Shore A durometer (60..100A) -> relative elastic shear modulus normalized so 85A = 1.0.
     Uses a smooth deterministic rational fit to exp(0.058 * (A - 85)) so dmath.js stays exact across engines. */
@@ -132,8 +141,9 @@ export function mountTruck(truck, wheel) {
   const wheelRadius = (wheel.diameter ?? 0.072) * 0.5;
   const patch = wheel.contactPatch ?? 0.052;
   const offsetFrac = clamp((wheel.coreOffsetPct ?? 0) / 100, 0, 1); // 0 centerset, 1 sideset
-  // Bearing seat is flush to hanger shoulder; sideset shifts contact patch inward, centerset places it halfway out
-  const patchCenterOut = patch * (0.5 - 0.28 * offsetFrac);
+  // The core sits against the hanger, so the nearer the wheel's inner lip it is, the further out the wheel stands: `centerOut`, from the hanger's end to the middle of the wheel.
+  // Ready-made boards have no such number and keep the place their skater was trained on, which has it the other way round [until the next training]
+  const patchCenterOut = wheel.centerOut ?? patch * (0.5 - 0.28 * offsetFrac);
   const trackWidth = (truck.hangerWidth ?? 0.165) + 2 * patchCenterOut;
 
   // Perpendicular distance from pivot axis to tire contact patch (lever arm for lateral force caster torque about pivot!)
@@ -212,7 +222,9 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
   const patch = wheel.contactPatch ?? 0.052;
   const duroA = clamp(wheel.duroA ?? 78, 65, 101);
   const reb = clamp(wheel.rebound ?? 0.72, 0.2, 0.98);
-  const lip = LIP_PROFILES[wheel.lipProfile] || LIP_PROFILES.beveled;
+  const lip = lipOf(LIP_PROFILES, wheel.lipProfile, wheel.lipR);
+  // How much the urethane between core and road gives sideways, and how deep it is there, times what is usual for a wheel of this size and contact (workshop.js wheelShape)
+  const flex = wheel.flex ?? 1, deep = wheel.deep ?? 1;
   const ov = wheel.urethane || {};
 
   // Softer durometer + wider contact patch + square lip increase peak lateral grip (realistic asphalt urethane ~0.95..1.45g at reference load)
@@ -225,18 +237,18 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
   // Sliding friction (kinetic urethane) is ~58-72% of peak at low speed and softens with speed/heating
   const muSlideBase = ov.muSlideBase ?? clamp((muPeak - lossGrip) * (0.64 + 0.08 * (1 - (duroA - 73) / 20)) * lip[3] + lossGrip, WHEEL_RANGE.muSlideBase[0], WHEEL_RANGE.muSlideBase[1]);
   // Peak slip angle (rad): softer/wider wheels deform more before breaking free (~7.5..10 deg)
-  const alphaPeakRad = ov.alphaPeakRad ?? clamp((lip[1] + (78 - duroA) * 0.14) * DEG, WHEEL_RANGE.alphaPeakRad[0], WHEEL_RANGE.alphaPeakRad[1]);
+  const alphaPeakRad = ov.alphaPeakRad ?? clamp((lip[1] + (78 - duroA) * 0.14) * (0.85 + 0.15 * flex) * DEG, WHEEL_RANGE.alphaPeakRad[0], WHEEL_RANGE.alphaPeakRad[1]);
   // Initial cornering stiffness slope (dimensionless d(mu)/d(alpha) at alpha=0)
   const cornerStiff = ov.cornerStiff ?? (muPeak / alphaPeakRad) * 1.42;
   // Post-peak transition exponent (square lips snap sharper; rounded lips roll out progressively)
-  const falloffExp = ov.falloffExp ?? lip[2];
+  const falloffExp = ov.falloffExp ?? Math.max(1, lip[2]);
   // Load sensitivity exponent: real rubber/urethane loses mu slightly as normal load increases (N / N_ref)^(-loadExp)
   // Narrow hangers overload outer wheel -> noticeable grip loss on soft wheels!
   const loadExp = ov.loadExp ?? clamp(0.11 + (80 - duroA) * 0.003, 0.05, 0.18);
   // Characteristic speed (m/s) where sliding urethane friction drops appreciably from surface heating/viscoelasticity
   const speedHalfV = ov.speedHalfV ?? clamp(28 + (82 - duroA) * 0.9 + (patch - 0.05) * 120, 18, 46);
   // 1st-order tire carcass relaxation length (m): softer/larger urethane takes longer rolling distance to build full lateral force
-  const relaxLen = ov.relaxLen ?? clamp(0.042 + (82 - duroA) * 0.0022 + (D - 0.070) * 0.6, 0.032, 0.095);
+  const relaxLen = ov.relaxLen ?? clamp((0.042 + (82 - duroA) * 0.0022 + (D - 0.070) * 0.6) * (0.6 + 0.4 * flex), 0.032, 0.095);
   // Breakaway-to-hookup stick-slip hysteresis drop (fraction of peak grip lost while boundary layer is actively sheared)
   const hystDrop = ov.hystDrop ?? clamp(0.10 + (82 - duroA) * 0.005 + (lip[2] - 1.2) * 0.04, 0.08, 0.24);
   // Thermal softening sensitivity: max friction drop at +40 C urethane surface heating mid-run
@@ -244,7 +256,7 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
   const thermalSoft = ov.thermalSoft ?? clamp((0.14 + (82 - duroA) * 0.004) * (0.6 + 0.4 * loss / LOSS_REF), 0.08, 0.34);
   // Rolling resistance coefficient: inversely proportional to wheel diameter + hysteresis loss (1 - rebound)
   const hyst = (1 - reb) * (0.0045 + Math.max(0, 82 - duroA) * 0.00025);
-  const crr = ov.crr ?? (bearings.crrBase ?? 0.0012) + hyst * (0.072 / D) * (0.85 + 0.15 * (patch / 0.06));
+  const crr = ov.crr ?? (bearings.crrBase ?? 0.0012) + hyst * (0.072 / D) * (0.85 + 0.15 * (patch / 0.06)) * pow(deep, 1 / 3); // a thinner layer sinks in less, so it loses less on each turn (contact of a roller on a thin layer)
 
   return {
     muPeak,
@@ -264,9 +276,11 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
     duroA,
     rebound: reb,
     loss,
-    spread: LIP_SPREAD[wheel.lipProfile] || LIP_SPREAD.beveled,
+    spread: lipOf(LIP_SPREAD, wheel.lipProfile, wheel.lipR),
+    deep,
     lipProfile: wheel.lipProfile || 'beveled',
     massEach: wheel.massEach ?? 0.18,
+    onRough: costOf({ radius: D * 0.5, patch, duroA, deep }), // what a rough road takes from it, times what it takes from the usual wheel
   };
 }
 

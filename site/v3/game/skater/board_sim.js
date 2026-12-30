@@ -15,6 +15,7 @@
 import { PI, sin, cos, atan, atan2, exp, clamp, wrap } from '../core/dmath.js';
 import { wallOn } from './groove.js';
 import { persistence } from '../sim/body.js';
+import { gritUnder } from './grit.js';
 import { mountBoard, bushingTorque, truckSteer, PRESETS } from './hardware.js';
 
 // @sec: constants & deterministic scalar state
@@ -176,6 +177,7 @@ export const ZERO_WRENCH = Object.freeze({
   wet: 0,                  // 0..1 road wetness
   grip: 1,                 // times the road's usual grip (a surface that holds less, or practice on one that holds more or less than he expects)
   drag: 0,                 // added to the wheels' rolling resistance by a rough surface (world/pave.js)
+  fine: 0,                 // how much of the short bumps there is that each wheel meets by itself (grit.js)
   uneven: false,           // the surface is rough all over: each axle is tipped by what lies under its own two wheels, and so steers a little by itself
   offRoad: false,          // extra rolling drag off paved asphalt
   airC: 20,                // deg C, air temperature; wheels start the run at it
@@ -235,7 +237,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     const windX = wrench.windX ?? 0;
     const windZ = wrench.windZ ?? 0;
     const wetMult = (1 - 0.35 * clamp(wrench.wet ?? 0, 0, 1)) * (wrench.grip ?? 1);
-    const offRoad = !!wrench.offRoad, uneven = !!wrench.uneven;
+    const offRoad = !!wrench.offRoad, uneven = !!wrench.uneven, fine = wrench.fine ?? 0;
     const pushAx = wrench.pushAx ?? 0, grooves = wrench.grooves; held = 0;
 
     const lf = hw.lf, lr = hw.lr, wb = hw.wheelbaseAxle;
@@ -282,9 +284,14 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
         gx = 0.65 * qC.gx + 0.35 * clamp(gx4, -0.45, 0.45);
         gz = 0.65 * qC.gz + 0.35 * clamp(gz4, -0.45, 0.45);
         // Diagonal road warp: positive when (FL+RR) sit higher than (FR+RL) -> shifts normal load onto FL+RR!
-        const warpM = clamp((yFL - yFR) - (yRL - yRR), -0.025, 0.025);
+        let dF = yFR - yFL, dR = yRR - yRL; // how much higher the right wheel of an axle stands
+        if (fine > 0) { // what the wheels meet while they roll on for this substep
+          const v = Math.sqrt(s.vx * s.vx + s.vz * s.vz), ux = v > 0.1 ? s.vx / v : c, uz = v > 0.1 ? s.vz / v : n, go = Math.max(0.002, v * H), y = (l, w, N) => gritUnder(s.x + l * c - w * n, s.z + l * n + w * c, ux, uz, go, hw.wheel, N);
+          dF += fine * (y(lf, hf, s.nFR) - y(lf, -hf, s.nFL)); dR += fine * (y(-lr, hr, s.nRR) - y(-lr, -hr, s.nRL));
+        }
+        const warpM = clamp(dR - dF, -0.025, 0.025);
         warpN = warpM * K_VERT_WARP * 0.25;
-        if (uneven) { const own = -qC.gx * n + qC.gz * c; axF = clamp(own - (yFR - yFL) / (2 * hf), -TIP, TIP); axR = clamp(own - (yRR - yRL) / (2 * hr), -TIP, TIP); }
+        if (uneven) { const own = -qC.gx * n + qC.gz * c; axF = clamp(own - dF / (2 * hf), -TIP, TIP); axR = clamp(own - dR / (2 * hr), -TIP, TIP); }
       } else {
         const sl = course.slope ? course.slope(s.x, s) : 0;
         gx = sl * cos(s.h); gz = sl * sin(s.h);
@@ -336,7 +343,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
 
       // 5. Evaluate all 4 wheel contact patches with relaxation length, thermal heating, & breakaway/hookup hysteresis!
       const cF = cos(dF), sF = sin(dF), cR = cos(dR), sR = sin(dR);
-      const crr = hw.wheel.crr + (wrench.drag ?? 0) + (offRoad ? 0.14 : 0);
+      const crr = hw.wheel.crr + (wrench.drag ?? 0) * hw.wheel.onRough + (offRoad ? 0.14 : 0);
       let fxSum = 0, fySum = 0, tauSum = 0;
       let fyFrontTruck = 0, fyRearTruck = 0;
 

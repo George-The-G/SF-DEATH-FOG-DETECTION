@@ -16,7 +16,7 @@ import { CAUGHT } from './groove.js';
 import { createRide, LEG } from './ride2.js';
 import { createRider, MOVE, FOOT, RIDER } from './rider.js';
 import { PRESETS, applySliders } from './hardware.js';
-import { specOf, packOwn, unpack, PACKED } from './workshop.js';
+import { specOf, packOwn, unpack, KEPT } from './workshop.js';
 import { freshWish, goRound } from './slide_sense.js';
 import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
@@ -233,6 +233,7 @@ export function createBody(world, kind = 'skater') {
     const tip = bs.speed > 4 ? Math.max(Math.abs(b.tipLat), Math.abs(b.tipLon)) : 0;
     s.wobble = riding ? clamp((tip - 0.6) * 1.2, 0, 1) : 0;
     s.rail = riding ? clamp(ride.s.caught / CAUGHT.ticks, 0, 1) : 0; if (riding && ride.s.rub) { s.wobble = Math.max(s.wobble, s.rail); s.load = Math.max(s.load, 0.8 + 0.2 * Math.max(ride.s.rub, s.rail)); } // caught in a groove he feels it before it throws him: the picture shakes, the wheels scrape
+    s.harsh = sim.hw.wheel.onRough; // how hard these wheels ride where the road is rough, 1 for usual ones: for the camera's shake and the sound
     s.tuck = riding ? clamp((0.58 - b.hCom) / 0.14, 0, 1) : 0;
     s.airbrake = riding && !m.foot ? clamp((b.hCom - 0.84) / 0.12, 0, 1) : 0;
     s.carve = s.sh = clamp(b.thetaLat / 0.75, -1.5, 1.5);
@@ -313,7 +314,7 @@ export function createBody(world, kind = 'skater') {
   }
 
   function load(a) {
-    if (a.length !== LEN && a.length !== LEN + 2 + PACKED) throw new Error(`player2.load: expected ${LEN}, got ${a.length}`);
+    if (a.length !== LEN && !KEPT.includes(a.length - LEN - 2)) throw new Error(`player2.load: expected ${LEN}, got ${a.length}`);
     r.load([a.subarray(0, n1), a.subarray(n1, n1 + n2)]); let k = n1 + n2;
     D_KEYS.forEach((f, i) => { d[f] = bools[i] ? a[k++] !== 0 : a[k++]; });
     const put = () => OWN.forEach((f, i) => { s[f] = a[k + i]; });

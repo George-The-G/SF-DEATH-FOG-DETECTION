@@ -5,18 +5,20 @@ import { createBody } from '../skater/player2.js';
 import { rideOf, wearOf, gearOf } from './gear.js';
 import { newThumb } from '../ui/hand.js';
 import { BTN } from '../core/const.js';
+import { createPave } from '../world/pave.js';
 
 const DEG = 180 / Math.PI, MPH = 2.23694, turnBy = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-/** An endless straight street, `grade` m down for each m along it. */
-const hill = (grade) => ({ minute: 0,
-  surface(x, z, dx, dz, o) { const ny = 1 / Math.sqrt(1 + grade * grade); return Object.assign(o, { y: -x * grade, nx: grade * ny, ny, nz: 0, wet: 0, onRoad: true, edge: 0, node: 0 }); },
+/** An endless straight street, `grade` m down for each m along it. kind: 'bad' or 'dirt', the game's own rough surfaces (world/pave.js). */
+const hill = (grade, kind) => { const w = level(grade); if (kind) createPave(w, { v: 1, streets: { 0: [[0, 1e5, kind]] } }); return w; };
+const level = (grade) => ({ minute: 0,
+  surface(x, z, dx, dz, o) { const ny = 1 / Math.sqrt(1 + grade * grade); return Object.assign(o, { y: -x * grade, nx: grade * ny, ny, nz: 0, wet: 0, onRoad: true, edge: 0, node: 0, s: x + 5e4 }); },
   collide(x, z, r, o) { return Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }); }, nearestRoad: (x) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) });
 
-/** The skater on his board as app.js sets him up, rolling at v m/s. */
-export function mount(setup, grade, v) {
-  const b = createBody(hill(grade)), g = gearOf(setup.gear || {}), s = b.s;
+/** The skater on his board as app.js sets him up, rolling at v m/s. at: [x, z], where on the street he starts. */
+export function mount(setup, grade, v, kind, at = [0, 0]) {
+  const b = createBody(hill(grade, kind)), g = gearOf(setup.gear || {}), s = b.s;
   Object.assign(s, { ...rideOf(g), stance: setup.gear?.stance === 'regular' ? -1 : 1, slick: 0.4 }); s.kit = wearOf(g).kit;
-  b.setPreset(setup.preset || null, setup.build ? { build: setup.build, lb: setup.lb } : null); if (setup.gear && 'wheels' in setup.gear) s.slick = setup.gear.wheels; b.place(0, 0, 0, v); return b;
+  b.setPreset(setup.preset || null, setup.build ? { build: setup.build, lb: setup.lb } : null); if (setup.gear && 'wheels' in setup.gear) s.slick = setup.gear.wheels; b.place(at[0], at[1], 0, v); return b;
 }
 const keys = (b, steer, thr = 0, btn = 0) => b.step({ steer: Math.round(steer * 127), thr: Math.round(thr * 127), btn }, {}, () => {});
 const mean = (a) => a.reduce((n, v) => n + v, 0) / a.length;
@@ -80,7 +82,15 @@ function wobble(setup) {
   let hi = 30; while (hi < 100 && nudged(setup, hi) <= 100) hi += 10; if (hi < 100) for (let lo = hi - 10, i = 0; i < 2; i++) { const m = (lo + hi) / 2; if (nudged(setup, m) > 100) hi = m; else lo = m; } return { wobble45Pct: nudged(setup, 45), wobbleMph: hi };
 }
 
-const RIDES = [top, coast, legs, carve('slow', 4, 0.5), carve('mid', 8, 0.5), carve('fast', 14, 0.5), grip, slides, wobble];
+/** Straight over bad pavement without steering: how much the board turns to and fro under him (rms). At three speeds, since each board has one it shakes most at, and from four places each, since no two metres of it are alike. */
+const ROUGH = [8, 10, 12].flatMap((v, i) => [0, 1, 2, 3].map((k) => [v, [17.3 * (4 * i + k), 0.7 * k]]));
+function shimmy(setup) {
+  return { shimmyDeg: ROUGH.map(([v, at]) => { const b = mount(setup, 0.02, v, 'bad', at), bs = b.sim.s; let sum = 0, n = 0; for (let k = 0; k < 420; k++) { keys(b, 0); if (k >= 60) { sum += (bs.r * DEG) ** 2; n++; } } return Math.sqrt(sum / n); }) };
+}
+/** Half a minute down a dirt road, from 13 mph: how fast he has become. */
+function dirt(setup) { const b = mount(setup, 0.07, 6, 'dirt'); for (let k = 0; k < 1800; k++) keys(b, 0, 0.5); return { dirtMph: b.s.speed * MPH }; }
+
+const RIDES = [top, coast, legs, carve('slow', 4, 0.5), carve('mid', 8, 0.5), carve('fast', 14, 0.5), grip, slides, wobble, shimmy, dirt];
 /** Everything about one setup. */
 export const measure = (setup) => Object.assign({}, ...RIDES.map((f) => f(setup)));
 
@@ -98,5 +108,6 @@ export const MEASURES = [
   ['fastRadiusM', 'Turn begun at 31 mph, half lean', 'm', 3], ['fastLeanDeg', 'Deck lean there', 'deg', 0.7], ['fastInMs', 'Time into that turn', 'ms', 40], ['fastUprightMs', 'Upright again after it', 'ms', 80],
   ['gripG', 'Hardest turn at full lean', 'g', 0.04], ['carveSlidPct', 'Full lean turns that break into a slide', '%', 15],
   ['slid', 'Swipes that become a slide', '%', 8], ['startMs', 'Swipe to slide', 'ms', 25], ['peakDeg', 'Widest slide angle', 'deg', 4], ['holdDeg', 'Slide angle held', 'deg', 3], ['slowG', 'Slows him in a slide', 'g', 0.03], ['backMs', 'Straight again after letting go', 'ms', 60], ['lostPct', 'Slides far off balance', '%', 10],
+  ['shimmyDeg', 'Shimmy on bad pavement, about 22 mph', 'deg/s', 0.6], ['dirtMph', 'After 30 s down a dirt road, 7 % hill', 'mph', 0.5],
   ['wobble45Pct', 'Wobble left after 3 s at 45 mph', '%', 10], ['wobbleMph', 'Wobbles by itself from', 'mph', 5],
 ].map(([key, name, unit, feel]) => ({ key, name, unit, feel }));
