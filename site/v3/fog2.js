@@ -849,7 +849,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     else if (tier === 0) setTier(baseTier, 'lab');
     const bSig = [P.mode, P.follow, P.soft, P.bump, P.warp, P.advect, P.topSrc, P.topFixed, P.topMin, P.topMax, P.smooth, P.vres, P.vlayers, P.data3d, P.travel].join('|');
     if (bSig !== lastBakeSig) { lastBakeSig = bSig; bakeVer++; occKey = ''; }
-    deck.uniforms.uClose.value = P.close ? 1 : 0; deck.uniforms.uBelly.value = P.belly || 0; deck.uniforms.uUnder.value = P.under ? 1 : 0; deck.uniforms.uVeil.value = P.veil ? 1 : 0; deck.uniforms.uHiDist.value = P.hiDist ? 1 : 0; airNow(); paramVer++;
+    deck.uniforms.uClose.value = P.close ? 1 : 0; deck.uniforms.uBelly.value = P.belly || 0; deck.uniforms.uBright.value = P.bright || 0; deck.uniforms.uUnder.value = P.under ? 1 : 0; deck.uniforms.uVeil.value = P.veil ? 1 : 0; deck.uniforms.uHiDist.value = P.hiDist ? 1 : 0; airNow(); paramVer++;
     applyTop(); if (lastL) setLight(lastL); tvSync();
   }
   let lightSig = '', softLight = '';

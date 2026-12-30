@@ -60,6 +60,13 @@ export const CLOUDS = [
     create: (ctx, { steady, spill }) => createFogVol({ ...ctx, params: { ...ctx.params, starts: .25, spread: ctx.isTouch ? 3 : 2 }, soft: true, tech: steady, spill }),
   },
   {
+    id: 'column-bright', name: 'Bright overcast', density: 1, near: 'weather',
+    controls: [['Speed'], SPREAD, ...COLUMN.slice(3), ['Overcast from below'], ['bright', 'Brightness', 'range', 0, 3, 0.1, 'How bright the underside of the clouds is by day'], ['belly', 'Patches underneath', 'range', 0, 1.5, 0.05, 'How much thick and thin parts show from below']],
+    presets: { phone: { tier: 1, spread: 3, close: 1, belly: .8, under: 1, bright: 1.4 }, strong: { tier: 3, spread: 2, close: 1, belly: .8, under: 1, bright: 1.4 } },
+    load: () => import('./steady.js').then((m) => m.steady),
+    create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, starts: .25, spread: ctx.isTouch ? 3 : 2, close: 1, belly: .8, under: 1, bright: 1.4 }, soft: true, tech }),
+  },
+  {
     id: 'column-next', name: 'Beta clouds, improved', density: 1, near: 'weather',
     controls: [['Speed'], SPREAD, RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'On, as this technique ran on beta'], ['belly', 'Patches underneath', 'range', 0, 1.5, 0.05, 'How much thick and thin parts show from below'], ['veil', 'High clouds as a thin veil', 'check', null, null, null, 'Streaks along the high wind, thin enough to see the coast through. Off: George prefers the sheet'], ...LIGHT],
     presets: { phone: { tier: 1, close: 1, belly: 1, veil: 0, spread: 3 }, strong: { tier: 3, close: 1, belly: 1, veil: 0, spread: 2 } },
