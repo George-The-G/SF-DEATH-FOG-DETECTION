@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { boardOf } from './board.mjs';
 import { wobbleOf, linear, terms, worst } from './wobble.mjs';
 import { settings, baseOf } from '../gear-test/settings.mjs';
-import { shapeOf } from '../gear-test/moving.mjs';
+import { shapeOf, size } from '../gear-test/moving.mjs';
 const { PI, hypot, cos, sin, abs, max } = Math, DEG = 180 / PI;
 
 /** (i w - A) x = B for a small complex case: real matrix A, complex B as [re, im] pairs. */
@@ -41,6 +41,6 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await new Promise((ok, fail) => { for (let n = 0; n < Math.min(availableParallelism(), jobs.length); n++) { const w = fork(fileURLToPath(import.meta.url), [], { env: { ...process.env, MOVING_PART: '1' } }), go = () => { if (next < jobs.length) { w.send({ i: next, setup: jobs[next] }); next++; } else w.kill(); }; w.on('error', fail); w.on('exit', (code) => { if (code) fail(new Error(`a part stopped with ${code}`)); }); w.on('message', ({ i, m }) => { out[i] = m; if (++done === jobs.length) ok(); go(); }); go(); } });
   const num = (v) => (Number.isFinite(v) ? `${+v.toFixed(abs(v) < 1 ? 3 : abs(v) < 30 ? 2 : 0)}` : '-'); console.log(`As it is: ${ASKED.map(([k, name, unit]) => `${name.trim()} ${num(out[0][k])} ${unit}`).join('; ')}`);
   for (const { s, at } of rows) { console.log(`\n## ${s.name} (${s.key})${s.soon ? ', no ride knows it' : ''}\n      ${''.padEnd(38)} ${at.map(([q]) => (q.usual ? `${q.name ?? q.v}` : `(${q.v})`).slice(0, 7).padStart(7)).join(' ')} ${s.unit}`);
-    for (const [k, name, unit, feel] of ASKED) { const least = feel === 7 ? 0.07 * abs(out[0][k]) : feel, ys = at.map(([, i]) => out[i][k]), use = at.map(([q], i) => [q, ys[i]]).filter(([q]) => q.usual), r = s.list ? { steps: (max(...ys) - Math.min(...ys)) / least, shape: '' } : shapeOf(use.map(([q]) => q.v), use.map(([, y]) => y), least); if (r.steps >= 1) console.log(`      ${name.padEnd(38)} ${ys.map((y) => num(y).padStart(7)).join(' ')} ${unit.padEnd(5)} x${r.steps.toFixed(1)}  ${r.shape}`); } }
+    for (const [k, name, unit, feel] of ASKED) { const least = feel === 7 ? 0.07 * abs(out[0][k]) : feel, ys = at.map(([, i]) => out[i][k]), use = at.map(([q], i) => [q, ys[i]]).filter(([q]) => q.usual), r = s.list ? { steps: (max(...ys) - Math.min(...ys)) / least, shape: '' } : shapeOf(use.map(([q]) => q.v), use.map(([, y]) => y), least); if (r.steps >= 1) console.log(`      ${name.padEnd(38)} ${ys.map((y) => num(y).padStart(7)).join(' ')} ${unit.padEnd(5)} ${size(r.steps, (s.list ? max(...ys) : use.at(-1)[1]) - (s.list ? Math.min(...ys) : use[0][1]), s.list ? Math.min(...ys) : use[0][1]).padEnd(18)} ${r.shape}`); } }
   if (save) writeFileSync(save, JSON.stringify({ base: out[0], rows: rows.map(({ s, at }) => ({ key: s.key, name: s.name, at: at.map(([q, i]) => ({ v: q.v, name: q.name, usual: q.usual, m: out[i] })) })) }));
 }

@@ -67,23 +67,27 @@ function slides(setup) {
   const [a, , , , e] = out, mid = (k) => { const l = out.filter(Boolean).map((q) => q[k]); return l.length ? mean(l) : NaN; };
   return { slideSlow: mid('slow'), slideStart: mid('start'), hookG: mid('peak'), hookSnap: mid('snap'), hookSwing: mid('over'), warmFade: a && e ? 100 * (1 - e.slow / a.slow) : NaN, warmC: e ? e.hot : NaN };
 }
-/** A small nudge at speed: how quickly the shake grows (above 0) or dies, 1/s. Read from the size of its swings in the 1st and the 3rd second. */
+/** A small nudge at speed, held against the same ride without it: how much of each swing is left in the next one to the other side, %. Above 100 the shake grows. */
+export const swings = (r) => { // how high r stands at each turning point, down to a hundredth of the highest one
+  const out = []; for (let k = 2; k < r.length - 1; k++) { const a = r[k - 1], b = r[k], c = r[k + 1]; if ((b - a) * (c - b) <= 0 && abs(a - 2 * b + c) > 1e-12) out.push([k, abs(b - (c - a) ** 2 / (8 * (a - 2 * b + c)))]); }
+  const top = max(...out.map((q) => q[1])); return out.filter((q) => q[1] > 0.01 * top).map((q) => q[1]);
+};
 const shake = (mph) => (setup) => {
-  const b = mount(setup, mph / MPH, 0.03), bs = b.sim.s; for (let k = 0; k < 40; k++) keys(b, 0, 0.5); bs.phiFV += 0.6; bs.phiRV += 0.6; bs.r += 0.15; const r = []; for (let k = 0; k < 180; k++) { keys(b, 0, 0.5); r.push(bs.r); }
-  const m0 = mean(r), size = (a, c) => rms(r.slice(a, c).map((v) => v - m0)) + 1e-6; return { [`shake${mph}`]: log(size(80, 180) / size(10, 60)) / 1.58 };
+  const go = (n) => { const b = mount(setup, mph / MPH, 0.03), bs = b.sim.s, r = []; for (let k = 0; k < 40; k++) keys(b, 0, 0.5); bs.phiFV += 0.6 * n; bs.phiRV += 0.6 * n; bs.r += 0.15 * n; for (let k = 0; k < 90; k++) { keys(b, 0, 0.5); r.push(bs.r); } return r; };
+  const still = go(0), h = swings(go(1).map((v, k) => v - still[k])).slice(0, 5); return { [`shake${mph}`]: h.length < 2 ? 0 : 100 * (h.at(-1) / h[0]) ** (1 / (h.length - 1)) };
 };
 /** On the flat, carving from side to side without a push: what is left of 11 mph after 10 s. */
 function pump(setup) { const b = mount(setup, 5, 0); for (let k = 0; k < 600; k++) keys(b, 0.8 * sin(2 * PI * k / 55)); return { pumpMph: b.sim.s.speed * MPH }; }
 
 const RIDES = [linked('slow', 6, 0.6), linked('quick', 9, 1.1), linked('fast', 14, 1.1), flick, rough('rough', 10, 0.02, 0), rough('tuck', 18, 0.07, 1), stone, slides, shake(35), shake(55), pump];
 export const measure = (setup) => Object.assign({}, ...RIDES.map((f) => f(setup)));
-/** [key, words, unit, the least a rider would notice]. The last is our own judgement [ASSUMED]: about 7 % of a turn or a pull, 20 ms, a fifth of a shake. */
+/** [key, words, unit, the least a rider would notice]. The last is our own judgement [ASSUMED]: about 7 % of a turn or a pull, 20 ms, a twentieth of a swing. */
 export const MOVING = [
   ['slowTurn', 'Slow linked carves, 13 mph: turn', 'deg/s', 3], ['slowLateMs', '  behind the thumb', 'ms', 20], ['quickTurn', 'Quick linked carves, 20 mph: turn', 'deg/s', 2], ['quickLateMs', '  behind the thumb', 'ms', 20], ['fastTurn', 'The same at 31 mph: turn', 'deg/s', 1.5], ['fastLateMs', '  behind the thumb', 'ms', 20],
   ['flickTurn', 'Quick flick, 20 mph: hardest turn', 'deg/s', 2], ['flickMs', '  half way there after', 'ms', 20], ['flickBack', '  swings back by', '%', 8],
   ['roughShimmy', 'Bad pavement, 22 mph: shimmy', 'deg/s', 0.6], ['roughCosts', '  costs', 'mph', 0.5], ['tuckShimmy', 'Bad pavement, 40 mph tuck: shimmy', 'deg/s', 0.6], ['tuckCosts', '  costs', 'mph', 0.5], ['stoneTurn', 'Stone under one side: knocks it round', 'deg/s', 1.5],
   ['slideSlow', 'Five slides: slows him', 'g', 0.03], ['slideStart', '  swipe to slide', 'ms', 25], ['hookG', '  hooks up with', 'g', 0.05], ['hookSnap', '  how suddenly', 'g/s', 1], ['hookSwing', '  swings after it', 'deg/s', 10], ['warmFade', '  fifth weaker than first', '%', 5], ['warmC', '  wheel surface warmer by', 'C', 10],
-  ['shake35', 'A nudge at 35 mph grows', '1/s', 0.2], ['shake55', 'A nudge at 55 mph grows', '1/s', 0.2], ['pumpMph', 'Carving on the flat, left of 11 mph', 'mph', 0.4],
+  ['shake35', 'A nudge at 35 mph: each swing keeps', '%', 5], ['shake55', 'A nudge at 55 mph: each swing keeps', '%', 5], ['pumpMph', 'Carving on the flat, left of 11 mph', 'mph', 0.4],
 ].map(([key, name, unit, feel]) => ({ key, name, unit, feel }));
 
 // @sec: working through a list
@@ -108,12 +112,17 @@ export function shapeOf(xs, ys, feel, noise = 0) {
   if (bend > max(floor, 0.18 * abs(d))) { const jump = y.slice(1).map((v, i) => abs(v - y[i])), k = jump.indexOf(max(...jump)); return { d, steps: size / feel, shape: jump[k] > 0.6 * abs(d) ? `jumps between ${p[k][0]} and ${p[k + 1][0]}` : `bends, most of it ${abs(y[Math.floor(y.length / 2)] - y[0]) > abs(d) / 2 ? 'at the low end' : 'at the high end'}` }; }
   return { d, steps: size / feel, shape: 'even' };
 }
+/** What a row says in words: how far it moves in steps (a step is the least a rider would notice) and in percent of where it starts. */
+export const size = (steps, d, from) => `${steps.toFixed(1)} step${steps.toFixed(1) === '1.0' ? '' : 's'}, ${fin(d) && abs(from) > 1e-9 ? `${d < 0 ? '' : '+'}${(100 * d / abs(from)).toFixed(0)} %` : '-'}`;
+/** Do the boards go opposite ways? { board: change low to high, in steps }, or null. Half a step each way at least. */
+export const against = (byBoard) => { const v = Object.values(byBoard).filter(fin); return max(...v) >= 0.5 && min(...v) <= -0.5 ? byBoard : null; };
 const num = (v) => (!fin(v) ? '-' : `${+v.toFixed(abs(v) < 3 ? 2 : abs(v) < 30 ? 1 : 0)}`);
 function print(data, full) {
   for (const [key, s] of Object.entries(data.settings)) {
     const lines = [], keep = []; for (const q of MOVING) { const ys = s.at.map((_, i) => mean(Object.values(s.m).map((r) => r[i][q.key]))), nz = mean(Object.values(data.noise).map((n) => n[q.key])), use = s.at.map((a, i) => [a, ys[i]]).filter(([a]) => a.usual), r = s.list ? { steps: (max(...ys.filter(fin)) - min(...ys.filter(fin))) / q.feel, shape: '' } : shapeOf(use.map(([a]) => a.v), use.map(([, y]) => y), q.feel, nz);
-      const felt = r.steps >= 1 && r.steps * q.feel > 2 * nz; if (felt) keep.push(r.steps); if (felt || full) lines.push([`      ${q.name.padEnd(42)} ${ys.map((y) => num(y).padStart(6)).join(' ')} ${q.unit.padEnd(5)} x${r.steps.toFixed(1)}  ${r.shape}`, r.steps]); }
-    console.log(`\n## ${s.name} (${key})  ${keep.length ? `felt in ${keep.length} of ${MOVING.length}, most x${max(...keep).toFixed(1)}` : 'NOTHING A RIDER WOULD NOTICE'}`); console.log(`      ${''.padEnd(42)} ${s.at.map((a) => (a.usual ? `${a.name ?? a.v}` : `(${a.v})`).slice(0, 6).padStart(6)).join(' ')} ${s.unit}`); for (const [l] of lines) console.log(l);
+      const u = s.at.map((a, i) => i).filter((i) => s.at[i].usual), split = s.list ? null : against(Object.fromEntries(Object.entries(s.m).map(([b, r]) => [b, (r[u.at(-1)][q.key] - r[u[0]][q.key]) / q.feel])));
+      const own = split && max(...Object.values(split).map(abs)) >= 1, felt = r.steps >= 1 && r.steps * q.feel > 2 * nz, ends = s.list ? [min(...ys.filter(fin)), max(...ys.filter(fin))] : [use[0][1], use.at(-1)[1]]; if (felt) keep.push(r.steps); if (felt || own || full) lines.push([`      ${q.name.padEnd(42)} ${ys.map((y) => num(y).padStart(6)).join(' ')} ${q.unit.padEnd(5)} ${size(r.steps, ends[1] - ends[0], ends[0]).padEnd(18)} ${r.shape}${own ? `  BOARDS DIFFER: ${Object.entries(split).map(([b, v]) => `${b} ${v < 0 ? '' : '+'}${v.toFixed(1)}`).join(', ')}` : ''}`, r.steps]); }
+    console.log(`\n## ${s.name} (${key})  ${keep.length ? `felt in ${keep.length} of ${MOVING.length}, most ${max(...keep).toFixed(1)} steps` : lines.length && !full ? 'on average nothing a rider would notice' : 'NOTHING A RIDER WOULD NOTICE'}`); console.log(`      ${''.padEnd(42)} ${s.at.map((a) => (a.usual ? `${a.name ?? a.v}` : `(${a.v})`).slice(0, 6).padStart(6)).join(' ')} ${s.unit}`); for (const [l] of lines) console.log(l);
   }
 }
 
@@ -135,6 +144,6 @@ if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
     const base = one || 'single', S = mine.filter((s) => !s.list), ends = (s) => { const u = s.ways[0].at.filter((q) => q.usual); return [u[0], u.at(-1)]; }, jobs = [], cells = [];
     for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) cells.push({ a: S[i].key, b: S[j].key, at: ends(S[i]).flatMap((p) => ends(S[j]).map((q) => jobs.push(q.setup(p.setup(baseOf(base)))) - 1)) });
     const got = await all(jobs), rows = []; for (const c of cells) for (const q of MOVING) { const [ll, lh, hl, hh] = c.at.map((i) => got[i][q.key]); if (![ll, lh, hl, hh].every(fin)) continue; const alone = [(hl - ll) / q.feel, (hh - lh) / q.feel]; rows.push({ a: c.a, b: c.b, key: q.key, atLow: alone[0], atHigh: alone[1], more: (alone[1] - alone[0]) }); }
-    rows.sort((x, y) => abs(y.more) - abs(x.more)); if (save) writeFileSync(save, JSON.stringify(rows)); console.log('what `a` does (low to high, times what is noticed) with `b` low and with `b` high'); for (const r of rows.slice(0, 60)) console.log(`${r.a.padEnd(15)} with ${r.b.padEnd(15)} ${r.key.padEnd(12)} ${r.atLow.toFixed(1).padStart(6)} ${r.atHigh.toFixed(1).padStart(6)}`);
+    rows.sort((x, y) => abs(y.more) - abs(x.more)); if (save) writeFileSync(save, JSON.stringify(rows)); console.log('what `a` does (low to high, in steps a rider would notice) with `b` low and with `b` high'); for (const r of rows.slice(0, 60)) console.log(`${r.a.padEnd(15)} with ${r.b.padEnd(15)} ${r.key.padEnd(12)} ${r.atLow.toFixed(1).padStart(6)} ${r.atHigh.toFixed(1).padStart(6)}`);
   } else { console.error('run, show or pairs'); process.exitCode = 2; }
 }

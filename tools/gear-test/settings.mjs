@@ -31,7 +31,7 @@ export function settings({ fine = 0, all = false } = {}) { // fine: so many even
   const out = [], even = (a, b, least, most) => [...new Set([least, ...Array.from({ length: fine }, (_, i) => tidy(a + (b - a) * i / (fine - 1))), most])];
   const levels = (key, f, now) => {
     if (f.list) return f.list.map(([v, name]) => ({ v, name, usual: true })); if (BY.has(key)) { const [a, b] = USUAL[key], most = { 'truck.angle': 20, 'truck.height': 20, 'bushing.duro': 18 }[key]; if (fine) return even(a, b, -most, most).map((v) => ({ v, by: true, usual: v >= a && v <= b })); return [-most, a, b, most].map((v) => ({ v, by: true, usual: v === a || v === b })); }
-    const [a, b] = USUAL[key]; return (fine ? even(a, b, f.min, f.max) : [...new Set([f.min, a, (a + b) / 2, b, f.max])]).map((v) => ({ v, usual: v >= a && v <= b }));
+    const [a, b] = USUAL[key] ?? [f.min, f.max]; return (fine ? even(a, b, f.min, f.max) : [...new Set([f.min, a, (a + b) / 2, b, f.max])]).map((v) => ({ v, usual: v >= a && v <= b }));
   };
   const add = (key, f, ways) => out.push({ key, name: f.name, unit: f.unit || '', list: f.list, soon: !!f.soon, ways: Object.entries(ways).map(([way, put]) => ({ way, at: levels(key, f).filter((q) => f.list || q.usual || !/front|rear|bs|rs/.test(way)).map((q) => ({ ...q, setup: (base) => { const s = copy(base); put(s.build, q); return s; } })) })) });
   const val = (o, f, q) => (q.by ? tidy(cut(o[f.key] + q.v, f)) : q.v);
