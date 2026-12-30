@@ -53,7 +53,7 @@ test('the way up for a car keeps to one-way streets and out of closed ones, once
 });
 for (const id of ['ggh-green', 'ggh-purple', 'potrero-top-kansas-mariposa']) test(`${id}: following the arrows from the car leads to the start`, () => {
   const route = city.routes.get(id), find = createWayfinder({ world, car: true }), game = createGame({ parts: parts(), mode: F.modes.find((m) => m.meta.id === 'drive_up'), route }), m = game.mode, b = m.body.s;
-  const z = world.endZones.find((q) => q.runs.includes(id)); assert.ok(dist(b, z) < 14, `the drive begins ${dist(b, z)} m from the car`); find.aim(route.start); let way = null, t = 0;
+  const z = world.endZones.find((q) => q.runs.includes(id)); assert.ok(dist(b, z) < 14, `the drive begins ${dist(b, z)} m from the car`); find.aim(route.start); const first = find.from(b.x, b.z).points[2]; assert.ok(Math.cos(b.h) * (first[0] - b.x) + Math.sin(b.h) * (first[2] - b.z) > 0, 'it faces the first arrows'); let way = null, t = 0;
   for (; !m.done && t < 400 * TICK_HZ; t++) {
     if (t % 12 === 0) way = find.from(b.x, b.z); const p = way.points.find((q, i) => i && Math.hypot(q[0] - b.x, q[2] - b.z) > 9) || way.head; let a = p ? Math.atan2(p[2] - b.z, p[0] - b.x) - b.h : 0; a = Math.atan2(Math.sin(a), Math.cos(a));
     game.step({ steer: Math.round(Math.max(-127, Math.min(127, a * 160))), thr: b.speed > (Math.abs(a) > 0.5 ? 4 : 9) ? -10 : 80, btn: 0 });

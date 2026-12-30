@@ -1,7 +1,7 @@
 /* Back up the hill: at the end of a run, or at a checkpoint on it, you get into a parked car (world/endzone.js) and drive to where the run begins. In San Francisco the bus goes up too; here
    you are at the wheel. No clock, no score; the page may skip() to the top at any time, because some of these roads are 10 km long.
    It is a mode like any other, started from the street with the run as its route, so friends can do it together the way they do every event (open/match.js): each in a car of their own. */
-import { atan2, cos, sin } from '../core/dmath.js';
+import { atan2 } from '../core/dmath.js';
 import { TICK_HZ, BTN } from '../core/const.js';
 import { endZone, MY_CAR } from '../world/endzone.js';
 import { MEASURED } from '../world/parking.js';
@@ -25,9 +25,9 @@ export function create(ctx) {
     /// Straight to the top. Called by the page between ticks, like roam's.
     skip() { if (m.done) return false; s = 0; finish(); fill(); return true; },
     start() {
-      const a = route.at(s, pr); if (from && (a.x - from.x) * (a.x - from.x) + (a.z - from.z) * (a.z - from.z) > BY * BY) { // the cars that several runs share stand round the corner: from there, the way they point
-        const e = from.cars[from.mine].edge, q = world.surface(from.x, from.z, cos(from.h), sin(from.h), {}), r = world.along(e, q.s, 0, {}), up = r.tx * cos(from.h) + r.tz * sin(from.h) > 0 ? 1 : -1;
-        world.along(e, q.s, up * (world.graph.edgeLanesB[e] ? q.halfW / 2 : 0), r); p.body.place(r.x, r.z, atan2(r.tz * up, r.tx * up), 0); fill(); return;
+      const a = route.at(s, pr); if (from && (a.x - from.x) * (a.x - from.x) + (a.z - from.z) * (a.z - from.z) > BY * BY) { // the cars that several runs share stand round the corner: from there, towards the start where the street goes both ways
+        const e = from.cars[from.mine].edge, q = world.surface(from.x, from.z, 0, 0, {}), r = world.along(e, q.s, 0, {}), two = world.graph.edgeLanesB[e] > 0, up = two && r.tx * (route.start.x - r.x) + r.tz * (route.start.z - r.z) < 0 ? -1 : 1;
+        world.along(e, q.s, two ? up * q.halfW / 2 : 0, r); p.body.place(r.x, r.z, atan2(r.tz * up, r.tx * up), 0); fill(); return;
       }
       const f = world.surface(a.x, a.z, -a.tx, -a.tz, {}), lane = f.edge >= 0 && world.graph.edgeLanesB[f.edge] ? f.halfW / 2 : 0, to = lane - (f.lat || 0); // off the shoulder and into the lane that goes up
       p.body.place(a.x + a.tz * to, a.z - a.tx * to, atan2(-a.tz, -a.tx), 0); fill();
