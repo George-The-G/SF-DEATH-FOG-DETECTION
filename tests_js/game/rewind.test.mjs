@@ -28,9 +28,9 @@ test('alone: any moment comes back exactly, cars and all, also right after the b
 
 test('with others: only the player goes back, on the grid, and in an event the clock runs on', async () => {
   const g = await fresh(RUN), past = createPast(); g.parts.net.online = true; let t = 0; const seen = new Map(), ride = (n) => { for (; n > 0; n--, t++) { const i = thumb(t); g.step(i); g.takeEvents(); past.tick(g, i, true); const s = g.mode.body.s; seen.set(past.last, { x: s.x, z: s.z, speed: s.speed, body: g.mode.body.hash(), timeMs: g.mode.status.timeMs }); } };
-  ride(1500); const city = g.parts.traffic.hash(), tick = g.tick, row = past.snap(past.last - 301), undone = past.last - row; assert.ok(Math.abs(past.last - 301 - row) <= GRID / 2);
+  ride(1500); const city = g.parts.traffic.hash(), tick = g.tick, row = past.snap(past.last - 301), undone = past.last - row, told = g.mode.save().block.own.slice(4); assert.ok(Math.abs(past.last - 301 - row) <= GRID / 2);
   assert.equal(past.back(g, row, { late: undone + 90 }), undone); const s = g.mode.body.s, q = seen.get(row); assert.deepEqual([s.x, s.z, s.speed, g.mode.body.hash()], [q.x, q.z, q.speed, q.body]);
-  assert.equal(g.tick, tick); assert.equal(g.parts.traffic.hash(), city); assert.ok(Math.abs(g.mode.status.timeMs - q.timeMs - (undone + 90) * 1000 / 60) <= 1); assert.equal(g.mode.save().block.own[4], -1); ride(100); assert.equal(past.last, row + 100);
+  assert.equal(g.tick, tick); assert.equal(g.parts.traffic.hash(), city); assert.ok(Math.abs(g.mode.status.timeMs - q.timeMs - (undone + 90) * 1000 / 60) <= 1); assert.deepEqual(g.mode.save().block.own.slice(4), told, 'what the cars were told last still counts'); ride(100); assert.equal(past.last, row + 100);
 });
 
 test('in a car or a menu nothing is kept, and what is drawn is what was there', async () => {

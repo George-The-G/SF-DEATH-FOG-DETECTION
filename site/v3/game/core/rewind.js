@@ -50,7 +50,7 @@ export function createPast(seconds = PAST.seconds) {
     back(g, row, { late = 0, keep = false } = {}) {
       if (g !== game || row < first || row >= next) return 0; let k = states.length - 1; while (k > 0 && states[k].row > row) k--; const q = states[k];
       if (q.whole) { g.load(q.o); for (let r = q.row + 1; r <= row; r++) g.step(copy(inputs[at(r)])); g.takeEvents(); tick = g.tick; }
-      else g.mode.load(onlyMe(q.o, late));
+      else g.mode.load(onlyMe(q.o, g.mode.save().block, late));
       return keep ? next - 1 - row : api.cut(row);
     },
     /// Forget everything after a row. Returns how many rows that were.
@@ -59,9 +59,9 @@ export function createPast(seconds = PAST.seconds) {
   return api;
 }
 
-/* Your part of the state, to be put into a city that has moved on: the junction you stood in then is not one you have told the others about, and the clock of an event with friends keeps running (own[0], modes/run.js and hill.js). */
-function onlyMe(o, late) {
-  const q = { ...o }; if (o.block) { const own = [...o.block.own]; own[4] = -1; own[5] = 0; q.block = { ...o.block, own }; } if (late && q.own) { q.own = [...q.own]; q.own[0] += late; } return q;
+/* Your part of the state, to be put into a city that has moved on: what the others have been told about junctions is what they were told last, so that the next tick can take it back, and the clock of an event with friends keeps running (own[0], modes/run.js and hill.js). */
+function onlyMe(o, now, late) {
+  const q = { ...o }; if (o.block && now) { const own = [...o.block.own]; own[4] = now.own[4]; own[5] = now.own[5]; /* toldNode, toldBlock (modes/block.js) */ q.block = { ...o.block, own }; } if (late && q.own) { q.own = [...q.own]; q.own[0] += late; } return q;
 }
 
 // @sec: which moments are drawn

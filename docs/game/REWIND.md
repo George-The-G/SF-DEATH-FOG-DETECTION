@@ -19,7 +19,7 @@ It is there while you ride your own board, not on foot, in a vehicle, or in a le
 - **Alone:** the whole game goes back, with cars and everybody else. Its state is kept every 2 s, about 0.4 MB each, with the inputs since, which are ridden again, so the moment is exact to the bit.
 - **Online:** the city can't go back, so only you do. Your own part is kept every 6 ticks, and moments are 0.1 s apart. In an event with friends the clock runs on while you choose.
 - What was seen of you is kept on every tick, for the pictures.
-- Whatever changes the state without an input (another board) must call `past.changed()`. A reset, a vehicle or walking clears the past.
+- Whatever changes the state without an input (another board) must call `past.changed()`. A vehicle or walking clears the past. A reset does not: it is an input, and is ridden again like the others.
 
 ## How it looks (`render/echoes.js`, `render/timecam.js`)
 

@@ -439,7 +439,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* a level's own way up: the top of the run last begun, on your board. Paused, skipped or driven there */
   function toTop() { start({ modeId: 'roam', route: run || routes[0] }); hud.toast(run?.from && run.from.id !== 'top' ? run.from.name : `Top of ${(run || routes[0]).name.replace(/:.*/, '')}`, 'good'); }
   /* a run in which time was turned back says so, and is no best (ui/menu.js) */
-  let before = 0; const marked = () => { before = turned; if (turned && game.mode.result) game.mode.result.rewinds = turned; };
+  let before = 0; /* the same for the run that ended last: the relay answers before the finish panel is up */ const marked = () => { before = turned; if (turned && game.mode.result) game.mode.result.rewinds = turned; };
   /* an activity is over: its result goes by at the top, and you ride on from where you are. Nobody is sent anywhere */
   function rideOn() {
     if (goingUp()) { toTop(); return; }
@@ -549,7 +549,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       if (e.type === 'arrive') { runFog(nearestRun(s)); keepAll(); cam.reset(s); }
       if (fx.event) fx.event(e.type, e.a, e.b, s); if (setup.events && seen.length < 20000) seen.push([e.tick, e.type, e.a, e.b]); }
     if (game.mode.done && phase === 'play' && choice.street) { rideOn(); return; }
-    if (game.mode.done && phase === 'play') { if (!finishAt) finishAt = game.tick + TICK_HZ; else if (game.tick >= finishAt) finish(); }
+    if (game.mode.done && phase === 'play') { if (!finishAt) { finishAt = game.tick + TICK_HZ; before = turned; } else if (game.tick >= finishAt) finish(); }
   }
   /* another player as they set themselves up. In a bus or a car they look as those do */
   const BARE = { color: undefined, deck: undefined, pants: undefined, hat: undefined, skin: undefined, kit: undefined, tall: undefined };
@@ -572,7 +572,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (phase === 'idle' || phase === 'clip' || phase === 'above') return;
     entities.begin(); let s = orbit, wet = 0, minute = defaultTod;
     if (game) {
-      const g = game.mode; s = phase === 'rewind' && held ? held : between(g.body.s, alpha, prev, pose); if (rewind) rewind.begin(); s.kind = g.body.kind || s.kind; if (s.figure && F.dress) F.dress(s, street.me.style); minute = minuteAt(game.parts.session, game.tick);
+      const g = game.mode; s = phase === 'rewind' && held ? held : between(g.body.s, alpha, prev, pose); if (rewind) rewind.begin(); const air = s.air; s.kind = g.body.kind || s.kind; if (s.figure && F.dress) F.dress(s, street.me.style); minute = minuteAt(game.parts.session, game.tick);
       const a10 = Math.min(1, (((clockNow() + SLOW_EVERY - 1) % SLOW_EVERY) + alpha) / SLOW_EVERY); // tick was already advanced; traffic last moved on the tick before this one or up to 5 earlier
       const car = g.aboard ? carOf() : null, riding = !!g.ride || !!g.aboard; if (car) Object.assign(s, { x: car.x, y: car.y, z: car.z, h: car.h, speed: car.speed, vx: car.vx, vz: car.vz, kind: 'car' }); if (g.ride) s.kind = 'bus';
       else if (s.kind === 'skater') { if (newSkater) street.me.dressUp(s); else { s.color = street.me.color; s.deck = street.me.deck; } } // aboard a bus the traffic view draws, not a skater
@@ -584,7 +584,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       if (others) crowdView.draw(others, s, a10, dt);
       const he = partner?.look(alpha, his); if (he) { he.look = HIS; he.kind = 'skater'; wear(he); drawOne(he); }
       mark.visible = cam.mode === 'pack'; mark.position.set(s.x, focus.y + 2.3 * ENTITY_SCALE, s.z); mark.scale.setScalar(ENTITY_SCALE);
-      if (phase === 'rewind' && held) { rewind.draw(s, dt); if (net.online) net.beam?.(s); }
+      if (phase === 'rewind' && held) { rewind.draw(s, dt); if (net.online) { const drawn = s.air; s.air = air; net.beam?.(s); s.air = drawn; } } // sent as it is, before dress() made it smaller
       net.peers(clockNow(), peers); for (const p of peers) { wear(p); drawOne(p); if (rewind && p.warp && p.figure) rewind.aura(p, dt); } if (rewind) rewind.end(dt);
       const with1 = matchUp && phase === 'play' ? matchUp.frame(s, peers, dt) : ''; if (crewUp && phase === 'play') crewUp.frame(s, peers, dt); askName(dt);
       street.frame({ s, mode: roaming() ? g : null, live: phase === 'play', focus, eye: camera.position, dt, t });
