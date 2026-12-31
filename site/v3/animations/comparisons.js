@@ -10,7 +10,7 @@
    Try one first: node tools/play/compare.mjs run <id>. An entry whose settings or numbers this checkout doesn't have is left out, so one for a branch that isn't merged does no harm. */
 const OLD = { name: 'Old', old: true };
 export const COMPARISONS = [
-  { id: 'warm', name: 'Wheels: fresh, worn in and warm', look: 'Five slides in a row. The new skin grabs in the first ones and is gone after about four. All wheels get warm, the dead ones too, and then every slide lets go more. The old wheels hardly change.', ride: 'slides', watch: 'warm', lb: 200, shape: 'single', steep: 0.08, keep: true,
+  { id: 'warm', name: 'Wheels: fresh, worn in and warm', ask: 'Does it look right how much the slides let go as the wheels warm up?', look: 'Five slides in a row, each from 25 mph. New skin grabs more at first and is gone after about four. Then tap All numbers: the last slide slows everyone less than the first did, as the wheels get warm. The old wheels hardly change.', ride: 'slides', watch: 'warm', lb: 200, shape: 'single', steep: 0.08, keep: true,
     sides: [{ name: 'Stone ground', set: { 'wheels.skin': 'stone' } }, { name: 'New skin', set: { 'wheels.skin': 'mold' } }, { name: 'Low rebound', set: { 'wheels.reb': 50 } }, OLD] },
   { id: 'flex', name: 'Deck flex: stiff or flexy', look: 'Watch his hips as he comes out of each carve: on the flexy board he should rise more. On Straight and Bad pavement you see what flex costs.', ride: 'carves', watch: 'rise',
     sides: [{ name: 'Stiff board', set: { 'deck.flex': 0 } }, { name: 'Flexy board', set: { 'deck.flex': 40 } }, OLD] },
