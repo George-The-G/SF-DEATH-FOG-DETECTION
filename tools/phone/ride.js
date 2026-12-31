@@ -1,22 +1,29 @@
 /* Rides for the phone's speed tests: the game runs in its own loop at the screen's own pace, as in play, and every picture is written down. Only the skater's way is given (play/bench_ride.js, rideAlong), so two tests see the same road.
    A level's page (game.html) starts it by itself; San Francisco's hands over its host through play/bench.js, whose place this file's city() takes in the built page (build.mjs).
-   spec: from (m), seconds (longest a pass takes), passes (the second one over the same metres: what is slow only once is then gone), hour (San Francisco: of the recorded weather) */
+   spec: from (m), seconds (longest a pass takes), passes (the second one over the same metres: what is slow only once is then gone), hour (San Francisco: of the recorded weather), start (a level: from its first picture on), cold (a number not used before: shaders the phone has never seen, as on a first visit) */
 import { rideAlong } from '../play/bench_ride.js';
 
 const P = window.__phone, spec = P?.spec || {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)), clock = performance.now.bind(performance), r1 = (v) => Math.round(v * 10) / 10;
-export const COLUMNS = ['at', 'gap', 'late', 'cpu', 'game', 'draw', 'm', 'calls', 'triangles', 'made']; // of a row: when (ms), since the picture before, how late the page's code began, what it took, of which physics and traffic, of which drawing; metres; draws; thousands of triangles; what was made for the chip
+export const COLUMNS = ['at', 'gap', 'late', 'cpu', 'game', 'draw', 'm', 'calls', 'triangles', 'made', 'pulse']; // of a row: when (ms), since the picture before, how late the page's code began, what it took, of which physics and traffic, of which drawing; metres; draws; thousands of triangles; what was made for the chip; with spec.pulse the longest the page was stuck since the picture before (ms): as long as the gap, and the page held the picture up; short, and the phone showed it late
 const say = (t) => P.post({ say: t });
+/* A phone keeps what it once made of a shader, also for the next visit. cold changes one number in each by a millionth part, so it has to make it again */
+/* litter: KB of small lists thrown away in every picture, to see whether a hitch is the memory being cleaned up: then it comes more often. idle: once the ride begins nothing is done at all; blind: the game runs but nothing is drawn. What still hitches then is the phone, the browser or this file */
+const kept = new Array(256), litter = () => { for (let i = 0, n = spec.litter * 8; i < n; i++) kept[i & 255] = [i, i + 1, i + 2, i + 3, i + 4, i + 5, i + 6, i + 7, i + 8, i + 9, i + 10, i + 11, i + 12, i + 13]; };
+if (spec.cold && window.GPUDevice) { const was = GPUDevice.prototype.createShaderModule; GPUDevice.prototype.createShaderModule = function (d) { return was.call(this, { ...d, code: d.code.replace(/\b\d+\.\d+\b(?![\s\S]{0,3}\bu\b)/, (v) => (+v ? (+v * (1 + spec.cold * 1e-6)).toFixed(9) : v)) }); }; }
 
+/* mute: once the ride begins the chip is sent no numbers ('send') or given nothing to draw ('draw'), while the page's own work stays: which part of drawing a hitch comes with */
+const mute = (on) => { if (!spec.mute || !window.GPUDevice) return; const swap = (C, k) => { const was = C.prototype[k]; C.prototype[k] = function (...a) { return on() ? undefined : was.apply(this, a); }; }; if (spec.mute === 'send') swap(GPUQueue, 'writeBuffer'); else { swap(GPURenderPassEncoder, 'draw'); swap(GPURenderPassEncoder, 'drawIndexed'); } };
+let beat = 0, stuck = 0; if (spec.pulse) { const C = new MessageChannel(); C.port1.onmessage = () => { const t = clock(); if (beat) stuck = Math.max(stuck, t - beat); beat = t; setTimeout(() => C.port2.postMessage(0), 1); }; C.port2.postMessage(0); }
 /// Writes down every call of draw(now).
 function recorder(app, renderer, ride) {
   const rows = [], info = renderer.info; let last = 0, drawing = 0, on = false; info.autoReset = false; // a picture is drawn in several steps
-  const render = renderer.render; renderer.render = function (...a) { const t = clock(); try { return render.apply(this, a); } finally { drawing += clock() - t; } };
-  return {
+  const render = renderer.render; renderer.render = function (...a) { if (on && spec.blind) return; const t = clock(); try { return render.apply(this, a); } finally { drawing += clock() - t; } };
+  mute(() => on); return {
     rows, start() { on = true; last = 0; P.take(); ride.took(); }, stop() { on = false; },
     around(draw, now) {
-      const t0 = clock(); drawing = 0; info.reset(); draw(); if (!on) { last = 0; return; }
+      const t0 = clock(); drawing = 0; info.reset(); if (spec.litter) litter(); if (!(on && spec.idle)) draw(); if (!on) { last = 0; return; }
       const cpu = clock() - t0, made = P.take(), n = Object.keys(made).filter((k) => !/^(send|submit)/.test(k)).length || made.sendB > 2e5 ? made : 0;
-      if (last) rows.push([r1(now), r1(now - last), r1(t0 - now), r1(cpu), r1(ride.took()), r1(drawing), Math.round(ride.m), info.render.drawCalls ?? info.render.calls, Math.round(info.render.triangles / 1000), n]); else ride.took(); last = now;
+      if (last) rows.push([r1(now), r1(now - last), r1(t0 - now), r1(cpu), r1(ride.took()), r1(drawing), Math.round(ride.m), info.render.drawCalls ?? info.render.calls, Math.round(info.render.triangles / 1000), n, ...(spec.pulse ? [r1(Math.max(stuck, t0 - beat))] : [])]); else ride.took(); last = now; stuck = 0;
     },
   };
 }
@@ -48,9 +55,9 @@ export async function city(host) {
 }
 async function level() {
   try {
-    say('loading the road'); const t = clock(); while (window.__game?.state() !== 'run') { if (clock() - t > 120000) throw new Error('the road did not open: ' + (document.getElementById('loaderr')?.textContent || document.getElementById('loadmsg')?.textContent)); await wait(100); }
+    say('loading the road'); const t = clock(); while (window.__game?.state() !== 'run') { if (clock() - t > 120000) throw new Error('the road did not open: ' + (document.getElementById('loaderr')?.textContent || document.getElementById('loadmsg')?.textContent)); await wait(10); }
     const load = Math.round(clock()), app = window.__game.app, frame = app.frame; app.frame = (now) => (P.rec ? P.rec.around(() => frame(now), now) : frame(now));
-    await wait(1500); await passes(app, app.renderer, app.game.route || app.routes[0], { ready: load });
+    if (!spec.start) await wait(1500); await passes(app, app.renderer, app.game.route || app.routes[0], { ready: load, ...(window.__opening && { opening: window.__opening.slice(0, 400) }) });
   } catch (e) { failed(e); }
 }
 if (P && spec.page !== 'index.html') level();
