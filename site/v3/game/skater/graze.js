@@ -34,6 +34,7 @@ export function createGraze(world) {
     if (beside && dist[0] < GRAZE.leave) { best.gap = m; best.t = 0; best.x = px[0]; best.z = pz[0]; best.high = top[0]; best.id = name; return; } // it is there already: where it really is, which moves calmly; what is to come changes with every little turn
     if (into && TIMES[k] > GRAZE.sure) return; // he is heading for it, but there is time to steer: wait and see which way he goes round
     const far = dist[k]; if (far < GRAZE.body) for (let i = k - 1; i >= 0; i--) if (dist[i] < Infinity) { k = i; break; } if (!(dist[k] > 1e-3)) return; // straight on he would hit it, so he won't go straight on: it stays on the side it is on before that
+    if (px[k] * cos(path[k][2]) + pz[k] * sin(path[k][2]) > dist[k] * 0.8) return; // straight ahead of him even then, as a house at the end of a street: nothing he passes
     const long = Math.max(floor, far) / dist[k]; best.gap = m; best.t = k; best.x = px[k] * long; best.z = pz[k] * long; best.high = top[k]; best.id = name;
   }
   function boxAt(i, x, z, h, hl, hw) { // the nearest place on a box
