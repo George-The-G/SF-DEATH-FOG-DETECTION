@@ -31,10 +31,10 @@ import { HOLDS, MOVES } from './moves.js';
 import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
 import { STATE } from '../core/const.js';
 import { createKit } from './kit.js';
-import { createGarments } from './garments.js';
+import { createGarments, formOf } from './garments.js';
 import { makeRoom } from './room.js';
 
-export const HOODIES = [0xff7a2f, 0x35c7b8, 0xe0527a, 0x8d6cf0, 0xf2c531, 0x55b347, 0x4a8fe8, 0xd8453a];
+export const SOCK = 0xe6e3da, HOODIES = [0xff7a2f, 0x35c7b8, 0xe0527a, 0x8d6cf0, 0xf2c531, 0x55b347, 0x4a8fe8, 0xd8453a];
 const PANTS = [0x2f5fb8, 0x3a3f4b, 0x6b5a45, 0x24303f];
 const WHITE = 0xf0f2f5, BUS_SILVER = 0xc9ced6, VAN_COLORS = [0xd9dde2, 0x2c4a7a, 0x9a3b2a];
 
@@ -453,12 +453,12 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   function holds(w, mem, p) { gripped[0] = gripped[1] = 0; if (!p.grab) return null; toBoard.copy(mem.boardAt).invert(); for (let i = 0; i < 2; i++) { jointAt(palm, w, J.HANDN + i); palm.applyMatrix4(toBoard); const d = Math.hypot(Math.max(0, Math.abs(palm.x) - 0.45), palm.y, Math.max(0, Math.abs(palm.z) - 0.12)); gripped[i] = 1 - ease01((d - 0.12) / 0.1); } return gripped; }
   function figure(w, mem, p, name, facing, hoodie, pants, away = 0, jumped = false) {
     const K = mem.scale, SKIN = p.skin ?? 0xe2a77a, kit = mem.kit, suit = kit && kit.top === 'suit', shins = kit && !suit && kit.legs === 'shorts' ? SKIN : null, sleeves = kit && kit.top === 'tee' ? SKIN : null, gloves = (kit && kit.gloves) ?? SKIN, G = kit ? own1.shapes() : P; if (suit) pants = hoodie; const cloth1 = !!(wear && kit && !suit) && wear.takes(p.id ?? 'me', kit, away); if (cloth1) { roomy.set(w); makeRoom(w = roomy, mem.fall ? null : mem.rig.bow, stanceOf(p), K, mem.sy, { by: mem.roomBy ||= new Float64Array(51), k: jumped ? 1 : 1 - Math.exp(-dtLast / 0.07), turn: facing }, holds(w, mem, p)); } for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
-    const worn = cloth1 && clothe(w, mem, p, away, hoodie, pants, jumped), T = worn ? (kit.top === 'open' ? 0.74 : 0.6) : 1, LOW = worn && kit.top !== 'open' ? 0.12 : 0.05, HIGH = worn ? (kit.top === 'open' ? 0.045 : sleeves ? 0.035 : 0) : 0.09, A = worn ? (sleeves === null ? 0.5 : 0.9) : 1; if (worn && kit.top === 'open') hoodie = 0xe4e2dc; // under cloth the body is slimmer; under an open jacket, a shirt
+    const worn = cloth1 && clothe(w, mem, p, away, hoodie, pants, jumped), T = worn ? (kit.top === 'open' ? 0.74 : 0.6) : 1, LOW = worn ? (kit.top !== 'open' ? 0.12 : kit.legfit === 'fitted' ? 0.09 : 0.05) : 0.05, HIGH = worn ? (kit.top === 'open' ? 0.045 : sleeves ? 0.035 : 0) : 0.09, A = worn ? (sleeves === null ? 0.5 : 0.9) : 1; if (worn && kit.top === 'open') hoodie = 0xe4e2dc; // under cloth the body is slimmer; under an open jacket, a shirt
     const L = (from, to, w0, hex, mesh = G.limbs) => bone(mesh, at[from], at[to], w0 * K, w0 * K, hex);
     const part = (from, to, u, w0, hex) => bone(G.limbs, a.copy(at[from]).lerp(at[to], u), at[to], w0 * K, w0 * K, hex); // in clothes of cloth only what can be seen at the hem: what isn't there can't come through
     for (const [hip, knee, ank, toe] of LEGS) {
       if (!worn) { L(hip, knee, suit ? 0.17 : 0.185, pants); L(knee, ank, shins === null ? (suit ? 0.13 : 0.145) : 0.115, shins ?? pants); }
-      else if (shins === null) part(knee, ank, 0.45, 0.075, pants); else { part(hip, knee, 0.55, 0.105, SKIN); L(knee, ank, 0.115, SKIN); }
+      else if (shins === null) { const f = formOf(kit), sock = f.ankles !== 'open' || f.legfit === 'fitted'; part(knee, ank, sock ? 0.74 : 0.45, sock ? 0.088 : 0.075, sock ? SOCK : pants); } /* a leg that ends above the shoe shows a sock */ else { part(hip, knee, 0.55, 0.105, SKIN); L(knee, ank, 0.115, SKIN); }
       if (kit) own1.leg(kit, at[hip], at[knee], at[ank], K, pants, shins !== null && !worn, worn ? 0.045 : 0);
       a.copy(at[toe]).sub(at[ank]).normalize(); b.copy(at[ank]).addScaledVector(a, -0.05 * K); b.y -= 0.02 * K; c.copy(at[toe]).addScaledVector(a, 0.03 * K); // the shoe, heel to toe
       Z.copy(up); bone(G.shoes, b, c, 0.105 * K, 0.095 * K, (kit && kit.shoes) ?? 0xf2f2f2, up);

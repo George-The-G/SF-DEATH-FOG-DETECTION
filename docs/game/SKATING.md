@@ -59,6 +59,8 @@ Falls from slides are the lesson. The first version fell on sudden thumb movemen
 | Toeside | Further up on the toes, toes and knee more forward, which is comfortable and strong |
 | Heelside | The foot may sit more across the board, but the knee tries to stay over it |
 
+**Shoulders in a carve.** **(G)** Squared up to the road (George, 2026-12-30): the lean comes from feet and hips. **(us)** Rolling, his shoulder line wants to be level and his back doesn't fold right over at half height (`STYLE.square` in `render/pose.js`). Drawing only; the ride is the same.
+
 The knees are the suspension.
 
 **Lean.** Left turn, body to the left. Right turn, body to the right, torso included, on either edge and at any height.

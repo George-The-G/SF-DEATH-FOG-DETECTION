@@ -430,7 +430,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     for (;;) { const r = it.next(), used = ms < 1e9 ? performance.now() - t0 : 0; if (r.done) { group.add(T[k] = r.value); T.making[k] = null; return ms - used; } if (used >= ms) return 0; }
   }
   const drop = (T, k) => { T.making[k] = null; const m = T[k]; if (m) { group.remove(m); m.geometry.dispose(); T[k] = null; } };
-  const lastAt = { x: 1e9, z: 1e9 };
+  const lastAt = { x: 1e9, z: 1e9 }, near = tiles.map((T) => ({ T, d: 0 })), todo = [], nearer = (a, b) => a.d - b.d || a.T.i - b.T.i;
   /// patient: build one whole piece in a call, never more, however far the focus has jumped. Else, once the first view is there, a tile grows a little in every picture and is there before it is shown; where that was not enough, as on a slow phone at high speed, the rest is built at once.
   function update(focus, minute = world.minute || 0, patient = false) {
     if (patient) started = true; else if (Math.abs(focus.x - lastAt.x) + Math.abs(focus.z - lastAt.z) > 250) started = false; // first view, or a jump to another place: build it all at once
@@ -438,13 +438,13 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     if (bushes) { brush = createBrush({ THREE, data: makeRoom(bushes, world), ground: world.farGround, quality, hue: world.leafHue, moist: forestAmt > 0 }); group.add(brush.group); bushes = null; } if (brush) brush.update(focus.eye || focus); // made here, once the ground is there (city.js)
     if (!far && world.wet) { const w = world.wet; if (file !== w) { file = w; weather.setFile(0, w.data, w.frames, w.cols); } weather.setFrame(minute / w.stepMin); } // else the map moves the clock
     let budget = started ? 1 : 1e9;
-    const near = tiles.map((T) => [away(T, focus.x, focus.z), T]).sort((a, b) => a[0] - b[0]);
+    for (const o of near) o.d = away(o.T, focus.x, focus.z); near.sort(nearer);
     const alone = !!far && far.mode > 0 && map.uniforms.uMap.value > 0.5; // sunshine and road temperature are colours only the far streets have
-    const missing = (T) => [['road', buildRoad, Q.road], ['walk', buildWalk, Q.walk]].filter(([k]) => !T[k]);
-    const todo = near.flatMap(([d, T]) => missing(T).map(([k, build, r]) => ({ T, k, build, gap: d - r }))); // gap: m until it is shown, below 0 it should be there
+    todo.length = 0; // gap: m until it is shown, below 0 it should be there. Of the whole city only what is due soon: this runs in every picture, and what it throws away the phone has to clear up in one of them
+    for (const { d, T } of near) { if (!T.road && d - Q.road < AHEAD) todo.push({ T, k: 'road', build: buildRoad, gap: d - Q.road }); if (!T.walk && d - Q.walk < AHEAD) todo.push({ T, k: 'walk', build: buildWalk, gap: d - Q.walk }); }
     for (const q of todo) if (q.gap < 0 && budget > 0) { make(q.T, q.k, q.build, 1e9); budget--; }
-    if (started && !patient && budget > 0) { let left = -1; for (const q of todo.filter((q) => q.gap < AHEAD).sort((a, b) => a.gap - b.gap)) { if (left < 0) left = q.gap < HURRY_AT ? HURRY : SLICE; left = Math.max(0, make(q.T, q.k, q.build, left)); if (!left) break; } } // nothing is missing: the next ones, a little, the one that is shown first ahead of the others
-    for (const [d, T] of near) {
+    if (started && !patient && budget > 0) { let left = -1; for (const q of todo.sort((a, b) => a.gap - b.gap)) { if (left < 0) left = q.gap < HURRY_AT ? HURRY : SLICE; left = Math.max(0, make(q.T, q.k, q.build, left)); if (!left) break; } } // nothing is missing: the next ones, a little, the one that is shown first ahead of the others
+    for (const { d, T } of near) {
       const want = d < Q.road, walk = d < Q.walk;
       if (d > Q.road * 1.3 + 300) drop(T, 'road'); if (d > Q.walk * 1.4 + 300) drop(T, 'walk');
       if (T.road) T.road.visible = want && !alone; if (T.walk) T.walk.visible = walk && !alone;

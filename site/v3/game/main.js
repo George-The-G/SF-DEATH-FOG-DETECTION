@@ -23,14 +23,21 @@ if (LINK) { keepCrew(() => sessionStorage, LINK.code, Date.now()); keepWanted(()
 const ROAD = Q.get('track') && on('ahead') ? openRoad(Q.get('track')).catch(() => null) : null;
 /* opened by the Overworld in a frame, on the way down from the map (../overworld_drop.js) */
 const HOST = (() => { try { const h = window.parent !== window && window.parent.__drop; return h && h.frame === window.frameElement ? h : null; } catch { return null; } })(); HOST?.here();
-addEventListener('popstate', () => { if (!location.pathname.endsWith('/game.html')) location.reload(); }); // reloaded after such a drop: Back only changes the address, and that is the map's
+addEventListener('popstate', () => { if (!/\/game(\.html)?$/.test(location.pathname)) location.reload(); }); // reloaded after such a drop: Back only changes the address, and that is the map's
 /* One trip from the Overworld to the street and one screen for every place: on beta, off with ?feat=-onetrip */
 const ONE = Q.get('beta') === '1' && on('onetrip') && on('map');
+/* The first time a phone opens a level it makes some forty shaders, for five seconds and more, and shows no picture meanwhile. They are made here, beside pictures that nobody sees yet; the time in the game stands still. The next visit has them. The sky's numbers get a moment to arrive, because with a sky all shaders are other ones than without. Where it took long (a first visit), the trees, which come a little later, are waited for as well */
+const SKY_MS = 1500, OPEN_MS = 20000, SLOW_MS = 1500;
+async function firstPictures(app) {
+  const G = app.renderer.gpu, t0 = performance.now(), took = () => performance.now() - t0, fog = app.clouds?.fog, A = G?.opening?.(app.scene, () => !!fog?.waiting && took() < SKY_MS); if (!A) return;
+  let slow = false; const ready = () => { if (!A.seen || A.left) return false; slow ||= took() > SLOW_MS; return !(slow && app.world.greening); };
+  try { for (let done = 0; done < 3 && took() < (A.seen ? OPEN_MS : SKY_MS * 2); done = ready() ? done + 1 : 0) { await new Promise(requestAnimationFrame); app.draw(0); } } catch (e) { console.error(e); } finally { G.opening(null); }
+}
 let RIDES = null; // the ride benchmark (play/bench_ride.js): it brings its own hour and weather, and draws the pictures itself
 async function boot() {
   RIDES = Q.get('bench') === 'ride' && Q.get('beta') === '1' && Q.get('track') ? await import('../play/bench_ride.js') : null; if (RIDES) await RIDES.prepare();
   /* a level is opened from the Overworld, and leaving it goes back there: to the very page it came from, or to a new one when there is none */
-  const cameFrom = () => { try { const u = new URL(document.referrer); return u.origin === location.origin && u.pathname.endsWith('/overworld.html') && history.length > 1; } catch { return false; } };
+  const cameFrom = () => { try { const u = new URL(document.referrer); return u.origin === location.origin && /\/overworld(\.html)?$/.test(u.pathname) && history.length > 1; } catch { return false; } };
   const onExit = Q.get('from') === 'overworld' ? () => { if (HOST) HOST.leave(); else if (cameFrom()) history.back(); else location.href = `overworld.html${overQuery()}#${encodeURIComponent(Q.get('track') || '')}`; } : null;
   const app = await createGameApp({
     canvas: $('gl'), root: $('ui'), say, quality: ['low', 'med', 'high'].includes(Q.get('q')) ? Q.get('q') : isTouch ? 'low' : 'med',
@@ -39,7 +46,7 @@ async function boot() {
   });
   const S = straws(); let frameErr = 0, loopOn = true, still = false; // still: ready under the map, nobody rides yet
   const loop = (now) => { if (still) { requestAnimationFrame(loop); return; } try { app.frame(now); frameErr = 0; S.good(); } catch (e) { if (frameErr++ < 3) console.error(e); if (S.bad(e)) return; if (frameErr > 60) { fail(e); return; } } if (loopOn) requestAnimationFrame(loop); };
-  const high = ONE && Q.get('above') === '1' && !HOST; $('load').hidden = !high; if (GPU) import('../gpu/lost.js').then((m) => m.watchLost({ canvas: $('gl'), box: $('load'), say, unseen: () => !!HOST?.waits, gone: () => HOST.failed(true) })); app.title();
+  const high = ONE && Q.get('above') === '1' && !HOST; if (GPU) import('../gpu/lost.js').then((m) => m.watchLost({ canvas: $('gl'), box: $('load'), say, unseen: () => !!HOST?.waits, gone: () => HOST.failed(true) })); app.title();
   if (Q.has('mode')) app.start({ modeId: Q.get('mode'), routeId: Q.get('route') });
   else if (Q.get('track') && Q.has('route')) app.start({ modeId: 'roam', routeId: Q.get('route') });
   if (high) { say('Loading the map'); await app.above().catch((e) => console.warn('game:', e.message)); $('load').hidden = true; }
@@ -47,6 +54,8 @@ async function boot() {
   if (/^\d+$/.test(Q.get('clip') || '')) { // a clip of this road, opened from somewhere else (showClips in app.js)
     const to = new URL(location.href); to.searchParams.delete('clip'); history.replaceState(history.state, '', to); if (app.phase === 'title') app.start({ modeId: 'roam', routeId: Q.get('route') }); app.watch(+Q.get('clip'));
   }
+
+  if (!high) { if (!RIDES && ['title', 'play'].includes(app.phase)) await firstPictures(app); if (!$('load').classList.contains('bad')) $('load').hidden = true; /* else lost.js or fail() says something there */ }
 
   // @sec: test hook (?test=1): lets tools/game/playtest step the same tick as normal play
   if (testing) {

@@ -196,3 +196,13 @@ test('what only the simulated body needs (tipped, wound, cock) leaves the normal
   };
   assert.deepEqual(ride({ tipped: 5, wound: 1, cock: 60 }), ride({}));
 });
+
+test('shoulders in a carve: near level and never a jump, on the same ride', async () => {
+  const { STYLE } = await import('../../site/v3/game/render/pose.js'), { rideOf, shoot, joints } = await import('../../spikes/playgrounds/form/ride.js'), { J } = await import('../../site/v3/game/render/rig.js');
+  const tilt = (f) => { const j = joints(f), a = J.SHN * 3, b = J.SHT * 3; return Math.asin((j[a + 1] - j[b + 1]) / Math.hypot(j[a] - j[b], j[a + 1] - j[b + 1], j[a + 2] - j[b + 2])) * 180 / Math.PI; };
+  const hard = () => { const r = { ...rideOf('low'), mph: 9 }, p = []; for (let i = 0; i < r.seconds * 60; i++) { const t = i / 60; p.push([Math.round(i * 1000 / 60), i ? 1 : 0, Math.round(195 + 80 * Math.min(1, t / 0.3) * Math.cos(2 * Math.PI * t / 4)), 700 - 48]); } r.points = p; return r; }; // low and turning hard
+  const ride = (id, square) => { const was = STYLE.square; STYLE.square = square; try { const t = shoot(id === 'hard' ? hard() : rideOf(id)).frames.slice(30).map(tilt); return { most: Math.max(...t.map(Math.abs)), jump: Math.max(...t.slice(1).map((v, i) => Math.abs(v - t[i]))) }; } finally { STYLE.square = was; } };
+  assert.equal(STYLE.square, 1); const old = ride('carves', 0); assert.ok(old.most > 40 && old.jump > 5, `the fault this is about ${JSON.stringify(old)}`);
+  for (const id of ['carves', 'fast', 'low']) { const now = ride(id, 1); assert.ok(now.most < 22 && now.jump < 2, `${id}: ${JSON.stringify(now)}`); }
+  const low = ride('hard', 1); assert.ok(low.most < 30 && low.jump < 8, `low and hard: ${JSON.stringify(low)}`);
+});

@@ -17,6 +17,7 @@ import { shortName } from './world/activities.js';
 import { endZones, inEndZone, offRoad, stranded, wayHome, STRANDED, clearTrees } from './world/endzone.js';
 import { readyLevel } from './world/level.js';
 import { clearTurnouts } from './world/edge.js';
+import { softEdge } from './open/woods.js';
 import { createEdgeView } from './render/edge.js';
 import { createSigns } from './world/signs.js';
 import { clearLines } from './world/power.js';
@@ -136,7 +137,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   if (meta && meta.biome) world.biome = meta.biome; if (meta && meta.near_color) world.leafHue = meta.near_color.brush;
   if (trackLaser && laserManifest.trees) {
     world.greens = true;
-    world.trees = await optional(trackLaser.trees(world)); if (world.trees && world.trees.stand) world.trees.stand = clearLines(clearTurnouts(clearTrees(world.trees.stand, world.endZones || []), world), world, data.power);
+    world.trees = await optional(trackLaser.trees(world)); if (world.trees && world.trees.stand) world.trees.stand = softEdge(clearLines(clearTurnouts(clearTrees(world.trees.stand, world.endZones || []), world), world, data.power), (x, z, r) => !!world.nearestRoad(x, z, r));
   }
   const routes = (F.stubRoutes || data.routes).map(makeRoute);
   routes.sort((a, b) => (b.id === FIRST_HILL) - (a.id === FIRST_HILL)); // the rest keep their order
