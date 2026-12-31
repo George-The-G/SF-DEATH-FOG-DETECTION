@@ -21,6 +21,7 @@ import { shortName } from '../world/activities.js';
 import { createRoadLines } from '../render/lead.js';
 import { VIEW_EX } from '../render/scale.js';
 import { layWay } from './lead.js';
+import { away } from '../core/units.js';
 
 const UP = 620, BACK = 420;          // the first time up: this far above and behind the skater (m), as in San Francisco
 const MARGIN = 700;                  // how far beside the roads one may look (m)
@@ -51,7 +52,7 @@ export const hazeAt = (h) => 1 - 0.8 * smooth(200, 2600, h);
 export function whereabouts(roads, x, z) {
   let best = null, d = Infinity, s = 0; const o = {}; for (const r of roads) { r.project(x, z, 0, r.length, o); if (o.d < d) { best = r; d = o.d; s = o.s; } }
   if (!best) return { road: null, d, s, words: '' };
-  const name = shortName(best.name), m = Math.round(s / 100) * 100; return { road: best, d, s, words: d > 40 ? 'On a side road' : m < 100 ? `Top of ${name}` : `${name}, ${m < 950 ? `${m} m` : `${(m / 1000).toFixed(1)} km`} from the top` };
+  const name = shortName(best.name), m = Math.round(s / 100) * 100; return { road: best, d, s, words: d > 40 ? 'On a side road' : m < 100 ? `Top of ${name}` : `${name}, ${away(m)} from the top` };
 }
 
 export function createAloft({ canvas, camera, scene, renderer, world, routes, box, entities, groundAt, trips, createChaseCamera, go }) {

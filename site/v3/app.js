@@ -14,6 +14,7 @@ import { takeLink, keepCrew, readCrew } from './game/net/invite.js';
 import { keepWanted } from './game/net/switch.js';
 import { createTrail, backWords } from './city/trail.js';
 import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS, ICON_WORLD } from './icons.js';
+import { long, height, tempNum, tempUnit, speedNum, speedUnit, rain, onUnits } from './game/core/units.js';
 
 /* ------------------------------------------------------------------ config */
 const SRC_Q = new URLSearchParams(location.search).get('src');
@@ -533,13 +534,13 @@ function buildPoints() {
 let ROUTES = [], selRoute = -1, fly = null, flySpeed = 1;
 const labelEls = [];
 const beacons = [];
-const mi = (m) => (m / 1609.344).toFixed(2), ft = (m) => Math.round(m * 3.28084).toLocaleString('en-US');
-const routeStats = (R) => `${mi(R.len)} mi \u00b7 ${ft(R.def.drop_m)} ft drop` + (R.def.climb_m >= 3 ? ` \u00b7 ${ft(R.def.climb_m)} ft climb` : ''); // one wording: list, header, everywhere
+const mi = (m) => long(m, 2);
+const routeStats = (R) => `${mi(R.len)} \u00b7 ${height(R.def.drop_m)} drop` + (R.def.climb_m >= 3 ? ` \u00b7 ${height(R.def.climb_m)} climb` : ''); // one wording: list, header, everywhere
 const lift = (p) => new THREE.Vector3(p[0], Math.max(p[1] * EX, terrainH ? terrainH.at(p[0], p[2]) : 0) + 3, p[2]);
 const shortName = (r, zones) => r.name.replace((zones.find((z) => z.id === r.zone) || {}).name + ': ', '');
 /* the top bar with the shorter menus: the hill as people say it (as game/world/activities.js does), and one line under it */
 const hillName = (r, zones) => (r.name.startsWith('Potrero Hill') ? 'Potrero Hill' : shortName(r, zones));
-const barStats = (R, wet) => `${(R.len / 1609.344).toFixed(1)} mi \u00b7 ${ft(R.def.drop_m)} ft drop` + (R.def.climb_m >= 3 ? ` \u00b7 ${ft(R.def.climb_m)} ft up` : '') + (wet >= 0 ? ` \u00b7 wet ${Math.round(wet)} of 100` : '');
+const barStats = (R, wet) => `${long(R.len)} \u00b7 ${height(R.def.drop_m)} drop` + (R.def.climb_m >= 3 ? ` \u00b7 ${height(R.def.climb_m)} up` : '') + (wet >= 0 ? ` \u00b7 wet ${Math.round(wet)} of 100` : '');
 
 function buildRoutes(rj) {
   ROUTES = rj.routes.map((def) => {
@@ -577,6 +578,13 @@ function buildRoutes(rj) {
   $('rbtn').disabled = !ROUTES.length; clearRoute(false);
 }
 let ZONES = [];
+/* metric or imperial was changed (menus.js): what is written and does not redraw by itself */
+onUnits(() => {
+  for (const b of $('rlist').querySelectorAll('.ritem[data-i]')) b.querySelector('.rm').textContent = routeStats(ROUTES[+b.dataset.i]);
+  const R = ROUTES[selRoute]; if (R) $('rstat').textContent = MENUS ? barStats(R, -1) : routeStats(R);
+  if (BX) BX.units();
+  applyTime(true); perfNote(); ui2Refresh(true);
+});
 
 /* no route selected: whole-city state (chip says "Whole city", route outline and beacons off, flyover button disabled) */
 function clearRoute(goCity = true) {
@@ -934,13 +942,13 @@ function applyTime(force) {
     }
     if (weather) {
       const i = Math.round(f), g = (arr, d = 0) => (arr && arr[i] != null ? arr[i].toFixed(d) : '--');
-      const gF = (arr) => (arr && arr[i] != null ? (arr[i] * 9 / 5 + 32).toFixed(0) : '--'); // deg C to deg F
-      $('wx-temp').textContent = gF(weather.temp_c) + ' °F'; $('wx-dew').textContent = gF(weather.dewpoint_c) + ' °F';
-      $('wx-wind').textContent = (weather.wind_ms && weather.wind_ms[i] != null ? (weather.wind_ms[i] * 2.23694).toFixed(0) : '--') + ' mph ' + (weather.wind_dir ? compass(weather.wind_dir[i]) : '');
+      const gF = (arr) => (arr && arr[i] != null ? tempNum(arr[i]).toFixed(0) : '--'); // deg C to the chosen unit
+      $('wx-temp').textContent = `${gF(weather.temp_c)} ${tempUnit()}`; $('wx-dew').textContent = `${gF(weather.dewpoint_c)} ${tempUnit()}`;
+      $('wx-wind').textContent = (weather.wind_ms && weather.wind_ms[i] != null ? speedNum(weather.wind_ms[i]).toFixed(0) : '--') + ` ${speedUnit()} ` + (weather.wind_dir ? compass(weather.wind_dir[i]) : '');
       $('wx-cloud').textContent = g(weather.cloud_low_pct, 0) + ' %';
       if (FOGV) fog.setWeather({ top: weather.fog_top_m ? weather.fog_top_m[i] : null, series: weather.fog_top_m, at: f, step_min: night.step_min, wind_ms: weather.wind_ms, wind_dir: weather.wind_dir });
       const s = weather.sun_el ? weather.sun_el[i] : null; $('wx-sun').textContent = s == null ? '--' : (s > 0 ? 'up ' : 'down ') + minus(s.toFixed(0)) + '°';
-      const t = $('wx-temp').textContent.replace(' ', ''), dp = $('wx-dew').textContent.replace(' °F', '°F'), wd = $('wx-wind').textContent.trim() + ($('wx-note').hidden ? '' : '*');
+      const t = $('wx-temp').textContent.replace(' ', ''), dp = $('wx-dew').textContent.replace(' °', '°'), wd = $('wx-wind').textContent.trim() + ($('wx-note').hidden ? '' : '*');
       if (LV && LV.el) liveWx(i);
       if (UI2) $('wxline').innerHTML = ui2WxLine(i); else $('wxline').textContent = `${t} · dew ${dp} · ${wd} · ${$('wx-cloud').textContent.replace(' ', '')} cloud · sun ${s == null ? '--' : minus(Math.round(s)) + '°'}`;
     }
@@ -1129,7 +1137,7 @@ function applyPerf() { if (!PERFON) return; if (FOGV && fog.setMsaa) fog.setMsaa
 function perfNote() {
   const n = $('pf-note'); if (!n) return;
   const why = PERF.auto ? ' (turned on automatically, frames were slow)' : PERF.weak && PERF.stored.dynres === undefined ? ' (on by default for this device)' : '';
-  n.textContent = (PERF.lod ? `Far buildings simplified beyond ${(LODS.dFar / 1000).toFixed(1)} km, ${LODS.nFar} of ${LODS.nTiles} tiles now` : 'All buildings at full detail') + ' · ' +
+  n.textContent = (PERF.lod ? `Far buildings simplified beyond ${long(LODS.dFar)}, ${LODS.nFar} of ${LODS.nTiles} tiles now` : 'All buildings at full detail') + ' · ' +
     (PERF.dynres ? `resolution ${Math.round(PERF.scale * 100)}% while moving${why}` : 'full resolution while moving') + ' · edges ' + (PERF.aa ? 'smoothed' : 'not smoothed');
 }
 function syncPerfUi() { for (const k of ['lod', 'dynres', 'aa']) { const e = $('pf-' + k); if (e) e.checked = !!PERF[k]; } perfNote(); }
@@ -1312,7 +1320,7 @@ function liveBar(idx, st) { // ui2 only: status inputs, data notices in the dock
 }
 function liveWx(i) { // rain row + source line for the selected hour
   const p = weather && weather.precip_mm ? weather.precip_mm[i] : null;
-  $('wx-rain').textContent = p == null ? '--' : p.toFixed(1) + ' mm/h';
+  $('wx-rain').textContent = p == null ? '--' : `${rain(p)}/h`;
   const fr = LV.idx.observed_until_frame, obs = fr != null && i <= fr;
   $('wx-src').textContent = obs ? 'Observed hours: model nudged to Fort Point (CO-OPS), KSFO/KOAK/KHAF and GOES-18 satellite.' : 'Forecast hours: NWS RRFS model via Open-Meteo.';
 }
@@ -1474,12 +1482,12 @@ function ui2Clock(w, f) { // clock second line, status line, track
   ui2Track();
 }
 function ui2WxLine(i) { // the temperature large, then dew point, wind, low and high cloud and rain on two short lines
-  const g = (a) => (a && a[i] != null ? a[i] : null), F = (c) => (c == null ? '--' : Math.round(c * 9 / 5 + 32));
+  const g = (a) => (a && a[i] != null ? a[i] : null), F = (c) => (c == null ? '--' : Math.round(tempNum(c)));
   const ws = g(weather.wind_ms), c = g(weather.cloud_low_pct), p = g(weather.precip_mm);
   /* high: the share of the sky where one sees cloud above the low ones; together they are the forecast's whole cover. A phone has room for one of the two: rain when it falls, otherwise the high cloud */
   const all = g(weather.cloud_pct), high = all == null || c == null ? null : Math.round(Math.max(0, all - c)), wet = p != null && p >= 0.05, only = (yes) => (high != null && yes ? ' class="roomy"' : '');
-  const wind = (weather.wind_dir ? compass(weather.wind_dir[i]) + ' ' : '') + (ws == null ? '--' : Math.round(ws * 2.23694)) + '\u00a0mph' + ($('wx-note').hidden ? '' : '*');
-  return `<b class="big">${F(g(weather.temp_c))}°</b><span class="more"><span><i>dew</i> ${F(g(weather.dewpoint_c))}°</span><span>${wind}</span><span><i>${high == null ? '' : `<span${only(wet)}>low </span>`}cloud</i> ${c == null ? '--' : Math.round(c)}%</span>${high == null ? '' : `<span${only(wet)}><i>high</i> ${high}%</span>`}${p == null ? '' : `<span${only(!wet)}><i>rain</i> ${p < 0.05 ? '0' : p.toFixed(1)}\u00a0mm/h</span>`}</span>`;
+  const wind = (weather.wind_dir ? compass(weather.wind_dir[i]) + ' ' : '') + (ws == null ? '--' : Math.round(speedNum(ws))) + `\u00a0${speedUnit()}` + ($('wx-note').hidden ? '' : '*');
+  return `<b class="big">${F(g(weather.temp_c))}°</b><span class="more"><span><i>dew</i> ${F(g(weather.dewpoint_c))}°</span><span>${wind}</span><span><i>${high == null ? '' : `<span${only(wet)}>low </span>`}cloud</i> ${c == null ? '--' : Math.round(c)}%</span>${high == null ? '' : `<span${only(wet)}><i>high</i> ${high}%</span>`}${p == null ? '' : `<span${only(!wet)}><i>rain</i> ${rain(p < 0.05 ? 0 : p).replace(' ', '\u00a0')}/h</span>`}</span>`;
 }
 
 /* route profile: the route's samples grouped into 24 equal stretches along its length, mean wetness per stretch, drawn as hard-stop gradient */
@@ -1531,7 +1539,7 @@ function ui2List(force) { // route list rows: mini profile and current mean wetn
 }
 function ui2Refresh(force) { if (UI2) { ui2Chip(force); ui2List(force); } }
 function ui2Fly(s) { // flyover panel: route name and "0.33 of 0.78 mi · wet 84 here"
-  const R = fly.R, a = shortName(R.def, ZONES), b = `${mi(s)} of ${mi(R.len)} mi` + (fly.w == null ? '' : BX && BX.slick() ? ` · ${BX.flyHere(R, s, fly.w)}` : ` · wet ${fly.w} here`);
+  const R = fly.R, a = shortName(R.def, ZONES), b = `${mi(s)} of ${mi(R.len)}` + (fly.w == null ? '' : BX && BX.slick() ? ` · ${BX.flyHere(R, s, fly.w)}` : ` · wet ${fly.w} here`);
   if (fly.nm !== a) { $('fpnm').textContent = a; fly.nm = a; }
   if (fly.sub !== b) { $('fpsub').textContent = b; fly.sub = b; }
 }

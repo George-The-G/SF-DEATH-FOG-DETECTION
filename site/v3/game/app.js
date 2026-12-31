@@ -72,6 +72,7 @@ import { createRewind } from './open/rewind.js';
 import { createSim2Hud } from './ui/sim2_hud.js';
 import { isSafeTrackId, CREDITS, isOnline } from './tracks/registry.js';
 import { createRenderer, engine } from '../gpu/index.js';
+import { long, height } from './core/units.js';
 
 const FIRST_HILL = 'potrero'; // short, and rolls from top to bottom without a push, so the best first run
 const ASK_NAME = 5; // seconds of riding online without a name before one is asked for
@@ -209,7 +210,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const crowdSize = setup.crowd ?? CROWD[quality] ?? CROWD.med, crowdView = createCrowdView({ entities }); // skaters on the streets around you
   const seen = [], prev = {}, pose = {}, crew = [], mates = [], focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
   if (!doc.querySelector('link[href$="game/ui/game.css"]')) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('game/ui/game.css', base).href; doc.head.append(l); undo.push(() => l.remove()); }
-  const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
+  const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, get blurb() { return `${long(r.length)}, ${height(r.drop)} down`; } }));
   const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, pads: !!setup.pads, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
   const hud = own(F.createHud({ doc, root, tidy: !!setup.tidy }), 'destroy');
   /* the realistic skater's board, from the skater page. ?physics=1 shows his numbers */
@@ -470,7 +471,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const mapLooks = () => { if (doc.querySelector('link[href$="city/city.css"]')) return; const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('city/city.css', base).href; doc.head.append(l); };
   const loadMap = () => making ||= mapScript().then((m) => {
     mapLooks();
-    const t = world.terrain.city || world.terrain, box = { x0: t.x0, z0: t.z0, x1: t.x0 + (t.nx - 1) * t.cell, z1: t.z0 + (t.nz - 1) * t.cell }, km = (r) => `${(r.length / 1000).toFixed(1)} km, ${Math.round(r.drop)} m down`, roads = routes.filter((r) => !r.of);
+    const t = world.terrain.city || world.terrain, box = { x0: t.x0, z0: t.z0, x1: t.x0 + (t.nx - 1) * t.cell, z1: t.z0 + (t.nz - 1) * t.cell }, km = (r) => `${long(r.length)}, ${height(r.drop)} down`, roads = routes.filter((r) => !r.of);
     const topName = (r) => (r.from?.name || routes.find((q) => q.of === r.id && q.from?.id === 'top')?.from.name || (roads.length > 1 ? shortName(r.name) : 'Top')), endName = (q) => q.map((a) => a.route.to?.name).find(Boolean) || '';
     return own(m.createAloft({ canvas: renderer.domElement, camera, scene, renderer, world, routes, box, entities, groundAt, trips, createChaseCamera: F.createChaseCamera, go: {
       city() { if (!city1) { city1 = makeCity(); const p = city1.parts, v = hilltop.value; p.traffic.set?.(v.traffic, routes[0].start); p.crowd?.set?.(v.crowd); } city1.leave(); return city1; },

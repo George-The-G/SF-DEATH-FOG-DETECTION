@@ -5,6 +5,7 @@ import { PARTY_MAX } from '../net/protocol.js';
 import { readCrew, keepCrew, newCrew, crewLink } from '../net/invite.js';
 import { besideOf } from '../world/beside.js';
 import { PEER_ID } from '../net/client.js';
+import { away } from '../core/units.js';
 
 const NEAR = 22, SETTLE = 1, AGAIN = 45;      // someone this near (m), for this long (s), can be asked; the same person again after (s)
 const CLOSE = 60, AT_ONCE = 20;               // whoever came by a link is taken to their friend by themselves in their first seconds; later, or if they already ride, "Go to" is offered, unless the friend is CLOSE (m)
@@ -12,7 +13,7 @@ const CALLED = 60e3, OLD = 600e3;             // ms a call to regroup can be ans
 const QUIET = 15e3, SENT = 3e3;               // ms before one can call again, longer than the relay asks for, and until a call the relay has not confirmed counts as not made
 const STANDS = 55e3;                          // ms an invitation can be accepted, a little less than the relay allows
 const SPOT = 15, GAP = 4;                      // metres up the street from a friend, and more for each other friend who may be coming too
-export const farWords = (m) => (m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`);
+export const farWords = (m) => away(m);
 
 const SIDE = 0.15; // how far across dead ahead or dead behind (share of the distance) before a name changes edges
 /** Where a friend is on the screen. v = them in the camera's own axes (x right, y up, -z ahead), p = their place in the picture (-1..1), was = the edge they were at: 'left', 'right' or ''.

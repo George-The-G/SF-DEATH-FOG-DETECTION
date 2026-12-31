@@ -7,6 +7,7 @@ import { createPlayer, fillStatus, gotOut, hashFields } from './util.js';
 import { MODE, ranksOf } from '../sim/points.js';
 import { cabAssist, arrowTo, wedged } from './bus_crazy.js';
 import { LINES } from './bus_line_data.js';
+import { away } from '../core/units.js';
 
 export const meta = { id: 'bus_line', name: 'Bus line', blurb: 'Potrero drives the 19, Sunset hills drive the 66. Keep to time, pick everyone up, drive gently.', kind: 'bus', needsRoute: true, order: 31 };
 
@@ -138,7 +139,7 @@ export function create(ctx) {
     if (noteT > 0 || next >= stops.length) { status.goal = note; return; }
     const st = stops[next], sec = t / TICK_HZ, d = dist(s.x, s.z, st.x, st.z), left = Math.round(st.t - sec);
     if (arrived >= 0) status.goal = doors > 0 ? `Line ${line} · boarding · ${aboard} aboard` : left > EARLY && next < stops.length - 1 ? `Wait ${secs(left - EARLY)}` : free() ? `Go ${arrowTo(s, stops[next + 1].x, stops[next + 1].z)}` : 'Go';
-    else status.goal = d < ZONE ? 'Stop here!' : `${arrowTo(s, st.x, st.z)} ${next + 1}/${stops.length} · ${Math.round(d / 10) * 10} m · ${left >= -ON_TIME ? left > 0 ? `${secs(left)} left` : 'now' : `${secs(-left)} late`}`;
+    else status.goal = d < ZONE ? 'Stop here!' : `${arrowTo(s, st.x, st.z)} ${next + 1}/${stops.length} · ${away(d, 0)} · ${left >= -ON_TIME ? left > 0 ? `${secs(left)} left` : 'now' : `${secs(-left)} late`}`;
   }
   return m;
 }

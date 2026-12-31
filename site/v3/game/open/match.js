@@ -6,6 +6,7 @@ import { RIDE, COUNT, rulesOf, seatOf, bestShot, verdict } from '../modes/togeth
 import { TICK_HZ } from '../core/const.js';
 import { PEER_ID } from '../net/client.js';
 import { shortName } from '../world/activities.js';
+import { away } from '../core/units.js';
 
 const LATE = 10 * TICK_HZ, LOOK = 0.4; // whoever can't be moved by this long after the start is left behind; seconds between looks at who is where
 const LEVEL = new Set(['run', 'race', 'group']), filmed = (id) => !!rulesOf(id).lead, lone = (id) => !!rulesOf(id).lone; // ridden from the top of a route to the bottom, so there is a first and a last
@@ -42,7 +43,7 @@ export function createMatch({ menu, hud, world, routes, title, go }) {
     if (!LEVEL.has(on.mode)) { const d = rest.filter((q) => q.state === 'done').sort((a, b) => b.score - a.score)[0]; return d ? `${d.name}: ${d.score.toLocaleString('en-US')} to beat` : ''; }
     const here = at(me(), s.x, s.z), gaps = rest.filter((q) => q.state !== 'out').map((q) => { const p = peers.find((o) => o.id === PEER_ID + q.id); return { q, gap: (q.state === 'done' ? r.length : p ? at(q.id, p.x, p.z) : along.get(q.id) || 0) - here }; });
     if (on.mode === 'race') return gaps.length ? `${nth(1 + gaps.filter((g) => g.gap > 0).length)} of ${gaps.length + 1}` : '';
-    const g = gaps.sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap))[0]; return !g ? '' : g.q.state === 'done' ? `${g.q.name} is down` : `${g.q.name} ${Math.round(Math.abs(g.gap) / 5) * 5} m ${g.gap > 0 ? 'ahead' : 'behind'}`;
+    const g = gaps.sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap))[0]; return !g ? '' : g.q.state === 'done' ? `${g.q.name} is down` : `${g.q.name} ${away(Math.abs(g.gap), 0)} ${g.gap > 0 ? 'ahead' : 'behind'}`;
   }
   /* the driver sees at once whether a friend is in the picture; the points come from the relay */
   function lens(s, peers) {

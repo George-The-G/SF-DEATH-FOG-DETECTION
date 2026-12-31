@@ -11,6 +11,7 @@ import { SHAPE_OF, pictureOf, freshBuild, facts } from '../skater/workshop.js';
 import { PRESETS } from '../skater/hardware.js';
 import { DRAWN_AS, hardwareForGear } from './gear.js';
 import { makeRoom } from './room.js';
+import { speed } from '../core/units.js';
 
 const TICK = 1 / 60, S = BTN.SLIDE, PUSH = BTN.GRAB, POP = BTN.JUMP;
 /* what the thumb does: v, how fast he goes (m/s); steps [ticks, steer, thr, buttons]. steer + is toward the toes for a goofy rider; turned round for the other. thr + is low. free: nothing keeps him going but himself */
@@ -149,7 +150,7 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
     show(id) { tab = id; key = null; list = ['mix']; start(); body = null; cut = true; tip = open = 0; near2 = 1; mine = false; ents.clear(); if (board) board.group.visible = shade.visible = id === 'board'; if (three) choice(false); path = null; api.bench = null; shown = ''; aim(); },
     /// The row of the Skater tab that is being set, or null for a bit of everything. He goes over to its moves from where he is.
     demo(k) { if (tab !== 'skater' || k === key || (k && !SHOWS[k])) return; key = k; list = k ? SHOWS[k].moves : ['mix']; start(); aim(); },
-    get doing() { if (tab !== 'skater' || !key || !body) return ''; const m = move(); return m.say + (m.free ? `, ${Math.round(body.s.speed / 0.44704)} mph` : ''); },
+    get doing() { if (tab !== 'skater' || !key || !body) return ''; const m = move(); return m.say + (m.free ? `, ${speed(body.s.speed)}` : ''); },
     turn(dx, dy) { goal = null; mine = true; yaw += dx; up = Math.max(under(), Math.min(1.35, up + dy)); held = 4; },
     zoom(times) { near2 = Math.max(0.5, Math.min(3.5, near2 * times)); mine = true; held = 4; },
     /// What of the board is under this point of the window: { part, end }, { shape }; of him the name of a part of his clothes, or head, hands, feet; or null.
