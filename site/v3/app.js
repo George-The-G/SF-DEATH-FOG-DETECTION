@@ -218,6 +218,7 @@ function cityHost() {
     pads: shipped('pads'), // a controller has controls of its own, button names on screen and rumble (game/ui/pad.js); ?feat=-pads brings the plain ones back
     cloth: featOn('cloth', true), // on beta: the clothes of your skater and of friends are real cloth that flaps in the wind and at speed (game/render/garments.js); ?feat=-cloth brings the stiff ones back. storm=1 beside beta=1 lets a storm blow in the streets, to look at it
     rewind: shipped('rewind') && (Number(QP.get('rewind')) || true), // back in time in the middle of a ride (game/open/rewind.js); ?feat=-rewind takes the button away, ?rewind=30 keeps 30 seconds instead of 20
+    spots: featOn('spots', true), // on beta: Save spot while choosing a moment, and the flag that takes you back there at once (game/open/rewind.js); ?feat=-spots leaves it out
     fastCam: shipped('fastcam'), // the lower, wider follow cam, the blur and their sliders (game/render/feel.js); ?feat=-fastcam brings the view before back
     clipCam: shipped('clipcam'), // the Camera button and third person on the clip screen (game/render/lens.js CAM), and your own rides among the clips (game/core/reel.js); ?feat=-clipcam leaves it out.
     poles: shipped('poles'), // the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?feat=-poles shows the ones before.

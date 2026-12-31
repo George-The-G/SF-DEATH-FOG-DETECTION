@@ -9,7 +9,7 @@ import { poseName } from '../../../site/v3/game/render/entities.js';
 import { SKATER_SCALE } from '../../../site/v3/game/render/scale.js';
 import { newThumb } from '../../../site/v3/game/ui/hand.js';
 import { FRESH, rideOf as gearOf, styleOf } from '../../../site/v3/game/open/gear.js';
-import { street } from '../../../site/v3/animations/rough.js';
+import { street } from '../../../site/v3/animations/street.js';
 
 export const TICK = 1 / 60, HZ = 60, KEPT = 30; // KEPT: pictures a second in a note
 const SIZE = [390, 844, 590], MID = [195, 700];
@@ -65,6 +65,8 @@ const SMALL = 1000, scaleOf = (i) => (i >= AT.hand && i < AT.face ? 1 : i < NUMS
 /** frames from..to (ticks) as text, KEPT a second, half of that in a stretch over ten seconds, so that it fits in a note. x is counted from the first. */
 export function packed(frames, from, to) { const out = [], every = (HZ / KEPT) * (to - from > 10 * HZ ? 2 : 1), x0 = Math.round(frames[from][0]); for (let i = from; i < to + every && i < frames.length; i += every) for (let k = 0; k < LONG; k++) out.push(Math.round((frames[i][k] - (k ? 0 : x0)) * scaleOf(k))); return { v: 1, from, every, long: LONG, x0, n: out.join() }; }
 export function unpacked(q) { if (!q || q.v !== 1 || q.long !== LONG) return null; const n = q.n.split(',').map(Number), frames = []; for (let i = 0; i + LONG <= n.length; i += LONG) { const f = new Float32Array(LONG); for (let k = 0; k < LONG; k++) f[k] = n[i + k] / scaleOf(k); f[0] += q.x0; frames.push(f); } return { from: q.from, every: q.every, frames }; }
+/** A kept stretch as a film of its own, every tick; first: the tick of the ride it starts at. */
+export function filmOfKept(q, ride) { const n = (q.frames.length - 1) * q.every, frames = []; for (let i = 0; i <= n; i++) frames.push(filmAt(q, q.from + i).slice()); return { ride, first: q.from, from: 0, every: 1, frames }; }
 /* the numbers of a kept tick that are angles, and those that are not mixed */
 const TURNS = new Set([...['h', 'yaw', 'slide'].map((k) => NUMS.indexOf(k)), AT.face, AT.deck + 1, AT.deck + 2, AT.deck + 3]), STEPS = new Set([...[...WHOLE].map((k) => NUMS.indexOf(k)), AT.hand, AT.bow, AT.top]);
 /** Between two kept ticks, for slow motion. */

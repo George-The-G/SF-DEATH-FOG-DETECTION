@@ -223,7 +223,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
       const trip = !mode && !go.away ? go.trip?.() || null : null; if (trip || driven) drive(live || trip ? trip : null, s, dt);
       view.update(trip ? true : !!mode && mode.ride === 0, focus, t, eye);
       if (mode) for (const o of decor) { const p = o.vehicle || o.skater; if ((p.x - s.x) ** 2 + (p.z - s.z) ** 2 < CROWD_SEEN * CROWD_SEEN) { if (o.vehicle) entities.vehicle(p); else entities.skater(p); } }
-      if (!live) { offer(''); return; }
+      if (!live) { offer(''); padDown = true; return; } // what is held down when the ride goes on is no press
       if (!mode || mode.ride === 0) { if (s.kind !== 'bus' && s.kind !== 'car') me.add({ metres: s.speed * dt }); }
       if (!mode) { offer(go.trip?.() ? 'Skip' : '', false, true); chip.hidden = true; pollPad(); return; }
       if ((sinceSave += dt) > SAVE_EVERY) save();

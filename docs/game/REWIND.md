@@ -10,9 +10,21 @@ George, 2026-12-30: a button in the middle of a run that stops the skater, shows
 | Choose | drag along your way, or tap a copy; pinch to zoom | Z, arrows, A D, drag, wheel | D-pad, either stick |
 | Go there | Skate from here | Enter, Space | A |
 | Leave | Cancel | Esc, P | B |
+| Keep it as a spot, and go there | Save spot | C | Y |
+| Back to the spot | the flag beside the arrow | C | D-pad right |
 | Ride on, once there | touch the screen | any key | anything |
 
 It is there while you ride your own board, not on foot, in a vehicle, or in a lesson.
+
+## A spot
+
+George, 2026-12-31: pick a point once and get back to it at the press of a button, without rewinding to it each time. On beta only (`spots`; `?feat=-spots` takes it away).
+
+- The press takes you there at once, without the flight. Time stands still until you touch something, as after a rewind.
+- It works however long ago the spot was, also after a fall or a walk. One spot at a time; saving another replaces it. A new game (Again, another run, the end of a run, driving) forgets it.
+- `past.mark()` keeps the state and the seconds that led up to it, about 4 MB, so from the spot you can rewind further. `past.recall()` puts them back. Online only you go back, as with a rewind, and in an event the clock has run on.
+- Every return counts as a rewind in the result, and the best take of a saved ride goes through the spot (`mark()` and `back()` in `core/reel.js`).
+- It is called a spot, because a checkpoint is a place on a road where cars are parked.
 
 ## What is kept (`core/rewind.js`)
 

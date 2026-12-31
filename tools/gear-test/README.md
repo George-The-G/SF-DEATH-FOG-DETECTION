@@ -15,7 +15,7 @@ node tools/gear-test/gear.mjs list                              settings and mea
 
 ## When to run it
 - **Changing the skating physics:** `run --save` before and after, `compare`, then `check`. When a claim no longer holds, correct the text in `site/v3/game/open/effects.js` and its numbers in `claims.json` together. How close the ride is to real riders is a different question: `tools/physics-bench/`.
-- **Adding a setting:** give it a usual range in `settings.mjs`, run it, write its text and claims. `tests_js/game/gear_test.test.mjs` fails until all three are there.
+- **Adding a setting:** give it a usual range in `site/v3/game/open/settings.js`, run it, write its text and claims. `tests_js/game/gear_test.test.mjs` fails until all three are there.
 
 ## What is ridden
 Three fresh workshop boards (no kick, single, double), a 200 lb rider. Tuck, roll-out and pushing; half and full lean turns at 9, 18 and 31 mph; 20 thumb swipes into slides; and a nudge at rising speed to find where the board wobbles by itself. Results are averaged over the boards, so that one odd ride decides nothing.
@@ -126,7 +126,7 @@ Until 2026-12-30 firm ankles (`CALM` in `board_sim.js`) hid what gear does here.
 - A bigger wheel still shimmies more, unlike what riders say: its side force builds up over a longer way (`relaxLen`), and with that held the difference is gone.
 
 ## Files
-`settings.mjs` what is turned and how far · `site/v3/game/open/rides.js` the rides and measures (the Board tab runs some of them too) · `judge.mjs` verdicts and claims · `claims.json` the numbers behind each text · `gear.mjs` the command · `moving.mjs` the moving rides
+`site/v3/game/open/settings.js` what is turned and how far · `site/v3/game/open/rides.js` the rides and measures (the Board tab runs some of them too) · `judge.mjs` verdicts and claims · `claims.json` the numbers behind each text · `gear.mjs` the command · `moving.mjs` the moving rides
 
 ## Where he stands
 
