@@ -18,6 +18,7 @@ export const READY = [
   ['Flares', { top: 'tee', fit: 'fitted', neck: 'vee', toplen: 0.5, legfit: 'fitted', shape: 1, rise: 0.7, jacket: 'rose', pants: 'navy' }],
   ['Cropped hoodie', { toplen: 0.25, hem: 'cord', rise: 0.75, jacket: 'teal', pants: 'grey' }],
   ['Close fit', { top: 'tee', fit: 'fitted', legfit: 'fitted', jacket: 'rose', pants: 'navy' }],
+  ['Scissor crop', { top: 'tee', fit: 'relaxed', hem: 'raw', legfit: 'relaxed', rise: 0.35, jacket: 'orange', pants: 'black' }],
 ];
 export const lookOf = (get) => only(Object.fromEntries(PIECES.map((k) => [k, get(k)])));
 export function putOn(look, choose) { const l = only(look), no = []; for (const k of PIECES) if (choose(k, k in l ? l[k] : first(k)) === false) no.push(k); return no; }
@@ -26,7 +27,7 @@ export const same = (a, b) => JSON.stringify(only(a)) === JSON.stringify(only(b)
 /** Something new, that could have come from a shop. stars: which colours he has; dice: () => 0..1. */
 export function shuffled(stars = 0, dice = Math.random) {
   const one = (l) => l[Math.floor(dice() * l.length)], near = (at, by) => Math.round(20 * Math.min(1, Math.max(0, at + (dice() * 2 - 1) * by))) / 20, colour = (k) => one(row(k).list.filter((c) => (c[3] || 0) <= stars && c[0] !== 'none'))[0], edge = () => one(['open', 'open', 'rib', 'elastic', 'cord']), top = one(['hoodie', 'tee', 'shell', 'open']), legs = one(['long', 'long', 'shorts']), held = edge();
-  return only({ top, legs, fit: one(['baggy', 'relaxed', 'fitted']), neck: dice() < 0.5 ? null : one(row('neck').list)[0], toplen: dice() < 0.5 ? null : near(0.55, 0.3), sleeves: dice() < 0.6 ? null : near(top === 'tee' ? 0.4 : 0.8, 0.3), cuffs: held, hem: dice() < 0.6 ? held : edge(), legfit: one(['baggy', 'relaxed', 'fitted']), rise: near(0.5, 0.2), leglen: dice() < 0.6 ? null : near(legs === 'long' ? 0.8 : 0.3, 0.2), shape: near(0.5, 0.5), ankles: legs === 'long' ? edge() : 'open', fabric: one(['medium', 'medium', 'heavy', 'extra']), jacket: colour('jacket'), pants: colour('pants'), shoes: colour('shoes'), gloves: colour('gloves') });
+  return only({ top, legs, fit: one(['baggy', 'relaxed', 'fitted']), neck: dice() < 0.5 ? null : one(row('neck').list)[0], toplen: dice() < 0.5 ? null : near(0.55, 0.3), sleeves: dice() < 0.6 ? null : near(top === 'tee' ? 0.4 : 0.8, 0.3), cuffs: held, hem: dice() < 0.6 ? held : one(['open', 'rib', 'elastic', 'cord', 'raw']), legfit: one(['baggy', 'relaxed', 'fitted']), rise: near(0.5, 0.2), leglen: dice() < 0.6 ? null : near(legs === 'long' ? 0.8 : 0.3, 0.2), shape: near(0.5, 0.5), ankles: legs === 'long' ? edge() : 'open', fabric: one(['medium', 'medium', 'heavy', 'extra']), jacket: colour('jacket'), pants: colour('pants'), shoes: colour('shoes'), gloves: colour('gloves') });
 }
 
 const MARK = 'DF1.';

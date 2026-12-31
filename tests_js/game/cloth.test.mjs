@@ -39,7 +39,7 @@ function swing(form, o = {}) {
 }
 
 test('the choices of the skater page are the ones the clothes know, and what is unknown is as it was', () => {
-  const rows = TABS.flatMap((t) => t.rows), list = (k) => rows.find((r) => r.key === k).list.map((x) => x[0]); for (const k in FORM) { if (FORM[k] === null && k !== 'neck') assert.equal(rows.find((r) => r.key === k).kind, 'range'); else assert.deepEqual(list(k), Object.keys(k === 'neck' ? NECKS : k === 'fit' || k === 'legfit' ? FITS : EDGES)); assert.equal(rows.find((r) => r.key === k).from, FORM[k]); }
+  const rows = TABS.flatMap((t) => t.rows), list = (k) => rows.find((r) => r.key === k).list.map((x) => x[0]); for (const k in FORM) { if (FORM[k] === null && k !== 'neck') assert.equal(rows.find((r) => r.key === k).kind, 'range'); else assert.deepEqual(list(k), Object.keys(k === 'neck' ? NECKS : k === 'fit' || k === 'legfit' ? FITS : EDGES).filter((x) => x !== 'raw' || k === 'hem')); assert.equal(rows.find((r) => r.key === k).from, FORM[k]); }
   assert.deepEqual(formOf({ fit: 'constructor', cuffs: 'elastic' }), { ...FORM, cuffs: 'elastic' }); assert.deepEqual(formOf(null), FORM);
 });
 
@@ -145,4 +145,14 @@ test('room for clothes: standing with his arms out nothing moves; folded up the 
   const pose = (u) => { const j = joints.slice(), put = (i, x, y, z) => { const a = 3 * i; j[a] += (x - j[a]) * u; j[a + 1] += (y - j[a + 1]) * u; j[a + 2] += (z - j[a + 2]) * u; }; put(J.HIPS, 0, 0.5, 0); put(J.CHEST, 0, 0.7, 0.42); put(J.HEAD, 0, 0.8, 0.6); put(J.SHN, 0.19, 0.7, 0.42); put(J.SHT, -0.19, 0.7, 0.42); put(J.HIPN, 0.1, 0.5, 0); put(J.HIPT, -0.1, 0.5, 0); put(J.KNEEN, 0.1, 0.62, 0.42); put(J.KNEET, -0.1, 0.62, 0.42); put(J.ANKN, 0.1, 0.2, 0.3); put(J.ANKT, -0.1, 0.2, 0.3); put(J.ELBN, 0.52, 0.42, 0.42); put(J.HANDN, 0.4, 0.05, 0.42); return j; }, arm = (j) => [[J.SHN, J.ELBN], [J.ELBN, J.HANDN]].map(([a, b]) => Math.hypot(...[0, 1, 2].map((k) => j[3 * a + k] - j[3 * b + k])));
   const low = pose(1), lifted = low.slice(); makeRoom(lifted, null, -1, 1, 0); const gap = (j) => Math.hypot(...[0, 1, 2].map((k) => j[3 * J.CHEST + k] - (j[3 * J.KNEEN + k] + j[3 * J.KNEET + k]) / 2)); assert.ok(gap(lifted) > gap(low) + 0.05, `${gap(low)} ${gap(lifted)}`); for (let k = 0; k < 3; k++) assert.ok(Math.abs(lifted[3 * J.HANDN + k] - low[3 * J.HANDN + k]) < 1e-9, 'the hand on the road'); arm(lifted).forEach((l, i) => assert.ok(Math.abs(l - arm(low)[i]) < 0.01, `his arm stays as long as it is ${l}`)); { const high = pose(1), a = 3 * J.HANDT; high[a] = -0.1; high[a + 1] = 0.5; high[a + 2] = 0.3; const go = (held) => { const j = high.slice(); makeRoom(j, null, -1, 1, 0, null, held); return Math.hypot(j[a] - high[a], j[a + 1] - high[a + 1], j[a + 2] - high[a + 2]); }; assert.ok(go(null) > 0.03 && go([0, 1]) < 1e-9, `the hand on the board ${go(null)} ${go([0, 1])}`); }
   const by = new Float64Array(51); let was = null; for (let f = 0; f <= 60; f++) { const raw = pose(f / 60), now = raw.slice(); makeRoom(now, null, -1, 1, 0, { by, k: f ? 0.21 : 1, turn: 0.4 }); if (was) for (let i = 0; i < 51; i++) assert.ok(Math.abs(now[i] - was[i]) < 0.055, `joint ${i} jumps ${now[i] - was[i]} at ${f}`); was = now; }
+});
+
+test('a crop top is cut unevenly, higher than any other top, and stays whole on every garment', () => {
+  const hemOf = (top, o) => { const s = cutOutfit(top, 'long', 1, 0.034, 'medium', { ...FORM, ...o }), c = s.cloth, y = []; for (let i = 0; i < c.n; i++) if (s.spot[i] === SPOTS.indexOf('hem')) y.push(c.home[3 * i + 1]); return { s, low: Math.min(...y) }; };
+  for (const top of ['hoodie', 'tee', 'shell', 'open']) for (const v of [null, 0, 1]) {
+    const { s, low } = hemOf(top, { hem: 'raw', toplen: v }), c = s.cloth, N = c.n + s.rim.length / 2 + s.fine.length / 2; for (let f = 0; f < 6; f++) c.step(DT, { x: 18, y: 0, z: 6 }); assert.ok(c.X.every(Number.isFinite)); assert.ok(s.fine.length > 0 && s.fine.every((i) => i >= 0 && i < c.n) && s.faces.every((i) => i >= 0 && i < N), `${top} ${v}`);
+    if (v !== 1) assert.ok(low > hemOf(top, { toplen: 0 }).low + 0.03, `${top} ${v}: ${low}`);
+  }
+  const { s } = hemOf('tee', { hem: 'raw' }), ends = new Map(); for (let q = 0; q < s.cloth.quads.length; q += 4) for (let k = 0; k < 4; k++) { const a = s.cloth.quads[q + k], b = s.cloth.quads[q + ((k + 1) & 3)], key = Math.min(a, b) * 1e5 + Math.max(a, b); ends.set(key, ends.has(key) ? null : a); } const y = [...ends.values()].filter((i) => i !== null && s.spot[i] === SPOTS.indexOf('hem')).map((i) => s.cloth.home[3 * i + 1]); assert.ok(y.length > 20 && Math.max(...y) - Math.min(...y) > 0.035, 'high here and low there');
+  assert.equal(endsOf('tee', 'long', formOf({ hem: 'raw' })).toplen, 1); assert.equal(formOf({ hem: 'open' }).hem, 'open');
 });
