@@ -93,7 +93,7 @@ export function* knitting(net, limbs, fill, { gap = 0.03, stretch = () => 1, fir
   const pairOf = (b) => net.bone[b]; // the sleeve or trouser leg (1 to 4, as in half) that goes round this limb
   const far2 = (x, y, z, o) => { const ax = B[o], ay = B[o + 1], az = B[o + 2], bx = B[o + 3] - ax, by = B[o + 4] - ay, bz = B[o + 5] - az, u = min(1, max(0, ((x - ax) * bx + (y - ay) * by + (z - az) * bz) / (bx * bx + by * by + bz * bz + 1e-9))); return (x - ax - bx * u) ** 2 + (y - ay - by * u) ** 2 + (z - az - bz * u) ** 2; };
 
-  let calmFor = 0; // seconds without wind or movement: cloth that hangs still comes to rest instead of creeping on
+  let calmFor = 0; const calmAt = new Float32Array(T.length); // seconds without wind since the body was at calmAt: cloth that hangs still comes to rest instead of creeping on, until the body has gone 3 mm from there, however slowly
   let share = 1; // of a picture, how much one step is
   const self = {
     n, X, T, normal: nor, quads, threads: m, home, tube, place, layer, own, cover, sink, // cover: 0..1, how much a point lies under other clothes; sink: how far it is drawn from where it is because of that
@@ -106,7 +106,7 @@ export function* knitting(net, limbs, fill, { gap = 0.03, stretch = () => 1, fir
     outside(i, Z) { if (!free1[i]) return; const k = 3 * i; clear(i, Z[k], Z[k + 1], Z[k + 2], B, 0); Z[k] = ex; Z[k + 1] = ey; Z[k + 2] = ez; },
     /** dt: seconds since the last picture. air: { x, y, z } the wind he feels, m/s. gravity: m/s2, less while he falls. wet 0..1. floor: height nothing goes below. most: at most this many steps a picture. */
     step(dt, air, { gravity = G, wet = 0, floor: low = -1e9, most: cap = 14 } = {}) {
-      if (!(dt > 0)) return; dt = min(dt, 0.05); T0.set(T); B0.set(B); fill(T, B); let most1 = 0; for (let k = 0; k < T.length; k += 3) most1 = max(most1, abs(T[k] - T0[k]) + abs(T[k + 1] - T0[k + 1]) + abs(T[k + 2] - T0[k + 2])); calmFor = most1 < 5e-4 && abs(air.x) + abs(air.y) + abs(air.z) < 0.3 ? calmFor + dt : 0; if (calmFor > 1.5) { V.fill(0); return; } normals(); reach(); if (!(turn++ & 1)) find();
+      if (!(dt > 0)) return; dt = min(dt, 0.05); T0.set(T); B0.set(B); fill(T, B); let gone = 0; for (let k = 0; k < T.length; k += 3) gone = max(gone, abs(T[k] - calmAt[k]) + abs(T[k + 1] - calmAt[k + 1]) + abs(T[k + 2] - calmAt[k + 2])); if (gone < 3e-3 && abs(air.x) + abs(air.y) + abs(air.z) < 0.3) calmFor += dt; else { calmFor = 0; calmAt.set(T); } if (calmFor > 1.5) { V.fill(0); return; } normals(); reach(); if (!(turn++ & 1)) find();
       const U0 = sqrt(air.x * air.x + air.y * air.y + air.z * air.z), steps = min(cap, max(3, Math.ceil(dt * 300))), h = dt / steps, soak = 1 + 1.1 * wet, calm = exp(-dull * h); share = 1 / steps;
       /* lumps of air as large as a chest and as a hand go by at about 0.6 of the wind, but no faster than a screen can show without flicker */
       const o1 = off[0], o2 = off[1], go = (o, size, most) => { const u = (0.6 * U0) / sqrt(1 + ((0.6 * U0) / most) ** 2), k = U0 > 1e-6 ? (u * dt) / (size * U0) : 0; o[0] = (o[0] + air.x * k) % N; o[1] = (o[1] + air.y * k) % N; o[2] = (o[2] + air.z * k) % N; }; go(o1, big1, 6.5 / big); go(o2, big2, 3 / big);

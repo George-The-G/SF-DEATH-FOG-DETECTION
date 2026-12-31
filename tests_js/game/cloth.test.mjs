@@ -18,6 +18,11 @@ test('still air leaves the clothes still, and they flap more the harder it blows
 
 test('wet cloth is heavier and flaps less', () => { const w = { x: 12, y: 0, z: 0 }; assert.ok(flutter('hoodie', 'long', w, { wet: 1 }) < flutter('hoodie', 'long', w)); });
 
+test('clothes at rest in still air come along when the body moves, however slowly', () => {
+  for (const v of [0.005, 0.012, 0.05]) { const s = cutOutfit('hoodie', 'long'), c = s.cloth, from = s.joints.slice(), still = { x: 0, y: 0, z: 0 }, hz = 120; const off = () => { let m = 0; for (let i = 0; i < c.n; i++) m += Math.hypot(c.X[3 * i] - c.T[3 * i], c.X[3 * i + 1] - c.T[3 * i + 1], c.X[3 * i + 2] - c.T[3 * i + 2]); return m / c.n; };
+    for (let f = 0; f < 3 * hz; f++) c.step(1 / hz, still); const was = c.X.slice(), at = off(); c.step(1 / hz, still); assert.deepEqual(c.X, was, 'at rest');
+    const mid = s.mid[0]; for (let f = 1; f <= 4 * hz; f++) { const d = (v * f) / hz; for (let i = 0; i < 51; i += 3) s.joints[i] = from[i] + d; s.mid[0] = mid + d; c.step(1 / hz, still); } assert.ok(Math.abs(off() - at) < 0.004, `${v} m/s: ${at} to ${off()}`); }
+});
 test('heavier fabric flaps less, thick fabric has a hem with an inside, and still air leaves both still', () => {
   const kinds = Object.keys(FABRICS), list = TABS.flatMap((t) => t.rows).find((r) => r.key === 'fabric').list.map((x) => x[0]); assert.deepEqual(kinds, list);
   const at = (fabric, x) => flutter('hoodie', 'long', { x, y: 0, z: 0 }, { fabric }), m = kinds.map((k) => at(k, 13)); for (let i = 1; i < m.length; i++) assert.ok(m[i] < 0.95 * m[i - 1], `${m}`); assert.ok(at('extra', 0) < 0.5);
