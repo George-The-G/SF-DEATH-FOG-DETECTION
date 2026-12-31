@@ -95,7 +95,7 @@ export function createSky({ THREE, scene, camera, renderer, starsUrl = 'stars.bi
     setTime(when);
   });
   const api = {
-    ready, light: L, setTime, /** The light of the sky dome itself, for the clouds, once it is in */ get dome() { return base && base.light; },
+    ready, light: L, setTime, /** The constellations' switch, once the sky is in, or null */ get figures() { return (base && base.figures) || null; }, /** The light of the sky dome itself, for the clouds, once it is in */ get dome() { return base && base.light; },
     setFog(v) { amount = Math.min(1, Math.max(0, v)); apply(); },
     /** Low cloud cover, 0..1: a grey sky and softer light. */
     setCloud(v) { if (Math.abs(v - cloud) > 0.005) { cloud = v; apply(); } },

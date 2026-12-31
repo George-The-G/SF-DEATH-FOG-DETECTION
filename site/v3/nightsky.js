@@ -174,7 +174,17 @@ function sheet(THREE, words, doc = document) {
   words.forEach((s, i) => g.fillText(s, (i % 4 + 0.5) * w, (Math.floor(i / 4) + 0.5) * h, w - 8)); const t = new THREE.CanvasTexture(cv); t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { t, w, h, W, H };
 }
 
-const LINES = { riding: 0.12, still: 0.3 }, STILL = 1.5, CALM = 900, FADE = 1400; // how strong the figures are; metres a second that count as standing; ms until they and the names come up, and how long that takes
+const LINES = { riding: 0.12, still: 0.3 }, STILL = 1.5, CALM = 900, LONG = 8000, FADE = 1400, DOWN = -0.5; // how strong the figures are; metres a second that count as standing; ms until the names come up, and until everything does where the figures are off; how long that takes; a view steeper than this looks at the ground
+const KEY = 'deathfog.figures';
+/** The player's choice, kept on the device: the figures always, or (as it comes; George, 2026-12-30) only after standing still for longer with the sky in view. */
+export function createFigures(storage = (() => { try { return globalThis.localStorage; } catch { return null; } })()) {
+  const read = () => { try { return storage?.getItem(KEY) === 'on'; } catch { return false; } }; let on = read();
+  return { get on() { return on; }, set(v) { on = !!v; try { if (on) storage?.setItem(KEY, 'on'); else storage?.removeItem(KEY); } catch { /* blocked */ } }, /** Chosen in another frame of the same site. */ again() { on = read(); } };
+}
+/** How strong the lines and the names are, 0 to 1. k: how far they have come up after a stop. */
+export const strength = (on, k) => ({ line: on ? LINES.riding + (LINES.still - LINES.riding) * k : LINES.still * k, name: k * 0.75 });
+/** Do they come up now? rest: ms of standing still; ahead: how far the view points up, -1 to 1. */
+export const comesUp = (on, rest, ahead) => rest > (on ? CALM : LONG) && ahead > DOWN;
 /** The things that sky.js draws beside its dome. d: readSky(). place: { lat, lon }. */
 export function createNight({ THREE, scene, renderer, d, place }) {
   const town = townGlow(d.towns, place), dark = clamp((town.limit - 4) / 2.5), v2 = new THREE.Vector2(), calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -197,9 +207,9 @@ export function createNight({ THREE, scene, renderer, d, place }) {
     for (let i = 0; i < m; i++) { const lift = i < N ? -16 : 0, x = i % 4 * text.w / text.W, y = 1 - Math.floor(i / 4) * text.h / text.H, w = text.w / text.W, h = text.h / text.H; for (let k = 0; k < 4 && i >= N; k++) a.set(toward(titled[i - N][0], titled[i - N][1]), (i * 4 + k) * 3); at.set([-hw, lift - hh, hw, lift - hh, -hw, lift + hh, hw, lift + hh], i * 8); uv.set([x, y - h, x + w, y - h, x, y, x + w, y], i * 8); }
     attr(g, 'position', a, 3); attr(g, 'aAt', at, 2); attr(g, 'aUv', uv, 2);
   });
-  let lim = -9, was = null, last = 0, rest = 0, k = 0;
+  let lim = -9, was = null, last = 0, rest = 0, k = 0; const figures = createFigures(), other = (e) => { if (e.key === KEY || e.key === null) figures.again(); }; globalThis.addEventListener?.('storage', other);
   return {
-    town, dark, dome, lin: u.uLin,
+    town, dark, dome, lin: u.uLin, figures,
     /// The sky of another moment. E: ephemeris(); returns how strong the towns' light is on the sky, for its colours.
     setTime(ms, E) {
       lim = seeing(town.limit, E.sun.alt, E.moon.alt, E.illum); u.uLim.value = lim; u.uM.value.set(...E.eq2w); dome.uW2e.value.copy(u.uM.value).transpose(); dome.uPole.value.set(...[0, 3, 6].map((r) => E.eq2w[r + 2] * Math.cos(TILT) - E.eq2w[r + 1] * Math.sin(TILT))); /* the pole of the ecliptic: the moon's axis stands within 1.5 degrees of it */ u.uMoon.value.set(...E.moonDir);
@@ -207,12 +217,12 @@ export function createNight({ THREE, scene, renderer, d, place }) {
       const g = wander.geometry.attributes, p = names.geometry.attributes.position; planets(ms).forEach((q, i) => { g.position.array.set(q.dir, i * 3); g.aMag.array[i] = q.mag; for (let c = 0; c < 4; c++) p.array.set(q.mag < lim ? q.dir : [0, 0, 0], (i * 4 + c) * 3); }); g.position.needsUpdate = g.aMag.needsUpdate = p.needsUpdate = true;
       stars.visible = wander.visible = lim > -4.6; return clamp(-(E.sun.alt + 6) / 10);
     },
-    /// Once a picture. The figures are faint while one moves and come up with their names while the camera stands still.
+    /// Once a picture. The figures and their names come up while the camera stands still; chosen to be always there, the lines are faint while one moves.
     update(now, camera) {
       const dt = Math.min(200, Math.max(0, now - last)), at = camera.matrixWorld.elements; last = now; renderer.getDrawingBufferSize(v2); u.uPix.value.copy(v2); u.uDpr.value = renderer.getPixelRatio(); if (!calm) u.uT.value = now / 1000 % 3600;
       if (was && dt > 0) rest = Math.hypot(at[12] - was[0], at[13] - was[1], at[14] - was[2]) * 1000 / dt < STILL ? rest + dt : 0; was = [at[12], at[13], at[14]];
-      k = clamp(k + (rest > CALM ? dt : -2 * dt) / FADE); const see = clamp((lim - 2.9) / 1.4); u.uShow.value = see * (LINES.riding + (LINES.still - LINES.riding) * k); u.uName.value = see * k * 0.75; lines.visible = see > 0.01; names.visible = u.uName.value > 0.01;
+      k = clamp(k + (comesUp(figures.on, rest, -at[9]) ? dt : -2 * dt) / FADE); const see = clamp((lim - 2.9) / 1.4), s = strength(figures.on, k); u.uShow.value = see * s.line; u.uName.value = see * s.name; lines.visible = u.uShow.value > 0.005; names.visible = u.uName.value > 0.01;
     },
-    dispose() { for (const o of all) { scene.remove(o); o.geometry.dispose(); } for (const m of made) m.dispose(); milky.dispose(); text.t.dispose(); },
+    dispose() { globalThis.removeEventListener?.('storage', other); for (const o of all) { scene.remove(o); o.geometry.dispose(); } for (const m of made) m.dispose(); milky.dispose(); text.t.dispose(); },
   };
 }

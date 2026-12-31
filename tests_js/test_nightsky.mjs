@@ -1,6 +1,6 @@
 /* The night sky (site/v3/nightsky.js): its file, the planets, and how the towns' light and the hour decide what one sees. */
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { planets, readSky, seeing, toward, townGlow } from '../site/v3/nightsky.js'; import { ephemeris } from '../site/v3/sky.js';
+import { comesUp, createFigures, planets, readSky, seeing, strength, toward, townGlow } from '../site/v3/nightsky.js'; import { ephemeris } from '../site/v3/sky.js';
 const raw = readFileSync(new URL('../site/v3/nightsky.bin', import.meta.url)), sky = readSky(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), RAD = 180 / Math.PI;
 const off = (a, b) => 2 * Math.asin(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2) * RAD;
 const KNOWN = [['Venus', [-0.6107, -0.74796, -0.26002], -4.6], ['Jupiter', [-0.82997, 0.50514, 0.23659], -2.4], ['Mars', [-0.93449, 0.29994, 0.19173], -0.12], ['Saturn', [0.98955, 0.14335, 0.01538], 0.72], ['Mercury', [0.14244, -0.89622, -0.42012], -1.3]];
@@ -33,4 +33,11 @@ test('stars far from the pole stand where astronomy-engine has them (height and 
     const s = toward(...at[name]), m = ephemeris(Date.parse(t), { lat, lon }).eq2w, w = [0, 3, 6].map((r) => m[r] * s[0] + m[r + 1] * s[1] + m[r + 2] * s[2]), a = alt / RAD, z = az / RAD;
     assert.ok(off(w, [Math.sin(z) * Math.cos(a), Math.sin(a), -Math.cos(z) * Math.cos(a)]) < 0.1, `${name} ${t}`);
   }
+});
+test('the figures are off as it comes, until one stands still for longer with the sky in view; the choice is kept', () => {
+  const kept = new Map(), storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }, f = createFigures(storage);
+  assert.equal(f.on, false); assert.deepEqual(strength(false, 0), { line: 0, name: 0 }); assert.ok(strength(true, 0).line > 0);
+  assert.ok(!comesUp(false, 5000, 0)); assert.ok(comesUp(false, 9000, 0)); assert.ok(!comesUp(false, 9000, -0.9)); assert.ok(comesUp(true, 1000, 0));
+  f.set(true); assert.equal(createFigures(storage).on, true); f.set(false); assert.equal(createFigures(storage).on, false);
+  const blocked = createFigures({ getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } }); blocked.set(true); assert.equal(blocked.on, true);
 });

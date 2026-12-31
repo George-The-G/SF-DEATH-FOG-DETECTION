@@ -478,8 +478,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       dress(b) { if (newSkater) street.me.dressUp(b); else { b.color = street.me.color; b.deck = street.me.deck; } }, standing: street.standing, tune(c) { if (setup.tidy) c.setView?.(street.me.view); if (setup.fastCam) c.setFeel?.(street.me.feel); },
       crew: () => crewUp, offer: () => { const o = matchUp?.open; return o && o.note === 'Join' ? o : null; }, approach() { if (aloft) { coming = performance.now(); shared.session?.pump(false); } },
       start: (route) => { start({ modeId: 'roam', route }); }, leave: () => leave(),
-      frame: setup.oneMap ? { name: String(meta?.name || data.run.name).replace(/\s*\(.*?\)\s*$/, ''), now: levelTime, weather: forecast ||= weatherAt(meta || {}), rows: () => [...(outlook?.sections() || []), { title: 'Skaters on the road', kind: 'crowd', sel: hilltop.value.crowd, cards: CROWDS.map(([id, name]) => ({ id, name })) }],
-        choose(kind, id) { if (kind === 'crowd') { hilltop.set({ crowd: id }); city1?.parts.crowd?.set(id); } else outlook?.picked(kind, id); } } : null,
+      frame: setup.oneMap ? { name: String(meta?.name || data.run.name).replace(/\s*\(.*?\)\s*$/, ''), now: levelTime, weather: forecast ||= weatherAt(meta || {}), rows: () => [...(outlook?.sections() || []), ...(sky.figures ? [{ title: 'Constellation lines', kind: 'figures', sel: sky.figures.on ? 'on' : 'rest', cards: [{ id: 'rest', name: 'When you stop for a while' }, { id: 'on', name: 'Always' }] }] : []), { title: 'Skaters on the road', kind: 'crowd', sel: hilltop.value.crowd, cards: CROWDS.map(([id, name]) => ({ id, name })) }],
+        choose(kind, id) { if (kind === 'figures') sky.figures?.set(id === 'on'); else if (kind === 'crowd') { hilltop.set({ crowd: id }); city1?.parts.crowd?.set(id); } else outlook?.picked(kind, id); } } : null,
       draw(at, dt, t, k) { focus.x = at.x; focus.y = at.y; focus.z = at.z; sky.setMix?.(k); city.aloft?.(Math.min(1, (1 - k) * 2)); surroundings(dt, t, 0); },
     } }));
   }).catch((e) => { making = null; throw e; });
