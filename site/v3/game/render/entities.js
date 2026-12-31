@@ -256,7 +256,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   /* The same with the kerb: the sidewalk is drawn higher than the street it belongs to, which the physics leaves out. groundAt.o, where there is one, is what world.surface said of the last point. */
   const footing = (p) => { const road = roadAt(p); return (x, z) => { const y = road(x, z), o = groundAt && groundAt.o; return o && o.kerb ? y + drawY(o.kerb) : y; }; };
   /** How much higher than p.y a rider's board is drawn (m): on a sidewalk, not on a bridge over it. */
-  const kerbUnder = (p) => { if (!groundAt || !groundAt.o) return 0; const g = groundAt(p.x, p.z, p.y), o = groundAt.o; return Math.abs(g - p.y) < 2.5 ? o.kerb || (o.lift > 0 ? Math.min(o.lift, Math.max(0, g - p.y)) : 0) : 0; }; // where sidewalks are ground to ride on (lift): what is missing under those whose height comes from the street, the crowd at the kerb
+  const hill = { x: 0, z: 0 }; // how steeply the road that kerbUnder last looked at is drawn, a metre toward x and z
+  const kerbUnder = (p) => { hill.x = hill.z = 0; if (!groundAt || !groundAt.o) return 0; const g = groundAt(p.x, p.z, p.y), o = groundAt.o; if (o.ny > 0.5 && Math.abs(g - p.y) < 2.5) { hill.x = (-o.nx / o.ny) * VIEW_EX; hill.z = (-o.nz / o.ny) * VIEW_EX; } return Math.abs(g - p.y) < 2.5 ? o.kerb || (o.lift > 0 ? Math.min(o.lift, Math.max(0, g - p.y)) : 0) : 0; }; // where sidewalks are ground to ride on (lift): what is missing under those whose height comes from the street, the crowd at the kerb
   const fallOn = (p, kerb) => { const road = roadAt(p); return (x, z) => road(x, z) + drawY(kerb); }; // a fall lays one plane under the whole body, so the kerb must not be a step in it
   const jointAt = (out, w, i) => out.set(w[i * 3], w[i * 3 + 1], w[i * 3 + 2]);
 
@@ -290,11 +291,12 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // speed only changes on sim ticks, so hold a guessed push for a moment or it flickers between frames
     let pushHold = mem ? Math.max(0, mem.pushHold - dtLast) : 0;
     if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && p.kick == null && pushHold > 0) name = 'push';
-    const isNew = !mem; if (isNew) { mem = { rig: createRig(morePoses), lag: 0, kerb, lift: 0, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), grown: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
+    const isNew = !mem; if (isNew) { mem = { rig: createRig(morePoses), lag: 0, kerb, lift: 0, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), grown: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z, hx: 0, hz: 0 }; memory.set(id, mem); }
     mem.kit = !plain && p.kit && nK < KITS ? p.kit : null; if (mem.kit) nK++; // before the board is drawn, which comes first
     const jumped = isNew || (p.x - mem.x) ** 2 + (p.z - mem.z) ** 2 > 36 || frame - mem.seen > 30; // put somewhere else, or not drawn for a while
     const own = (!plain && groundAt && groundAt.o && groundAt.o.lift) || 0, lift = own ? own - kerb : 0; if (!jumped && lift !== mem.lift) mem.kerb -= lift - mem.lift; mem.lift = lift; // a kerb he rides up himself is taken as softly
     mem.kerb += (kerb - mem.kerb) * (jumped ? 1 : 1 - Math.exp(-dtLast * 25)); // up and down a kerb in a few pictures
+    if (plain) hill.x = hill.z = 0; const hillX = hill.x, hillZ = hill.z, soon = jumped ? 1 : 1 - Math.exp(-dtLast * 17); mem.hx += (hillX - mem.hx) * soon; mem.hz += (hillZ - mem.hz) * soon; // over a few pictures, because streets meet in edges
     if (jumped) { mem.fall = null; mem.rig.fresh = true; if (mem.rig.walk) resetWalk(mem.rig.walk); }
     const bailing = name === 'bail', downT = bailing ? (p.downT != null ? p.downT / 60 : mem.fall ? mem.fall.t : 0) : 0, left = BAIL_TIME - downT;
     mem.rig.up = bailing && left < FALL.up + 0.15;
@@ -322,8 +324,10 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // slope and lean belong to the direction of travel; the board and rider are then turned to s.yaw
     let facing = (p.yaw ?? p.h) + drawnExtra; if (wk) { const to = wk.h + (p.body && p.fakie ? Math.PI : 0) - facing; facing += Math.atan2(Math.sin(to), Math.cos(to)) * ow; }
     const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
-    const rise = drawnPitch(p.pitch || 0) * (1 - ow); // p.bank: the road rises to his right, and a turn about the way he goes that is above 0 lowers his right: hence the minus. Stretched like the ground is
-    q.setFromEuler(e.set(-Math.atan(Math.cos(rise) * Math.tan(drawnPitch(p.bank || 0))) * (1 - ow), -p.h, rise, 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
+    // The crowd's rows say nothing of the road (their pitch is always 0), nor do a friend's on the older skater of its tilt to the side: they get it from the ground
+    const c1 = Math.cos(p.h), n1 = Math.sin(p.h), along = p.npc !== undefined && !p.pitch ? Math.atan(c1 * mem.hx + n1 * mem.hz) : drawnPitch(p.pitch || 0), across = p.bank == null ? c1 * mem.hz - n1 * mem.hx : Math.tan(drawnPitch(p.bank));
+    const rise = along * (1 - ow); // p.bank: the road rises to his right, and a turn about the way he goes that is above 0 lowers his right: hence the minus. Stretched like the ground is
+    q.setFromEuler(e.set(-Math.atan(Math.cos(rise) * across) * (1 - ow), -p.h, rise, 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
     root.compose(pos.set(p.x + (wk ? wk.sx : 0), yy, p.z + (wk ? wk.sz : 0)), q, scl.setScalar(SKATER_SCALE));
     // the wheels stay on the road and only the trucks give; the rider leans from the feet up, a little after the board (mem.rig.lean is a spring; without morePoses it first tips the other way for a moment), about the direction of travel
     const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.36 - 0.16 * sl, lean = bailing ? 0 : (1 - ow) * most * Math.tanh((mem.rig.lean + (mem.rig.rich ? 0 : (mem.rig.lean - (p.lean || 0)) * 0.5)) / most);
@@ -360,7 +364,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     holdCamera(mem, p, world, K, !bailing && !wk, jumped);
     mem.lag = 0; mem.plain = plain; mem.name = name; mem.facing = facing; mem.py = yy; mem.sy = drawY(p.y, p.air || 0); mem.scale = K; mem.joints.set(world); mem.speed = p.speed; mem.seen = frame; mem.pushHold = pushHold; mem.state = p.state; mem.x = p.x; mem.z = p.z;
     if (plain) simple(world, mem, p, name); else figure(world, mem, p, name, facing, hoodie, pants, away, jumped);
-    shade(p, facing, wk ? yy : gy, !plain, plain || wk || p.bare || bailing || p.air > 0.45 || p.trick ? null : board);
+    shade(p, facing, wk ? yy : gy, hillX, hillZ, plain || wk || p.bare || bailing || p.air > 0.45 || p.trick ? null : board);
     if (!ghost) drift(p, 0.3, 0.26, WHEELS);
     if (!ghost) mark(id, p, facing, BOARD_WHEELS, 0.07);
   }
@@ -384,12 +388,12 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     Z.crossVectors(way, up).normalize(); Y.crossVectors(Z, way); basis.makeBasis(way, Y, Z); q.setFromRotationMatrix(basis);
     local.compose(b.copy(spot).addScaledVector(way, 0.05 * K), q, scl.set(0.1 * K, 0.1 * K, 0.13 * K)); push(P.grip, null, local, 0x15171c); local.compose(b.addScaledVector(way, 0.06 * K), q, scl.set(0.05 * K, 0.06 * K, 0.06 * K)); push(P.grip, null, local, 0x8fa6bd);
   }
-  /* His shadow, flat on the road however that tilts: a wide soft one of him, and under a board on its wheels a narrow dark one as long as the deck, on the side it leans to; it shrinks away as he pops. near: seen well enough for it to tilt; under: the board, where there is one on the road */
+  /* His shadow, flat on the road however that tilts: a wide soft one of him, and under a board on its wheels a narrow dark one as long as the deck, on the side it leans to; it shrinks away as he pops. hx, hz: how steeply the road is drawn there, 0 for those far off; under: the board, where there is one on the road */
   const roadN = v(), lieQ = new THREE.Quaternion();
-  function shade(p, facing, gy, near = false, under = null) {
+  function shade(p, facing, gy, hx = 0, hz = 0, under = null) {
     if (ghost || eye.on && (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2 > (2 * FAR) ** 2) return;
     const fade = Math.max(0.35, 1 - (p.air || 0) / 4), sc = SKATER_SCALE / ENTITY_SCALE;
-    roadN.set(0, 1, 0); if (near && groundAt && groundAt.o) { const g = groundAt(p.x, p.z, p.y), o = groundAt.o; if (o.ny > 0.5 && Math.abs(g - p.y) < 2.5) roadN.set(o.nx * VIEW_EX, o.ny, o.nz * VIEW_EX).normalize(); } // drawn as steep as the ground is
+    roadN.set(-hx, 1, -hz).normalize();
     lieQ.setFromUnitVectors(up, roadN); q.copy(lieQ).multiply(yawQ.setFromAxisAngle(up, -facing));
     local.compose(pos.set(p.x, gy, p.z).addScaledVector(roadN, 0.05), q, scl.set(1.5 * fade * sc, 1, 0.9 * fade * sc));
     push(shadows, null, local, 0xffffff);
