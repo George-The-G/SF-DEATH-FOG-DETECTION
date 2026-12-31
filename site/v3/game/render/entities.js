@@ -19,7 +19,7 @@
     morePoses: draw every key pose and key frame there is (frames.js), and lean the torso into every turn; without it, the first 29 poses. Skaters far from the camera always have the first ones.
     Poses blend between frames, keyed by p.id (or call order). Draw calls do not grow with the number of entities. */
 import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, KIND, drawY, drawnPitch } from './models.js';
-import { SKATER_SCALE } from './scale.js';
+import { SKATER_SCALE, VIEW_EX } from './scale.js';
 import { grow } from './tall.js';
 import { hoodOf } from './lens.js';
 import { tameLimbs } from './human.js';
@@ -140,7 +140,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const flat = own(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
   const shadowMat = own(new THREE.MeshBasicMaterial({ map: dot, color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   const beamMat = own(new THREE.MeshBasicMaterial({ map: dot, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }));
-  const shadows = inst(flat, shadowMat, maxSkaters + maxFar + maxVehicles * 4);
+  const shadows = inst(flat, shadowMat, maxSkaters * 2 + maxFar + maxVehicles * 4);
   const beams = inst(flat, beamMat, maxVehicles);
 
   /* ------------------------------------------------------------------ drift effects: a fixed pool of puffs and sparks */
@@ -322,7 +322,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // slope and lean belong to the direction of travel; the board and rider are then turned to s.yaw
     let facing = (p.yaw ?? p.h) + drawnExtra; if (wk) { const to = wk.h + (p.body && p.fakie ? Math.PI : 0) - facing; facing += Math.atan2(Math.sin(to), Math.cos(to)) * ow; }
     const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
-    q.setFromEuler(e.set((p.bank || 0) * (1 - ow), -p.h, drawnPitch(p.pitch || 0) * (1 - ow), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
+    const rise = drawnPitch(p.pitch || 0) * (1 - ow); // p.bank: the road rises to his right, and a turn about the way he goes that is above 0 lowers his right: hence the minus. Stretched like the ground is
+    q.setFromEuler(e.set(-Math.atan(Math.cos(rise) * Math.tan(drawnPitch(p.bank || 0))) * (1 - ow), -p.h, rise, 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
     root.compose(pos.set(p.x + (wk ? wk.sx : 0), yy, p.z + (wk ? wk.sz : 0)), q, scl.setScalar(SKATER_SCALE));
     // the wheels stay on the road and only the trucks give; the rider leans from the feet up, a little after the board (mem.rig.lean is a spring; without morePoses it first tips the other way for a moment), about the direction of travel
     const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.36 - 0.16 * sl, lean = bailing ? 0 : (1 - ow) * most * Math.tanh((mem.rig.lean + (mem.rig.rich ? 0 : (mem.rig.lean - (p.lean || 0)) * 0.5)) / most);
@@ -359,7 +360,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     holdCamera(mem, p, world, K, !bailing && !wk, jumped);
     mem.lag = 0; mem.plain = plain; mem.name = name; mem.facing = facing; mem.py = yy; mem.sy = drawY(p.y, p.air || 0); mem.scale = K; mem.joints.set(world); mem.speed = p.speed; mem.seen = frame; mem.pushHold = pushHold; mem.state = p.state; mem.x = p.x; mem.z = p.z;
     if (plain) simple(world, mem, p, name); else figure(world, mem, p, name, facing, hoodie, pants, away, jumped);
-    shade(p, facing, wk ? yy : gy);
+    shade(p, facing, wk ? yy : gy, !plain, plain || wk || p.bare || bailing || p.air > 0.45 || p.trick ? null : board);
     if (!ghost) drift(p, 0.3, 0.26, WHEELS);
     if (!ghost) mark(id, p, facing, BOARD_WHEELS, 0.07);
   }
@@ -383,11 +384,19 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     Z.crossVectors(way, up).normalize(); Y.crossVectors(Z, way); basis.makeBasis(way, Y, Z); q.setFromRotationMatrix(basis);
     local.compose(b.copy(spot).addScaledVector(way, 0.05 * K), q, scl.set(0.1 * K, 0.1 * K, 0.13 * K)); push(P.grip, null, local, 0x15171c); local.compose(b.addScaledVector(way, 0.06 * K), q, scl.set(0.05 * K, 0.06 * K, 0.06 * K)); push(P.grip, null, local, 0x8fa6bd);
   }
-  function shade(p, facing, gy) {
+  /* His shadow, flat on the road however that tilts: a wide soft one of him, and under a board on its wheels a narrow dark one as long as the deck, on the side it leans to; it shrinks away as he pops. near: seen well enough for it to tilt; under: the board, where there is one on the road */
+  const roadN = v(), lieQ = new THREE.Quaternion();
+  function shade(p, facing, gy, near = false, under = null) {
     if (ghost || eye.on && (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2 > (2 * FAR) ** 2) return;
     const fade = Math.max(0.35, 1 - (p.air || 0) / 4), sc = SKATER_SCALE / ENTITY_SCALE;
-    q.setFromEuler(e.set(0, -facing, 0, 'YZX'));
-    local.compose(pos.set(p.x, gy + 0.05, p.z), q, scl.set(1.5 * fade * sc, 1, 0.9 * fade * sc));
+    roadN.set(0, 1, 0); if (near && groundAt && groundAt.o) { const g = groundAt(p.x, p.z, p.y), o = groundAt.o; if (o.ny > 0.5 && Math.abs(g - p.y) < 2.5) roadN.set(o.nx * VIEW_EX, o.ny, o.nz * VIEW_EX).normalize(); } // drawn as steep as the ground is
+    lieQ.setFromUnitVectors(up, roadN); q.copy(lieQ).multiply(yawQ.setFromAxisAngle(up, -facing));
+    local.compose(pos.set(p.x, gy, p.z).addScaledVector(roadN, 0.05), q, scl.set(1.5 * fade * sc, 1, 0.9 * fade * sc));
+    push(shadows, null, local, 0xffffff);
+    if (!under) return;
+    const low = SKATER_SCALE * Math.max(0, 1 - (p.air || 0) / 0.45), o = under.elements, nose = Math.atan2(o[2], o[0]), side = a.set(o[4], o[5], o[6]).normalize().addScaledVector(roadN, -a.dot(roadN)); // the way its top leans, along the road
+    q.copy(lieQ).multiply(yawQ.setFromAxisAngle(up, -nose));
+    local.compose(pos.set(o[12], 0, o[14]).addScaledVector(side, 0.12), q, scl.set(1.2 * low, 1, 0.36 * low)); const n = local.elements; n[13] = gy - ((n[12] - p.x) * roadN.x + (n[14] - p.z) * roadN.z) / roadN.y + 0.03;
     push(shadows, null, local, 0xffffff);
   }
 
