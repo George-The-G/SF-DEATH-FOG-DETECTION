@@ -23,3 +23,8 @@ test('rolling straight on it does nothing, and it never makes him faster and fas
   for (const every of [0.8, 1.2, 1.6]) { const v = speeds({ every, mph: 25, secs: 30 })[1]; assert.ok(v < 8, `${v} m/s after 30 s at ${every}`); }
 });
 
+
+test('a flexy deck keeps up with a stiff one in quick weaves, a cambered one is a little faster', () => {
+  const C = createCompare({ alone: true }), flex = { 'deck.flex': 35 }; C.load({ id: 'x', ride: 'carves', wide: 80, every: 1, mph: 12, steep: -0.02, sides: [{ name: 'stiff' }, { name: 'flexy', set: flex }, { name: 'camber', set: { ...flex, 'deck.rocker': -12 } }] });
+  for (let i = 0; i < 1200; i++) C.step(1 / 60); const [stiff, flexy, camber] = C.riders.map((q) => q.body.s.speed); assert.ok(flexy > stiff && camber > flexy && camber < 1.15 * stiff, `${stiff} ${flexy} ${camber}`);
+});
