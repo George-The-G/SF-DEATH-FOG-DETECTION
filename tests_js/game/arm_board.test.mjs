@@ -20,11 +20,11 @@ function depth(j, s, p, kit) {
   return most;
 }
 /** One slide with a grab in it, drawn every tick. */
-function ride({ up, dir, stance, fakie = false, v = 13, grab, kit }, see) {
+function ride({ up, dir, stance, fakie = false, v = 13, grab, kit, every = 1 }, see) {
   const b = createBody(flat, 'skater'), th = newThumb(), p = createPose(), mem = { j: new Float32Array(51) }; b.setPreset('ryan_zm1'); b.s.stance = th.stance = stance; b.s.skill = 0.7; b.place(0, 0, 0, v); if (fakie) for (const s of [b.rider.s, b.sim.s]) { s.fakie = true; s.psi = Math.PI; } th.size(390, 844, 590, 1); th.down(1, 195, 700, 0);
   for (let k = 1; k < 170; k++) {
     const t = (k * 1000) / 60; th.move(1, 195 + dir * (t < 600 ? -25 * Math.max(0, (t - 250) / 350) : 115 * Math.min(1, (t - 600) / 90)), 700 - up * Math.min(1, t / 250), t); th.feel(false, b.s.on); const i = th.read(t);
-    b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); if (grab && k > 70 && k < 140) b.s.grab = grab; p(mem, kit ? Object.assign({}, b.s, { kit }) : b.s, 1 / 60, b.s.slide); if (k > 20) see(mem.j, b.s, p, k);
+    b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); if (grab && k > 70 && k < 140) b.s.grab = grab; if (k % every) continue; p(mem, kit ? Object.assign({}, b.s, { kit }) : b.s, every / 60, b.s.slide); if (k > 20) see(mem.j, b.s, p, k);
   }
 }
 
@@ -35,4 +35,10 @@ test('no arm goes through the board he rides: every grab, both arms, both stance
     if (worst > 5) list.push(`grab ${grab} dir ${dir} stance ${stance} switch ${fakie} up ${up} ${kit ? 'big' : ''}: ${worst} ticks on end`);
   }
   assert.deepEqual(list, []); assert.ok(sunk < ticks * 0.005, `${sunk} of ${ticks}`); // an arm that swings across at full speed may brush the edge for a tick or two
+});
+
+test('a slow phone, or a friend far away who is drawn every sixth picture: the arms stay calm and are always there', () => {
+  for (const every of [2, 3, 4, 6]) for (const grab of [0, 11, 13]) for (const dir of [1, -1]) {
+    let far = 0; ride({ up: 60, dir, stance: 1, grab, every }, (j) => { for (const v of j) assert.ok(Number.isFinite(v), `every ${every} grab ${grab}: ${v}`); for (const n of [J.HANDN, J.HANDT]) far = Math.max(far, Math.hypot(j[n * 3], j[n * 3 + 1], j[n * 3 + 2])); }); assert.ok(far < 2.6, `every ${every}: a hand ${far.toFixed(1)} m away`);
+  }
 });

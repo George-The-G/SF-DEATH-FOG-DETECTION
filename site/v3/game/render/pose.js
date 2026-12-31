@@ -339,7 +339,7 @@ export function createPose(style = {}) {
         const w = boardWay[s]; for (let n = 0; n <= 14; n++) { const f = (far * n) / 14; if (probe(f) && least(w) > deep) { deep = least(w); at1 = Math.min(1, f); } }
         const row = w === 0 ? 3 : w < 3 ? 6 : 0, sign = w === 0 || w === 1 || w === 3 ? 1 : -1, k = deep / ((1 - at1) ** 2 + at1 * at1); for (let i = 0; i < 3; i++) { const g = axes[row + i] * sign * k; pushed[i] += g * (1 - at1); pushed[3 + i] += g * at1; }
       }
-      for (let i = 0; i < 6; i++) { const m = s * 6 + i, to = clamp(pushed[i], -0.4, 0.4); if (still) { boardOut[m] = to; boardV[m] = 0; } else for (let n = 0; n < 4; n++) { boardV[m] += ((to - boardOut[m]) * BYBOARD * BYBOARD - 2 * BYBOARD * boardV[m]) * dt / 4; boardOut[m] += boardV[m] * dt / 4; } }
+      for (let i = 0; i < 6; i++) { const m = s * 6 + i, to = clamp(pushed[i], -0.4, 0.4); if (still) { boardOut[m] = to; boardV[m] = 0; } else { const d = boardOut[m] - to, n = (boardV[m] + BYBOARD * d) * dt, q = Math.exp(-BYBOARD * dt); boardOut[m] = to + (d + n) * q; boardV[m] = (boardV[m] - BYBOARD * n) * q; } } // the spring worked out exactly: in small steps it blew up below 23 pictures a second, and he vanished
       for (let i = 0; i < 3; i++) { o[e + i] += boardOut[s * 6 + i]; o[h + i] += boardOut[s * 6 + 3 + i]; } if (o[h + 1] < 0.03) o[h + 1] = 0.03;
     }
   }
