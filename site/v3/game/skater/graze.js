@@ -30,6 +30,8 @@ export function createGraze(world) {
     let k = -1, m = Infinity; for (let i = 0; i < TIMES.length; i++) if (dist[i] < m) m = dist[i];
     const into = !beside && m < GRAZE.tight; m = Math.max(m, floor); if (!(m < best.gap)) return;
     for (let i = 0; i < TIMES.length && k < 0; i++) if (dist[i] <= m + SAME) k = i;
+    if (k === 0 && px[0] * cos(path[0][2]) + pz[0] * sin(path[0][2]) < -dist[0] * 0.6) return; // he is past it
+    if (beside && dist[0] < GRAZE.leave) { best.gap = m; best.t = 0; best.x = px[0]; best.z = pz[0]; best.high = top[0]; best.id = name; return; } // it is there already: where it really is, which moves calmly; what is to come changes with every little turn
     if (into && TIMES[k] > GRAZE.sure) return; // he is heading for it, but there is time to steer: wait and see which way he goes round
     const far = dist[k]; if (far < GRAZE.body) for (let i = k - 1; i >= 0; i--) if (dist[i] < Infinity) { k = i; break; } if (!(dist[k] > 1e-3)) return; // straight on he would hit it, so he won't go straight on: it stays on the side it is on before that
     const long = Math.max(floor, far) / dist[k]; best.gap = m; best.t = k; best.x = px[k] * long; best.z = pz[k] * long; best.high = top[k]; best.id = name;

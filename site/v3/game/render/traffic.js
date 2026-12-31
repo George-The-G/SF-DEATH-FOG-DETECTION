@@ -2,6 +2,7 @@
     cars further out are single points of light, white when coming towards the player and red when going away.
       createTrafficView({ THREE, scene, traffic, entities, quality }) -> { update(focus, alpha, dt), setQuality(q), stats(), dispose() }
     Reads traffic.n and traffic.view(i, alpha, out) only. `focus` is the player's spot; only its x and z are used. */
+import { sample } from './sample.js';
 import { drawY } from './scale.js';
 
 /* models: the most cars drawn as models, within `near` metres; points: the most lights, within `far` metres */
@@ -12,6 +13,18 @@ export const LEVELS = {
 };
 const CAP = LEVELS.high.points;
 
+/// The paint of the lights.
+function lights(THREE, size) {
+  const mat = new THREE.PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+  /* additive light has to fade to black in fog; mixing towards the fog colour would still add that colour (FogExp2, as sky.js uses) */
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#ifdef FOG_EXP2\n  gl_FragColor.rgb *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);\n#endif');
+  };
+  return mat;
+}
+/// For its shaders, before there is any traffic: the street makes its own when somebody lands (sample.js).
+export function earlyTraffic({ THREE, scene }) { const mat = lights(THREE, 1), o = sample(THREE, mat, { position: 3, color: 3 }, { points: true }); scene.add(o); return { dispose() { scene.remove(o); o.geometry.dispose(); mat.dispose(); } }; }
+
 /// wrecks: world.parking, for cars that were knocked off their lane (world/parking.js), or null.
 export function createTrafficView({ THREE, scene, traffic, entities, quality = 'med', wrecks = null }) {
   let level = LEVELS[quality] || LEVELS.med;
@@ -19,11 +32,7 @@ export function createTrafficView({ THREE, scene, traffic, entities, quality = '
   const at = new THREE.BufferAttribute(new Float32Array(CAP * 3), 3), col = new THREE.BufferAttribute(new Float32Array(CAP * 3), 3);
   at.setUsage(THREE.DynamicDrawUsage); col.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('position', at); geo.setAttribute('color', col); geo.setDrawRange(0, 0);
-  const mat = new THREE.PointsMaterial({ size: level.size, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
-  /* additive light has to fade to black in fog; mixing towards the fog colour would still add that colour (FogExp2, as sky.js uses) */
-  mat.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#ifdef FOG_EXP2\n  gl_FragColor.rgb *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);\n#endif');
-  };
+  const mat = lights(THREE, level.size);
   const points = new THREE.Points(geo, mat); points.name = 'traffic-far'; points.frustumCulled = false; scene.add(points);
 
   const poses = [], close = [], beyond = [], out = {};

@@ -21,7 +21,8 @@ export function keepShared(renderer) {
   const G = renderer._geometries; G.deleteNodeAttributes = (o) => { if (o.object.gpuKind) return; const has = new Set(Object.values(o.geometry.attributes)); for (const a of o.getAttributes()) if (a.isInstancedBufferAttribute && !has.has(a)) G.attributes.delete(renderer.backend.getBufferAttribute(a)); };
 }
 
-export function createPools(W, renderer) {
+/// left(object): it is laid out, but not drawn in this picture (renderer.js, ahead).
+export function createPools(W, renderer, left = () => false) {
   const stores = new Map(), slots = new WeakMap(), kinds = new Map(), ids = new WeakMap(); let made = 0, frame = 0; const stats = { things: 0, kinds: 0 };
   const idOf = (o) => { let i = ids.get(o); if (!i) ids.set(o, i = ++made); return i; }, wide = (a) => { const b = a.array.BYTES_PER_ELEMENT; let n = a.itemSize; while (n * b % 4) n++; return n; }, layout = (list) => list.map(([k, a]) => `${k}:${a.itemSize}${a.array.constructor.name}${a.normalized ? 'n' : ''}${a.gpuType || ''}`).join();
 
@@ -127,6 +128,7 @@ export function createPools(W, renderer) {
     const K = ro.object.gpuKind; if (!K) { one(ro, info, data, pipeline, bindings, buffers, params, pass, sets, slot); return; }
     one(ro, NOBODY, data, pipeline, bindings, buffers, NONE, pass, sets, slot); const indexed = ro.getIndex() !== null; // sets the state, draws nothing
     for (const { object, geometry: g, gpuCount, gpuSlot: s, gpuMany } of K.list) {
+      if (left(object)) continue;
       const n = stats.tiny ? Math.min(3, gpuCount) : gpuCount, many = stats.tiny ? Math.min(1, gpuMany) : gpuMany; if (!n || !many) continue; const from = g.drawRange.start; if (K.inst) { if (indexed) pass.drawIndexed(n, many, from, 0, s.at); else pass.draw(n, many, from, s.at); } else if (indexed) pass.drawIndexed(n, 1, s.iat + from, s.at, 0); else pass.draw(n, 1, s.at + from, 0); info.update(object, n, many);
     }
   };

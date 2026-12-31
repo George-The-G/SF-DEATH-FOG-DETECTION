@@ -379,7 +379,7 @@ Browser side (`base` is the URL of `site/v3/`; every factory may return `ready`,
 
 ```js
 createCity({ THREE, scene, meta, world, assets: { buildings, terrain }, quality, base })  // render/city.js -> { update(focus, timeSec), dispose, stats }
-createSky({ THREE, scene, camera, renderer, starsUrl, quality })    // render/sky.js -> { setTime(epochMs), update(), light, dispose, render?() }
+createSky({ THREE, scene, camera, renderer, starsUrl, quality, place, night })    // render/sky.js -> { setTime(epochMs), update(), light, dispose, render?() }. night: nightsky.js, constellations and a sky as dark as the place (place: { lat, lon }), beta only, ?feat=-nightsky
 createFx({ THREE, scene, camera, renderer, quality })               // render/fx.js -> { update(focus, dt, wet), setFog(0..1), event?(type, a, b, s), dispose, render?() }
 createRoads({ THREE, scene, graph, world, quality, base })          // render/roads.js -> { update(focus, minute), dispose, stats }
 // skater(p) reads the fields of section 6 and never writes them; poses, stance and falls: ANIMATION.md

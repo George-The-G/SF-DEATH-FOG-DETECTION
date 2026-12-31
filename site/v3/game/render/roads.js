@@ -1,6 +1,7 @@
 /* Streets as drawn: asphalt with lane paint, junctions, crosswalks, kerbs, sidewalks and the skirt down to the ground.
    Built in the browser from the same graph and surface the simulation uses (world/roads.js), so wheels and pavement agree.
    One mesh of asphalt and one of sidewalks per 500 m tile, made as the player gets near. Render only. */
+import { sample } from './sample.js';
 import { ENTITY_SCALE, VIEW_EX } from './scale.js';
 import { SIDEWALK_M, KERB_M } from '../world/roads.js';
 import { buildRails, buildStairs } from './stairs.js';
@@ -140,7 +141,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   const forestAmt = bStyle === 'redwood_forest' ? 1.0 : bStyle === 'coastal_moist' ? 0.5 : 0.0;
   let Q = QUALITY[quality] || QUALITY.med;
   const uniforms = { uNear: { value: world.rails ? 6 : 1 } /* m: nearer than this the shift between streets that lie over each other does not grow; with 1 a large triangle that begins at the camera is pulled over the rails that lie on it */, uPaint: { value: 1 }, uRural: { value: rural ? 1 : 0 }, uForest: { value: forestAmt }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, weather = far ? far.weather : createStreetWeather({ THREE, graph: g }), mat = makeMaterial(THREE, { ...uniforms, ...weather.uniforms }, map, !!world.humps); let file = null;
-  const P = {}, tiles = [];
+  const P = {}, tiles = []; if (map) group.add(sample(THREE, mat, { position: 3, normal: 3, aA: 4, aB: [4, '', Uint8Array], aPad: 2, aSpot: 4 }, { index: true })); // for its shaders, before anyone comes near
   const height = (x, z, tx, tz, hint) => { const r = road.at(x, z, tx, tz, hint); return Math.abs(r.y - hint) < 1.2 && r.found ? r : null; };
 
   // each junction belongs to the tile of its first street
