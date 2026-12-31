@@ -1,4 +1,4 @@
-/* The sky one looks up at (beta, off with ?feat=-nightsky): a larger sun and moon, the moon's real seas and phase, 12,000 stars in their true order of brightness, the five planets the eye can see, the Milky Way,
+/* The sky one looks up at (off with ?feat=-nightsky): a larger sun and moon, the moon's real seas and phase, 12,000 stars in their true order of brightness, the five planets the eye can see, the Milky Way,
    and the constellations with their names. All of it stands where it stands over the place and at the time shown (ephemeris and eq2w in sky.js, which draws with what is made here).
    How much one sees depends on the lights of the towns around the place, worked out from where they are and how many people live there, so every new level has its own night by itself.
    Sources: nightsky.bin (tools/pack_nightsky.py): d3-celestial (BSD-3) with the Hipparcos and Yale Bright Star catalogues, GeoNames (CC BY 4.0). Planets: "Approximate Positions of the Planets", NASA JPL. */

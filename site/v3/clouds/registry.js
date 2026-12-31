@@ -9,7 +9,7 @@
 import { createFogVol } from '../fog2.js';
 
 const BRIGHT = { close: 1, belly: .8, under: 1, bright: 1.4 }; // what sets column-bright apart: the settings `own`, which the playground puts back on top of the usual ones
-export const DEFAULT = { live: 'column-glide', beta: 'column-bright' };
+export const DEFAULT = { live: 'column-bright', beta: 'column-bright' };
 
 const LIGHT = [
   ['Light'],
