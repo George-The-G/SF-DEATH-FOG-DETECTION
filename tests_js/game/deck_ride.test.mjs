@@ -87,6 +87,15 @@ test('camber: on a flexy deck he comes up further out of a carve, less with rock
   const spring = (rocker) => mountBoard(W.specOf(made('single', { flex: 35, rocker }), 200)).ride.spring; assert.equal(spring(-12).k, spring(0).k); assert.equal(spring(0).arch, 0); assert.ok(spring(-12).arch > 0 && spring(10).arch < 0);
   const beam = springOf({ flex: 40, wb: 26 }, 0, 0.04); near(beam.arch, 200 * LB * G, 1e-6, '200 lb in the middle press 40 mm of camber flat on a deck of 40 mm flex');
 });
+test('bottom: a low soft deck under a heavy rider touches the road between the trucks; camber, or a stiffer deck, keeps it off', () => {
+  const low = (o, lb = 270) => { const b = made('none', { flex: 60, flush: 8, micro: 8, footF: 4, footR: 4, ...o }), p = createBody(hill(-0.05)); let on = 0, most = 0, deep = 0; p.setPreset(null, { build: b, lb }); p.place(0, 0, 0, 5.5);
+    for (let k = 0; k < 528; k++) { const s = p.sim.s, f = 5.5 / Math.max(1, s.speed); s.vx *= f; s.vz *= f; p.step({ steer: Math.floor(k / 65) % 2 ? -114 : 114, thr: 0, btn: 0 }, {}, () => {}); if (k < 130) continue; const { ride } = p.sim.hw, N = ride.road; if (N > 0) on++; most = Math.max(most, N); deep = Math.max(deep, ride.spring.over * p.sim.bio.flex.z - ride.room(0.5 * (s.phiF + s.phiR))); }
+    return [on, most / (lb * LB * G), deep]; };
+  const hangs = low({ rocker: 10 }), arched = low({ rocker: -12 }); assert.ok(hangs[0] > 20 && hangs[1] < 1 && hangs[2] < 0.006, `${hangs}`); assert.equal(arched[0], 0); assert.equal(low({ rocker: 10, flex: 30 })[0], 0); assert.equal(low({ rocker: 10 }, 160)[0], 0);
+  const room = (o) => mounted(made('none', o)).ride.room; near(room({ rocker: -12 })(0) - room({})(0), 0.012, 0.002, 'camber is that much more room'); assert.ok(room({})(0.3) < room({})(0) && room({})(0.02) === room({})(0), 'a lean takes some, the concave gives a little back');
+  /* the spring and the road against a beam on two trucks held up in the middle */
+  const q = springOf({ flex: 40, wb: 26 }, 0.2), z = 0.05, R = q.stop * (q.over * z - 0.03), F = q.k * z + q.over * R; near(F * q.over / q.k - R * (0.04 / (200 * LB * G)), 0.03, 1e-9, 'the middle stands on the road');
+});
 
 test('flex: a ride kept in the middle of a turn goes on to the last digit, one kept before decks could flex still loads', () => {
   const b = made('double', { flex: 45 }), steer = (k) => Math.sin(k / 20), go = (p, from, to) => { for (let k = from; k < to; k++) p.step({ steer: Math.round(100 * steer(k)), thr: 0, btn: 0 }, {}, () => {}); }, start = () => { const p = createBody(hill(-0.05)); p.setPreset(null, { build: b, lb: 180 }); p.place(0, 0, 0, 6); return p; };

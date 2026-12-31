@@ -462,8 +462,10 @@ export function createBiomech(opts = {}) {
     s.legF0 = Math.min(both * s.share, oneMost); s.legF1 = Math.min(both * (1 - s.share), oneMost);
     if (spring) { // The deck sinks by what his legs press it with along his lean, and his legs give way as it comes back. Solved for the end of the tick, or so light a thing between his feet and the road would shake.
       const F = s.legF0 + s.legF1, a = (m * (bs.latA || 0)) / Math.max(50, F), slant = Math.sqrt(1 + clamp(a * a, 0, 1.5)), D = m * 2 * 0.88 * wnV * (1 - (1 - FLEX.calm) * firm) * cLegs * slant, c = 2 * FLEX.loss * Math.sqrt(spring.k * m);
-      const v = clamp((F * slant + D * flex.v - spring.k * flex.z) / (c + D + spring.k * DT), -1.5, 1.5), z = Math.max(0, flex.z + v * DT), by = z > 0 ? clamp((spring.k * z + c * v) / slant / Math.max(1, F), 0, 2.5) : 0;
-      s.hComV += v - flex.v; flex.v = v; flex.z = z; hw.ride.bent = z; s.legF0 *= by; s.legF1 *= by;
+      const room = hw.ride.room(0.5 * (bs.phiF + bs.phiR)), hit = spring.stop * spring.over, moved = (k, up) => clamp((F * slant + D * flex.v + up - k * flex.z) / (c + D + k * DT), -1.5, 1.5);
+      let v = moved(spring.k, 0), road = 0; if (spring.over * (flex.z + v * DT) > room) { v = moved(spring.k + hit * spring.over, hit * room); road = Math.max(0, spring.stop * (spring.over * (flex.z + v * DT) - room)); } // bottomed out: the road holds the middle of the deck up
+      const z = Math.max(0, flex.z + v * DT), by = z > 0 ? clamp((spring.k * z + spring.over * road + c * v) / slant / Math.max(1, F), 0, 2.5) : 0;
+      s.hComV += v - flex.v; flex.v = v; flex.z = z; hw.ride.bent = z; s.legF0 *= by; s.legF1 *= by; hw.ride.road = Math.min(road, s.legF0 + s.legF1);
     } else flex.z = flex.v = 0;
     const fLeg = s.legF0 + s.legF1;
     s.legForceN = fLeg;
@@ -855,7 +857,8 @@ export function createBiomech(opts = {}) {
     wrenchOut.yOutVel = s.yOutV * fSign;
     wrenchOut.xCop = s.xCop * fSign + footMid;
     wrenchOut.yCop = clamp((footRollTot * fSign) / Math.max(120, fLeg), -deckHalfW, deckHalfW);
-    wrenchOut.legForceN = canBrake ? fLeg * (1 - 0.35 * footBrakeIn) : fLeg;
+    const road = hw.ride ? hw.ride.road : 0; // N of him that a bottomed out deck puts on the road, not on the wheels
+    wrenchOut.legForceN = (canBrake ? fLeg * (1 - 0.35 * footBrakeIn) : fLeg) - road;
     wrenchOut.gloveLoadN = s.gloveLoad;
     wrenchOut.gloveX = s.gloveX * fSign + footMid;
     wrenchOut.gloveY = s.gloveY * fSign;
@@ -871,7 +874,7 @@ export function createBiomech(opts = {}) {
     wrenchOut.uneven = !!env.uneven;
     wrenchOut.fine = env.fine ?? 0;
     wrenchOut.offRoad = !!env.offRoad;
-    wrenchOut.pushAx = pushAx + brakeAx;
+    wrenchOut.pushAx = pushAx + brakeAx - (road > 0 ? FLEX.scrape * road / (m + hw.mass) * clamp(sp / 0.8, 0, 1) : 0);
     wrenchOut.grooves = env.grooves || null;
     return wrenchOut;
   }
