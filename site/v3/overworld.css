@@ -405,3 +405,21 @@ html, body {
 .ow-more summary::after { content: "▾"; }
 .ow-more[open] summary::after { content: "▴"; }
 .ow-card-actions [data-action="explore"] { min-height: 48px; padding: 0 16px; font-size: var(--ui-t3); color: var(--ui-ink); }
+
+/* Asking for roads (overworld_ask.js), and George's list of what was asked for (overworld_inbox.js) */
+.lv a.ow-chip { color: var(--ui-ink); }
+.lv-dot.way { width: 6px; height: 6px; margin: 0 2px; background: var(--ui-soft); }
+.lv .bad { color: var(--ui-bad); }
+.lv-note .ow-chip { min-height: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--ui-ink); text-decoration: underline; text-underline-offset: 4px; }
+.lv-acts .ow-chip { min-height: var(--ui-tap); padding: 0; border: 0; background: none; font-size: var(--ui-t2); display: inline-flex; align-items: center; text-decoration: underline; text-underline-offset: 4px; }
+.lv-acts .ow-chip:disabled { opacity: .45; }
+.lv-acts .ow-btn { min-height: var(--ui-tap); }
+#pane-level .lv .ow-field input, .lv textarea { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ui-line); background: none; color: var(--ui-ink); font: inherit; font-size: 16px; padding: 6px 0; } /* under 16 px an iPhone zooms the page in when one types */
+.lv.ask .lv-rows input, .lv.ask .lv-name { font-size: 16px; }
+.ask-send { width: 100%; min-height: 48px; font-size: var(--ui-t4); }
+.asked { padding: 10px 0; border-bottom: 1px solid var(--ui-hush); }
+.asked.on { border-left: 2px solid var(--ui-ink); padding-left: 12px; }
+.asked p { margin: 2px 0 8px; font-size: var(--ui-t2); }
+.asked.gone { opacity: .6; }
+.asking #ow-in3d { display: none; }
+@media (max-width: 720px) { #ow-panel.wide { width: auto; } .asking .ow-layers { display: flex; } .asking .ow-title { min-width: 0; } }

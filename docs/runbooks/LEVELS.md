@@ -6,7 +6,7 @@ Last verified: 2026-12-28
 
 **George's rules (2026-12-28).** One generator makes every level: no hand edits and nothing written for one road. A new kind of object must work on any road, and wires start and end where they could really be fixed. Nothing should pop in or float. Get as much of the real place as we lawfully can; Google's maps and Street View are not used, because their terms forbid taking such things from them. A video is used only as an original file with the filmer's agreement, never downloaded from YouTube. If a road needs more sources, tell George which.
 
-Players cannot order roads themselves. George takes requests and builds them in batches (his decision, 2026-12-26).
+Players cannot build roads themselves. They can ask for them ("Roads that others ask for" below); George builds them in batches (his decision, 2026-12-26).
 
 ## Build
 
@@ -26,6 +26,28 @@ Open http://localhost:8147/overworld.html. "New road" and "Manage" are there onl
 A build ends with a check that everything stands in the ground, on every side ([BUILD_RULES.md](../BUILD_RULES.md)). Curbs come from street photos: they need `pip install mapbox-vector-tile` and a `MAPILLARY_TOKEN`; without them a road gets marker posts and turnouts but no curbs, and the build says so.
 
 A road is refused when it is no descent (it climbs more than 4 m above its start, or ends more than 4 m above its lowest point) or when USGS has no aerial photo of it, which leaves out everything beyond the United States.
+
+## Roads that others ask for
+
+**The page to give away** is `request.html` (on beta: https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/request.html). Anybody marks the top and the bottom of a road on the map, taps the road for checkpoints, adds more roads, and sends the list back: a link that holds the whole list after its `#`, or a file. There is no server, account or storage; a list that is not sent yet is kept in the visitor's own browser. It opens on beta and on one's own computer only: for the live page, George's yes, then the check of the host in `request.html` goes.
+
+**Street View** is a plain link that opens Google Maps at the spot ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started), no key). Nothing of it is shown, loaded or kept here, and the page says so. Keep it that way: never embed it or read anything from it.
+
+**Requests** in George's tool: paste the messages as they are, many at once, or open the files. Each road is compared with every road of every level as built, and with the other requests, within 30 m. Orange on the map is what is there already. The suggestion can be changed for each:
+
+| What it is | Suggested |
+|---|---|
+| New, or only next to a level | Build it as a new level |
+| The same road | Only add its checkpoints; without any, leave it out |
+| A piece of a road | Its top, bottom and checkpoints become checkpoints there, no build |
+| A road, but longer | Make that road longer; today's run stays |
+| Shares a stretch | Another road in that level, so that the stretch is not there twice |
+| Shares a stretch with another request | Both in one level |
+| The other way round, in San Francisco, or outside the United States | Leave it out |
+
+"Do this for .. roads" adds checkpoints at once and puts the rest on the list; **Build all** builds it. Checkpoints that were asked for go on the road after its build, in place of those the build chooses by itself. One that does not fit is named in the list and never fails a build. Roads typed in under "New road" that still wait are not compared.
+
+Files: `site/v3/overworld_ask.js` (the page), `overworld_inbox.js` (George's list), `overworld_asked.js` (what is sent, and how alike two roads are), `put_spots()` in `tools/tracks/level_api.py`. Strangers write these lists: `read()` and `asked_for()` let through plain numbers and short plain text only. Tests: `tests_js/game/asked.test.mjs`, `tests/test_level_tool.py`.
 
 ## Manage a level
 

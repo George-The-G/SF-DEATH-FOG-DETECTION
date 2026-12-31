@@ -255,3 +255,59 @@ def test_the_api_answers_only_to_this_computers_own_address() -> None:
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def asked(v: dict, *shares: float, **more) -> dict:
+    return {"spots": [{"name": f"Stop <{n}>\n", "at": at(v, s)} for n, s in enumerate(shares)], "top": "Gate", "bottom": "Creek\u0000 ", **more}
+
+
+def test_checkpoints_somebody_asked_for_go_on_the_built_road(tracks: Path, tmp_path: Path) -> None:
+    v = level_api.view(TID, tracks, tmp_path)
+    a = level_api.asked_for(asked(v, 0.6, 0.3, 0.301, 0.0001), v["waypoints"], True)
+    a["spots"].append({"name": "Elsewhere", "at": "37.0,-121.0"})
+    say = level_api.put_spots(TID, a, tracks)
+    v = level_api.view(TID, tracks, tmp_path)
+    assert [c["name"] for c in v["checkpoint"]] == ["Stop <1>", "Stop <0>"], "down the road, in place of those the build chose"
+    assert (v["top"], v["bottom"]) == ("Gate", "Creek")
+    assert say.startswith("2 of 5 checkpoints added") and "from the road" in say and "the top itself" in say and "already" in say
+    say = level_api.put_spots(TID, level_api.asked_for({**asked(v, 0.1, 0.2, 0.4, 0.5, 0.8, 0.9), "top": "Other"}, [], False), tracks, road_id=v["road"]["id"])
+    v = level_api.view(TID, tracks, tmp_path)
+    assert len(v["checkpoint"]) == levels.MOST and "no room" in say and v["top"] == "Gate", "those that are there stay, and so do the names"
+    with pytest.raises(ValueError, match="not in this level"):
+        level_api.put_spots(TID, {**a, "waypoints": ["1,2", "3,4"]}, tracks)
+
+
+def test_several_asked_roads_make_one_level() -> None:
+    from batch import build_job
+    pts = [(37.2, -122.0), (37.18, -122.0)]
+    one, none = level_api.new_level("hill", "Hill", pts, {})
+    assert none == [] and len(levels.tomllib.loads(one)["route"]) == 1
+    text, want = level_api.new_level("hill", "Hill", pts, {"spots": [], "more": [{"name": 'Back "road"\n[[x]]', "waypoints": ["37.2,-122.01", "37.18,-122.0"], "spots": [{"name": "A", "at": "37.19,-122.0"}]}]})
+    spec = levels.tomllib.loads(text)
+    assert not levels.unknown_keys(spec) and [r["waypoints"] for r in spec["route"]] == [a["waypoints"] for a in want]
+    for bad in ("nan,1", "99,1", "x"):
+        with pytest.raises(ValueError):
+            level_api.asked_for({"spots": [{"at": bad}]}, [], False)
+    assert callable(build_job)
+
+
+def test_checkpoints_that_do_not_fit_never_fail_a_build(monkeypatch: pytest.MonkeyPatch) -> None:
+    import batch
+    monkeypatch.setattr(batch, "_build_job", lambda j: "1 mi")
+    monkeypatch.setattr(level_api, "put_spots", lambda tid, a: (_ for _ in ()).throw(ValueError("no such road")))
+    assert "not on it: no such road" in batch.build_job({"id": "x", "asked": [{}]})
+    assert batch.build_job({"id": "x", "changes": [{"add": "y"}]}) == "1 mi"
+
+
+def test_every_road_of_every_level_can_be_compared(tracks: Path, tmp_path: Path) -> None:
+    got = level_api.lines(tracks)
+    assert [q["id"] for q in got] == [TID] and len(got[0]["roads"][0]["line"]) > 50 and len(got[0]["roads"][0]["line"][0]) == 2
+
+
+def test_an_asked_road_waits_on_the_list(tracks: Path, tmp_path: Path) -> None:
+    from batch import Batch
+    b = Batch(tmp_path / "list.json", build=lambda j: "", tests=lambda: [], finish=lambda: {}, tracks_dir=tracks)
+    v = level_api.view(TID, tracks, tmp_path)
+    level_api.build(TID, {"wait": True, "add": "Side", "waypoints": ["37.15,-122.16", "37.14,-122.15"], **asked(v, 0.5)}, b, tracks)
+    assert not b.running and b.jobs[0]["state"] == "waiting" and b.jobs[0]["changes"][0]["asked"]["instead"] is True
+    assert "Side" in level_api.changed(TID, b.jobs[0]["changes"], tracks)
