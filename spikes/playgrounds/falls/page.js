@@ -32,15 +32,15 @@ function begin() {
   throwOff(body, reflex, f); const g = body.planes[0]; slope.x = g.nx / g.ny; slope.z = g.nz / g.ny; say.fill(0); game = null; wall.visible = f.wall != null; if (f.wall != null) { wall.position.set(f.wall + 0.15, 0.9, 0); wall.rotation.y = -f.crooked; }
   if (pick.who === 'today') { game = createBody(flat); game.setPreset('ryan_zm1', null); Object.assign(game.s, rideOf(gear), { stance: f.stance }); game.place(-f.v * LEAD / 60, 0, 0, f.v); wall.visible = false; }
   const psi = f.across > 0.45 ? (f.toes >= 0 ? 1 : -1) * f.stance * Math.PI / 2 * f.across : 0; p = { id: 'me', x: 0, y: 0, z: 0, h: 0, yaw: psi, slide: psi, rawSlide: true, vx: f.v, vz: 0, speed: f.v, air: 0, lean: 0, state: psi ? 4 : 1, trick: 0, kick: 0, tuck: 0, stance: f.stance, low: 1 - f.low, fallen: null, joints: new Float32Array(51), deckAt: [0, 0, 0, 0, 0, 0.1, 0] };
-  board = { x: 0, z: 0, v: f.trip > 0.4 ? f.v * 0.25 : f.trip < 0 ? f.v * 1.02 : f.v * 0.9, h: psi, go: f.wall != null ? -0.25 : 1 }; label();
+  board = { x: 0, z: 0, v: f.trip > 0.4 ? f.v * 0.25 : f.trip < 0 ? f.v * 1.3 : f.v * 0.9, h: psi, off: f.across ? 0.7 * (f.crooked > 0 ? 1 : -1) : 0, go: f.wall != null ? -0.25 : 1 }; label();
 }
 function tick() {
   t++;
   if (game) { const b = game.s; if (t === 0) game.rider.s.caught = 999; game.step({ steer: 0, thr: 0, btn: 0 }, { tick: t, wetMinute: 0, cars: null }); if (t > 10 && b.speed < 0.05) rest++; return; }
   if (t <= 0) return;
   if (pick.who === 'fights') { if (t % 2) { reflex.sense(see); mind(see, say); } reflex.act(say); } else body.firm.fill(0.02);
-  body.step(); hurts(body, sore); tally.head = Math.max(tally.head, body.hit[0]); for (let s = 0; s < SPOTS; s++) { const n = SPOT[s].name; if (n === 'shoe') continue; tally.all += body.hit[s]; if (n === 'glove' || n === 'pad') tally.pads += body.hit[s]; if (!tally.first && body.hit[s] > 60) { tally.first = n; tally.feet = false; } }
-  board.v = Math.max(0, board.v - 2.2 / 60); board.x += board.v * board.go / 60; if (f.wall != null) board.x = Math.min(board.x, f.wall - 0.5);
+  body.step(); hurts(body, sore); tally.head = Math.max(tally.head, body.hit[0]); for (let s = 0; s < SPOTS; s++) { const n = SPOT[s].name; if (n === 'shoe' || t > 100) continue; tally.all += body.hit[s]; if (n === 'glove' || n === 'pad') tally.pads += body.hit[s]; if (!tally.first && body.hit[s] > 60) { tally.first = n; tally.feet = false; } }
+  board.v = Math.max(0, board.v - 2.2 / 60); board.x += board.v * board.go / 60; if (board.v) board.z += board.off / 60; if (f.wall != null) board.x = Math.min(board.x, f.wall - 0.5);
   const v = Math.hypot(body.V[0], body.V[2]); if (v < 0.25 && t > 60 || t > 420) rest++;
 }
 const NAME = { head: 'head', chest: 'chest', back: 'back', shoulder: 'shoulder', seat: 'backside', elbow: 'elbow', glove: 'gloves', pad: 'knee pads', ankle: 'shin' };
@@ -60,7 +60,7 @@ function advance(dt) {
   if (rest > DONE && !q.has('hold')) begin();
 }
 function draw() {
-  const wide = innerWidth >= 900, b = $('bar').getBoundingClientRect(), x = wide ? 430 : 0, w = innerWidth - x, h = wide ? innerHeight : b.top, dist = 4.6 / near * Math.max(1, 0.85 * h / w), a = yaw; camera.aspect = w / h; camera.updateProjectionMatrix();
+  const wide = innerWidth >= 900, b = $('bar').getBoundingClientRect(), x = wide ? 430 : 0, w = innerWidth - x, h = wide ? innerHeight : b.top, dist = 4.6 / near * Math.max(1, 0.85 * h / w), a = wall.visible && Math.cos(yaw) > -0.3 ? Math.PI - yaw : yaw; camera.aspect = w / h; camera.updateProjectionMatrix();
   camera.position.set(at.x + Math.cos(a) * Math.cos(up) * dist, at.y + Math.sin(up) * dist, at.z + Math.sin(a) * Math.cos(up) * dist); camera.position.y = Math.max(camera.position.y, high(camera.position.x, camera.position.z) + 0.15); camera.lookAt(at); renderer.setScissorTest(true); renderer.setViewport(x, innerHeight - h, w, h); renderer.setScissor(x, innerHeight - h, w, h); renderer.render(scene, camera);
 }
 function show() { for (const b of document.querySelectorAll('.row button')) b.setAttribute('aria-pressed', String(pick[b.dataset.k] === b.dataset.v)); const i = $('speed').querySelector('input'); i.value = pick.mph; $('speed').querySelector('b').textContent = `${pick.mph} mph`; $('slow').setAttribute('aria-pressed', String(pick.slow)); }
