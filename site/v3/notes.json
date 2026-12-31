@@ -1,6 +1,19 @@
 {
  "notes": [
   {
+   "date": "2026-12-31",
+   "upto": "12031d49b",
+   "everyone": [
+    "Clothes flap in the wind and get wet in the rain, and a clothes editor lets you put together and share your own outfits.",
+    "A real night sky: constellations, planets and the Milky Way for the place and time, with a larger sun and moon.",
+    "World, map and street are one flight, both ways. Zooming out past San Francisco flies you up to the roads elsewhere.",
+    "Checkpoints in San Francisco and on every road, with parked cars you can drive back up.",
+    "Save spot: while rewinding, keep a moment, and one press takes you back to it as often as you like.",
+    "Steadier riding with fewer freezes, calmer shoulders and arms, and a hand that glides along what you pass closely."
+   ],
+   "fog": "Overcast skies are brighter when seen from the street"
+  },
+  {
    "date": "2026-12-30",
    "upto": "da23cdee1",
    "everyone": [
