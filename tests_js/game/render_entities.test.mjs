@@ -295,3 +295,8 @@ test('a walker is drawn the same whoever was drawn before', { skip }, () => {
   };
   const alone = draw(false), after = draw(true); assert.ok(alone.length > 100); assert.deepEqual(after, alone);
 });
+
+test('echoes in a cloth of their own put it on nothing but the figure: the lines on the road have no use for it', { skip }, () => {
+  const cloth = new THREE.MeshBasicMaterial(), scene = new THREE.Scene(), ents = createEntities({ THREE, scene, groundAt: () => 0, maxSkaters: 4, maxFar: 1, maxVehicles: 1, cloth }); let skids = null; scene.traverse((o) => { if (o.name === 'skids') skids = o; });
+  assert.ok(skids && skids.material !== cloth); ents.dispose?.();
+});
