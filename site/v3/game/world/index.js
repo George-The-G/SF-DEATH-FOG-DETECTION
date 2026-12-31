@@ -10,8 +10,9 @@ const fetchRead = async (url) => { const r = await fetch(url); if (!r.ok) throw 
 /// Load the city (or a custom track at dataDir). base is the URL of site/v3/. read(url) may replace fetch (Node). district picks fine ground: 'all', patch id, or null.
 /// ground: heights that are already made (city/ground.js); the files of the ground are then not read.
 /// keep: false on a server, which can hold several cities, each only as long as somebody is in it (loadStreets).
-/// drawn: also what a level has only for the eye (barriers, brush, overhead, paint, fences). Without it, or when such a file cannot be read, they are null: a missing picture never keeps a level from opening, and the online server does not get these files.
-export async function loadWorld({ base = './', dataDir = 'game/data/', buildings = 'data/buildings.bin', district = 'all', onProgress = null, read = fetchRead, drawn = false, keep = true, ground: laid = null } = {}) {
+/// drawn: also what a level has only for the eye (brush, overhead, paint). Without it, or when such a file cannot be read, they are null: a missing picture never keeps a level from opening, and the online server does not get these files.
+/// ridden: also what stops whoever rides (world/hard.js): its barriers and fences, and the power lines, near which no tree stands. drawn has them too. `bare` in the answer: one of these is missing, so it is another world than others have.
+export async function loadWorld({ base = './', dataDir = 'game/data/', buildings = 'data/buildings.bin', district = 'all', onProgress = null, read = fetchRead, drawn = false, ridden = false, keep = true, ground: laid = null } = {}) {
   const dir = dataDir.endsWith('/') ? dataDir : `${dataDir}/`;
   const at = (p) => (typeof base === 'string' ? base + p : new URL(p, base).href);
   let done = 0; const get = async (p) => { const b = await read(at(p)); done++; if (onProgress) onProgress(Math.min(1, done / 5)); return b; };
@@ -23,8 +24,9 @@ export async function loadWorld({ base = './', dataDir = 'game/data/', buildings
   const humpsP = streetsP.then(({ meta: m }) => (m.humps ? get(dir + m.humps).then((b) => JSON.parse(new TextDecoder().decode(b))) : null)); // its speed humps (humps.js): they change the ride, so whoever checks one needs them too
   const sidewalksP = streetsP.then(({ meta: m }) => (m.sidewalks ? get(dir + m.sidewalks).then((b) => JSON.parse(new TextDecoder().decode(b))) : null)); // which side of which street has a sidewalk (walks.js): the same
   const drivewaysP = streetsP.then(({ meta: m }) => (m.driveways ? get(dir + m.driveways).then((b) => JSON.parse(new TextDecoder().decode(b))) : null)); // where its curb is low for them (walks.js): the same
-  const picture = (key) => streetsP.then(({ meta: m }) => (drawn && m[key] ? get(dir + m[key]).catch((e) => { console.warn(`${m[key]} left out:`, e); return null; }) : null)), text = (key, v = null) => picture(key).then((b) => {
-    if (!b) return null; try { const o = JSON.parse(new TextDecoder().decode(b)); if (!o || (v !== null && o.v !== v)) throw new Error(`version ${o && o.v}`); return o; } catch (e) { console.warn(`${key} left out:`, e); return null; } // damaged, or of a version this game does not know
+  const HARD = ['barriers', 'fences', 'power']; let bare = false;
+  const picture = (key) => streetsP.then(({ meta: m }) => ((drawn || ridden && HARD.includes(key)) && m[key] ? get(dir + m[key]).catch((e) => { console.warn(`${m[key]} left out:`, e); if (HARD.includes(key)) bare = true; return null; }) : null)), text = (key, v = null) => picture(key).then((b) => {
+    if (!b) return null; try { const o = JSON.parse(new TextDecoder().decode(b)); if (!o || (v !== null && o.v !== v)) throw new Error(`version ${o && o.v}`); return o; } catch (e) { console.warn(`${key} left out:`, e); if (HARD.includes(key)) bare = true; return null; } // damaged, or of a version this game does not know
   });
   const barriersP = text('barriers'), overheadP = text('overhead'), paintP = text('paint'), brushP = picture('brush'), powerP = text('power', 2), fencesP = text('fences', 1), signsP = text('signs', 1), lampsP = text('lamps', 1); // low walls and concrete barriers; wooden poles and wires; which lines are painted on it; bushes (render/brush.js); high-voltage lines (render/power.js); fences and gates (render/fence.js); stop signs and traffic lights (world/signs.js); street lamps (world/lamps.js)
   const [{ graph, meta, routes }, city, fine, walls, near, barriers, brush, overhead, edge, power, paint, fences, surface, humps, signs, sidewalks, driveways, lamps] = await Promise.all([streetsP, laid ? null : get(dir === 'game/data/' ? 'game/data/terrain_city.bin' : `${dir}terrain_city.bin`), fineP, wallsP, nearP, barriersP, brushP, overheadP, edgeP, powerP, paintP, fencesP, surfaceP, humpsP, signsP, sidewalksP, drivewaysP, lampsP]);
@@ -32,7 +34,7 @@ export async function loadWorld({ base = './', dataDir = 'game/data/', buildings
     const cityT = parseTerrain(city), patches = fine.map(parseTerrain), ground = patches.length > 1 ? patchwork(cityT, patches) : patches.length ? makeTerrain(patches[0], cityT.at) : cityT;
     terrain = near ? await withNear(ground, near) : ground; terrain.city = cityT;
   }
-  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, barriers, brush, overhead, edge, power, paint, fences, surface, humps, signs, sidewalks, driveways, lamps, worldId: meta.worldId, closed: !!meta.closed, routes, districts: meta.districts, stats: meta.stats };
+  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, barriers, brush, overhead, edge, power, paint, fences, surface, humps, signs, sidewalks, driveways, lamps, bare, worldId: meta.worldId, closed: !!meta.closed, routes, districts: meta.districts, stats: meta.stats };
 }
 
 /// Build the world queries. walls: parseWalls(), or { find, x0, z0 } for walls made near whoever rides (walls.js createNearWalls). wet is null or { data: Uint8Array [frame][column], frames, cols, stepMin } (day0.u8 layout, 255 = no data).
@@ -41,7 +43,7 @@ export function createWorld({ graph, terrain, walls = null, wet = null, barriers
   const ground = (x, z) => { const y = terrain ? terrain.at(x, z) : 0; return y === y ? y : 0; };
   const W = {}, hit = walls && walls.find ? createNearWalls(walls, terrain ? ground : null) : walls ? createWalls(terrain ? groundWalls(walls, ground) : walls, g.passages) : null;
 
-  const world = { graph, terrain, kerbs: true /* sidewalks beside the streets? A mountain road has none (app.js) */, barriers, solids: addBarriers(createSolids(), barriers) /* what stands along a road, for his hand; whoever draws rails and fences adds them */, brush, poles: overhead, lamps, paint, minute: 0, road, hasWalls: !!hit, real: true }; // real speeds (REAL in sim/body.js), for everyone; a saved ride sets what it was ridden with (core/game.js)
+  const world = { graph, terrain, kerbs: true /* sidewalks beside the streets? A mountain road has none (app.js) */, barriers, solids: addBarriers(createSolids(), barriers) /* what stands along a road, for his hand; whoever draws rails and fences adds them. What stops him: world.hard (hard.js) */, brush, poles: overhead, lamps, paint, minute: 0, road, hasWalls: !!hit, real: true }; // real speeds (REAL in sim/body.js), for everyone; a saved ride sets what it was ridden with (core/game.js)
 
   /// Wetness 0..100 of a street at distance s, at a minute from the start of the wetness file. Mixes neighbours in space and time. none: the answer where the file has no data.
   world.wetAt = (edge, s, minute, none = 0) => {

@@ -1,4 +1,4 @@
-/* What stands beside a road and is long: rock walls, concrete barriers, guard rails, fences, as lines somebody can ask about. Only for the eye (skater/graze.js: his hand glides along them); nothing rides into them here.
+/* What stands beside a road and is long: rock walls, concrete barriers, guard rails, fences, as lines somebody can ask about. Only for the eye (skater/graze.js: his hand glides along them); what stops a rider is in hard.js.
    Whoever makes such a thing says where it is, as it is drawn:
      world.solids.add(key, pts, high)   pts: [[x, z, y], ...] along the face toward the road, y the ground's true height; high: how far its top is drawn above that, m. The same key again replaces it
      world.solids.near(x, z, y, out)    the closest line of the level he is on: out.gap (m), out.x, out.z the place on it, out.y, out.high. gap is Infinity with none within REACH
@@ -29,3 +29,13 @@ export function createSolids() {
 /// The walls and barriers of a level (barriers.json). A white barrier leans away from the road: its top stands this far behind its foot, m (render/barriers.js PROFILE).
 const BACK = { krail: 0.23 };
 export function addBarriers(solids, list) { (list || []).forEach((b, i) => { const w = BACK[b.kind] || 0; solids.add(`barrier${i}`, b.pts.map(([x, z, y], k) => [x + b.out[k][0] * w, z + b.out[k][1] * w, y]), b.h); }); return solids; }
+
+/// Is there a barrier within `r` metres of a place? For leaving out the steel rail there.
+export function nearBarrier(list, r = 3.5) {
+  const cells = new Map(), key = (i, j) => i * 65536 + j, C = 8;
+  for (const b of list) for (const [x, z] of b.pts) { const k = key(Math.floor(x / C), Math.floor(z / C)); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(x, z); }
+  return (x, z) => { const i = Math.floor(x / C), j = Math.floor(z / C); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const c = cells.get(key(a, b)); if (c) for (let q = 0; q < c.length; q += 2) if ((c[q] - x) * (c[q] - x) + (c[q + 1] - z) * (c[q + 1] - z) < r * r) return true; } return false; };
+}
+
+/// How thick a barrier is at its foot, by kind, m. The survey sees a top about 0.2 m too wide.
+export const WIDTH = { stone: 0.42, krail: 0.61, parapet: 0.32 };

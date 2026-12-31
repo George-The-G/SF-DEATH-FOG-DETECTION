@@ -41,7 +41,7 @@ for (const id of laid) test(`${id}: its surfaces lie on its own streets, in orde
 });
 test('a level without the file is untouched, one with it is another world for everyone online, and a wrong file is refused', async () => {
   const w = road(0), was = w.surface; assert.equal(createPave(w, null), ''); assert.equal(w.surface, was); assert.equal(w.pave, null);
-  const F = { createWorld: W.createWorld }, d = await load('cowtown-024520'), e = { ...d, surface: null }; readyLevel(F, d); readyLevel(F, e); assert.match(d.worldId, /-pave[0-9a-f]+$/); assert.ok(d.worldId.startsWith(e.worldId) && !/pave/.test(e.worldId));
+  const F = { createWorld: W.createWorld }, d = await load('cowtown-024520'), e = { ...d, surface: null }; readyLevel(F, d); readyLevel(F, e); assert.match(d.worldId, /-pave[0-9a-f]+-hard1$/); assert.ok(d.worldId.startsWith(e.worldId.replace(/-hard1$/, '')) && !/pave/.test(e.worldId));
   assert.throws(() => createPave(road(0), { v: 2, streets: {} }), /version/); assert.throws(() => createPave(road(0), { v: 1, streets: { 0: [[0, 5, 'mud']] } }), /mud/); assert.throws(() => createPave(road(0), { v: 1, streets: { 0: [[5, 5, 'bad']] } }), /surface.json/);
 });
 test('bumps are small, their slope is that of their height, and one surface runs into the next without a step', () => {
