@@ -383,6 +383,7 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-ward-row .df-wheels small:last-child { text-align: right; }
 .df-ward-picks { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; }
 .df-ward-picks button { min-height: var(--ui-tap); padding: 0 14px; border-radius: var(--ui-round); box-shadow: var(--ui-ring); font-weight: 600; }
+.df-ward-picks button:disabled { opacity: 0.4; }
 .df-ward-picks button[aria-pressed="true"] { background: var(--ui-ink); color: rgb(var(--ui-deep)); box-shadow: none; }
 .df-ward-colours { display: flex; flex-wrap: wrap; margin: 0 -6px; }
 .df-ward-colours button { position: relative; width: 48px; height: 48px; padding: 0; }

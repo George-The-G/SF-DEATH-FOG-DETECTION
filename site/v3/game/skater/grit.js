@@ -15,8 +15,8 @@ export const lumpAt = (i, k) => (dice(i, k, 0) > L.many ? null : { x: (i + dice(
 
 /** How stiff urethane of this hardness (Shore A) is, Pa: Gent's rule, held in where it runs away. */
 export const young = (duro) => { const s = Math.min(95, Math.max(60, duro)); return 98100 * (56 + 7.62336 * s) / (0.137505 * (254 - 2.54 * s)); };
-/** How far (m) a load N presses a wheel into something that touches `long` m of its width: a line of contact, about N / (pi/4 E* long). deep: how deep the urethane is, times the usual. */
-export const sinks = (duro, N, long, deep = 1) => pow(deep, 1 / 3) * N / (0.785 * young(duro) / 0.75 * Math.max(0.008, long));
+/** How far (m) a load N presses a wheel into something that touches `long` m of its width: a line of contact, about N / (pi/4 E* long). down: how much this wheel gives, times the usual (hardware.js). */
+export const sinks = (duro, N, long, down = 1) => down * N / (0.785 * young(duro) / 0.75 * Math.max(0.008, long));
 
 /** Travelled from u to v past the middle of a lump `h` high and flat for t each way, a wheel of radius R stands this much times metres higher in all. It climbs where its round side meets the edge, so a bigger wheel begins sooner and climbs gentler. */
 function under(h, t, R, u, v) {
@@ -26,7 +26,7 @@ function under(h, t, R, u, v) {
   return u >= 0 ? side(u, v) : v <= 0 ? side(-v, -u) : side(0, -u) + side(0, v);
 }
 
-/** How much higher (m) than the street's own height a wheel stands, on average, while it goes `go` m from (x, z) along (dx, dz). wheel: { radius, patch, duroA, deep }; N: what it carries. */
+/** How much higher (m) than the street's own height a wheel stands, on average, while it goes `go` m from (x, z) along (dx, dz). wheel: { radius, patch, duroA, down }; N: what it carries. */
 export function gritUnder(x, z, dx, dz, go, wheel, N) {
   const mx = x + dx * go / 2, mz = z + dz * go / 2; let y = 0; for (const [a, b, h, p] of W) y += h * sin(a * mx + b * mz + p);
   const R = wheel.radius, half = wheel.patch / 2, reach = L.flat + L.wide + half + 0.03, ex = x + dx * go, ez = z + dz * go, c = L.cell;
@@ -34,7 +34,7 @@ export function gritUnder(x, z, dx, dz, go, wheel, N) {
   for (let i = Math.floor((Math.min(x, ex) - reach) / c); i <= i1; i++) for (let k = Math.floor((Math.min(z, ez) - reach) / c); k <= k1; k++) {
     if (dice(i, k, 0) > L.many) continue;
     const px = (i + dice(i, k, 1)) * c - x, pz = (k + dice(i, k, 2)) * c - z, side = Math.abs(pz * dx - px * dz), wide = L.wide * (0.3 + 0.7 * dice(i, k, 3)), on = Math.min(2 * half, 2 * wide, half + wide - side); if (on <= 0) continue;
-    const h = L.low + (L.high - L.low) * dice(i, k, 4) - sinks(wheel.duroA, N, on, wheel.deep); if (h <= 0) continue;
+    const h = L.low + (L.high - L.low) * dice(i, k, 4) - sinks(wheel.duroA, N, on, wheel.down); if (h <= 0) continue;
     const at = px * dx + pz * dz; area += under(h, L.flat * dice(i, k, 5), R, -at, go - at);
   }
   return y + area / Math.max(go, 1e-6);
@@ -42,5 +42,5 @@ export function gritUnder(x, z, dx, dz, go, wheel, N) {
 
 /** What such a road takes from this wheel, times what it takes from the usual one (72 mm, 78A, 52 mm wide, 225 N): every lump throws the wheel up as steeply as its round side meets it, about m v^2 h / R, and soft urethane swallows part of h. */
 const USUAL = { radius: 0.036, patch: 0.052, duroA: 78 };
-const thrown = (w, N) => { let sum = 0; for (let i = 0; i < 8; i++) for (let k = 0; k < 4; k++) sum += Math.max(0, L.low + (L.high - L.low) * (i + 0.5) / 8 - sinks(w.duroA, N, Math.min(w.patch, 2 * L.wide * (0.3 + 0.7 * (k + 0.5) / 4)), w.deep)); return sum / w.radius; };
+const thrown = (w, N) => { let sum = 0; for (let i = 0; i < 8; i++) for (let k = 0; k < 4; k++) sum += Math.max(0, L.low + (L.high - L.low) * (i + 0.5) / 8 - sinks(w.duroA, N, Math.min(w.patch, 2 * L.wide * (0.3 + 0.7 * (k + 0.5) / 4)), w.down)); return sum / w.radius; };
 export const costOf = (wheel, N = 225) => thrown(wheel, N) / thrown(USUAL, 225);

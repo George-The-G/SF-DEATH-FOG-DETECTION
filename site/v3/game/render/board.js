@@ -10,7 +10,7 @@ import { sectionOf, cutOf, profileOf } from '../skater/wheel_wear.js';
 import { sandedMap, sandedUv, TILE } from './sanded.js';
 import { STRIP_KEYS, flatsIn, EIGHTH, beyond, facts, flatTo, footIn, lineOf, plateOf, weightsOf } from '../skater/workshop.js';
 
-const MM = 0.001, BOLTS = [0, 54], GRIP = 0x20242c, STEEL = 0xb9c0c9, DARK = 0x15181e, CORE = 0x2b3038;
+const MM = 0.001, BOLTS = [0, 54], GRIP = 0x20242c, STEEL = 0xb9c0c9, DARK = 0x15181e, CORE = 0x2b3038, SPOKE = 0x4a525e;
 /* a ring of rubber: how wide it is at the end by the hanger, in the middle and at the washer */
 const RUBBER = { cone: [1, 0.82, 0.62], barrel: [1, 1, 1], fatcone: [1, 1, 0.8], chubby: [1, 1.08, 1], eliminator: [1, 1, 0.8] };
 
@@ -51,6 +51,15 @@ export function createBoard(THREE) {
 
   /* the middle of a weight, in mm of the deck's own frame */
   const hung = (w) => { const { b, inner, far, line } = whole, x = inner - w.behind * 25.4; return { x, y: kicked(b.shape, far, x) + line.at(x) - 5.5 - w.below }; };
+
+  /* a wheel's core: the ring the urethane is bonded to with its valley or grooves, the hub round the bearings, and what stands between them. bare: how far out the ring is at its inner and outer end; clad: is there urethane left on it */
+  const FACE = { valley: [[-0.75, 0], [-0.35, 3], [0.35, 3], [0.75, 0]], grooves: [[-0.75, 0], [-0.55, 2], [-0.4, 0], [-0.2, 0], [0, 2], [0.2, 0], [0.4, 0], [0.55, 2], [0.75, 0]] }; // as solved: FORMS in tools/gear-lab/core_shapes.mjs
+  function coreOf(to, w, bare, core, wide, at, z, clad, m, m2, { turned, add }) {
+    const h = wide / 2, line = [[-1, 0], ...((clad && FACE[w.face]) || []), [1, 0]], hub = 14, thick = core < 19 ? 0 : 3, tube = (l) => turned(to, [...l, l[0]], at(0), [0, 0, z], m, 48);
+    const out = line.map(([u, deep]) => [bare[0] + (bare[1] - bare[0]) * (u + 1) / 2 - deep, u * h]); tube([[thick ? core - thick : 11.2, -h], ...out, [thick ? core - thick : 11.2, h]].concat(thick ? line.slice(1, -1).reverse().map(([u, deep]) => [core - thick - deep, u * h]) : [])); if (!thick) return;
+    tube([[11.2, -h], [hub, -h], [hub, h], [11.2, h]]); const n = w.disc === 'spokes3' ? 3 : w.disc === 'spokes5' ? 5 : 8, open = w.disc !== 'closed', far = core - thick - 1.2, long = far - hub + 1; if (!open) tube([[hub - 0.5, -4], [far, -4], [far, 4], [hub - 0.5, 4]]);
+    for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n, r = hub - 0.5 + long / 2, o = add(to, new T.BoxGeometry(long * MM, (open ? 9 : 3) * MM, (open ? Math.min(14, wide - 6) : wide - 6) * MM), m2), p = at(0); o.position.set((p[0] + r * Math.cos(a)) * MM, (p[1] + r * Math.sin(a)) * MM, p[2] * MM); o.rotation.z = a; }
+  }
 
   function make(b, c) {
     drop(); const { hw } = facts(b), kept = (k, how) => { if (!paints.has(k)) paints.set(k, how()); return paints.get(k); }, mat = (hex, shine = 12) => kept(`${hex} ${shine}`, () => new T.MeshPhongMaterial({ color: hex, shininess: shine, specular: shine > 20 ? 0x777777 : 0x1c1c1c, emissive: hex, emissiveIntensity: 0.3 }));
@@ -120,7 +129,7 @@ export function createBoard(THREE) {
       const eye = new T.Path(); eye.absarc(0, 0, 15.4, 0, 2 * Math.PI, true); yoke.holes.push(eye); if (top - 5 > -16) { yoke.holes.length = 0; }
       const web = slab(inner, yoke, Math.max(8, t.gap + 1), 1.4, metal), u = new T.Vector3(dir * k, s, 0), n1 = new T.Vector3(...kp); web.position.set(mid[0] * MM, mid[1] * MM, 0); web.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(u, n1), u, n1));
       rod(inner, P(...at.to(17, 0)), nose(1), 9, r1, metal); rod(inner, nose(0), nose(t.cupDepth - 1), r1, r1 * 0.8, metal);
-      const w = b.wheels, R = w.dia / 2, wide = Math.max(w.width, w.patch), cut = sectionOf(w), zc = geo[e].zc, core = Math.min(w.coreDia / 2, R - 8), coreW = Math.min(w.coreW, wide - 2), set1 = setOf(w), end = half + coreW; /* the axle is as long wherever the core sits in the wheel */ rod(inner, [A[0], A[1], -end - 5], [A[0], A[1], end + 5], 4, 4, steel);
+      const w = b.wheels, R = w.dia / 2, wide = Math.max(w.width, w.patch), cut = sectionOf(w), zc = geo[e].zc, core = Math.min(w.coreDia / 2, R - 5), coreW = Math.min(w.coreW, wide - 2), set1 = setOf(w), end = half + coreW; /* the axle is as long wherever the core sits in the wheel */ rod(inner, [A[0], A[1], -end - 5], [A[0], A[1], end + 5], 4, 4, steel);
       tag = { part: 'wheels', end: e }; for (const z of [-1, 1]) {
         const see = (m, part = '') => { const c = kept(`${e}${z} ${m.uuid}`, () => m.clone()); (veil[`${e}${z}${part}`] ||= []).push(c); return c; };
         const o = [A[0], A[1], z * zc], hubs = z * set1, worn = b.worn[(e === 'rear' ? 2 : 0) + (z > 0 ? 1 : 0)], gone = [Math.min(worn.in, 32) * MM, Math.min(worn.out, 32) * MM, STRIP_KEYS.map((k) => worn[k] * MM)], bar = cutOf(cut, ...gone), P = profileOf(cut, ...gone), rc = cut.rc / MM, bare = [bar.road[0][0], bar.road.at(-1)[0]].map((r) => Math.min(core + 0.3, r > rc + 0.05 ? r - 0.25 : r + 0.05)), low = P.radius / MM, flats = flatsIn(worn); // bar: what the rides have left of it. bare: how far out the core is seen at its inner and outer end, just under the urethane until that is gone
@@ -128,8 +137,7 @@ export function createBoard(THREE) {
         if (P.core < 0.98) {
           const sides = flats.length ? 120 : 48, parts = worn.grit > 0.02 ? [[bar.inner], [bar.road, 1], [bar.outer]].filter(([l]) => l.length) : [[[...bar.inner, ...bar.road, ...bar.outer]]]; // what the road touches is a surface of its own: the walls keep the smooth skin of the mold
           for (const [line, road] of parts) { const wheel = turned(inner, line, o, [0, 0, z], see(road ? sanded(c.wheels, worn.grit) : mat(c.wheels, 30)), sides); for (const [f, place] of flats) burn(wheel.geometry, low - f, -z + place * Math.PI / 180); /* turned up and to the front, where it is seen */ if (road) sandedUv(wheel.geometry, line, sides, TILE(worn.grit)); }
-        } const cz = z * zc + hubs, at1 = (n) => [A[0], A[1], cz + z * n]; turned(inner, [[core * 0.74, -coreW / 2], [bare[0], -coreW / 2], [bare[1], coreW / 2], [core * 0.74, coreW / 2]], at1(0), [0, 0, z], see(mat(CORE), 'c'), 28);
-        rod(inner, at1(-coreW / 2 + 2), at1(coreW / 2 - 2), core * 0.76, core * 0.76, see(steel, 'c'), 24); rod(inner, at1(coreW / 2 - 2), at1(coreW / 2 + 4), 6.5, 6.5, steel, 6);
+        } const cz = z * zc + hubs, at1 = (n) => [A[0], A[1], cz + z * n]; coreOf(inner, w, bare, core, coreW, at1, z, P.core < 0.98, see(mat(CORE), 'c'), see(mat(SPOKE), 'c'), { turned, add }); rod(inner, at1(-coreW / 2 + 2), at1(coreW / 2 - 2), 11.2, 11.2, see(steel, 'c'), 24); /* the bearings */ rod(inner, at1(coreW / 2 - 2), at1(coreW / 2 + 4), 6.5, 6.5, steel, 6);
       }
       under(group, e, b.flush - 5.7 - pad);
     }
@@ -180,8 +188,8 @@ export function createBoard(THREE) {
       case 'wheel': return one(P(axle[0], axle[1] - R, zc + b.wheels.patch / 2 + 6), P(axle[0], axle[1] + R, zc + b.wheels.patch / 2 + 6));
       case 'lipR': case 'lip': return one(P(axle[0], axle[1] + R + 4, zc + wide / 2 - Math.max(1, w.lipR)), P(axle[0], axle[1] + R + 4, zc + wide / 2)); // the edge alone
       case 'wheelW': return one(P(axle[0], axle[1] + R + 4, zc - wide / 2), P(axle[0], axle[1] + R + 4, zc + wide / 2));
-      case 'core': case 'coreW': { const cw = Math.min(w.coreW, wide - 2), m = zc + setOf(w), q = (z) => P(axle[0], axle[1] - Math.min(w.coreDia / 2, R - 8) - 3, z); return { ...one(q(m - cw / 2), q(m + cw / 2)), dashes: [[P(axle[0], axle[1] - R - 3, zc - wide / 2), P(axle[0], axle[1] - R - 3, zc + wide / 2)]] }; }
-      case 'coreDia': { const c = Math.min(w.coreDia / 2, R - 8), z = zc + wide / 2 + 4; return one(P(axle[0], axle[1] - c, z), P(axle[0], axle[1] + c, z)); }
+      case 'core': case 'coreW': case 'face': case 'disc': { const cw = Math.min(w.coreW, wide - 2), m = zc + setOf(w), q = (z) => P(axle[0], axle[1] - Math.min(w.coreDia / 2, R - 5) - 3, z); return { ...one(q(m - cw / 2), q(m + cw / 2)), dashes: [[P(axle[0], axle[1] - R - 3, zc - wide / 2), P(axle[0], axle[1] - R - 3, zc + wide / 2)]] }; }
+      case 'coreDia': { const c = Math.min(w.coreDia / 2, R - 5), z = zc + wide / 2 + 4; return one(P(axle[0], axle[1] - c, z), P(axle[0], axle[1] + c, z)); }
       case 'patch': return one(P(axle[0], axle[1] + R + 4, zc - b.wheels.patch / 2), P(axle[0], axle[1] + R + 4, zc + b.wheels.patch / 2));
       default: return null;
     }
