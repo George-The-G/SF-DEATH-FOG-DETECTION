@@ -175,7 +175,7 @@ export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRam
     }
   }
 
-  let u8 = null, nF = 1, stride = S, road = null, vis = true, look = 1, lineLook = 1;
+  let u8 = null, nF = 1, stride = S, road = null, vis = true, look = 1, lineLook = 1, inK = 1;
   const show = () => { group.visible = vis && (look > 0.001 || lineLook > 0.001); if (lines) lines.visible = lineLook > 0.01; };
   const api = {
     mesh: group, samples, uniforms, weather, lines, stats: { vertices: A.pos.length / 3, triangles: A.blocks.reduce((n, b) => n + b.length / 3, 0), pieces: A.blocks.length },
@@ -205,7 +205,9 @@ export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRam
     /// A tile of game/render/roads.js is built (true) or gone (false).
     setTile(t, built) { const v = built ? 255 : 0; if (tileState[t] !== v) { tileState[t] = v; tiles.needsUpdate = true; } },
     /// How much of the map's look is left, 1 from above to 0 on the street: of the streets and of the lines of the runs.
-    setLook(streets, line) { uniforms.uLook.value = Math.min(1, streets * 4); uniforms.uLines.value = line; look = streets; lineLook = line; show(); },
+    /// 0..1: how far they have come up, while the page builds itself (city/rise.js).
+    setIn(k) { inK = k; uniforms.uLook.value = Math.min(1, look * 4) * inK; },
+    setLook(streets, line) { uniforms.uLook.value = Math.min(1, streets * 4) * inK; uniforms.uLines.value = line; look = streets; lineLook = line; show(); },
     setVisible(v) { vis = v; show(); },
     /// The same surface for skate.js, in stretched metres.
     get worldRoad() {

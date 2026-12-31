@@ -9,6 +9,7 @@ import { createStreets } from './city/streets.js';
 import { loadStreets } from './game/world/roads.js';
 import { createFlyover, FLY, smooth } from './city/flyover.js';
 import { onOutward, reachOf } from './city/outward.js';
+import { createRise } from './city/rise.js';
 import { watchRest } from './city/rest.js';
 import { spared } from './held.js';
 import { takeLink, keepCrew, readCrew } from './game/net/invite.js';
@@ -41,6 +42,8 @@ window.__featOn = featOn;
 const shipped = (slug) => !FEAT_TOKENS.includes('-' + slug);
 const MENUS = shipped('menus'); // shorter menus, on the map (menus.js) and while skating (game/ui/menu.js); ?feat=-menus keeps the old ones.
 const ONETRIP = shipped('onetrip') && shipped('overworld') && shipped('drop') && !spared(); // between San Francisco and the Overworld without a new page (overworld_drop.js, overworld_lift.js)
+/* San Francisco builds itself up in view: the cover goes as soon as ground and houses stand, then streets, sky and fog come up (city/rise.js) */
+const RISE = featOn('rise', true) && UI2 && !BENCH;
 const REACH = ONETRIP && UI2 ? () => reachOf(innerWidth / innerHeight) : null; // how far out this map goes before the Overworld takes over (city/outward.js)
 const OVERWORLD = shipped('overworld'); // the Overworld (overworld.html), this map zoomed out until the roads elsewhere show: a button on the right, or zooming out past the end; ?feat=-overworld leaves it out
 const NEWPB = BETA || QP.get('classic') !== '1'; // new playback for everyone: real time by default, chevron speed button, buses on the simulation clock; ?classic=1 brings back the old 1x/4x/16x control
@@ -191,7 +194,7 @@ function figureSwitch(F) {
 }
 if ((FOGV && QP.get('sky') !== '0') || (BETA && QP.get('hud') === '1')) { // live sky (it also lights the fog); ?sky=0 turns it off
   import('./sky.js').then((m) => m.createSky({ THREE, scene, camera, renderer, starsUrl: 'stars.bin', night: shipped('nightsky'), sky: QP.get('sky') !== '0', hud: BETA && QP.get('hud') === '1' }))
-    .then((s) => { SKY = s; if (s.figures) figureSwitch(s.figures); if (FOGV) s.setExtra(() => fog.info()); if (night) skyTime(curF); }).catch((e) => console.warn('sky unavailable', e));
+    .then((s) => { SKY = s; if (s.figures) figureSwitch(s.figures); if (FOGV) s.setExtra(() => fog.info()); return BEGUN; }).then(() => { if (night) skyTime(curF); else if (LIVE) { SKY.setTime(Date.now()); invalidate(3); } }).catch((e) => console.warn('sky unavailable', e)); // the live sky is now's, also before the weather is in
 }
 /* Live buses (buses.js): the two skate shuttles, bus-stop shelters with pinned arrival popups. Two ways in:
    - beta preview: ?beta=1&buses=1 (works with no feed: simulated MOCK buses, labelled)
@@ -205,10 +208,14 @@ let BUSES = null;
   if (!on && QP.get('buses') !== '0') { try { on = !!(await getJSON('data/bus_config.json')).api; } catch (e) { on = false; if (dbgEl) dbgEl.textContent = 'buses: cannot read data/bus_config.json (' + e.message + ')'; } }
   if (!on) { if (dbgEl && !/cannot/.test(dbgEl.textContent)) dbgEl.textContent = 'buses: OFF (no feed address in bus_config.json, or ?buses=0)'; return; }
   if (dbgEl) dbgEl.textContent = 'buses: loading buses.js';
+  if (RISE) await STANDS; // their timetable is 2 MB, the city goes first
   return import('./buses.js').then((m) => m.createBuses({ THREE, scene, camera, controls, canvas, EX, getJSON, ground: (x, z) => (terrainH ? terrainH.at(x, z) : null), getTerrain: () => terrainH, getCol: () => buildingsMesh && buildingsMesh.userData.col, getG: () => G, getRoad: () => rib && rib.worldRoad, getDist: () => camera.position.distanceTo(controls.target), QP, toast, replay: NEWPB }))
     .then((b) => { BUSES = b; if (dbgEl) { const show = () => { dbgEl.textContent = 'buses: loaded\n' + JSON.stringify(b.debug(), null, 1).replace(/[{}\\"]/g, ''); }; show(); setInterval(show, 1500); } });
 })().catch((e) => { console.warn('buses unavailable', e); const d = document.getElementById('busdbg'); if (d) d.textContent = 'buses: FAILED ' + (e && e.message); });
 /* The city view (city/join.js): the game's look and detail on this map, the running city over it, and joining it at street level. Made on every visit once the first picture is up; ?street=0 leaves it out. */
+let drawnUp; const STANDS = new Promise((r) => { drawnUp = r; }); // the ground and the houses are there
+let begin; const BEGUN = new Promise((r) => { begin = r; }); // everything in this file is defined
+const UP = createRise({ on: RISE, fog: (k) => { if (fog.setMix) fog.setMix(k); }, draw: () => invalidate(2), uncover: () => { if (!overlay.classList.contains('err')) overlay.classList.add('hide'); } });
 let led = null, asleep = false; // led: the Overworld holds this page; asleep: ready under the map, nobody looks yet. Defined early: timers and the wheel ask for it while the page still loads
 let CL = null, clBusy = null, wetRib = null, marks = true; // wetRib: street wetness of a past night, as loaded (the live one is in LV)
 function cityHost() {
@@ -248,7 +255,7 @@ function cityHost() {
     ground: () => GROUND, laser: () => DRAWN, dress: (boxes, polys) => { DRESS = [boxes, polys]; if (buildingsMesh) buildingsMesh.userData.dress(boxes, polys); invalidate(4); },
     get streets() { return rib; },
     nearAir: FOGV && CLOUD.near || 'haze', // near the street: clouds overhead or the haze that stands in for them, and whether the weather's own haze is drawn (clouds/registry.js)
-    fogMix: (k) => { if (fog.setMix) fog.setMix(k); }, fogStreet: (k) => { if (fog.setStreet) fog.setStreet(k); }, fogAir: (k, glow) => { if (fog.setAir) fog.setAir(k, glow); }, airNow: () => fog.air || 1, touch: isTouch, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
+    fogMix: (k) => { UP.mix(k); }, fogStreet: (k) => { if (fog.setStreet) fog.setStreet(k); }, fogAir: (k, glow) => { if (fog.setAir) fog.setAir(k, glow); }, airNow: () => fog.air || 1, touch: isTouch, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
     trail: () => ({ ...TRAIL.report(), ride: TRAIL.ride }),
     take: () => { flight = null; controls.enabled = false; if (BUSES) BUSES.hide(); }, // the city view moves the camera
     give: (target) => { controls.target.copy(target); controls.enabled = true; camera.near = 8; resize(); applyTime(true); invalidate(4); },
@@ -343,28 +350,40 @@ let DRAWN = null, DRESS = null, terrainMesh = null, buildingsMesh = null, GROUND
 let LAND = null; // Map(path -> buffer) of the streets and the ground measured by laser (city/laser.js), or null
 const streetFiles = () => ({ base: './', read: LAND ? readFrom(LAND, getBuf) : getBuf });
 
+/* what the map draws of the ground; laid a second time once the finer ground beside the streets is in */
+function layGround(ground, graph) {
+  const { geometry: g, step, ni, nj } = groundGeometry(THREE, ground, EX, graph);
+  const p = g.attributes.position, col = new Float32Array(p.count * 3), lo = new THREE.Color(.045, .085, .08), hi = new THREE.Color(.114, .178, .125), c = new THREE.Color();
+  for (let k = 0; k < p.count; k++) { const y = p.getY(k) / EX; c.copy(lo).lerp(hi, clamp(y / 260, 0, 1)); if (y < 0.6) c.set('#10263f'); col.set([c.r, c.g, c.b], k * 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  terrainH = heightGrid(g, step, ni, nj);
+  terrainH = heightGrid(g, step, ni, nj);
+  if (terrainMesh) { terrainMesh.geometry.dispose(); terrainMesh.geometry = g; invalidate(3); return; }
+  terrainMesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); terrainMesh.name = 'terrain-map'; scene.add(terrainMesh);
+}
+let EARLY_GROUND = null, running = false; const run = () => { if (!running) { running = true; requestAnimationFrame(frame); } };
+/* the ground alone is enough for a first picture: it comes 4 MB earlier than the finer one. Not in a frame under the Overworld, where nobody sees it */
+async function firstGround(files) { try { const ground = await loadGround(readFrom(files, getBuf)); if (GROUND) return; layGround(ground, null); run(); if (!covered) await UP.show(); } catch (e) { console.warn('no early ground', e); } }
+
 async function loadMeshes() {
   let drawn; DRAWN = new Promise((r) => { drawn = r; }); // the laser city once it stands in the picture, or null: the streets get its walls only then
   const LASER = BUILT.laser ? withTimeout(import('./city/laser.js').then((m) => m.loadLaser(getBuf, BUILT.name)), 60000, 'laser city').catch((e) => { console.warn('laser city left out:', e); return null; }) : null; // the city measured by laser; without it, the old one
-  LAND = BUILT.laser ? withTimeout(import('./city/laser.js').then((m) => m.loadLaserGround(getBuf, BUILT.name)), 25000, 'laser ground').catch((e) => { console.warn('laser ground left out:', e); return null; }) : null; // and its streets and ground, else today's
+  LAND = BUILT.laser ? withTimeout(import('./city/laser.js').then((m) => m.loadLaserGround(getBuf, BUILT.name, { first: RISE && !HOST ? (files) => { EARLY_GROUND = firstGround(files); } : null })), 25000, 'laser ground').catch((e) => { console.warn('laser ground left out:', e); return null; }) : null; // and its streets and ground, else today's
   const bld = Promise.resolve(LASER).then((l) => (l ? null : withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'))); bld.catch(() => {});
+  let laid; const ground = new Promise((r) => { laid = r; }), up = RISE ? houses() : null; // building in view, the houses don't wait for the finer ground
   try {
     const roads = withTimeout(loadStreets(streetFiles()), 60000, 'streets').catch(() => null); // the ground is laid under the streets
     GROUND = await withTimeout(LAND ? LAND.then((own) => loadGround(streetFiles().read, own && own.get('near'))) : loadGround(streetFiles().read), 60000, 'terrain'); { const own = await LAND; GROUND.measured = !!own; GROUND.plain = !!own?.plain; GROUND.fine = own?.fine || ''; if (own) { own.delete('near'); own.done?.(GROUND.terrain); } } const under = await roads; // plain: without its finer ground, so another world to ride in (city/made.js)
-    const { geometry: g, step, ni, nj } = groundGeometry(THREE, GROUND, EX, under && under.graph);
-    const p = g.attributes.position, col = new Float32Array(p.count * 3), lo = new THREE.Color(.045, .085, .08), hi = new THREE.Color(.114, .178, .125), c = new THREE.Color();
-    for (let k = 0; k < p.count; k++) { const y = p.getY(k) / EX; c.copy(lo).lerp(hi, clamp(y / 260, 0, 1)); if (y < 0.6) c.set('#10263f'); col.set([c.r, c.g, c.b], k * 3); }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    terrainH = heightGrid(g, step, ni, nj);
-    terrainMesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); terrainMesh.name = 'terrain-map'; scene.add(terrainMesh);
+    layGround(GROUND, under && under.graph);
   } catch (e) { console.warn(e); toast('Terrain failed to load'); }
-  try {
-    let file = await bld, laser = await LASER;
+  laid(); await (up || houses());
+  async function houses() { try {
+    let file = await bld, laser = await LASER; if (RISE) await (laser && EARLY_GROUND || ground);
     if (laser) try { buildingsMesh = laser.build({ THREE, far: PERFON, farTint: FAR_TINT, old: QP.get('corners') === 'old' }); } catch (e) { console.warn('laser city left out:', e); laser = null; file = await withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); }
-    drawn(laser); if (!laser) buildingsMesh = buildBuildings(file, GROUND && footings(GROUND));
-    buildingsMesh.scale.y = EX; scene.add(buildingsMesh);
+    if (!laser) await ground; drawn(laser); if (!laser) buildingsMesh = buildBuildings(file, GROUND && footings(GROUND));
+    buildingsMesh.scale.y = EX; scene.add(buildingsMesh); if (UP.open) UP.houses((k) => { buildingsMesh.scale.y = EX * Math.max(k, .001); });
     const bt = $('bldtoggle'); if (bt) buildingsMesh.visible = bt.checked;
-  } catch (e) { console.warn(e); toast('Buildings failed to load'); } finally { drawn(null); }
+  } catch (e) { console.warn(e); toast('Buildings failed to load'); } finally { drawn(null); } }
 }
 
 /* ------------------------------------------------------------------ buildings (data/buildings.bin, see microclimate/meshes.py)
@@ -860,11 +879,11 @@ async function loadIndex() {
    G is the renderer-neutral sample table used by picking, route binning and the fly readout. */
 let rib = null, useRib = false, wetDirty = true, curF = 0;
 let G = { n: 0, x: null, y: null, z: null, mask: null, cls: null, st: null, side: null, names: [] };
-async function ensureStreets() { // every street of the city, once: the graph the skater rides on (city/streets.js)
-  if (rib) return;
+let ribs = null; const ensureStreets = () => (ribs ||= layStreets().catch((e) => { ribs = null; throw e; }));
+async function layStreets() { // every street of the city, once: the graph the skater rides on (city/streets.js)
   const { graph, routes } = await withTimeout(loadStreets(streetFiles()), 60000, 'streets');
-  rib = createStreets({ THREE, scene, camera, graph, routes, EX, glslRamp });
-  rib.setRouteColors(ROUTES.map((R) => R.def.color)); showStreets(); showStreetWeather(wetPref()); if (selRoute >= 0) setRouteHighlight(selRoute);
+  rib = createStreets({ THREE, scene, camera, graph, routes, EX, glslRamp }); if (UP.on) { rib.setIn(0); rib.setVisible(true); UP.streets((k) => rib.setIn(k)); }
+  rib.setRouteColors(ROUTES.map((R) => R.def.color)); showStreets(); showStreetWeather(wetPref()); if (UP.open) rib.setPlain(true); if (selRoute >= 0) setRouteHighlight(selRoute); // plain until their weather is in and set to the hour
 }
 /* "Street weather" in Layers: off = plain grey roads, no weather colours and no legend for them. Kept for the next visit. */
 const wetPref = (v) => { try { if (v !== undefined) localStorage.setItem('df-street-weather', v ? '1' : '0'); return localStorage.getItem('df-street-weather') !== '0'; } catch { return v ?? true; } };
@@ -891,7 +910,7 @@ function setMode(r) {
 function ensureWet() { if (useRib && wetDirty) { rib.fillWet(wetNow, curF); wetDirty = false; } }
 
 async function selectNight(i) {
-  const n = index.nights[i]; setStatus(`Loading ${nightLabel(n)}…`); overlay.classList.remove('hide');
+  const n = index.nights[i]; setStatus(`Loading ${nightLabel(n)}…`); if (RISE) $('clock-sub').textContent = 'Loading…'; else overlay.classList.remove('hide');
   const flag = new URLSearchParams(location.search).get('ribbons');
   let useR = flag !== '0' && !!(n.streets_r && n.ribbons);
   if (flag === '1' && !useR) toast('No ribbon data for this night: using the old street quads');
@@ -923,8 +942,8 @@ async function selectNight(i) {
   const ok = n.fog && fogGrid ? await fog.build(base + n.fog, fogGrid) : false;
   $('fogtoggle').disabled = !ok; $('fogdens').disabled = !ok; if (!ok) $('fogtoggle').checked = false;
   fog.setVisible($('fogtoggle').checked);
-  tNow = clamp(tNow, 0, n.n_frames - 1); applyTime(true);
-  overlay.classList.add('hide'); $('status').textContent = ''; // hidden overlay must not keep a stale 'Loading' text
+  tNow = clamp(tNow, 0, n.n_frames - 1); applyTime(true); if (ok) UP.fog();
+  if (RISE && rib) rib.setPlain(!wetPref()); UP.done(); overlay.classList.add('hide'); $('status').textContent = ''; // hidden overlay must not keep a stale 'Loading' text
 }
 
 const nightLabel = (n) => n.label.replace(/^(\w{3}),? (\d{1,2}) (\w{3})/, '$1 $3 $2'); // 'Thu 1 Oct, fog night' -> 'Thu Oct 1, fog night'
@@ -1418,8 +1437,8 @@ async function bootLive() {
   await initBeta(); buildPerfUI(); await tidyMenus();
   applyRange();
   if (NEWPB && !BENCH) { LV.rtPending = true; LV.rtT0 = t0; liveRealTime(); } // beta opens at the real current time and plays at real time (x1) ...
-  applyTime(true); ui2Track();
-  overlay.classList.add('hide'); $('status').textContent = '';
+  applyTime(true); ui2Track(); if (ok) UP.fog();
+  if (RISE && rib) rib.setPlain(!wetPref()); UP.done(); overlay.classList.add('hide'); $('status').textContent = '';
   liveRest(idx, d0, f0, nF, ST); // background: days 1-2 (not awaited)
 }
 function liveRealTime() { // jump to the wall-clock time and play at x1; waits until the days that contain 'now' are loaded (then the range allows it)
@@ -1612,14 +1631,15 @@ async function initBeta() {
 
 /* ------------------------------------------------------------------ boot */
 (async function boot() {
-  try {
+  try { begin();
     setStatus('Loading city…'); if (PLAYP) await PLAYP; // it may swap how something is drawn, before the data comes in
     meta = await withTimeout(getJSON('data/meta.json'), 15000, 'meta');
+    const standing = RISE ? loadMeshes() : null; // the big files first, not after the small ones
     const [pb, pj] = await Promise.all([withTimeout(getBuf('data/points.bin'), 30000, 'points'), getJSON('data/points.json')]);
     setStatus('Loading terrain and buildings…');
-    await loadMeshes();
+    await (standing || loadMeshes()); drawnUp();
     PB = pb; PJ = pj; parsePts(pb, pj); await initRoutes();
-    requestAnimationFrame(frame);
+    run(); if (!covered) await UP.show(); if (RISE) ensureStreets().catch(() => {}); // whoever needs them next asks again and hears why
     if (LIVE) {
       initSheet();
       try { await bootLive(); applyUrlRoute(); lifeReady(); window.__ready = true; return; } catch (e) { // live files missing or unreadable: reload into the past-night replay
@@ -1630,7 +1650,7 @@ async function initBeta() {
     setStatus('Loading replay…');
     let idx, dir;
     try { [idx, dir] = await loadIndex(); } catch (e) {
-      console.warn(e); overlay.classList.add('hide'); toast('No replay data yet');
+      console.warn(e); UP.done(); overlay.classList.add('hide'); toast('No replay data yet');
       $('night').innerHTML = '<option>No replay data</option>'; $('night').disabled = $('play').disabled = $('slider').disabled = true;
       return;
     }
