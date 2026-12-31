@@ -9,6 +9,7 @@
 import { writeFileSync } from 'node:fs';
 import { DECKS, SAID } from './decks.mjs';
 import { stance, leans, deckTable, footTable } from './stance.mjs';
+import { twistOf } from '../../site/v3/game/skater/deck_ride.js';
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args.splice(i, 2)[1]; };
 const of = opt('of', 'usual'), o = { weight: +opt('weight', 890), share: +opt('share', 0.6), mu: +opt('mu', 1.1), fine: +opt('fine', 1) }, out = opt('out', ''), [cmd = 'decks', a, b] = args;
@@ -22,6 +23,6 @@ else if (cmd === 'sweep') { console.log(head(12)); for (const v of b.split(','))
 else if (cmd === 'deck') { const d = buildOf(a), s = stance(d, o); console.log(`${d.name}\n${head(0)}\n${row(s)}\n${KEY}\n`); s.feet.forEach((q, k) => console.log(`${k ? 'back ' : 'front'} foot: presses ${f(q.toe * 1e3, 0, 3)} mm to the toes, ${f(q.heel * 1e3, 0, 3)} mm to the heels; holds ${f(q.ahead, 2, 4)} toward the nose, ${f(q.behind, 2, 4)} toward the tail; turns with ${f(q.twist * 1e3, 0, 3)} mm of its weight; gives ${f(q.play * 1e3, 1, 3)} mm before it carries 0.7 and ${f(q.moves * 1e3, 0, 2)} mm to its limit`));
   console.log(`\nwheelbase ${s.longer >= 0 ? 'grows' : 'shrinks'} by ${Math.abs(s.longer).toFixed(1)} mm under him\n20 Nm of lean from the front foot alone, by how firm each truck's bushings are:`); for (const k of [50, 100, 200]) { const [x, y] = leans(s.a, [20, 0], k, k); console.log(`${String(k).padStart(5)} Nm/rad: front truck leans ${f(x * DEG, 1, 4)} degrees, rear ${f(y * DEG, 1, 4)}`); } }
 else if (cmd === 'check') { const seen = new Map(), s = (d) => { const k = JSON.stringify(d); if (!seen.has(k)) seen.set(k, stance(d, o)); return seen.get(k); }; let bad = 0; for (const r of SAID) { const ok = r.ask(s); if (!ok) bad++; console.log(`${ok ? 'holds ' : 'NOT SO'}  ${r.says}  (${r.from})`); } console.log(`\n${SAID.length - bad} of ${SAID.length} hold.`); }
-else if (cmd === 'live') { console.log('stiffness   bench  game now   Nm/rad'); for (const v of [0, 25, 50, 70, 100]) console.log(`${f(v, 0, 7)} %${f(stance({ ...buildOf(of), layup: undefined, stiff: v }, { ...o, feet: false }).torsion, 0, 9)}${f(400 + 15 * v, 0, 10)}`); }
+else if (cmd === 'live') { console.log('stiffness   bench  game now   Nm/rad'); for (const v of [0, 25, 50, 70, 100]) console.log(`${f(v, 0, 7)} %${f(stance({ ...buildOf(of), layup: undefined, stiff: v }, { ...o, feet: false }).torsion, 0, 9)}${f(twistOf({ stiff: v, wb: buildOf(of).wb, width: buildOf(of).width }), 0, 10)}`); }
 else if (cmd === 'table') { const d = buildOf(a), t = { deck: deckTable(d), foot: footTable(d, { mu: o.mu }) }; if (out) writeFileSync(out, JSON.stringify(t)); console.log(`${t.deck.out.sinkFF.data.length} and ${t.foot.out.twist.data.length} points${out ? `, written to ${out}` : ''}`); }
 else { console.error('decks, deck, sweep, check, live or table'); process.exitCode = 2; }

@@ -1,5 +1,5 @@
 /* How much of what he wears underneath, or of his body, is seen through the clothes over it, in real rides, on the shapes that go to the screen.
-     THREE_PATH=<three.module.js> node tools/clothes/clip.mjs [outfits, hoodie+long,tee+shorts,open+long, or with more of the skater page's choices: hoodie+long+fabric=heavy+cuffs=elastic+legfit=fitted] [scenes] [stances 1,-1] [weave 0..2] [trousers,body: metres drawn further away]
+     THREE_PATH=<three.module.js> node tools/clothes/clip.mjs [outfits, hoodie+long,tee+shorts,open+long, or with more of the skater page's choices: hoodie+long+fabric=heavy+cuffs=elastic+legfit=fitted+neck=vee+sleeves=0.4] [scenes] [stances 1,-1] [weave 0..2] [trousers,body: metres drawn further away]
    Prints a line a scene: of 1000 dots on him from twelve sides, how many show something that came through (mean, worst picture and its number), and what through what. crossings() counts the cuts themselves. */
 const THREE = await import(process.env.THREE_PATH || 'three'), R = new URL('../../site/v3/game/', import.meta.url).href; globalThis.matchMedia ??= () => ({ matches: false });
 const { createEntities } = await import(`${R}render/entities.js`), { createBody, dress } = await import(`${R}skater/player2.js`), { MOVES } = await import(`${R}open/studio.js`), { FRESH, rideOf, styleOf, wearOf } = await import(`${R}open/gear.js`);
@@ -55,7 +55,7 @@ export function play(top, legs, scene, side, each, { frames = 264, level = 0, se
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
   const [, , outfits = 'hoodie+long,tee+shorts,open+long', scenes = Object.keys(SCENES).join(), stances = '1', level = '0', behind = '0.03,0.045'] = process.argv, under = behind.split(',').map(Number);
   for (const o of outfits.split(',')) for (const sc of scenes.split(',')) for (const side of stances.split(',').map(Number)) {
-    const [top, legs, ...rest] = o.split('+'), more = Object.fromEntries(rest.map((x) => x.split('='))), by = {}; let n = 0, worst = 0, at = 0, all = 0, dots = 0; play(top, legs, sc, side, (e, f) => { if (f < 60 || f % 12) return; const r = look(shapes(e, 'me'), under), share = (1000 * r.through) / r.dots; all += share; n++; if (share > worst) { worst = share; at = f; } for (const k in r.by) by[k] = (by[k] || 0) + (1000 * r.by[k]) / r.dots; }, { level: +level, more });
+    const [top, legs, ...rest] = o.split('+'), more = Object.fromEntries(rest.map((x) => x.split('=')).map(([k, v]) => [k, isNaN(v) ? v : +v])), by = {}; let n = 0, worst = 0, at = 0, all = 0, dots = 0; play(top, legs, sc, side, (e, f) => { if (f < 60 || f % 12) return; const r = look(shapes(e, 'me'), under), share = (1000 * r.through) / r.dots; all += share; n++; if (share > worst) { worst = share; at = f; } for (const k in r.by) by[k] = (by[k] || 0) + (1000 * r.by[k]) / r.dots; }, { level: +level, more });
     console.log(`${o} ${sc} ${side} through ${(all / n).toFixed(2)} of 1000 dots, worst ${worst.toFixed(1)} at ${at} | ${Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${(v / n).toFixed(2)}`).join(', ')}`);
   }
 }

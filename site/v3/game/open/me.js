@@ -2,7 +2,7 @@
    Bests and goals stay where ui/menu.js and ui/goals.js keep them; stars are counted from those, so earlier runs count too.
    No DOM. Storage may be missing, blocked or damaged; then you simply start fresh. */
 import { earned } from '../ui/goals.js';
-import { DRAWN_AS, builtOf, JACKETS, DECKS, gearOf, allowed, wearOf, rideOf, styleOf, lookOf, setupOf, DRAWN, BOARDS } from './gear.js';
+import { RECUT, DRAWN_AS, builtOf, JACKETS, DECKS, gearOf, allowed, wearOf, rideOf, styleOf, lookOf, setupOf, DRAWN, BOARDS } from './gear.js';
 import { createGarage } from './garage.js';
 import { FEEL, FEEL_KEYS, feelOf, LIKED } from '../render/feel.js';
 export { JACKETS, DECKS };
@@ -74,7 +74,7 @@ export function createMe({ storage = null, levels = [], modes = [], away = false
     /// Set it. False when it still needs stars.
     choose(key, v) {
       if (key === 'stance') api.setStance(v); else if (key === 'wheels') api.setWheels(v); else if (key === 'jacket' || key === 'deck') return api.wear(key, v);
-      else if (key in me.gear) { if (key === 'setup') garage.leave(); me.gear[key] = allowed(key, v); if (key === 'board') me.gear.trucks = BOARDS.find((b) => b[0] === me.gear.board)[2]; wears = moves = null; api.save(); }
+      else if (key in me.gear) { if (key === 'setup') garage.leave(); const was = me.gear[key]; me.gear[key] = allowed(key, v); if (me.gear[key] !== was) for (const k of RECUT[key] || []) me.gear[k] = null; if (key === 'board') me.gear.trucks = BOARDS.find((b) => b[0] === me.gear.board)[2]; wears = moves = null; api.save(); }
       return true;
     },
     /// Everything the drawing of this skater needs, put on p: colours and kit.

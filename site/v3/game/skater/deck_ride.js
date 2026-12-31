@@ -4,6 +4,8 @@
    What is in it:
      feet     Rocker, camber and micro drop: how high the wood stands under each foot (deck_line.js). The lower a foot, the shorter the arm over which its weight tips the deck and a turn stands it up. Which truck feels which foot goes by where he stands, and changes as he shifts his weight.
      sag      The loaded deck bends, and that tips both baseplates steeper: more for a soft, flat, long deck, more the harder he presses (a compression, a hard turn). Table by tools/gear-lab/deck.mjs.
+     twist    A soft, long, narrow deck lets the trucks lean apart: `twistOf`, which board_sim.js takes as `deck.torsionStiff`.
+     flex     A deck that gives along its length is a spring under his feet: a turn loads it, and coming out of the turn it lifts him and makes him light. While it is down his feet stand lower (camber starts them higher) and both trucks steeper. `springOf`, `FLEX`; the spring itself moves in biomech.js.
      hold     Concave and contour: how much side force a shoe can pass on (tools/gear-lab/foot.mjs). In a slide most of that is used up by the braking, and what is left turns the board. So shape counts most when the slide is hard and his feet are light.
      weights  Under the deck, and the longer end of a deck with one kick: more to swing round, more load on that end's wheels, and in a slide that end is pulled ahead. Measured against tools/gear-lab/mass.mjs.
    Left out: feet that slip off, a foot that needs to move to find the rail, how the deck swings, the push of a rocker's ends against the feet along the board (nothing in the ride lets a foot slip that way).
@@ -29,6 +31,15 @@ export function sagOf({ stiff, wb, concave, width }, foot, at, truck) {
   for (let c = 0; c < 32; c++) { let w = 1, n = 0; for (let k = 0; k < 5; k++) { const up = (c >> k) & 1; w *= up ? p[k][1] : 1 - p[k][1]; n += (p[k][0] + up) * STEP[k]; } if (w) sum += w * TABLE.sag[4 * n + 2 * foot + truck]; }
   return sum * 1e-6;
 }
+/** N m per radian between the trucks: plain maple at 0 %, more carbon cloth above. Fitted to stance.mjs in tools/gear-lab, within 5 % for wheelbases of 17 to 26 in and widths of 8 to 10.5; concave changes it by 2 % and is left out. Nothing measured on a real deck; the cloth is a guess. */
+export const twistOf = ({ stiff, wb, width }) => { const s = stiff / 100; return (0.2 + 0.8 * width / 9.25) * 21 / wb * (104 + s * (1680 + 665 * s)); };
+/** How a flexy deck gives. `loss`: how much of its swing the wood eats, as a share of the most it could. `legs`: on it he holds his knees this many times as firm in a carve, or they would take up what the deck gives back, and `calm`: with this much of their damping; both all there from `full` m of give under his feet. `work`: he plays with it: into a turn he sinks up to that many m, all of it from `hard` m/s2 of turn on, and rises with the deck as the turn ends; between `until` m/s he stops doing that and just stands. Nothing measured [ASSUMED]. */
+export const FLEX = { loss: 0.08, legs: 2, calm: 0.55, full: 0.01, work: 0.1, hard: 5, until: [8, 15] };
+/** build.flex says how far (mm) 200 lb standing right in the middle presses the deck down. From that, as a beam on two trucks with half his weight on each foot: N per m under his feet, and how much both ends tip per m that his feet go down. null: no more give than `sag` has. */
+export function springOf({ flex, wb }, half) {
+  if (!flex) return null; const L = wb * 0.0254 + 0.054, a = Math.max(0.03, L / 2 - half), EI = 200 * 0.45359237 * G * L * L * L / (48 * flex * MM);
+  return { k: 12 * EI / (a * a * (3 * L - 4 * a)), tip: 3 * (L - a) / (a * (3 * L - 4 * a)) };
+}
 const along = (row, v) => { const [i, f] = place(TABLE.concave, v); return row[i] + (row[i + 1] - row[i]) * f; };
 /** What foot k passes on over the weight on it: { hold: sideways, twist: turning on the spot, m }. */
 export const holdOf = (contour, concave, k) => ({ hold: along(TABLE.hold[contour][k], concave), twist: along(TABLE.twist[contour][k], concave) });
@@ -39,7 +50,7 @@ export function deckShape(b, { feet, ends, weights, lb }) {
   const line = deckLine(b), inch = 0.0254, x = [feet.mid + feet.half, feet.mid - feet.half], high = (at) => line.at(at / MM) * MM - b.flush * MM;
   return {
     x, high: x.map((v, k) => BALL * high(v + FOOT[k][0]) + (1 - BALL) * high(v + FOOT[k][1])), // m: the wood under each foot, over a deck without rocker, drop and flush mount
-    sag: { stiff: b.stiff, wb: b.wb, concave: b.concave, width: b.width }, contour: b.contour, off: (ends.nose - ends.tail) / 2 * MM, // off: m its middle is ahead of the middle between the trucks
+    sag: { stiff: b.stiff, wb: b.wb, concave: b.concave, width: b.width }, contour: b.contour, spring: springOf(b, feet.half), off: (ends.nose - ends.tail) / 2 * MM, // off: m its middle is ahead of the middle between the trucks
     weights: weights.map((w) => { const at = (b.wb / 2 - w.behind) * inch; return { kg: w.lb * lb, x: at, high: high(at) - w.below * MM }; }), // high: as for the feet, but from the underside of the deck
   };
 }
@@ -61,16 +72,17 @@ export function deckRide(spec, front, rear) {
   const share = [weights.reduce((n, p) => n + p.kg * on(p.x), 0), weights.reduce((n, p) => n + p.kg * (1 - on(p.x)), 0)];
   const foot = [0, 1].map((k) => holdOf(q.contour, q.sag.concave, k)), now = { front, rear, armF: 0, armR: 0, onFront: 0, pull: 0, tipF: tip[0], tipR: tip[1], shareF: share[0], shareR: share[1] }, cap = [0, 0];
   return {
-    kg, spin: spec.deck.mass * q.off * q.off + weights.reduce((n, p) => n + p.kg * (p.x * p.x + 0.0014), 0), roll: weights.reduce((n, p) => n + p.kg * (arm(p) * arm(p) + PLATE * PLATE / 12), 0), steeper: still, foot,
+    spring: q.spring, /** m his feet are down now, set by biomech.js every tick */ bent: 0, kg, spin: spec.deck.mass * q.off * q.off + weights.reduce((n, p) => n + p.kg * (p.x * p.x + 0.0014), 0), roll: weights.reduce((n, p) => n + p.kg * (arm(p) * arm(p) + PLATE * PLATE / 12), 0), steeper: still, foot,
     /** For this tick: his weight `N` (N) standing at xCop, `bears` g. front, rear: the trucks as steep as they are now. armF, armR: m to add to their lever arms. onFront: N more on the front wheels than if board and weights had their weight under him. pull: kg m, the same as a lever for the side force in a slide.
         tipF, tipR, shareF, shareR: the added weights' own arms (kg m) and kg on each truck. The same object every time. */
     tick(N, xCop, bears) {
       const p = clamp((xCop - x[1]) / (x[0] - x[1]), 0.04, 0.96), nF = N * p, nR = N - nF;
       if (!live) { live = trucks.map((t) => ({ ...t })); now.front = live[0]; now.rear = live[1]; }
-      for (let t = 0; t < 2; t++) lean(live[t], trucks[t], nF * c[0][t] + nR * c[1][t] - still[t]);
+      for (let t = 0; t < 2; t++) lean(live[t], trucks[t], nF * c[0][t] + nR * c[1][t] - still[t] + (q.spring ? q.spring.tip * this.bent : 0));
       const most = Math.max(d[0], d[1]), f = p * w[0], r = (1 - p) * w[1];
       now.armF = d[0] === d[1] ? 0 : clamp((f * d[0] + r * d[1]) / Math.max(0.1, f + r), -most, most);
       now.armR = d[0] === d[1] ? 0 : clamp(((p - f) * d[0] + (1 - p - r) * d[1]) / Math.max(0.1, 1 - f - r), -most, most);
+      if (q.spring) { now.armF -= this.bent; now.armR -= this.bent; } // his feet are that much lower
       now.pull = turn - kg * xCop; now.onFront = bears * G * now.pull / wb; return now;
     },
     /** The most his feet can turn the board, Nm: [nose to the left, to the right]. nF, nR: N on the foot nearer the nose and the other. side: N with which the board pushes him to the right already. */

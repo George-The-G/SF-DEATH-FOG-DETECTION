@@ -68,6 +68,7 @@ Bolts to kingpin, seat depth, pivot nose diameter, pivot cup wall and depth, kin
 Replaces: the deck's stiffness along and across.
 
 1. Sag: a straight edge along the deck. Measure the gap in the middle empty, then with a known weight standing there. Note the deck's thickness.
+   The game's Flex is this gap's growth with 200 lb standing in the middle.
 2. Twist: clamp one truck mount flat. Hang a weight on a bar across the other mount. Phone's angle on both mounts.
 
 ## 9. Shoe on grip tape
