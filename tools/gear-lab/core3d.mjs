@@ -15,23 +15,23 @@ function graded(length, first, ratio, most) { if (!(length > 1e-9)) return []; c
 /** Reads a drawn line [[x, v], ...] at x, straight between its points. */
 const along = (line, x) => { if (x <= line[0][0]) return line[0][1]; for (let i = 1; i < line.length; i++) if (x <= line[i][0]) { const [a, u] = line[i - 1], [b, v] = line[i]; return u + (v - u) * (x - a) / (b - a || 1); } return line.at(-1)[1]; };
 
-/** A wheel in mm: R, patch, lipR, width as in shapeOf; lipThick: how thick (mm, from the running surface) the lip stands straight before the side wall curves in to the core's edge; without it the wall is a straight line from lip to core.
+/** A wheel in mm: R, patch, lipR, width as in shapeOf; lipThick: how thick (mm, from the running surface) the lip stands straight before the side wall curves in to the core's edge; without it the wall is a straight line from lip to core. patch, lipR and lipThick may each be a pair [outer, inner], inner toward the board, for lips that differ; a side's patch is then twice its own half.
     core: { dia, width, y (its middle, toward the board), profile [[-1..1, mm]] how far its outer face lies below dia/2 across its width (valleys), rim (mm of plastic under that face), edge (mm, the rim's thickness at its ends; default rim), web { width, y } the disc between hub and rim (width >= core width: solid), hub (its outer radius), fill (share of the disc that is plastic: spokes or windows, smeared round), beams { n, fill } (n ribs across the core's whole width that stand between hub and rim beside the disc, taking `fill` of the way round), ratio (its stiffness over the urethane's; Infinity: rigid) } */
 export const MESH = { lip: 0.8, most: 2.4, deep: 7, skin: 1.35, rim: 2, web: 3, hub: 1 };
 
 /** The cross section as nine-node blocks. Returns node places, blocks with their material, the running surface's nodes. */
 export function section(w, opt = {}) {
-  const o = { ...MESH, ...opt }, c = w.core, R = w.R, rigid = !Number.isFinite(c.ratio), P = w.patch / 2, lr = w.lipR, d = max(0, min(w.width / 2 - P, lr * sin(TURN))), phi = lr > 0 ? asin(min(1, d / lr)) : 0;
-  // running surface: node places by path length, half a block apart
-  const half = [{ y: 0, drop: 0 }], add = (hs, at) => { let s = 0; for (const h of hs) { half.push(at(s + h / 2), at(s + h)); s += h; } };
-  add(graded(P, o.lip, 1.3, o.most).reverse(), (s) => ({ y: s, drop: 0 })); add(graded(lr * phi, o.lip, 1.3, o.most), (s) => ({ y: P + lr * sin(s / lr), drop: lr * (1 - cos(s / lr)) }));
-  const top = [...half.slice(1).reverse().map((q) => ({ y: -q.y, drop: q.drop })), ...half], nx = top.length, ne = (nx - 1) / 2, ye = top.at(-1).y, cw = c.width, yc = c.y ?? 0, rc = c.dia / 2;
-  if (!(yc + cw / 2 < ye + 1e-6 && yc - cw / 2 > -ye - 1e-6)) throw new Error(abs(yc) + cw / 2 > w.width / 2 + 1e-6 ? 'the core is wider than the wheel' : `the core reaches past the end of the running surface that is solved (${ye.toFixed(1)} mm from the middle: a lip\'s rounding is followed for 60 degrees)`);
+  const o = { ...MESH, ...opt }, c = w.core, R = w.R, rigid = !Number.isFinite(c.ratio), two = (v, k) => (Array.isArray(v) ? v[k] : v);
+  // running surface: node places by path length, half a block apart; each half from the wheel's middle out to its lip (0 outer, 1 inner)
+  const side = (k) => { const P = two(w.patch, k) / 2, lr = two(w.lipR, k), d = max(0, min(w.width / 2 - P, lr * sin(TURN))), phi = lr > 0 ? asin(min(1, d / lr)) : 0, half = [{ y: 0, drop: 0 }], add = (hs, at) => { let s = 0; for (const h of hs) { half.push(at(s + h / 2), at(s + h)); s += h; } };
+    add(graded(P, o.lip, 1.3, o.most).reverse(), (s) => ({ y: s, drop: 0 })); add(graded(lr * phi, o.lip, 1.3, o.most), (s) => ({ y: P + lr * sin(s / lr), drop: lr * (1 - cos(s / lr)) })); return half; };
+  const top = [...side(0).slice(1).reverse().map((q) => ({ y: -q.y, drop: q.drop })), ...side(1)], nx = top.length, ne = (nx - 1) / 2, yo = -top[0].y, yi = top.at(-1).y, cw = c.width, yc = c.y ?? 0, rc = c.dia / 2;
+  if (!(yc + cw / 2 < yi + 1e-6 && yc - cw / 2 > -yo - 1e-6)) throw new Error(abs(yc) + cw / 2 > w.width / 2 + 1e-6 ? 'the core is wider than the wheel' : `the core reaches past the end of the running surface that is solved (${(yc + cw / 2 < yi + 1e-6 ? yo : yi).toFixed(1)} mm from the middle: a lip\'s rounding is followed for 60 degrees)`);
   const prof = c.profile ?? [[-1, 0], [1, 0]], outer = (y) => rc - along(prof, (y - yc) / (cw / 2)), web = c.web ?? { width: cw }, wy = yc + (web.y ?? 0), solid = web.width >= cw - 1e-6;
   // columns on the core's face: spread between even spacing and the running surface's, then moved so that every edge in the drawing falls on a column
   const cuts = [-cw / 2, cw / 2]; if (!rigid) { for (const s of [-1, 1]) cuts.push(s * SEAT.from, s * SEAT.to); if (!solid) cuts.push(wy - yc - web.width / 2, wy - yc + web.width / 2); } for (const [x] of prof) cuts.push(x * cw / 2);
   const marks = [...new Set(cuts.map((v) => +v.toFixed(3)))].filter((v) => abs(v) <= cw / 2 + 1e-6).sort((a, b) => a - b).filter((v, i, l) => i === 0 || v - l[i - 1] > 0.3);
-  const want = Array.from({ length: ne + 1 }, (_, j) => cw * (0.5 * j / ne + 0.5 * (top[2 * j].y + ye) / (2 * ye)) - cw / 2), at = marks.map((m) => want.reduce((b, v, j) => (abs(v - m) < abs(want[b] - m) ? j : b), 0)); at[0] = 0; at[at.length - 1] = ne;
+  const want = Array.from({ length: ne + 1 }, (_, j) => cw * (0.5 * j / ne + 0.5 * (top[2 * j].y + yo) / (yo + yi)) - cw / 2), at = marks.map((m) => want.reduce((b, v, j) => (abs(v - m) < abs(want[b] - m) ? j : b), 0)); at[0] = 0; at[at.length - 1] = ne;
   for (let i = 1; i < at.length; i++) at[i] = max(at[i], at[i - 1] + 1); at[at.length - 1] = ne; for (let i = at.length - 2; i >= 0; i--) at[i] = min(at[i], at[i + 1] - 1); if (at[0] !== 0) throw new Error('too few columns for this drawing: use a finer mesh');
   const face = new Float64Array(nx); for (let i = 1; i < marks.length; i++) { const a = at[i - 1], b = at[i], u0 = want[a], u1 = want[b]; for (let j = a; j <= b; j++) face[2 * j] = marks[i - 1] + (marks[i] - marks[i - 1]) * (u1 > u0 ? (want[j] - u0) / (u1 - u0) : (j - a) / (b - a)); } for (let j = 1; j < nx; j += 2) face[j] = (face[j - 1] + face[j + 1]) / 2;
   // layers from the bore out: hub, disc, rim, urethane; rigid cores have only the urethane
@@ -39,9 +39,9 @@ export function section(w, opt = {}) {
   const lay = rigid ? [] : [...Array(o.hub).fill('hub'), ...Array(o.web).fill('web'), ...Array(o.rim).fill('rim')], nl = lay.length, nr = 2 * (nl + o.deep) + 1, n = nx * nr, Y = new Float64Array(n), Q = new Float64Array(n), id = (j, i) => j * nr + i;
   const rimAt = (y) => { const e = abs((y - yc) / (cw / 2)), t = c.rim ?? 3, te = c.edge ?? t; return t + (te - t) * max(0, (e - 0.5) / 0.5); }, hubR = c.hub ?? SEAT.r + 3;
   /* the side wall, side -1 or 1: how far it stands outside the straight line from the core's edge (g 0) to the outline's end (g 1), mm */
-  const wallAt = (g, side) => { const deep = R - rc + along(prof, side), over = max(0, ye - side * yc - cw / 2), t = w.lipThick ?? 0; if (!(t > 0)) return 0; const s = ((1 - g) * deep - t) / max(1e-6, deep - t); return over * ((s <= 0 ? 1 : (1 - s) ** 2) - g); };
+  const wallAt = (g, side) => { const deep = R - rc + along(prof, side), over = max(0, (side < 0 ? yo : yi) - side * yc - cw / 2), t = two(w.lipThick, side < 0 ? 0 : 1) ?? 0; if (!(t > 0)) return 0; const s = ((1 - g) * deep - t) / max(1e-6, deep - t); return over * ((s <= 0 ? 1 : (1 - s) ** 2) - g); };
   for (let j = 0; j < nx; j++) {
-    const yb = face[j] + yc, rb = outer(yb), t = top[j], rt = R - t.drop, ri = rb - rimAt(yb), un = (t.y + ye) / (2 * ye);
+    const yb = face[j] + yc, rb = outer(yb), t = top[j], rt = R - t.drop, ri = rb - rimAt(yb), un = (t.y + yo) / (yo + yi);
     for (let i = 0; i < nr; i++) { const l = i / 2, q = id(j, i);
       if (l < nl) { const k = floorOf(l, nl), part = lay[k], first = lay.indexOf(part), many = lay.filter((x) => x === part).length, f = (l - first) / many, [a, b] = part === 'hub' ? [SEAT.r, hubR] : part === 'web' ? [hubR, ri] : [ri, rb]; if (!(b > a + 0.2)) throw new Error('no room between hub and rim: lower `hub` or `rim`, or a shallower valley'); Y[q] = yb; Q[q] = a + f * (b - a); }
       else { const u = l - nl, k = min(o.deep - 1, u | 0), g0 = k ? thane[k - 1] : 0, g = g0 + (thane[k] - g0) * (u - k), bow = -(1 - un) * wallAt(g, -1) + un * wallAt(g, 1); Y[q] = yb + g * (t.y - yb) + bow; Q[q] = rb + g * (rt - rb); }

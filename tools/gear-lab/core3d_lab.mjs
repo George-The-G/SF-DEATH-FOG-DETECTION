@@ -29,6 +29,7 @@ export function ride(w, fast = FAST) {
   for (const dir of [-1, 1]) { on.reset(); let s = on.carry(F); if (!s) throw new Error('the wheel would not settle'); if (dir < 0) states.push(keep(s)); for (const v of SHOVES) { s = on.carry(F, dir * v); if (!s) break; states.push(keep(s)); if (abs(q(s)) > 1.05) break; } }
   states.sort((a, b) => q(a) - q(b)); const deep = states.find((s) => s.shove === 0).sink; on.reset(); const lo = on.to(0.95 * deep), hi = on.to(1.05 * deep), y = m.top.map((t) => t.y), dy = [...m.line], still = states.find((s) => s.shove === 0), near = states.filter((s) => abs(s.shove) === SHOVES[0]);
   // a lip by itself: only the outer LIP mm find road (the edge of a crack), pressed 0.5 mm
+  if ([w.patch, w.lipR].some(Array.isArray)) throw new Error('ride() takes the same patch and lipR on both sides: wheel.mjs knows no other wheel');
   const P = w.patch / 2, edge = contactOnly(m, gives, fast, (v) => v < LIP - P), e = edge.to(0.5), lead = (s) => s.load.reduce((t, v, j) => t + (y[j] < LIP - P ? v : 0), 0) / s.Fz;
   /* grip: the friction of wheel.mjs on this footprint */
   const spec = { dia: w.R * 2e-3, patch: w.patch / 1e3, width: w.width / 1e3, lipR: w.lipR / 1e3, duroA: DURO, rebound: 0.75, set: 0 }, mat = urethane(spec), W = wheelOf(spec), st = strips(W, mat), slim = states.map(({ Fz, Fy, line, a }) => ({ Fz, Fy, line, a })); st.solved = { y, dy, sinks: [{ sink: still.sink, states: slim }] }; const g = summary(spec, { load: LOAD, built: { m: mat, w: W, st, mu: frictionTable(mat, ROADS.asphalt) } });

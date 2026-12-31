@@ -61,3 +61,11 @@ test('core shapes: on a road that is lower in the middle the wheel still carries
   const flat = over(0).carry(10).sink; for (const F of [10, 28]) { const s = over(0.5).carry(F); assert.ok(s, `settles at ${F}`); near(s.Fz, F, 0.003 * F, 'load'); if (F === 10) assert.ok(s.sink > flat, 'and sinks deeper than on flat road'); }
   assert.equal(contact(m, gives, { step: ROUGH.step, reach: ROUGH.reach, tol: ROUGH.tol, only: () => false }).carry(28), null, 'no road, no answer');
 });
+
+test('core shapes: the outer and the inner lip may differ: a pair of equals changes nothing, and swapped sides give the mirror image', () => {
+  const c = { width: 30 }, pair = (k) => { const a = { lipR: 1.5, patch: 52, lipThick: 6 }, b = { lipR: 9, patch: 40, lipThick: 11 }, o = {}; for (const n in a) o[n] = k ? [b[n], a[n]] : [a[n], b[n]]; return drawn(c, o); }, one = section(drawn(c, { lipThick: 6 }), ROUGH.mesh), same = section(drawn(c, { patch: [52, 52], lipR: [1.5, 1.5], lipThick: [6, 6] }), ROUGH.mesh);
+  assert.deepEqual([same.top, same.Y, same.Q], [one.top, one.Y, one.Q]);
+  const [a, b] = [0, 1].map((k) => { const { m, on } = wheelOn(pair(k), ROUGH), s = on.carry(28, k ? 1.5 : -1.5); return { m, s }; }); assert.ok(a.m.top[0].drop < 1 && a.m.top.at(-1).drop > 1, 'the first of a pair is the outer lip');
+  near(a.s.sink, b.s.sink, 2e-3 * a.s.sink, 'sink'); near(a.s.Fy, -b.s.Fy, 0.01 * a.s.Fz, 'side force'); near(a.s.centre, -b.s.centre, 0.05, 'middle of the load, mm');
+  assert.throws(() => section(drawn({ width: 53 }, { lipR: [1.5, 1.5], patch: [52, 40] })), /20\.0|21\.3/);
+});
