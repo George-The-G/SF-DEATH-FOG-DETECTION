@@ -1068,7 +1068,7 @@ function keepCameraAboveGround() {
 
 /* ------------------------------------------------------------------ beta performance (Settings > Performance), see docs/perf/README.md */
 let lastMoveT = 0, camSig = '';
-const keepDrawing = () => playing || (CL && CL.moves(performance.now() - lastRenderT)) || flight || fly || (BUSES && (BUSES.isMoving ? BUSES.isMoving() : true)) || (FOGV ? (fog.busy ? fog.busy() : false) : false) || (!FOGV && $('fogtoggle').checked);
+const keepDrawing = () => playing || (SKY && SKY.busy && SKY.busy(performance.now())) || (CL && CL.moves(performance.now() - lastRenderT)) || flight || fly || (BUSES && (BUSES.isMoving ? BUSES.isMoving() : true)) || (FOGV ? (fog.busy ? fog.busy() : false) : false) || (!FOGV && $('fogtoggle').checked);
 const moving = (ts) => { // the camera moved this frame (orbit, damping, flights, fly-along): compared by value, so it does not depend on events
   const p = camera.position, t = controls.target, sig = p.x.toFixed(1) + p.y.toFixed(1) + p.z.toFixed(1) + t.x.toFixed(1) + t.z.toFixed(1);
   const m = sig !== camSig || !!flight || (fly && !fly.paused); camSig = sig; if (m) invalidate(2); return m;

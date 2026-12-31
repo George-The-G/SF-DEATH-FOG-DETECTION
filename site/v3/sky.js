@@ -197,7 +197,7 @@ export async function createSky({ THREE, scene, camera, renderer, starsUrl, sky 
   }
   return {
     enabled: true, setTime,
-    /** The constellations' switch (nightsky.js) or null */ figures: N ? N.figures : null, get info() { return E; }, get light() { return L; }, setExtra(fn) { extraFn = fn; },
+    /** The constellations' switch (nightsky.js) or null */ figures: N ? N.figures : null, /** Do they need the next picture? */ busy: (now) => !!N && N.busy(now), get info() { return E; }, get light() { return L; }, setExtra(fn) { extraFn = fn; },
     setLarge(v) { uni.uSize.value = v ? 4 : 1; su.uSize.value = 1; },
     update(now) {
       uni.uInvProj.value.copy(camera.projectionMatrixInverse); uni.uCamRot.value.setFromMatrix4(camera.matrixWorld);

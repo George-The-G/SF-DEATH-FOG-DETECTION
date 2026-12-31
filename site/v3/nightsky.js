@@ -207,7 +207,7 @@ export function createNight({ THREE, scene, renderer, d, place }) {
     for (let i = 0; i < m; i++) { const lift = i < N ? -16 : 0, x = i % 4 * text.w / text.W, y = 1 - Math.floor(i / 4) * text.h / text.H, w = text.w / text.W, h = text.h / text.H; for (let k = 0; k < 4 && i >= N; k++) a.set(toward(titled[i - N][0], titled[i - N][1]), (i * 4 + k) * 3); at.set([-hw, lift - hh, hw, lift - hh, -hw, lift + hh, hw, lift + hh], i * 8); uv.set([x, y - h, x + w, y - h, x, y, x + w, y], i * 8); }
     attr(g, 'position', a, 3); attr(g, 'aAt', at, 2); attr(g, 'aUv', uv, 2);
   });
-  let lim = -9, was = null, last = 0, rest = 0, k = 0; const figures = createFigures(), other = (e) => { if (e.key === KEY || e.key === null) figures.again(); }; globalThis.addEventListener?.('storage', other);
+  let lim = -9, was = null, last = 0, rest = 0, k = 0, see = 0, ahead = -1; const figures = createFigures(), other = (e) => { if (e.key === KEY || e.key === null) figures.again(); }; globalThis.addEventListener?.('storage', other);
   return {
     town, dark, dome, lin: u.uLin, figures,
     /// The sky of another moment. E: ephemeris(); returns how strong the towns' light is on the sky, for its colours.
@@ -219,10 +219,12 @@ export function createNight({ THREE, scene, renderer, d, place }) {
     },
     /// Once a picture. The figures and their names come up while the camera stands still; chosen to be always there, the lines are faint while one moves.
     update(now, camera) {
-      const dt = Math.min(200, Math.max(0, now - last)), at = camera.matrixWorld.elements; last = now; renderer.getDrawingBufferSize(v2); u.uPix.value.copy(v2); u.uDpr.value = renderer.getPixelRatio(); if (!calm) u.uT.value = now / 1000 % 3600;
-      if (was && dt > 0) rest = Math.hypot(at[12] - was[0], at[13] - was[1], at[14] - was[2]) * 1000 / dt < STILL ? rest + dt : 0; was = [at[12], at[13], at[14]];
-      k = clamp(k + (comesUp(figures.on, rest, -at[9]) ? dt : -2 * dt) / FADE); const see = clamp((lim - 2.9) / 1.4), s = strength(figures.on, k); u.uShow.value = see * s.line; u.uName.value = see * s.name; lines.visible = u.uShow.value > 0.005; names.visible = u.uName.value > 0.01;
+      const gap = last ? Math.max(0, now - last) : 0, dt = Math.min(200, gap), at = camera.matrixWorld.elements; last = now; renderer.getDrawingBufferSize(v2); u.uPix.value.copy(v2); u.uDpr.value = renderer.getPixelRatio(); if (!calm) u.uT.value = now / 1000 % 3600;
+      if (was && gap > 0) rest = Math.hypot(at[12] - was[0], at[13] - was[1], at[14] - was[2]) * 1000 / gap < STILL ? rest + gap : 0; /* the real time: the map draws a picture only every few seconds while nothing moves */ was = [at[12], at[13], at[14]];
+      k = clamp(k + (comesUp(figures.on, rest, -at[9]) ? dt : -2 * dt) / FADE); ahead = -at[9]; see = clamp((lim - 2.9) / 1.4); const s = strength(figures.on, k); u.uShow.value = see * s.line; u.uName.value = see * s.name; lines.visible = u.uShow.value > 0.005; names.visible = u.uName.value > 0.01;
     },
+    /// Do they come up or go away just now? For a page that draws only when something changes; false while one waits for them and once they stand.
+    busy: (now) => see > 0 && (comesUp(figures.on, rest + now - last, ahead) ? k < 1 : k > 0),
     dispose() { globalThis.removeEventListener?.('storage', other); for (const o of all) { scene.remove(o); o.geometry.dispose(); } for (const m of made) m.dispose(); milky.dispose(); text.t.dispose(); },
   };
 }
