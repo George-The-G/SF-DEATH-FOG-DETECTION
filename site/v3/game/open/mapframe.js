@@ -5,6 +5,7 @@
    go = { pick(i) (-1: all of the level), fly(on), world(), skaters() -> are they shown, skaters(v), now() -> ms at the level, weather() -> promise of what readWeather() gives, or null,
      rows() -> [{ kind, title, sel, cards: [{ id, name }] }] of the Map panel, choose(kind, id) }. */
 import { ICON_LAYERS, ICON_PLAY, ICON_SKATER, ICON_WORLD } from '../../icons.js';
+import { long, height, mphNum, speedUnit, fromF, rain } from '../core/units.js';
 
 const API = 'https://api.open-meteo.com/v1/forecast', AGAIN = 15 * 60e3; // the weather is asked for again after so long (ms)
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], fin = Number.isFinite;
@@ -13,16 +14,16 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 /** The answer of Open-Meteo as the line at the bottom has it, null when there is no temperature in it. */
 export function readWeather(j) {
   const c = j?.current; if (!fin(c?.temperature_2m)) return null; const rest = [];
-  if (fin(c.dew_point_2m)) rest.push(['dew', `${Math.round(c.dew_point_2m)}°`]);
-  if (fin(c.wind_speed_10m)) rest.push(['', `${fin(c.wind_direction_10m) ? `${COMPASS[Math.round(c.wind_direction_10m / 45) % 8]} ` : ''}${Math.round(c.wind_speed_10m)} mph`]);
+  if (fin(c.dew_point_2m)) rest.push(['dew', `${Math.round(fromF(c.dew_point_2m))}°`]);
+  if (fin(c.wind_speed_10m)) rest.push(['', `${fin(c.wind_direction_10m) ? `${COMPASS[Math.round(c.wind_direction_10m / 45) % 8]} ` : ''}${Math.round(mphNum(c.wind_speed_10m))} ${speedUnit()}`]);
   if (fin(c.cloud_cover)) rest.push(['cloud', `${Math.round(c.cloud_cover)}%`]);
-  if (fin(c.precipitation)) rest.push(['rain', `${+c.precipitation.toFixed(1)} mm/h`]);
-  return { temp: Math.round(c.temperature_2m), rest, zone: j.timezone || undefined };
+  if (fin(c.precipitation)) rest.push(['rain', `${rain(c.precipitation)}/h`]);
+  return { temp: Math.round(fromF(c.temperature_2m)), rest, zone: j.timezone || undefined };
 }
 /** Asks for the weather at a place now; the same answer for AGAIN ms. */
 export function weatherAt({ lat, lon, get = (u) => fetch(u), now = Date.now }) {
   let at = -Infinity, last = null; if (!fin(lat) || !fin(lon)) return () => Promise.resolve(null);
-  return () => { if (now() - at > AGAIN) { at = now(); last = get(`${API}?latitude=${lat}&longitude=${lon}&current=temperature_2m,dew_point_2m,wind_speed_10m,wind_direction_10m,cloud_cover,precipitation&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`).then((r) => (r.ok ? r.json() : null)).then(readWeather).catch(() => null); last.then((w) => { if (!w) at = now() - AGAIN + 60e3; }); } return last; };
+  return () => { if (now() - at > AGAIN) { at = now(); last = get(`${API}?latitude=${lat}&longitude=${lon}&current=temperature_2m,dew_point_2m,wind_speed_10m,wind_direction_10m,cloud_cover,precipitation&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`).then((r) => (r.ok ? r.json() : null)).catch(() => null); last.then((j) => { if (!readWeather(j)) at = now() - AGAIN + 60e3; }); } return last.then(readWeather); }; // the answer is kept as it came: its words follow the units in force
 }
 /** The clock as San Francisco's map writes it: { time: '04:00', day: 'Fri Oct 2 PDT' } */
 export function clockOf(ms, zone) {
@@ -31,7 +32,7 @@ export function clockOf(ms, zone) {
 }
 /** The runs of a level for the list: every place to drop in, with the longest way down from there. choices: ../world/runs.js */
 export function runsOf(routes, choices, shortName) {
-  const roads = routes.filter((r) => !r.of), far = (r) => `${(r.length / 1609.344).toFixed(1)} mi · ${Math.round(r.drop * 3.28084).toLocaleString('en-US')} ft drop`; // as San Francisco's list has it
+  const roads = routes.filter((r) => !r.of), far = (r) => `${long(r.length)} · ${height(r.drop)} drop`; // as San Francisco's list has it
   return roads.flatMap((road) => {
     const all = choices(routes, road), named = all.starts.length > 1 || all.starts[0]?.name !== 'Top';
     return all.starts.map((s) => {

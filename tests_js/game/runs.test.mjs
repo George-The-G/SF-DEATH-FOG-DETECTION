@@ -9,6 +9,8 @@ import { inEndZone } from '../../site/v3/game/world/endzone.js';
 import { readyLevel } from '../../site/v3/game/world/level.js';
 import { createActivities, activitiesAt } from '../../site/v3/game/world/activities.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
+import { setUnits } from '../../site/v3/game/core/units.js';
+setUnits('metric'); // the words expected here are in metres; units.test.mjs has both
 
 const base = new URL('../../site/v3/', import.meta.url).href, dir = 'game/tracks/jamison-creek/', bytes = async (u) => { const b = readFileSync(fileURLToPath(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 const road = JSON.parse(readFileSync(new URL(`${dir}routes.json`, base), 'utf8')).routes[0], L = makeRoute(road).length;

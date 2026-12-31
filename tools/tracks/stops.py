@@ -109,7 +109,7 @@ def suggest(found: list[dict], spec: dict, meta: dict, roads: list[dict]) -> dic
                 sid, k = f"{base}-{k}", k + 1
             ids.add(sid)
             lon, lat = back.transform(meta["x0"] + q["x"], meta["y0"] - q["z"])
-            rows.append({"id": sid, "name": name, "at": f"{lat:.6f},{lon:.6f}", **({} if road["road"] == first else {"route": road["road"]})})
+            rows.append({"id": sid, "name": name, "at": f"{lat:.6f},{lon:.6f}", **({} if road["road"] == first else {"route": road["road"]}), "found": True})
     return {**spec, "checkpoint": rows}
 
 

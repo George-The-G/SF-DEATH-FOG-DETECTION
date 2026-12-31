@@ -59,3 +59,13 @@ export function activitiesAt(list, x, z) {
   for (const a of list) { let q = Math.sqrt((a.x - x) * (a.x - x) + (a.z - z) * (a.z - z)); for (const n of a.near) q = Math.min(q, Math.sqrt((n.x - x) * (n.x - x) + (n.z - z) * (n.z - z))); if (q <= a.reach && q / a.reach < bd) { bd = q / a.reach; best = a.place; } }
   return best ? list.filter((a) => a.place === best) : [];
 }
+
+/** Checkpoints where the parked cars stand: the place one rides on from and the place one drives up from are one, and the cars are what one sees of it. -> Map from either `place` to { hill, up }, the activities of both. */
+export function pairs(list) {
+  const out = new Map(), of = (kind) => [...new Set(list.filter((a) => a.kind === kind).map((a) => a.place))].map((id) => list.filter((a) => a.place === id));
+  const hills = of('hill').map((q) => list.filter((a) => a.place === q[0].place)); // with what else is offered there
+  for (const up of of('up')) { const e = up[0].route.end, hill = hills.find((q) => (q[0].x - e.x) * (q[0].x - e.x) + (q[0].z - e.z) * (q[0].z - e.z) < HERE * HERE); if (hill) { const both = { hill, up }; out.set(hill[0].place, both); out.set(up[0].place, both); } }
+  return out;
+}
+/** Does a place go without a ring and a column? The cars of a checkpoint that nobody chose by hand (`found`, tools/tracks/stops.py), and all of San Francisco's: there the bus stop is the mark at the bottom. */
+export const quiet = (q, level) => (q[0].kind === 'up' ? !level || q.every((a) => a.route.to?.found) : q[0].kind === 'hill' && q.every((a) => a.route.from?.found));

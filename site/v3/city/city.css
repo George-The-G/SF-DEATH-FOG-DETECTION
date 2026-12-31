@@ -18,7 +18,7 @@
 .cl-acts button { min-height: var(--ui-tap); padding: 0 14px; border: 0; border-radius: var(--ui-round); background: none; box-shadow: var(--ui-ring); font-size: var(--ui-t3); font-weight: 600; }
 .cl-acts button.main { background: var(--ui-ink); box-shadow: none; color: rgb(var(--ui-deep)); }
 .cl-pins { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; clip-path: inset(calc(var(--top-h, 64px) + var(--sat) + 12px) 0 calc(var(--cl-dock, 120px) + 90px) 0); } /* clear of the top row and of the bar */
-.cl-pin { position: absolute; left: 0; top: 0; pointer-events: auto; height: 26px; padding: 0 1px; border: 0; border-bottom: 2px solid var(--c, var(--ui-ink)); background: none; white-space: nowrap; font-size: var(--ui-t3); line-height: 24px; font-weight: 600; text-shadow: var(--ui-halo); }
+.cl-pin { position: absolute; left: 0; top: 0; pointer-events: auto; touch-action: none; height: 26px; padding: 0 1px; border: 0; border-bottom: 2px solid var(--c, var(--ui-ink)); background: none; white-space: nowrap; font-size: var(--ui-t3); line-height: 24px; font-weight: 600; text-shadow: var(--ui-halo); }
 .cl-pin::before { content: ""; position: absolute; inset: -9px -8px; } /* a full-size target around small lettering */
 .cl-pin .n:not(:empty) { margin-left: 5px; } /* +2: how many more are here */
 body:has(#rpop:not([hidden])) :is(.cl-pins, .cl-bar, #rail) { visibility: hidden; } /* the list of runs is open over them */

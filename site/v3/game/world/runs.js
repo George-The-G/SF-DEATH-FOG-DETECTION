@@ -2,6 +2,7 @@
    out from the level's level.toml and writes them into routes.json as `runs`, each { id, name, of, from, to, a, b, length, .. }: of = the id of the road, a and b = metres down it.
    Here they become routes like any other. The page and the relay do it alike. No DOM, no three.js, deterministic (CONTRACTS.md sections 3 and 4). */
 import { hashStr, HASH0 } from '../core/hash.js';
+import { placeName } from '../core/units.js';
 
 const EPS = 0.01;
 
@@ -40,7 +41,7 @@ export function choices(routes, on) {
       if (end) has.name = end.name; if (keeps > has.keeps || (keeps === has.keeps && r.length > has.run.length)) { has.run = r; has.keeps = keeps; }
     }
     const at = (q) => (k === 'from' ? q.run.a || 0 : q.run.b || Infinity);
-    return out.sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0)).map(({ id, name, run }) => ({ id, name: name || (k === 'from' ? 'Top' : 'Bottom'), run }));
+    return out.sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0)).map(({ id, name, run }) => ({ id, name: placeName(name) || (k === 'from' ? 'Top' : 'Bottom'), run }));
   };
   return { starts: pick('from', 'to', 'top'), ends: pick('to', 'from', 'bottom'), from: idOf(on, 'from'), to: idOf(on, 'to') };
 }

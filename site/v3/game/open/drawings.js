@@ -1,4 +1,5 @@
 /* The small drawings of the Board tab: what a board does, solid, and what it did before the change, dashed. Each takes the two numbers and a size in CSS pixels and gives an SVG. White lines only. The numbers come from the ride (skater/turning.js, rides.js); nothing is worked out here but where a line goes. */
+import { isMetric } from '../core/units.js';
 const DEG = Math.PI / 180, n = (v) => String(Math.round(v * 10) / 10);
 const svg = (w, h, body) => `<svg class="df-draw" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">${body}</svg>`;
 const line = (d, cls = '') => `<path${cls ? ` class="${cls}"` : ''} d="${d}"/>`;
@@ -7,8 +8,8 @@ const line = (d, cls = '') => `<path${cls ? ` class="${cls}"` : ''} d="${d}"/>`;
 export function turnDrawing(now, was, w, h, bar = false) {
   const top = 6, low = h - (bar ? 24 : 6), all = [now, was].filter((r) => r && Number.isFinite(r)), most = Math.max(1, ...all), k = Math.min((w - 20) / (2 * most), (low - top) / most), x = Math.max(8, (w - 2 * most * k) / 2);
   const arc = (r, cls) => { const q = r * k; return line(`M${n(x)} ${n(low)}A${n(q)} ${n(q)} 0 0 1 ${n(x + 2 * q)} ${n(low)}`, cls) + (cls ? '' : line(`M${n(x + 2 * q - 5)} ${n(low - 7)}l5 7 5 -7`)); };
-  const out = Number.isFinite(now) ? '' : line(`M${n(x)} ${n(low)}Q${n(x)} ${n(low - 0.5 * (low - top))} ${n(x + 16)} ${top}`) + line(`M${n(x + 8)} ${top + 9}l8 -9 3 11`), m = [0.5, 1, 2, 5, 10, 20, 50].find((q) => q * k > 34) || 50;
-  return svg(w, h, (was && Number.isFinite(was) ? arc(was, 'was') : '') + (now && Number.isFinite(now) ? arc(now) : now ? out : '') + (bar && all.length ? line(`M${n(x)} ${h - 13}v6h${n(m * k)}v-6`, 'thin') + `<text x="${n(x + m * k + 8)}" y="${h - 4}">${m} m</text>` : ''));
+  const out = Number.isFinite(now) ? '' : line(`M${n(x)} ${n(low)}Q${n(x)} ${n(low - 0.5 * (low - top))} ${n(x + 16)} ${top}`) + line(`M${n(x + 8)} ${top + 9}l8 -9 3 11`), u = isMetric() ? 1 : 0.3048, m = (isMetric() ? [0.5, 1, 2, 5, 10, 20, 50] : [2, 5, 10, 20, 50, 100, 150]).find((q) => q * u * k > 34) || (isMetric() ? 50 : 150); // the scale bar, in m or ft
+  return svg(w, h, (was && Number.isFinite(was) ? arc(was, 'was') : '') + (now && Number.isFinite(now) ? arc(now) : now ? out : '') + (bar && all.length ? line(`M${n(x)} ${h - 13}v6h${n(m * u * k)}v-6`, 'thin') + `<text x="${n(x + m * u * k + 8)}" y="${h - 4}">${m} ${isMetric() ? 'm' : 'ft'}</text>` : ''));
 }
 /** From the front, the deck tipped to one side over one truck: wheels seen edge on, so they are blocks, not circles. Twice as steep as it is, or one couldn't tell two boards apart. now, was: degrees. */
 export function leanDrawing(now, was, w, h) {

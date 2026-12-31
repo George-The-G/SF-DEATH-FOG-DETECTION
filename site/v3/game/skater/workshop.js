@@ -18,6 +18,7 @@ export const STOCK_LB = 200, LIGHTEST = 60; // lb. There is no heaviest (George,
 // @sec: what there is to set. [key, name, least, most, step, unit, say]. soon: drawn and kept, but no ride knows it yet, so it is not packed. When the simulation can tell what it does (tools/gear-test), wire it in specOf and take `soon` away
 const num = (key, name, min, max, step, unit, say = '') => ({ key, name, min, max, step, unit, say }), pick = (key, name, list, say = '') => ({ key, name, list, say }), soon = (f, when) => ({ ...f, soon: true, ...(when && { when }) });
 /** The ride came to know these after boards were already kept as numbers, so they are packed behind all others and older rides still load: first those of round 1, then 2, and so on, each in the order of the tables. A round that has reached beta is closed: what comes after it opens the next one. Round 1: the wheels' shape. Round 2: bushings one by one, cups, seats and pivots. Round 3: the deck's shape and the weights under it. */
+const inch = (f) => ({ ...f, inches: true }); // kept in mm, said in inches, as bushings are sold (units.js has the rule for gear)
 const late = (round, f, when) => ({ ...f, late: round, ...(when && { when }) });
 export const DECK = [
   pick('shape', 'Shape', [['double', 'Double kick'], ['single', 'Single kick'], ['none', 'No kick']], 'Where the deck turns up: at both ends, only at the tail, or nowhere'),
@@ -46,7 +47,7 @@ export const STACK = [num('nut', 'Kingpin nut', 0, 16, 1, 'turn', 'How far past 
 const cupped = (q) => q.washer.includes('cup');
 export const BUSHING = [
   num('duro', 'Hardness', 70, 100, 1, 'A', 'Of the urethane. A higher number is harder'), pick('shape', 'Shape', [['cone', 'Cone'], ['barrel', 'Barrel'], ['fatcone', 'Fat cone'], ['chubby', 'Chubby'], ['eliminator', 'Stepped']], 'How the rubber is cut, as the picture shows it'),
-  num('dia', 'Diameter', 20, 28, 0.5, 'mm', 'How wide the rubber is'), num('reb', 'Rebound', 20, 95, 1, '%', 'How much of a squeeze the rubber gives back'), late(2, num('high', 'Height', 10, 22, 0.5, 'mm', 'Along the kingpin, this bushing alone')),
+  inch(num('dia', 'Diameter', 20, 28, 0.5, 'mm', 'How wide the rubber is')), num('reb', 'Rebound', 20, 95, 1, '%', 'How much of a squeeze the rubber gives back'), inch(late(2, num('high', 'Height', 10, 22, 0.5, 'mm', 'Along the kingpin, this bushing alone'))),
   pick('washer', 'Washer', [['small_flat', 'Small flat'], ['large_flat', 'Large flat'], ['cup', 'Cup'], ['large_cup', 'Large cup']], 'The metal plate at its end. A cup holds the edge of the bushing in'),
   late(2, num('cupH', 'Cup height', 1, 8, 0.5, 'mm', 'How far the washer\'s wall reaches over the bushing'), cupped), late(2, num('wall', 'Cup wall angle', 0, 45, 1, '°', 'How far the wall leans out: 0 stands straight up'), cupped),
 ];

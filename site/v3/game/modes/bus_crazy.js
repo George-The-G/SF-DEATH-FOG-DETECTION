@@ -4,6 +4,7 @@ import { atan2, angDiff, clamp, cos, sin, wrap } from '../core/dmath.js';
 import { TICK_HZ, DT, STATE, STREAM, EV, BTN } from '../core/const.js';
 import { createPlayer, fillStatus, gotOut, hashFields } from './util.js';
 import { MODE, ranksOf } from '../sim/points.js';
+import { away } from '../core/units.js';
 
 export const meta = { id: 'bus_crazy', name: 'Crazy bus', blurb: 'Grab waiting skaters and race them there. Drifts and near misses earn tips, every fare buys time.', kind: 'bus', needsRoute: true, order: 30 };
 
@@ -191,7 +192,7 @@ export function create(ctx) {
     status.timeMs = Math.round(Math.max(0, t) * 1000 / TICK_HZ); status.limitMs = Math.round(limit * 1000 / TICK_HZ);
     if (t < 0) { status.goal = String(Math.ceil(-t / TICK_HZ)); return; }
     const i = carrying ? carrying.dest : groups[0].site, q = sites[i], d = dist(s.x, s.z, q.x, q.z);
-    status.goal = noteT > 0 ? note : d < ZONE ? 'Stop here!' : `${arrowTo(s, q.x, q.z)} ${carrying ? `Drop off ${carrying.size}` : `Pick up ${groups[0].size}`} · ${Math.round(d / 10) * 10} m`;
+    status.goal = noteT > 0 ? note : d < ZONE ? 'Stop here!' : `${arrowTo(s, q.x, q.z)} ${carrying ? `Drop off ${carrying.size}` : `Pick up ${groups[0].size}`} · ${away(d, 0)}`;
   }
   return m;
 }

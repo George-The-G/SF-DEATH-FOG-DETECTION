@@ -43,12 +43,13 @@ async function same(L, ds) {
 }
 const rider = () => { const pr = {}, i = { steer: 0, thr: 0, btn: 0 }; let s = 0; return (g) => { const b = g.mode.body.s; route.project(b.x, b.z, Math.max(0, s - 20), s + 60, pr); s = Math.max(s, pr.s); const a = route.at(s + 6 + b.speed), d = Math.atan2(a.z - b.z, a.x - b.x) - b.h, e = Math.atan2(Math.sin(d), Math.cos(d)); i.steer = Math.max(-127, Math.min(127, Math.round(e * 160))); i.thr = b.speed > 9 ? -60 : 127; return i; }; };
 
-test('pose survives the trip in 24 bytes', () => {
-  const d = new DataView(new ArrayBuffer(24)), s = { x: -7123.456, y: 187.31, z: 4099.99, air: 2.34, h: -3.0, yaw: 2.9, speed: 17.3, pitch: 0.2, lean: -0.4, state: STATE.AIR, trick: 21, flip: 0.4, grab: 0, chargeLvl: 2, burst: 9, boosting: true, crouch: 0.5, tuck: 0, kick: 0.3, wobble: 0.6, bal: -0.5 };
+test('pose survives the trip in 25 bytes', () => {
+  const d = new DataView(new ArrayBuffer(P.POSE_BYTES)), s = { x: -7123.456, y: 187.31, z: 4099.99, air: 2.34, h: -3.0, yaw: 2.9, speed: 17.3, pitch: 0.2, lean: -0.4, state: STATE.AIR, trick: 21, flip: 0.4, grab: 0, chargeLvl: 2, burst: 9, boosting: true, crouch: 0.5, tuck: 0, kick: 0.3, wobble: 0.6, bal: -0.5 };
   P.packPose(d, 0, 70000, s, 'bus'); const o = P.unpackPose(d, 0, 65400);
   assert.equal(o.tick, 70000); assert.equal(P.unpackPose(d, 0, 100000).tick, 70000); assert.equal(o.kind, 'bus'); assert.equal(o.state, STATE.AIR); assert.equal(o.trick, 21); assert.equal(o.boosting, true); assert.equal(o.chargeLvl, 2);
   for (const [k, e] of [['x', 0.01], ['z', 0.01], ['y', 0.01], ['air', 0.06], ['h', 1e-3], ['yaw', 1e-3], ['speed', 0.13], ['pitch', 0.01], ['lean', 0.01], ['bal', 0.01], ['kick', 0.04]]) assert.ok(Math.abs(o[k] - s[k]) <= e, `${k} ${o[k]}`);
   assert.ok(Math.abs(o.slide - (2.9 + 3 - 2 * Math.PI)) < 1e-3); P.packPose(d, 0, 5, { ...s, grab: 11, x: NaN, y: Infinity }); const g = P.unpackPose(d, 0, 5); assert.equal(g.grab, 11); assert.equal(g.trick, 0); assert.equal(g.x, 0);
+  for (const y of [-430, -50.01, -0.01, 0, 605.35, 605.36, 655.35, 655.36, 1283, 8848.86]) { P.packPose(d, 0, 5, { ...s, y }); assert.ok(Math.abs(P.unpackPose(d, 0, 5).y - y) < 0.006, `height ${y}`); } // any road on earth, and below the sea
 });
 test('events are rebuilt field by field, and names are cleaned', () => {
   assert.deepEqual(P.cleanEvent('PASS', { node: 3, at: 9, player: 7, x: 1 }, 10), { node: 3, at: 9 });
@@ -275,7 +276,7 @@ test('the whole body of the new skater survives the trip, next to a pose of toda
   assert.equal(s.figure.length, P.FIGURE, 'the figure has grown: raise FIGURE and PROTO'); s.stance = -1; P.packBody(d, 0, 600, s, 'skater'); P.packPose(e, 0, 600, s, 'bus'); const got = [];
   P.readPoses(P.packPoses([{ id: 300, raw: new Uint8Array(d.buffer) }, { id: 2, raw: new Uint8Array(e.buffer) }]), 600, (id, p) => got.push([id, p])); assert.deepEqual(got.map((g) => g[0]), [300, 2]); const [[, p], [, q]] = got;
   for (let i = 0; i < P.FIGURE; i++) assert.ok(Math.abs(p.figure[i] - s.figure[i]) < 4e-4, `${i}: ${p.figure[i]} for ${s.figure[i]}`); assert.equal(p.stance, -1); assert.equal(p.fakie, !!s.fakie); assert.ok(Math.abs(p.slide - s.slide) < 1e-3 && Math.abs(p.low - s.low) < 0.01); assert.equal(q.figure, undefined); assert.equal(q.kind, 'bus');
-  for (const n of [0, 23, 25, P.BODY_BYTES - 1]) assert.equal(P.isPose(n), false); let n = 0; P.readPoses(new Uint8Array([1, 0, 0, 200, 1, 2]), 5, () => n++); assert.equal(n, 0, 'cut short');
+  for (const n of [0, 24, 26, 184, P.BODY_BYTES - 1]) assert.equal(P.isPose(n), false); let n = 0; P.readPoses(new Uint8Array([1, 0, 0, 200, 1, 2]), 5, () => n++); assert.equal(n, 0, 'cut short');
 });
 test('between two poses a board turns the short way round, also over a landing, and hips known to one only are his', () => {
   const at = (more, f = {}) => ({ state: STATE.AIR, fakie: false, ...more, figure: Object.assign(new Float32Array(P.FIGURE), f) }), BOARD = 34, HIP = 15; let out = { yaw: 0, h: 0 };
