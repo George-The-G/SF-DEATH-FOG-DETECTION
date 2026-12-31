@@ -9,9 +9,12 @@ const STEP = 6, BRIDGE = 0.8, LEAST = 16, BRIDGED = 18;             // m between
 const LEVEL = 1.2, DROP = [[2.2, 1.35], [3.8, 2.6]];                  // m; so many shoulder widths out the ground lies this much lower: a rail is wanted
 export const shoulderOf = (road) => Math.min(1.85, road.side);        // m, no wider than the ground beside the road leaves free
 
-/// Where a rail ends: beyond its last point `a` (b: the one before) it runs out END m farther, away from the road and down to the ground. Drawn and solid alike.
+/// Where a rail ends: beyond its last point `a` (b: the one before) it runs out END m farther, away from the road and down to the ground. Drawn and solid alike. null where it would lie on asphalt, at a tight bend or where another street joins: the rail just stops there.
 const END = 2.4, FLARE = 0.32;
-export const railEnd = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z, L = Math.sqrt(dx * dx + dz * dz) || 1; return { x: a.x + dx / L * END + a.ox * FLARE, z: a.z + dz / L * END + a.oz * FLARE, y: a.y, ox: a.ox, oz: a.oz }; };
+const under = {};
+export const railEnd = (world, a, b) => { const dx = a.x - b.x, dz = a.z - b.z, L = Math.sqrt(dx * dx + dz * dz) || 1, x = a.x + dx / L * END + a.ox * FLARE, z = a.z + dz / L * END + a.oz * FLARE;
+  for (const k of [0.5, 1]) if (world.surface(a.x + (x - a.x) * k - a.ox * 0.3, a.z + (z - a.z) * k - a.oz * 0.3, 0, 0, under, a.y).onRoad) return null; return { x, z, y: a.y, ox: a.ox, oz: a.oz };
+};
 
 /// Sections along the edges of streets. fullAt(e, side): how wide the sidewalk or the dirt shoulder there wants to be.
 export function createRims(world, { fullAt }) {

@@ -240,13 +240,13 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       if (pts.length < 2) return;
       world.solids?.add(`rail${e}:${Math.round(run[0].s)}:${Math.round(run[0].ox * 9)}:${Math.round(run[0].oz * 9)}`, run.map((p) => [p.x, p.z, p.y]), RAIL.high);
       // Prepend & append 2.4 m flared buried end-terminals sloping cleanly down into the dirt shoulder
-      const addTerminal = (pA, pB, atStart) => {
-        const { x: tx, z: tz } = railEnd(pA, pB), ext = 2.4, ty = pA.y - 0.12;
+      const addTerminal = (pA, atStart) => {
+        const end = atStart ? railEnd(world, run[0], run[1]) : railEnd(world, run[run.length - 1], run[run.length - 2]); if (!end) return; const { x: tx, z: tz } = end, ext = 2.4, ty = pA.y - 0.12;
         const term = { x: tx, z: tz, y: ty, ox: pA.ox, oz: pA.oz, s: pA.s + (atStart ? -ext : ext), yBot: ty - 0.08, yTop: ty + 0.16, flare: 1 };
         if (atStart) pts.unshift(term); else pts.push(term);
       };
-      addTerminal(pts[0], pts[1], true);
-      addTerminal(pts[pts.length - 1], pts[pts.length - 2], false);
+      addTerminal(pts[0], true);
+      addTerminal(pts[pts.length - 1], false);
 
       // Extrude 3D boxed W-beam (front road-facing, top sunlit cap, bottom shadow underside, back cliff-facing)
       const rv = (p, outOff, yy, ribU, gx, gz) => M.vert(p.x + p.ox * outOff, yy, p.z + p.oz * outOff, gx, gz, [ribU, p.s, -3, 0], ZERO4, ZERO2, e, p.s);

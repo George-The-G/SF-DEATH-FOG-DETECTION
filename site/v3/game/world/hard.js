@@ -91,7 +91,7 @@ export function hardLevel(world, data) {
   for (const b of data.barriers || []) { const w = WIDTH[b.kind] / 2; H.line(b.pts.map(([x, z, y], i) => [x + b.out[i][0] * w, z + b.out[i][1] * w, y]), b.h, w); }
   if (world.guard) for (let e = 0; e < world.graph.nEdges; e++) for (const { pts } of world.guard.runs(e)) {
     const rail = (l, high) => H.line(l.map((p) => [p.x + p.ox * RAIL.wide / 2, p.z + p.oz * RAIL.wide / 2, p.y]), high, RAIL.wide / 2 + BACK), n = pts.length - 1;
-    rail(pts, RAIL.high); rail([pts[0], railEnd(pts[0], pts[1])], RAIL.high / 2); rail([pts[n], railEnd(pts[n], pts[n - 1])], RAIL.high / 2); // its ends go down to the ground
+    rail(pts, RAIL.high); for (const [a, b] of [[pts[0], pts[1]], [pts[n], pts[n - 1]]]) { const end = railEnd(world, a, b); if (end) rail([a, end], RAIL.high / 2); } // its ends go down to the ground
   }
   if (data.fences) for (const { kind, line } of fenceLines(world, data.fences)) H.line(line.map((p) => [p.x, p.z, p.y]), TOP[kind], FENCE[kind]);
   return H;
