@@ -25,9 +25,6 @@ test('a weather still on trial is only there on beta; a kept one counts as real 
     const o = createOutlook({ storage: s, go }); o.set({ weather: 'trial' }); assert.equal(o.value.weather, 'real');
   } finally { WEATHERS.pop(); }
 });
-  const go = { rain() {}, changed() {}, sunAt: () => 0 }, cards = (beta) => createOutlook({ storage: s, go, beta }).sections()[0]; assert.equal(cards(true).sel, 'storm'); assert.equal(cards(false).sel, 'real'); assert.ok(!cards(false).cards.some((w) => w.id === 'storm'));
-  const o = createOutlook({ storage: s, go }); o.set({ weather: 'storm' }); assert.equal(o.value.weather, 'real');
-});
 
 test('each time of day is found by the sun, within the forecast, at any hour, season and place', () => {
   for (const place of [TUNA, { lat: 48, lon: 11 }]) for (const day of [Date.UTC(2026, 5, 21), Date.UTC(2026, 11, 29)]) for (let h = 0; h < 24; h += 3) {
