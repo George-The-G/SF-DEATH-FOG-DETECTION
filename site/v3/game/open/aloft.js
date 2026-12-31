@@ -88,7 +88,7 @@ export function createAloft({ canvas, camera, scene, renderer, world, routes, bo
     above = createAbove({ THREE, scene, entities: people, city, heightAt, covered, pixelRatio: () => renderer.getPixelRatio() });
     guide ||= createGuide({ host, world, levels: roads.map((r, index) => ({ id: r.id, index, name: shortName(r.name), zone: '', color: r.color, route: r })), places: go.places(), above, conditions: () => '', land: (route) => down(route), dropIn, play() {}, modes: [], goal: () => '', crew: go.crew, visit, offer: go.offer, level });
     undo = [onTap(canvas, () => state === 'above' && !fly, (x, y) => { const o = above.pick(x, y, innerWidth, innerHeight, camera); if (o) guide.thing({ ...o }); else guide.close(); }),
-      onOutward(canvas, () => state === 'above' && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, () => { if (state === 'above') go.leave(); })];
+      onOutward(canvas, () => state === 'above' && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, () => { if (state === 'above' && !led) go.leave(); }, () => !!go.soon)];
     const key = (e) => { if (e.code !== 'Escape' || state !== 'above') return; e.preventDefault(); if (frame1?.open) frame1.shut(); else if (fly) endFly(); else if (me) back(); }; addEventListener('keydown', key); undo.push(() => removeEventListener('keydown', key));
   }
   const show = (on) => { frame1?.show(on); guide.show(on); out.hidden = !on; if (on) guide.update(camera.position.distanceTo(controls.target)); };
