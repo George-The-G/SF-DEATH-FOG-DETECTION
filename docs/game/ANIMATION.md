@@ -162,6 +162,15 @@ nod: { time: 1.2, keys: [[0, 'stand'], [0.4, 'breathe'], [1.2, 'stand']] },
 
 Beyond 45 m from the camera a skater is eleven boxes in one draw call instead of about 1,500 to 1,900 triangles. Its body is worked out every 2nd, 3rd or 6th frame and only moved along in between. 96 are drawn fully and 320 more simply.
 
+## Everybody else on the street
+
+On beta (`strangers`, off with `?feat=-strangers`) the skaters of `npc/` move like the player's new one, without his physics or the search in `pose.js`, which costs about 0.35 ms a skater. `render/easy.js` looks their pose up instead:
+
+- `node tools/npc/bake_poses.mjs` rides the player's own skater with a random thumb and writes `render/easy_data.js`: joints for 5 heights x 5 leans x 7 angles of the board, and one push. **Run it again when the player's skater looks different**, or the street keeps the old look. It prints how far the table is off in rides it has not seen (5.8 cm a joint on 2026-12-31, mostly the hands).
+- In play height, lean and angle go through springs, the eight nearest poses are mixed, and the limbs get their length back. Each skater has small differences of his own. Ollies, falls and everything on foot stay with `rig.js`; he goes over in 0.22 s.
+- Within 30 m up to 10 of them also wear a kit (`dressStranger`): hoodies, T-shirts, helmets, caps. Never real cloth.
+- Drawing only, so rides, replays and online are untouched. A player can turn it off under Settings, "Other skaters". Test: `tests_js/game/easy.test.mjs`.
+
 ## Joint limits
 
 Elbows and knees fold one way, and shoulders, hips and waist turn only so far. George saw the first tuck bend its elbows backward, so this is now checked everywhere. `strain(joints, stance)` in `human.js` names every limit a body passes and by how many degrees. Use it on any new pose.

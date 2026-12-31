@@ -12,6 +12,7 @@
       Optional from the caller: id, color, deck (board colour), aim (heading the blocking gesture faces). Without the sim's fields, push and tuck are guessed.
       kit (the player's own skater and the other players online, open/gear.js; at most KITS at once, the rest in the same colours without it): { helmet, hair, glasses, top, legs, gloves, pads, shoes, board, wheels, trucks }: what they wear and ride, in more detail. Not drawn far away.
     fabric (createEntities): the clothes of those with a kit are real cloth, moved by the wind and by his speed (garments.js); setAir says what weather there is. { budget, level } as in garments.js. Without it they are part of the body as before.
+    strangers (createEntities): the skaters of the streets (npc/) move like the player's new body, from a table (easy.js), and the nearest wear clothes and helmets of their own, always stiff ones. strangers(on) of what it returns shows the plain ones instead, and back.
     filming = { x, y, z, air } of somebody: the near hand holds a camera out toward them, and lensOf(id) says where its lens is.
     vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional yaw, pitch, air.
     cloth, kits (render/echoes.js): f(opts) -> the material of everything drawn here, and how many may wear a kit at once. With cloth only bodies are drawn, without shadows, smoke or marks, and every part
@@ -31,6 +32,7 @@ import { HOLDS, MOVES } from './moves.js';
 import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
 import { STATE } from '../core/const.js';
 import { createKit } from './kit.js';
+import { createEasy, dressStranger, isStranger } from './easy.js';
 import { sample } from './sample.js';
 import { createGarments, endsOf, formOf } from './garments.js';
 import { makeRoom } from './room.js';
@@ -82,7 +84,9 @@ function dotTexture(THREE) {
   return t;
 }
 
-export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxFar = 320, maxVehicles = 400, morePoses = false, cloth: ghost = null, under = null, kits: KITS = 12, fabric = false }) {
+const DRESS = 30, DRESSED = 10; // metres within which skaters of the streets wear a kit too (strangers), and how many at most
+export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxFar = 320, maxVehicles = 400, morePoses = false, cloth: ghost = null, under = null, kits = 12, fabric = false, strangers = false }) {
+  const KITS = kits + (strangers ? DRESSED : 0); // room for everybody's; the player and his friends have theirs whatever the street is like
   const LEGS = [[J.HIPN, J.KNEEN, J.ANKN, J.TOEN], [J.HIPT, J.KNEET, J.ANKT, J.TOET]], ARMS = [[J.ELBN, J.HANDN], [J.ELBT, J.HANDT]];
   const group = new THREE.Group(); group.name = 'entities'; scene.add(group);
   const meshes = [], owned = [], tmpC = new THREE.Color();
@@ -268,7 +272,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   };
 
   for (const x of [shadows, far]) x.onBeforeRender = (r, s, cam) => { if (cam && cam.matrixWorld) { const w = cam.matrixWorld.elements; eye.x = w[12]; eye.z = w[14]; eye.on = true; } };
-  let dtLast = 1 / 60, clock = 0, frame = 0, nS = 0, nF = 0, nK = 0, nV = 0;
+  let dtLast = 1 / 60, clock = 0, frame = 0, nS = 0, nF = 0, nK = 0, nD = 0, nV = 0;
   const memory = new Map(); // id -> { rig, board, joints (world), fall, seen }
   const world = new Float32Array(JOINTS * 3), sim = { x: 0, z: 0, vx: 0, vz: 0 }, simV = { x: 0, y: 0, z: 0 };
   const roadAt = (p) => (x, z) => { const g = groundAt ? groundAt(x, z) : p.y; return drawY(Math.abs(g - p.y) < 2.5 ? g : p.y); };
@@ -282,6 +286,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
 
   /* where the board is drawn against the body: [turn of the whole figure, pitch, yaw, roll, forward, height, right] */
   const ON_DECK = 0.015; // the top of the deck above its middle
+  let lively = strangers; // strangers(on) turns it off and on again (Settings)
   const FAR = 45; // metres from the camera beyond which a skater is drawn simply
   const ACTS = [null, 'talk', 'sit'], onFoot = {}, playing = new Map(), byBoard = [0, 0, 0, 0];
   function boardGoal(p, name, out, down, lead) {
@@ -311,7 +316,9 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     let pushHold = mem ? Math.max(0, mem.pushHold - dtLast) : 0;
     if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && p.kick == null && pushHold > 0) name = 'push';
     const isNew = !mem; if (isNew) { mem = { rig: createRig(morePoses), lag: 0, kerb, lift: 0, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), grown: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z, hx: 0, hz: 0 }; memory.set(id, mem); }
-    mem.kit = !plain && p.kit && nK < KITS ? p.kit : null; if (mem.kit) nK++; // before the board is drawn, which comes first
+    const street = lively && isStranger(p); if (street) { mem.easy ||= createEasy(); mem.wears ||= dressStranger(p); } else mem.easy = null; mem.hat = (street ? mem.wears.hat : p.hat) ?? 0x1d2b52; mem.skin = (street ? mem.wears.skin : p.skin) ?? 0xe2a77a; // easy.js. Kept here: p is the caller's, who uses it again
+    const near = street && !plain && nD < DRESSED && away < (mem.kit ? 1.15 : 1) * DRESS * DRESS; if (near) nD++;
+    mem.kit = near ? mem.wears.kit : !plain && p.kit && nK < kits ? p.kit : null; if (mem.kit && !near) nK++; // before the board is drawn, which comes first
     const jumped = isNew || (p.x - mem.x) ** 2 + (p.z - mem.z) ** 2 > 36 || frame - mem.seen > 30; // put somewhere else, or not drawn for a while
     const own = (!plain && groundAt && groundAt.o && groundAt.o.lift) || 0, lift = own ? own - kerb : 0; if (!jumped && lift !== mem.lift) mem.kerb -= lift - mem.lift; mem.lift = lift; // a kerb he rides up himself is taken as softly
     mem.kerb += (kerb - mem.kerb) * (jumped ? 1 : 1 - Math.exp(-dtLast * 25)); // up and down a kerb in a few pictures
@@ -336,6 +343,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       if (own) { rig.hold = 'arm'; onFoot.free = onFootFree(mem.foot || (mem.foot = createOnFoot()), p, w, K, HOLDS.arm, dt); }
       stepRig(rig, onFoot, name, dt, drawn);
     } else stepRig(rig, p, name, dt, drawn);
+    const eased = mem.easy ? mem.easy(rig, p, dt, drawn) : 0;
 
     const n = typeof p.id === 'number' ? p.id : nS - 1;
     const hoodie = p.color ?? HOODIES[n % HOODIES.length], pants = p.pants ?? PANTS[n % PANTS.length];
@@ -351,7 +359,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // the wheels stay on the road and only the trucks give; the rider leans from the feet up, a little after the board (mem.rig.lean is a spring; without morePoses it first tips the other way for a moment), about the direction of travel
     const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.36 - 0.16 * sl, lean = bailing ? 0 : (1 - ow) * most * Math.tanh((mem.rig.lean + (mem.rig.rich ? 0 : (mem.rig.lean - (p.lean || 0)) * 0.5)) / most);
     dir.set(Math.cos(turnedBy), 0, -Math.sin(turnedBy));
-    body.makeRotationAxis(dir, p.body ? 0 : lean).multiply(leanM.makeRotationY(-s[0]));
+    body.makeRotationAxis(dir, p.body ? 0 : lean * (1 - eased)).multiply(leanM.makeRotationY(-s[0]));
 
     // board: the feet are placed on it, so it takes no part in the hang
     // p.tilt (the new skater): how far the trucks let the deck lean for the turn it makes. The wheels stay flat on the road, and their axles turn into it
@@ -503,7 +511,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     out.subVectors(at[J.SHN], at[J.SHT]).normalize(); spine.subVectors(at[J.CHEST], at[J.HIPS]).normalize(); a.copy(at[J.HIPS]).addScaledVector(spine, -0.08 * K); b.copy(at[J.CHEST]).addScaledVector(spine, 0.1 * K); bone(far, a, b, 0.22 * K, 0.38 * K, top, out);
     for (const [hip, knee, ank] of LEGS) { bone(far, at[hip], at[knee], 0.16 * K, 0.16 * K, legs); bone(far, at[knee], at[ank], 0.13 * K, 0.13 * K, legs); }
     bone(far, at[J.SHN], at[J.ELBN], 0.11 * K, 0.11 * K, top); bone(far, at[J.ELBN], at[J.HANDN], 0.09 * K, 0.09 * K, top); bone(far, at[J.SHT], at[J.ELBT], 0.11 * K, 0.11 * K, top); bone(far, at[J.ELBT], at[J.HANDT], 0.09 * K, 0.09 * K, top);
-    a.copy(at[J.HEAD]); a.y -= 0.11 * K; b.copy(at[J.HEAD]); b.y += 0.13 * K; bone(far, a, b, 0.23 * K, 0.23 * K, p.hat ?? 0x1d2b52);
+    a.copy(at[J.HEAD]); a.y -= 0.11 * K; b.copy(at[J.HEAD]); b.y += 0.13 * K; bone(far, a, b, 0.23 * K, 0.23 * K, mem.hat);
     box(far, mem.boardAt, 0, 0, 0, 0.84, 0.05, 0.23, p.deck ?? 0xefe6cf);
   }
 
@@ -512,8 +520,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   /* how much each hand holds the board, 0..1, by how near to it it is while he grabs */
   function holds(w, mem, p) { gripped[0] = gripped[1] = 0; if (!p.grab) return null; toBoard.copy(mem.boardAt).invert(); for (let i = 0; i < 2; i++) { jointAt(palm, w, J.HANDN + i); palm.applyMatrix4(toBoard); const d = Math.hypot(Math.max(0, Math.abs(palm.x) - 0.45), palm.y, Math.max(0, Math.abs(palm.z) - 0.12)); gripped[i] = 1 - ease01((d - 0.12) / 0.1); } return gripped; }
   function figure(w, mem, p, name, facing, hoodie, pants, away = 0, jumped = false) {
-    const K = mem.scale, SKIN = p.skin ?? 0xe2a77a, kit = mem.kit, suit = kit && kit.top === 'suit', ends = kit && !suit ? (mem.endsOf === kit ? mem.ends : (mem.endsOf = kit, mem.ends = endsOf(kit.top, kit.legs, mem.form = formOf(kit)))) : null, shins = ends && ends.leglen < (fabric ? 1.7 : 1.3) ? SKIN : null, sleeves = ends && ends.sleeves < (fabric ? 1.75 : 1.2) ? SKIN : null, /* how long his clothes are says what of him is bare */ gloves = (kit && kit.gloves) ?? SKIN, G = kit ? own1.shapes() : P; if (suit) pants = hoodie; const cloth1 = !!(wear && kit && !suit) && wear.takes(p.id ?? 'me', kit, away); if (cloth1) { roomy.set(w); makeRoom(w = roomy, mem.fall || mem.thrown ? null : mem.rig.bow, stanceOf(p), K, mem.sy, { by: mem.roomBy ||= new Float64Array(51), k: jumped ? 1 : 1 - Math.exp(-dtLast / 0.07), turn: facing }, holds(w, mem, p)); } for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
-    const worn = cloth1 && clothe(w, mem, p, away, hoodie, pants, jumped), shirt = worn && (kit.top === 'open' || ends.toplen > -0.3), bareNeck = worn && ends.neck.skin && kit.top !== 'open', T = worn ? (shirt ? (kit.legfit === 'fitted' && ends.rise > 0.5 ? 0.7 : 0.74) : 0.6) : 1, LOW = worn ? (shirt ? Math.max(-0.02, ends.rise * 0.24 - (kit.legfit === 'fitted' ? (ends.rise > 0.5 ? 0.012 : 0.02) : 0.058)) : 0.12) : 0.05, belly = shirt && kit.top !== 'open' ? (kit.fit === 'fitted' ? 0.82 : 0.92) : T, HIGH = worn ? (kit.top === 'open' ? (ends.neck.hood ? 0.015 : 0.045) : bareNeck ? 0.085 : sleeves ? 0.035 : 0) : 0.09, A = worn ? (sleeves === null ? 0.5 : 0.9) : 1; const midriff = shirt && kit.top !== 'open' && mem.form.hem === 'raw'; if (shirt) hoodie = midriff ? SKIN : 0xe4e2dc; /* nothing under a top somebody cut short, and he is narrowest where the halves of his back meet */ const chest = bareNeck ? SKIN : hoodie, wideUp = bareNeck ? 0.6 : T; // under cloth the body is slimmer; under an open jacket, a shirt
+    const K = mem.scale, SKIN = mem.skin, kit = mem.kit, suit = kit && kit.top === 'suit', ends = kit && !suit ? (mem.endsOf === kit ? mem.ends : (mem.endsOf = kit, mem.ends = endsOf(kit.top, kit.legs, mem.form = formOf(kit)))) : null, shins = ends && ends.leglen < (fabric ? 1.7 : 1.3) ? SKIN : null, sleeves = ends && ends.sleeves < (fabric ? 1.75 : 1.2) ? SKIN : null, /* how long his clothes are says what of him is bare */ gloves = (kit && kit.gloves) ?? SKIN, G = kit ? own1.shapes() : P; if (suit) pants = hoodie; const cloth1 = !!(wear && kit && !suit) && wear.takes(p.id ?? 'me', kit, away); if (cloth1) { roomy.set(w); makeRoom(w = roomy, mem.fall || mem.thrown ? null : mem.rig.bow, stanceOf(p), K, mem.sy, { by: mem.roomBy ||= new Float64Array(51), k: jumped ? 1 : 1 - Math.exp(-dtLast / 0.07), turn: facing }, holds(w, mem, p)); } for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
+    const worn = cloth1 && !mem.easy && clothe(w, mem, p, away, hoodie, pants, jumped), shirt = worn && (kit.top === 'open' || ends.toplen > -0.3), bareNeck = worn && ends.neck.skin && kit.top !== 'open', T = worn ? (shirt ? (kit.legfit === 'fitted' && ends.rise > 0.5 ? 0.7 : 0.74) : 0.6) : 1, LOW = worn ? (shirt ? Math.max(-0.02, ends.rise * 0.24 - (kit.legfit === 'fitted' ? (ends.rise > 0.5 ? 0.012 : 0.02) : 0.058)) : 0.12) : 0.05, belly = shirt && kit.top !== 'open' ? (kit.fit === 'fitted' ? 0.82 : 0.92) : T, HIGH = worn ? (kit.top === 'open' ? (ends.neck.hood ? 0.015 : 0.045) : bareNeck ? 0.085 : sleeves ? 0.035 : 0) : 0.09, A = worn ? (sleeves === null ? 0.5 : 0.9) : 1; const midriff = shirt && kit.top !== 'open' && mem.form.hem === 'raw'; if (shirt) hoodie = midriff ? SKIN : 0xe4e2dc; /* nothing under a top somebody cut short, and he is narrowest where the halves of his back meet */ const chest = bareNeck ? SKIN : hoodie, wideUp = bareNeck ? 0.6 : T; // under cloth the body is slimmer; under an open jacket, a shirt
     const L = (from, to, w0, hex, mesh = G.limbs) => bone(mesh, at[from], at[to], w0 * K, w0 * K, hex);
     const part = (from, to, u, w0, hex) => bone(G.limbs, a.copy(at[from]).lerp(at[to], u), at[to], w0 * K, w0 * K, hex); // in clothes of cloth only what can be seen at the hem: what isn't there can't come through
     for (const [hip, knee, ank, toe] of LEGS) {
@@ -547,8 +555,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const crown = mem.fall || mem.thrown ? null : mem.rig.top, cf = Math.cos(facing), sf = Math.sin(facing); if (crown) Y.set(crown[0] * cf - crown[2] * sf, crown[1], crown[0] * sf + crown[2] * cf); else Y.subVectors(at[J.HEAD], at[J.CHEST]).normalize().lerp(up, 0.35 * (1 - limp)).normalize(); X.copy(look).addScaledVector(Y, -look.dot(Y)); if (X.lengthSq() < 1e-6) X.set(1, 0, 0); X.normalize(); Z.crossVectors(X, Y);
     basis.makeBasis(X, Y, Z); q.setFromRotationMatrix(basis);
     a.copy(at[J.HEAD]).addScaledVector(Y, 0.03 * K).addScaledVector(X, 0.015 * K); local.compose(a, q, scl.set(0.225 * K, 0.26 * K, 0.2 * K)); push(G.head, null, local, SKIN);
-    if (kit) { own1.head(kit, a, q, X, Y, K, p.hat ?? 0x1d2b52); if (!worn) own1.top(kit, at, spine, out, fwd, K, hoodie); /* after the head: it uses X, Y and q again */ } else {
-    a.addScaledVector(Y, 0.025 * K).addScaledVector(X, -0.02 * K); local.compose(a, q, scl.set(0.29 * K, 0.28 * K, 0.255 * K)); push(G.hat, null, local, p.hat ?? 0x1d2b52); }
+    if (kit) { own1.head(kit, a, q, X, Y, K, mem.hat); if (!worn) own1.top(kit, at, spine, out, fwd, K, hoodie); /* after the head: it uses X, Y and q again */ } else {
+    a.addScaledVector(Y, 0.025 * K).addScaledVector(X, -0.02 * K); local.compose(a, q, scl.set(0.29 * K, 0.28 * K, 0.255 * K)); push(G.hat, null, local, mem.hat); }
     bone(G.limbs, at[J.CHEST], at[J.HEAD], 0.11 * K, 0.11 * K, SKIN);
   }
   /* his clothes as cloth. The back bends where figure() bends it */
@@ -600,7 +608,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     moves: Object.keys(MOVES),
     /** The next picture is taken from about here, so who is near is drawn in full at once: for a cut. */
     from(x, z) { eye.x = x; eye.z = z; eye.on = true; },
-    begin() { nS = 0; nF = 0; nK = 0; nV = 0; for (const x of meshes) x.userData.n = 0; wear?.begin(dtLast); },
+    strangers(on) { lively = strangers && on; },
+    begin() { nS = 0; nF = 0; nK = 0; nD = 0; nV = 0; for (const x of meshes) x.userData.n = 0; wear?.begin(dtLast); },
     /** The weather that moves the clothes (createEntities fabric), as fx.setWeather takes it: { wx, wz, rain }, read every picture; null for a light breeze. */
     setAir(w) { wear?.setAir(w); }, clothesOf: (id) => wear?.of(id), clothesAt: (id) => wear?.at(id) || null, glow: (id, names, amount) => wear?.glow(id, names, amount), hit: (id, ray) => wear?.hit(id, ray) || null,
     skater, vehicle,

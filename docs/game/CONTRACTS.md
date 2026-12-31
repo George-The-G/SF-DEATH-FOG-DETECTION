@@ -186,6 +186,7 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 | `trick`, `flip` 0..1, `grab`, `spin` | flip in progress and how far through; grab held; air spin (already in `yaw`) |
 | `kickF` 0..1 | how hard this push is; it can grow until the foot leaves (`kick` 0.5) |
 | `kick`, `tuck`, `crouch` 0..1 | push stroke, tuck, ollie charge |
+| `stroke` 0..1 | drawing only, from `npc/skaters.js`: the same push without steps, one slow step behind; `render/easy.js` takes it before `kick` |
 | `bal` -1..1, `wobble` 0..1 | manual balance; speed wobble, falls at 1 |
 | `sh`, `shV` | where the shoulders point against the way you travel (rad), and how fast they turn: the skater's swinging weight |
 | `low` -1..1, `foot` | posture, 1 crouched to -1 stood tall; which foot pushes, 1 right or -1 left (always the back one) |
