@@ -5,7 +5,7 @@
 import { DECK, WEIGHT, TRUCK, MEASURES, STACK, BUSHING, WHEELS, freshBuild, lipped, shortest, setDeck, setAngle, withHeight, heightOf, HIGH } from '../skater/workshop.js';
 import { TABS } from './gear.js';
 
-/* one of these is still only drawn (`soon` in workshop.js: the wheel's surface); the others are ridden since 2026-12-30 [GUESS: the range makers sell] */
+/* ridden since 2026-12-30 [GUESS: the range makers sell] */
 const UNRIDDEN = { 'deck.concave': [6, 20], 'deck.rocker': [-6, 12], 'deck.rockAt': [-6, 6], 'deck.rockF': [6, 18], 'deck.rockR': [6, 18], 'deck.dropLen': [14, 24], 'deck.dropAt': [-4, 4], 'measure.seatDepth': [0, 4], 'measure.piv': [30, 52], 'measure.cupDepth': [8, 14], 'measure.cupDia': [16, 20], 'measure.cupDuro': [78, 96], 'bushing.high': [12, 18], 'bushing.cupH': [2, 6], 'bushing.wall': [0, 30], 'wheels.width': [40, 70], 'wheels.lipR': [1, 10], 'wheels.coreDia': [32, 46], 'wheels.coreW': [22, 38] };
 /* these say where or how something is that a board may not have, so it gets a usual one first */
 const HAS = { 'deck.rockAt': { rocker: 10 }, 'deck.rockF': { rocker: 10 }, 'deck.rockR': { rocker: 10 }, 'deck.dropLen': { micro: 8 }, 'deck.dropAt': { micro: 8, dropLen: 12 }, 'deck.contour': { concave: 16 } }, HUNG = { lb: 3, behind: 4, below: 30 };
@@ -24,7 +24,7 @@ const REAL = {
   'truck.angle': { slowRadiusM: -1, midRadiusM: -1, wobbleMph: -1 }, 'truck.height': { slowRadiusM: -1, midRadiusM: -1, wobbleMph: -1 }, 'truck.rake': { slowRadiusM: -1 }, 'truck.hanger': { midInMs: 1, gripG: -1, wobbleMph: 1 }, 'truck.riser': { slowRadiusM: -1, wobbleMph: -1 },
   'stack.nut': { slowLeanDeg: -1 }, 'bushing.duro': { slowLeanDeg: -1, wobbleMph: 1 }, 'bushing.dia': { slowLeanDeg: -1 }, 'bushing.reb': { midUprightMs: -1 },
   'bushing.shape': ['barrel', 'cone', { slowLeanDeg: -1 }], 'bushing.washer': ['cup', 'small_flat', { slowLeanDeg: -1 }], 'measure.seat': ['flat', 'cb', { slowLeanDeg: 1 }],
-  'wheels.dia': { topMph: 1, rollOutM: 1, to30s: 1 }, 'wheels.patch': { gripG: 1, slowG: 1 }, 'wheels.duro': { gripG: -1, slowG: -1, holdDeg: 1 }, 'wheels.lip': ['round', 'square', { gripG: -1, slowG: -1 }], 'wheels.core': { gripG: 1 }, 'wheels.reb': { rollOutM: 1, topMph: 1 },
+  'wheels.dia': { topMph: 1, rollOutM: 1, to30s: 1 }, 'wheels.patch': { gripG: 1, slowG: 1 }, 'wheels.duro': { gripG: -1, slowG: -1, holdDeg: 1 }, 'wheels.lip': ['round', 'square', { gripG: -1, slowG: -1 }], 'wheels.core': { gripG: 1 }, 'wheels.reb': { rollOutM: 1, topMph: 1, fadePct: -1 }, 'wheels.skin': ['mold', 'stone', { slowG: 1, fadePct: 1 }],
   weight: { topMph: 1, slowLeanDeg: 1 }, 'gear.strength': { pushMph: 1 }, 'gear.push': { pushTopMph: 1 }, 'gear.skill': { lostPct: -1 }, 'gear.top': ['suit', 'hoodie', { topMph: 1 }],
 };
 

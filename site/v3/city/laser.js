@@ -133,12 +133,13 @@ export async function loadTrackLaser(read, manifest, prefix = '') {
 
 /** read(path) -> ArrayBuffer, as getBuf() in app.js */
 export async function loadLaser(read, name = '') {
-  const get = fetcher(read), F = await filesOf(read, name);
+  const fresh = fetcher(read), F = await filesOf(read, name); let trees = null; // the trees are asked for twice: to be solid (made.js) and to be drawn
+  const get = (file, bytes) => (file === F.STAND ? trees ||= fresh(file, bytes).catch((e) => { trees = null; throw e; }) : fresh(file, bytes));
   const city = parse(await get(F.FILE, F.BYTES)); let walls = null; if (F.ROOFS) await get(F.ROOFS, F.ROOFS_BYTES).then((b) => putRoofs(city.squares, b)).catch((e) => { for (const q of city.squares) delete q.roof; console.warn('roof colors left out:', e); });
   let own = null; const real = F.ROOFS ? () => own || (own = loadReal({ F, get, read, ground: laid.get(name) })) : null; // the ground's color, cliffs and bushes
   return { ...city, real, name, files: F, parts: () => partsOf(F, get), poles: F.POLES && [F.POLES, F.POLES_BYTES], signs: F.SIGNS ? async () => parseSigns(await get(F.SIGNS, F.SIGNS_BYTES)) : null, walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
     const stand = F.STAND ? [F.STAND, F.STAND_BYTES] : STAND_FOR.join() === [F.FILE, F.GROUND, F.TREES].join() && [STAND, STAND_BYTES];
-    if (world.greens && stand) try { const S = readStand(await get(...stand).catch(() => get(...stand))); return { stand: real ? seatTrees(S, await real().then(async (R) => ({ ground: R.ground, before: await R.before() }))) : S }; // tried twice: working it out here takes long
+    if (world.greens && stand) try { const S = readStand(await get(...stand).catch(() => get(...stand))); trees = null; return { stand: real ? seatTrees(S, await real().then(async (R) => ({ ground: R.ground, before: await R.before() }))) : S }; // tried twice: working it out here takes long
     } catch (e) { console.warn('standing trees left out:', e); }
     return plantTrees(parseTrees(await get(F.TREES, F.TREES_BYTES)), world); }, roads: async (THREE, world) => buildRoads(THREE, parseRoads(await get(F.ROADS, F.ROADS_BYTES)), world), overhead: async (world) => hangWires(parseWires(await get(F.WIRES, F.WIRES_BYTES)), world) };
 }

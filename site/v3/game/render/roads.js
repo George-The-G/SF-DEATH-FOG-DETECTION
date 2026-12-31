@@ -7,8 +7,9 @@ import { SIDEWALK_M, KERB_M } from '../world/roads.js';
 import { buildRails, buildStairs } from './stairs.js';
 import { buildHump } from './humps.js';
 import { layTracks } from './rails.js';
-import { APRON, FLARE, PARAPET, WALL_W, isFree, rise as riseOf, walkWidth } from '../world/walks.js';
-import { createBarriers, nearBarrier } from './barriers.js';
+import { APRON, FLARE, PARAPET, WALL_W, isFree, rise as riseOf } from '../world/walks.js';
+import { createBarriers } from './barriers.js';
+import { createGuard, createRims, RAIL, railEnd, shoulderOf } from '../world/guard.js';
 import { ROOT } from '../world/build.js';
 import { createBrush, makeRoom, readBrush } from './brush.js';
 import { createStreetWeather, weatherGLSL } from './streetweather.js';
@@ -136,13 +137,12 @@ const ZERO4 = [0, 0, 0, 0], ZERO2 = [0, 0];
 /// Draw the streets near a point in detail. far (city/streets.js) draws the whole city: it is told which tiles are built here, so no street is drawn twice. world must come from world/index.js createWorld (its road surface is used directly).
 export function createRoads({ THREE, scene, graph: g, world, quality = 'med', map = null, far = null, dressing = {} }) {
   const road = world.road, { pads } = road, group = new THREE.Group(); group.name = 'roads'; scene.add(group);
-  const rural = dressing.sidewalks === false, wantRails = !!dressing.guardrails;
+  const rural = dressing.sidewalks === false, guard = world.guard || createGuard(world, dressing); // steel guard rails: the ones that are solid (world/hard.js), if the world has them
   const bStyle = world && world.biome && world.biome.under ? world.biome.under.style : '';
   const forestAmt = bStyle === 'redwood_forest' ? 1.0 : bStyle === 'coastal_moist' ? 0.5 : 0.0;
   let Q = QUALITY[quality] || QUALITY.med;
   const uniforms = { uNear: { value: world.rails ? 6 : 1 } /* m: nearer than this the shift between streets that lie over each other does not grow; with 1 a large triangle that begins at the camera is pulled over the rails that lie on it */, uPaint: { value: 1 }, uRural: { value: rural ? 1 : 0 }, uForest: { value: forestAmt }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, weather = far ? far.weather : createStreetWeather({ THREE, graph: g }), mat = makeMaterial(THREE, { ...uniforms, ...weather.uniforms }, map, !!world.humps); let file = null;
   const P = {}, tiles = []; if (map) group.add(sample(THREE, mat, { position: 3, normal: 3, aA: 4, aB: [4, '', Uint8Array], aPad: 2, aSpot: 4 }, { index: true })); // for its shaders, before anyone comes near
-  const height = (x, z, tx, tz, hint) => { const r = road.at(x, z, tx, tz, hint); return Math.abs(r.y - hint) < 1.2 && r.found ? r : null; };
 
   // each junction belongs to the tile of its first street
   const nodeTile = new Int32Array(g.nNodes).fill(-1);
@@ -153,9 +153,9 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     let x0 = tx * 500, x1 = x0 + 500, z0 = tz * 500, z1 = z0 + 500; for (let p = g.polyOff[first]; p < g.polyOff[first + count]; p++) { x0 = Math.min(x0, g.px[p]); x1 = Math.max(x1, g.px[p]); z0 = Math.min(z0, g.pz[p]); z1 = Math.max(z1, g.pz[p]); }
     T.x = (x0 + x1) / 2; T.z = (z0 + z1) / 2; T.w = (x1 - x0) / 2; T.d = (z1 - z0) / 2;
   });
-  const walls = world.barriers && world.barriers.length ? createBarriers({ THREE, list: world.barriers, at: world.foot || (world.terrain && world.terrain.at) }) : null, walled = walls ? nearBarrier(world.barriers) : null; if (walls) group.add(walls.mesh);
+  const walls = world.barriers && world.barriers.length ? createBarriers({ THREE, list: world.barriers, at: world.foot || (world.terrain && world.terrain.at) }) : null; if (walls) group.add(walls.mesh);
   let brush = null, bushes = null, gone = false; if (world.brush) readBrush(world.brush).then((data) => { if (gone) return; bushes = data; });
-  const widthAt = walkWidth(g, road), free = isFree(road), walks = world.walks || null; // how wide a sidewalk is, and where driveways cut it: as it is ridden (world/walks.js)
+  const free = isFree(road), walks = world.walks || null, bareAt = (e, side) => (walks ? !walks.fullAt(e, side) : rural), fullAt = (e, side) => (bareAt(e, side) ? shoulderOf(road) : walks ? walks.fullAt(e, side) : SIDEWALK_M), rims = createRims(world, { fullAt }), { height, widthAt } = rims; // how wide a sidewalk is, and where driveways cut it: as it is ridden (world/walks.js)
   const armCode = (n, e) => { for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) if (g.nodeEdge[k] === e) return g.nodeArm[k]; return 0; };
 
   const away = (T, x, z) => Math.hypot(Math.max(0, Math.abs(x - T.x) - T.w), Math.max(0, Math.abs(z - T.z) - T.d)); // m from a place to a tile
@@ -209,10 +209,10 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   };
 
   function* buildWalk(T) {
-    const M = builder(weather.at), A = [0, 0, -1, 0], S = [0, 0, -2, 0], RAIL = [0, 0, -3, 0], POST = [0, 0, -4, 0], SHOULDER = Math.min(1.85, road.side); // no wider than the ground beside it leaves free
+    const M = builder(weather.at), A = [0, 0, -1, 0], S = [0, 0, -2, 0], POST = [0, 0, -4, 0], SHOULDER = shoulderOf(road);
     let W, kerbH, dropOut, dirt = null; /// From here on a sidewalk with its kerb is laid or, where there is none, a dirt shoulder as on a mountain road.
     const lay = (bare) => { if (bare === dirt) return; dirt = bare; W = bare ? SHOULDER : SIDEWALK_M; kerbH = bare ? -0.02 : KERB; dropOut = bare ? -0.20 : 0; A[3] = S[3] = bare ? -1 : 0; };
-    const bareAt = (e, side) => (walks ? !walks.fullAt(e, side) : rural), fullAt = (e, side) => (bareAt(e, side) ? SHOULDER : walks ? walks.fullAt(e, side) : SIDEWALK_M); lay(rural);
+    lay(rural);
     const gndAt = (x, z) => (world.terrain && world.terrain.at ? world.terrain.at(x, z) : NaN), footAt = world.foot || gndAt; // the ground itself; the lowest that is drawn there, near or far
     /// How deep the skirt goes at a place (m). In a level down to the ground, however far that is: in a hairpin the lower road takes the ground away from under the upper one, whose underside would show.
     let deck = false; const hem = (x, z, y) => { const gap = !deck ? y - footAt(x, z) + 0.4 : 0; return gap > SKIRT ? Math.min(gap, 18) : SKIRT; };
@@ -235,27 +235,18 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       M.idx.push(t0, t1, t2, t0, t2, t3);
     };
     /// Emit one continuous 3D W-beam guardrail run with flared ground-anchored end-terminals and 3D timber posts every ~3 m.
-    const emitGuardrailRun = (secs, ss, aIdx, bIdx, e) => {
-      const fBase = 0.24, beamW = 0.11, beamH = 0.34;
-      // Build smoothed rail centerline points [innerX, innerZ, yBot, yTop, outX, outZ, s] with sloped flared terminals at both ends
-      const pts = [];
-      for (let i = aIdx; i <= bIdx; i++) {
-        const c = secs[i], dx = c[3] - c[0], dz = c[4] - c[1], L = Math.hypot(dx, dz) || 1, ox = dx / L, oz = dz / L;
-        const px = c[0] + dx * fBase, pz = c[1] + dz * fBase, py = c[2] * VIEW_EX;
-        pts.push({ x: px, z: pz, y: py, ox, oz, s: ss[i], yBot: py + 0.45, yTop: py + 0.45 + beamH, flare: 0 });
-      }
+    const emitGuardrailRun = (run, e) => {
+      const beamW = RAIL.wide, beamH = RAIL.high - RAIL.low, pts = run.map((p) => ({ ...p, y: p.y * VIEW_EX, yBot: p.y * VIEW_EX + RAIL.low, yTop: p.y * VIEW_EX + RAIL.low + beamH, flare: 0 }));
       if (pts.length < 2) return;
-      world.solids?.add(`rail${e}:${Math.round(pts[0].s)}:${Math.round(pts[0].ox * 9)}:${Math.round(pts[0].oz * 9)}`, pts.map((p) => [p.x, p.z, p.y / VIEW_EX]), 0.45 + beamH);
+      world.solids?.add(`rail${e}:${Math.round(run[0].s)}:${Math.round(run[0].ox * 9)}:${Math.round(run[0].oz * 9)}`, run.map((p) => [p.x, p.z, p.y]), RAIL.high);
       // Prepend & append 2.4 m flared buried end-terminals sloping cleanly down into the dirt shoulder
-      const addTerminal = (pA, pB, atStart) => {
-        const dx = pA.x - pB.x, dz = pA.z - pB.z, L = Math.hypot(dx, dz) || 1, ext = 2.4;
-        const tx = pA.x + (dx / L) * ext + pA.ox * 0.32, tz = pA.z + (dz / L) * ext + pA.oz * 0.32;
-        const ty = pA.y - 0.12;
+      const addTerminal = (pA, atStart) => {
+        const end = atStart ? railEnd(world, run[0], run[1]) : railEnd(world, run[run.length - 1], run[run.length - 2]); if (!end) return; const { x: tx, z: tz } = end, ext = 2.4, ty = pA.y - 0.12;
         const term = { x: tx, z: tz, y: ty, ox: pA.ox, oz: pA.oz, s: pA.s + (atStart ? -ext : ext), yBot: ty - 0.08, yTop: ty + 0.16, flare: 1 };
         if (atStart) pts.unshift(term); else pts.push(term);
       };
-      addTerminal(pts[0], pts[1], true);
-      addTerminal(pts[pts.length - 1], pts[pts.length - 2], false);
+      addTerminal(pts[0], true);
+      addTerminal(pts[pts.length - 1], false);
 
       // Extrude 3D boxed W-beam (front road-facing, top sunlit cap, bottom shadow underside, back cliff-facing)
       const rv = (p, outOff, yy, ribU, gx, gz) => M.vert(p.x + p.ox * outOff, yy, p.z + p.oz * outOff, gx, gz, [ribU, p.s, -3, 0], ZERO4, ZERO2, e, p.s);
@@ -320,41 +311,25 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     for (let e = T.first; e < T.first + T.count; e++) {
       yield; const hw = g.edgeHalfW[e], len = g.edgeLen[e], bridge = g.edgeFlags[e] & 1, p0 = g.polyOff[e], p1 = g.polyOff[e + 1];
       if (g.edgeFlags[e] & 2) continue; deck = !!bridge;
-      const stations = [0], bend = [true]; // the corners of the asphalt itself, long straights in steps: the kerb lies on the edge of the road in every bend
-      for (let p = p0 + 1; p < p1; p++) {
-        const sPrev = stations[stations.length - 1], sNext = g.ps[p], ds = sNext - sPrev;
-        if (ds < 0.25 && p < p1 - 1) continue;
-        if (ds > Q.step) { const k = Math.ceil(ds / Q.step); for (let q = 1; q < k; q++) stations.push(sPrev + ds * q / k), bend.push(wantRails); }
-        stations.push(sNext); bend.push(true);
-      }
-      if (stations[stations.length - 1] < len - 1e-3) { stations.push(len); bend.push(true); }
-      if (walks) for (const s of walks.bends(e)) { let i = stations.findIndex((q) => q > s - 0.01); if (i < 0) i = stations.length; if (Math.abs(stations[i] - s) < 0.01) bend[i] = true; else { stations.splice(i, 0, s); bend.splice(i, 0, true); } } // where the kerb goes down for a track
+      const at = rims.stations(e, Q.step, !!guard); // the kerb lies on the edge of the road in every bend
       for (const side of [-1, 1]) {
-        yield; const bare = bareAt(e, side), rails = wantRails && (bare || !walks) && !(world.edge && world.edge.town(e)), full = bridge ? Math.min(W, 0.8) : fullAt(e, side); lay(bare);
-        const line = []; for (let p = p0; p < p1; p++) { const q = Math.min(p, p1 - 2), L = g.ps[q + 1] - g.ps[q] || 1, lat = side * hw, y = g.py[p] + lat * g.pbank[p], r = height(g.px[p] + lat * road.mx[p], g.pz[p] + lat * road.mz[p], (g.px[q + 1] - g.px[q]) / L, (g.pz[q + 1] - g.pz[q]) / L, y); line.push(r ? r.y : y); } // the edge of the asphalt as buildRoad draws it
-        const edgeY = (s) => { let i = 0; while (i < line.length - 2 && g.ps[p0 + i + 1] < s) i++; const a = g.ps[p0 + i], t = Math.min(1, Math.max(0, (s - a) / (g.ps[p0 + i + 1] - a || 1))); return line[i] + t * (line[i + 1] - line[i]); };
-        const secs = [], ss = [], openSeg = [], drives = walks && !bare ? walks.cutsOf(e).filter((o) => o.side === side) : [];
+        yield; const bare = bareAt(e, side), full = rims.full(e, side), edgeY = rims.edgeLine(e, side); lay(bare);
+        const drives = walks && !bare ? walks.cutsOf(e).filter((o) => o.side === side) : [];
         let last = null, ls = 0, on = false;
         const cutsIn = (a, b) => { // the driveways between two places
           const k = drives.filter((o) => o.s + o.half + FLARE > a && o.s - o.half - FLARE < b); if (!k.length) return null;
           return [a, ...k.flatMap((o) => [-o.half - FLARE, -o.half, o.half, o.half + FLARE].map((d) => o.s + d)).filter((q) => q > a + 0.01 && q < b - 0.01), b].map((q) => [q, walks.cutAt(e, q, side)]);
         };
         const add = (s, w) => {
-          road.along(e, s, side * hw, P); const c = [P.x, P.z, P.y, 0, 0, 0, w], wide = w || full; road.along(e, s, side * (hw + wide), P); c[3] = P.x; c[4] = P.z; c[5] = P.y;
-          if (!bridge) { const r = height(c[3], c[4], P.tx, P.tz, P.y); if (r) c[5] = r.y; c[2] = edgeY(s); } // twin roadways at different heights are blended into each other, the kerb goes along
-          if (rails) { const f = (2 * w + 0.2) / wide; c[7] = w >= full * 0.85 || (w > 0.3 && road.twin(c[0] + (c[3] - c[0]) * f, c[1] + (c[4] - c[1]) * f, P.tx, P.tz, P.y)); } // room for a rail: also over a lower roadway
+          const c = rims.section(e, s, side, w, full, edgeY, false);
           if (walks) c[8] = walks.raised(e, s, side, w);
-          secs.push(c); ss.push(s);
           if (last) {
-            const ok = last[6] > 0 && w > 0; openSeg.push(last[7] && c[7]);
+            const ok = last[6] > 0 && w > 0;
             if (ok) { if (!on) cap(last, e, ls); strip(last, c, e, ls, s, side < 0, cutsIn(ls, s)); on = true; } else { if (on) cap(last, e, ls); on = false; }
           }
           last = c; ls = s;
         };
-        /// Where the room changes at once (a junction, the end of a street), go nearer until the place is found.
-        const close = (s0, w0, s1, w1, n) => { if (n && Math.abs(w0 - w1) > 0.5 && s1 - s0 > 0.2) { const m = (s0 + s1) / 2, w = widthAt(e, m, side, full); close(s0, w0, m, w, n - 1); add(m, w); close(m, w, s1, w1, n - 1); } };
-        const ws = stations.map((s) => widthAt(e, s, side, full)); // on a straight stretch only the places where the width changes need corners
-        stations.forEach((s, i) => { if (i) close(stations[i - 1], ws[i - 1], s, ws[i], 6); if (bend[i] || ws[i - 1] !== ws[i] || ws[i + 1] !== ws[i]) add(s, ws[i]); });
+        rims.walk(e, side, full, at, add);
         if (on) cap(last, e, ls);
         if (walks && !bridge) { // the wall between two roadways goes on above the upper one, so that nobody rolls off
           let before = null; const n = Math.max(1, Math.ceil(len / 2)), face = (a, b, i) => { const [p, q, r, t] = [a[i], a[i + 1], b[i], b[i + 1]]; if (side < 0) M.idx.push(p, r, q, q, r, t); else M.idx.push(p, q, r, r, q, t); };
@@ -362,33 +337,8 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
             const w = walks.wide(e, s, side), v = [], top = PARAPET * ENTITY_SCALE; for (const [d, h] of [[w - WALL_W, -0.3], [w - WALL_W, top], [w, top], [w, -0.5]]) { road.along(e, s, side * (hw + d), P); const r = height(P.x, P.z, P.tx, P.tz, P.y); v.push(M.vert(P.x, (r ? r.y : P.y) * VIEW_EX + h, P.z, 0, 0, S, ZERO4, ZERO2, e, s)); }
             if (before) for (let k = 0; k < 3; k++) face(before, v, k); before = v; }
         }
-        if (rails && openSeg.length >= 3) {
-          // Whole-edge continuous guardrail planner (arc-length aware since stations are dense on curves!)
-          const want = openSeg.map((ok, i) => {
-            if (!ok) return false;
-            const c0 = secs[i], c1 = secs[i + 1], mx = (c0[0] + c1[0]) * 0.5, mz = (c0[1] + c1[1]) * 0.5, my = (c0[2] + c1[2]) * 0.5;
-            if (walled && walled(mx, mz)) return openSeg[i] = false; // a real wall or barrier stands here
-            const dx = (c0[3] + c1[3]) * 0.5 - mx, dz = (c0[4] + c1[4]) * 0.5 - mz;
-            const gy1 = gndAt(mx + dx * 2.2, mz + dz * 2.2), gy2 = gndAt(mx + dx * 3.8, mz + dz * 3.8);
-            return (Number.isFinite(gy1) && gy1 < my - 1.35) || (Number.isFinite(gy2) && gy2 < my - 2.6);
-          });
-          // Bridge short gaps up to 18 m of arc length where road shoulder is free
-          for (let i = 0; i < want.length; i++) if (!want[i] && openSeg[i]) {
-            let l = i - 1, r = i + 1;
-            while (r < want.length && !want[r] && openSeg[r] && ss[r] - ss[i] < 18.0) r++;
-            if (l >= 0 && want[l] && r < want.length && want[r]) for (let k = i; k < r; k++) want[k] = true;
-          }
-          // Emit only continuous runs >= 16 m of arc length so no floating short stubs appear
-          let i = 0;
-          while (i < want.length) {
-            if (!want[i]) { i++; continue; }
-            let j = i;
-            while (j < want.length && want[j]) j++;
-            if (ss[j] - ss[i] >= 16.0) emitGuardrailRun(secs, ss, i, j, e);
-            i = j;
-          }
-        }
       }
+      if (guard) for (const { pts } of guard.runs(e)) { yield; emitGuardrailRun(pts, e); }
     }
     if (world.humps) for (const q of world.humps.list) if (q.e >= T.first && q.e < T.first + T.count) { const a = g.edgeA[q.e], b = g.edgeB[q.e]; buildHump(M, q, g, road, [[g.edgeLanesF[q.e], g.edgeLanesB[q.e], g.edgeClass[q.e], armCode(a, q.e) + 4 * armCode(b, q.e)], [g.nodeR[a], g.nodeR[b]]]); }
     if (world.stairs) for (const f of stairsOf(T)) { const i = f.n >> 1, r = road.at(f.x[i], f.z[i], 0, 0), near = r.edge >= 0; buildStairs(M, f, near ? r.edge : T.first, near ? r.s : 0, (x, z) => gndAt(x, z) || 0); buildRails(M, f, near ? r.edge : T.first, near ? r.s : 0, world.stairs); }

@@ -92,7 +92,7 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
         if self.enable_api and path == "/api/batch":
             self._send_json(200, _batch().view())
             return
-        if self.enable_api and path in ("/api/level", "/api/level-roads", "/api/level-file"):
+        if self.enable_api and path in ("/api/level", "/api/level-roads", "/api/level-file", "/api/level-lines"):
             q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
             try:
                 sys.path.insert(0, str(ROOT / "tools" / "tracks"))
@@ -100,6 +100,8 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
 
                 if path == "/api/level":
                     self._send_json(200, {"ok": True, **level_api.view(q.get("id", ""), road_id=q.get("road", ""))})
+                elif path == "/api/level-lines":
+                    self._send_json(200, {"ok": True, "levels": level_api.lines()})
                 elif path == "/api/level-roads":
                     self._send_json(200, {"ok": True, **level_api.roads(q.get("id", ""))})
                 else:
@@ -160,7 +162,8 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
                     pts = validate_waypoints(body.get("waypoints", []))
                     name = str(body.get("name") or "").strip()[:80] or "Custom Hill"
                     new = slugify_track_id(name, pts)
-                    batch.add(new, name, dynamic_spec(track_id=new, name=name, waypoints=pts), bool(body.get("lidar")))
+                    spec, asked = level_api.new_level(new, name, pts, body)
+                    batch.add(new, name, spec, bool(body.get("lidar")), asked)
                 elif act in ("remove", "retry"):
                     getattr(batch, act)(tid)
                 elif act == "start":
@@ -176,6 +179,8 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
                     out = level_api.save(tid, body)
                 elif act == "build":
                     out = level_api.build(tid, body, _batch())
+                elif act == "spots":
+                    out = {"ok": True, "say": level_api.put_spots(tid, level_api.asked_for(body, [], False), road_id=str(body.get("road") or ""))}
                 elif act == "folder":
                     out = level_api.open_folder(tid)
                 elif act == "source":

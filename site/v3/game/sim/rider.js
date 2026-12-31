@@ -22,6 +22,7 @@ import { SWING, swingState, windUp, noteSwing, catchSpin, pulledBack, swungBack,
 import { T, TRICKS, pickFlip, pickGrab, spinTrick, heldPoints, speedPoints, slidePoints } from './tricks.js';
 import { HELD } from './points.js';
 import { createVehicle } from './vehicle.js';
+import { bump } from '../world/hard.js';
 
 export { STATE, BTN, EV };
 export { BAIL };
@@ -396,10 +397,10 @@ export function createBody(world, kind = 'skater') {
     }
   }
 
-  /** Houses, and parked cars where they are solid (world/parking.js). */
-  function meet() { if (world.meet) world.meet(s.x, s.z, TUNE.r, hit, s.y, s.air); else world.collide(s.x, s.z, TUNE.r, hit); }
+  /** Houses, parked cars, barriers and trees where they are solid (world/hard.js). */
+  function meet(ox = s.x, oz = s.z) { bump(world, ox, oz, s.x, s.z, TUNE.r, hit, s.y, s.air); }
   function walls(ox, oz) {
-    meet();
+    meet(ox, oz);
     if (hit.wedged) { s.x = ox; s.z = oz; s.vx = s.vz = 0; return; }
     if (!hit.hits) return;
     s.x = hit.x; s.z = hit.z;
