@@ -1,7 +1,8 @@
 /* The city for whatever keeps a session or checks a run. No Node here: world.mjs hands in the disk, server/cloud hands in its own files. */
 import { makeRoute } from '../../site/v3/game/core/routes.js';
 import { NIGHT, weatherIdOf, wetOf } from '../../site/v3/game/net/night.js';
-import { readyLevel } from '../../site/v3/game/world/level.js';
+import { plantLevel, readyLevel } from '../../site/v3/game/world/level.js';
+import { readStand } from '../../site/v3/game/render/trees.js';
 import { isOnline } from '../../site/v3/game/tracks/registry.js';
 import { fetcher, nearParts, parse, wallsOf } from '../../site/v3/city/laser_parts.js';
 import { filesOf, loadLaserGround } from '../../site/v3/city/laser.js';
@@ -31,9 +32,9 @@ async function buildMeasured({ F, base, read, walls, city }) {
 }
 /* as app.js loads a level: the walls of its measured buildings, where it has them */
 async function buildLevel({ F, base, read, walls, level }) {
-  const dir = `game/tracks/${level}/`, data = await F.loadWorld({ base, read, keep: false, dataDir: dir, buildings: walls ? `${dir}buildings.bin` : null });
-  if (walls) { const m = JSON.parse(new TextDecoder().decode(await read(`${base}${dir}laser.json`).catch(() => new TextEncoder().encode('{}')))); if (m.city) data.walls = wallsOf(parse(await fetcher((f) => read(base + f))(dir + m.city.file, m.city.bytes)).squares); }
-  const L = readyLevel(F, data); return { F: L.F, data, world: L.world, level, weatherId: weatherIdOf(null), routes: new Map(data.routes.map((r) => [r.id, makeRoute(r)])) };
+  const dir = `game/tracks/${level}/`, data = await F.loadWorld({ base, read, keep: false, dataDir: dir, buildings: walls ? `${dir}buildings.bin` : null, ridden: walls }), json = async (f) => { const b = await read(`${base}${dir}${f}`).catch(() => null); if (!b) data.bare = true; return b ? JSON.parse(new TextDecoder().decode(b)) : {}; }, get = fetcher((f) => read(base + f)), [laser, meta] = [await json('laser.json'), await json('meta.json')], m = walls ? laser : {}; // read for a session too: a level without them has another name
+  if (walls) { if (m.city) data.walls = wallsOf(parse(await get(dir + m.city.file, m.city.bytes)).squares); data.dressing = meta.dressing; }
+  const L = readyLevel(F, data); if (m.stand) plantLevel(L.world, data, readStand(await get(dir + m.stand.file, m.stand.bytes))); return { F: L.F, data, world: L.world, level, weatherId: weatherIdOf(null), routes: new Map(data.routes.map((r) => [r.id, makeRoute(r)])) };
 }
 /// The levels a session can be held on: those in the catalog that are switched on, or all of them. Anything else a page asks for is not looked up as a file.
 export async function levelIds({ base, read, all = false }) {

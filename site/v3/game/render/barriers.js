@@ -2,6 +2,8 @@
    stone = the old rubble walls with a pale cap, krail = white concrete barriers in 6 m pieces, parapet = tan poured concrete.
    Each is one profile drawn along its line. The stones, joints and stains are worked out in the shader; no pictures are loaded. */
 
+import { WIDTH } from '../world/solids.js';
+
 const DEEP = 0.9; // m a barrier reaches into the ground, so none floats where the ground falls away
 // profile seen along the wall: [m away from the road from its front foot, height as a share of its own], from the front foot over the top to the back
 const PROFILE = {
@@ -9,7 +11,7 @@ const PROFILE = {
   krail: (w, h) => [[0, -DEEP], [0, 0.08], [0.18, 0.33], [0.23, h], [0.38, h], [0.43, 0.33], [0.61, 0.08], [0.61, -DEEP]],
   parapet: (w, h) => [[0, -DEEP], [0, h], [w, h], [w, -DEEP]],
 };
-const KIND = { stone: 0, krail: 1, parapet: 2 }, WIDTH = { stone: 0.42, krail: 0.61, parapet: 0.32 }; // the survey sees a top about 0.2 m too wide
+const KIND = { stone: 0, krail: 1, parapet: 2 };
 
 const FS = `
   float bh(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -71,11 +73,4 @@ export function createBarriers({ THREE, list, at = null }) {
   };
   const mesh = new THREE.Mesh(g, mat); mesh.name = 'barriers'; mesh.matrixAutoUpdate = false;
   return { mesh, dispose() { g.dispose(); mat.dispose(); } };
-}
-
-/// Is there a barrier within `r` metres of a place? For leaving out the steel rail there.
-export function nearBarrier(list, r = 3.5) {
-  const cells = new Map(), key = (i, j) => i * 65536 + j, C = 8;
-  for (const b of list) for (const [x, z] of b.pts) { const k = key(Math.floor(x / C), Math.floor(z / C)); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(x, z); }
-  return (x, z) => { const i = Math.floor(x / C), j = Math.floor(z / C); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const c = cells.get(key(a, b)); if (c) for (let q = 0; q < c.length; q += 2) if (Math.hypot(c[q] - x, c[q + 1] - z) < r) return true; } return false; };
 }

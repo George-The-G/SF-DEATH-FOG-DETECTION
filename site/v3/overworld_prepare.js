@@ -7,7 +7,7 @@ import * as laser from './city/laser.js';
 import { fetcher } from './city/laser_parts.js';
 import { streetArrays } from './city/streets.js';
 import { readStand } from './game/render/trees.js';
-import { softEdge } from './game/open/woods.js';
+import { softEdge } from './game/world/woods.js';
 
 /** A file, however slowly it comes; given up when nothing at all has come for WAIT ms, so that the parts after it get their turn. */
 const WAIT = 20000;
