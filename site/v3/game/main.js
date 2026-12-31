@@ -26,11 +26,12 @@ const HOST = (() => { try { const h = window.parent !== window && window.parent.
 addEventListener('popstate', () => { if (!location.pathname.endsWith('/game.html')) location.reload(); }); // reloaded after such a drop: Back only changes the address, and that is the map's
 /* One trip from the Overworld to the street and one screen for every place: on beta, off with ?feat=-onetrip */
 const ONE = Q.get('beta') === '1' && on('onetrip') && on('map');
-/* The first time a phone opens a level it makes some forty shaders, for five seconds and more, and shows no picture meanwhile. They are made here, beside pictures that nobody sees yet; the time in the game stands still. The next visit has them. The sky's numbers get a moment to arrive, because with a sky all shaders are other ones than without */
-const SKY_MS = 1500, OPEN_MS = 20000;
+/* The first time a phone opens a level it makes some forty shaders, for five seconds and more, and shows no picture meanwhile. They are made here, beside pictures that nobody sees yet; the time in the game stands still. The next visit has them. The sky's numbers get a moment to arrive, because with a sky all shaders are other ones than without. Where it took long (a first visit), the trees, which come a little later, are waited for as well */
+const SKY_MS = 1500, OPEN_MS = 20000, SLOW_MS = 1500;
 async function firstPictures(app) {
   const G = app.renderer.gpu, t0 = performance.now(), took = () => performance.now() - t0, fog = app.clouds?.fog, A = G?.opening?.(app.scene, () => !!fog?.waiting && took() < SKY_MS); if (!A) return;
-  try { for (let done = 0; done < 3 && took() < (A.seen ? OPEN_MS : SKY_MS * 2); done = A.seen && !A.left ? done + 1 : 0) { await new Promise(requestAnimationFrame); app.draw(0); } } catch (e) { console.error(e); } finally { G.opening(null); }
+  let slow = false; const ready = () => { if (!A.seen || A.left) return false; slow ||= took() > SLOW_MS; return !(slow && app.world.greening); };
+  try { for (let done = 0; done < 3 && took() < (A.seen ? OPEN_MS : SKY_MS * 2); done = ready() ? done + 1 : 0) { await new Promise(requestAnimationFrame); app.draw(0); } } catch (e) { console.error(e); } finally { G.opening(null); }
 }
 let RIDES = null; // the ride benchmark (play/bench_ride.js): it brings its own hour and weather, and draws the pictures itself
 async function boot() {

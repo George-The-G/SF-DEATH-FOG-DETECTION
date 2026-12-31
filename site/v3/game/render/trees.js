@@ -525,9 +525,9 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
     /// eye: the camera's place in drawn space. camera: with it, close trees behind it are left out. Returns true while something is still to come.
     update(eye, camera = null) {
       const t = now(), dt = clamp(t - clock, 0, .1); clock = t; U.uWave.value = t % 1000;
-      if (shown !== world.trees) { clear(); shown = world.trees; job = shown ? build(shown) : null; bornAt = -1; last.x = 1e9; ahead?.return(); ahead = null; }
+      if (shown !== world.trees) { clear(); shown = world.trees; job = shown ? build(shown) : null; world.greening = !!job; /* being laid out, or waiting for their shaders */ bornAt = -1; last.x = 1e9; ahead?.return(); ahead = null; }
       if (job) { const stop = performance.now() + Math.max(4, dt * 150); let step; do step = job.next(); while (!step.done && performance.now() < stop); if (!step.done) return true; job = null; ahead = prepare(); }
-      if (ahead) { if (!ahead.next().done) return true; ahead = null; bornAt = t; }
+      if (ahead) { if (!ahead.next().done) return true; ahead = null; world.greening = false; bornAt = t; }
       if (!shown) return false; U.uBorn.value = smooth(0, APPEAR, t - bornAt);
       for (const c of cells) { const d = away(c, eye), n = firsts(c, d / U.uHold.value), g = d < Q.flat ? c.solid : c.card; c.mesh.visible = n > 0; if (!n) continue; if (c.mesh.geometry !== g) { c.mesh.geometry = g; c.mesh.material = g === c.solid ? mats.plain : mats.flat; } g.instanceCount = n; }
       const jumped = Math.hypot(eye.x - last.x, eye.y - last.y, eye.z - last.z);
@@ -538,7 +538,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
     wind(w) { U.uWind.value.set(w.wx, w.wz); },
     setQuality(name) { Q = QUALITY[name] || Q; U.uHold.value = Q.hold * (wild ? OPEN : 1); U.uLumps.value = Q.lumps; U.uUnder.value = Q.under; last.x = 1e9; },
     stats() { const o = { solid: 0, card: 0, tris: 0, draws: 0, fine: 0, lump: 0, under: 0, cells: cells.length, edge: U.uPlain.value, building: !!job }; for (const c of cells) if (c.mesh.visible) { const g = c.mesh.geometry, n = g.instanceCount; o[g === c.solid ? 'solid' : 'card'] += n; } [...close, low].forEach((row, l) => row.forEach((m) => { if (m.visible) { o[['fine', 'lump', 'under'][l]] += m.geometry.instanceCount; o.tris += m.geometry.instanceCount * m.geometry.attributes.position.count / 3; } })); o.tris += o.solid * plain.index.count / 3 + o.card * flat.index.count / 3; return o; },
-    dispose() { job = null; ahead?.return(); ahead = null; clear(); parent.remove(group); for (const row of [...close, low]) for (const m of row) m.geometry.dispose(); for (const x of [plain, flat, ...Object.values(mats)]) x.dispose(); },
+    dispose() { job = null; world.greening = false; ahead?.return(); ahead = null; clear(); parent.remove(group); for (const row of [...close, low]) for (const m of row) m.geometry.dispose(); for (const x of [plain, flat, ...Object.values(mats)]) x.dispose(); },
   };
   return api;
 }

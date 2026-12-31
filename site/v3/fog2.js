@@ -1007,7 +1007,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     ensureRT(renderer);
     if (!tvOn()) { const hnow = hoursOf(U.uFrame.value); if (tv.lastH !== null && hnow !== tv.lastH) { const dt = Math.max(0.001, (now - tv.lastT) / 1000); tv.hps = tv.hps * 0.7 + 0.3 * (Math.abs(hnow - tv.lastH) / dt); tv.lastChange = now; } if (now - tv.lastChange > 500) tv.hps = 0; tv.lastH = hnow; tv.lastT = now; }
     const vsig = vox ? prepVoxel(renderer) : '';
-    if (vox && vsig === null) { renderer.setRenderTarget(prev); draw(); phase = 'waiting for data'; return; }
+    if (vox && vsig === null) { phase = 'waiting for data'; renderer.setRenderTarget(prev); draw(); return; }
     setCamUniforms(camera);
     renderer.setRenderTarget(sceneRT); renderer.render(scn, camera); CU.uUp.value = 0;
     if (!vox) { // procedural march: unchanged pipeline (its noise drifts with wall time, so every frame is new)
