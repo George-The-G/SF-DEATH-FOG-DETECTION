@@ -36,13 +36,16 @@ const HEAVY = [0.55, 0.2]; // share of his weight: with the road pushing back th
 const READY = [0, 0.1]; // rad, lean into the slide from which he starts to kick, and how much further until he kicks fully [ASSUMED]
 /** Past square he still hangs over the same edge of the board, and that is now the other side of his path: the thumb stays where it is. */
 const overEdge = (w, intent) => (w.far ? -1 : 1) * (intent.leanTarget || 0);
-/** A quick swipe starts it, holding the lean keeps it, coming back to the middle ends it. */
-export function readWish(w, intent, speed) {
+/** On a board of his own a slow swipe kicks more softly: every step the thumb is slower than the quickest swipe takes this many times as much off the kick, down to `least`. The softest swipe that counted as a slide used to kick
+    harder than any wheel holds, so the wheels never had a say in whether he slides. A quick swipe kicks as hard as ever [ASSUMED]. */
+export const SOFTER = { by: 1.25, least: 0.3 };
+/** `own`: he rides a board of his own. A quick swipe starts it, holding the lean keeps it, coming back to the middle ends it. */
+export function readWish(w, intent, speed, own = false) {
   if (w.round) { w.since++; if (w.since > (w.led ? 2 : 1) * ROUND.ticks || speed < 2) endWish(w); return w; }
   const lean = overEdge(w, intent), a = Math.abs(lean);
   w.since = Math.min(w.since + 1, 600);
   if (!w.side && intent.kickUrgency > 0.3 && a > 0.3 && speed > 4) { w.side = lean > 0 ? 1 : -1; w.since = 0; w.kick = 0; w.left = KICK; }
-  if (w.side && w.since < 8) w.kick = Math.max(w.kick, intent.kickUrgency);
+  if (w.side && w.since < 8) w.kick = Math.max(w.kick, own ? Math.min(intent.kickUrgency, Math.max(SOFTER.least, 1 - (1 - intent.kickUrgency) * SOFTER.by)) : intent.kickUrgency);
   if (w.side && (lean * w.side < 0.2 || speed < 2)) endWish(w);
   return w;
 }

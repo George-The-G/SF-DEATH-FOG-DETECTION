@@ -48,6 +48,11 @@ const LIP_PROFILES = {
 
 /** mm round each of them is as sold (workshop.js ROUND). An edge radius of its own (`lipR`, mm) moves a wheel along the line through them, so sharper grips more and lets go quicker [ASSUMED: straight between the four]. */
 const LIP_AT = [['square', 1.5], ['beveled', 5], ['round', 9]], LIP_MM = { square: 1.5, thin_square: 2.5, beveled: 5, round: 9 };
+/** On a board of his own, wheels with more lip hold on to a larger slip angle: the angle at the limit goes with the lip's grip, from the beveled wheel's, the one the grip rules were fitted to. In the table it runs the other way: square lips
+    let go at 7.2 degrees and round ones at 9.5, so what a square lip held more it lost by letting go sooner, and both kicked out alike (George, 2026-12-31: wheels with lips are harder to kick out). In the gear bench, too, a wheel that
+    holds more and is no stiffer lets go later. How steeply the grip builds up stays the table's: `builds`, that angle over the one here [ASSUMED: the bench finds no difference between lips there].
+    Ready-made boards keep the table until the next training of the body, which learned on it. */
+const letsGo = (lip) => LIP_PROFILES.beveled[1] * lip[0] / LIP_PROFILES.beveled[0];
 function lipOf(table, name, mm, thin = 0) {
   const lip = lipBy(table, name, mm); return thin ? lip.map((v, k) => v + thin * (table.thin_square[k] - table.square[k])) : lip; // a worn wheel's edge, undercut by its side wall (wheel_wear.js), is a square one on its way to a thin one
 }
@@ -263,9 +268,10 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
   // Sliding friction (kinetic urethane) is ~58-72% of peak at low speed and softens with speed/heating
   const muSlideBase = ov.muSlideBase ?? clamp((muPeak - lossGrip) * (0.64 + 0.08 * (1 - (duroA - 73) / 20)) * lip[3] + lossGrip, WHEEL_RANGE.muSlideBase[0], WHEEL_RANGE.muSlideBase[1]);
   // Peak slip angle (rad): softer/wider wheels deform more before breaking free (~7.5..10 deg)
-  const alphaPeakRad = ov.alphaPeakRad ?? clamp((lip[1] + (78 - duroA) * 0.14) * (0.85 + 0.15 * flex) * DEG, WHEEL_RANGE.alphaPeakRad[0], WHEEL_RANGE.alphaPeakRad[1]);
+  const holds = wheel.section ? letsGo(lip) : lip[1], builds = lip[1] / holds; // a workshop board's wheel
+  const alphaPeakRad = ov.alphaPeakRad ?? clamp((holds + (78 - duroA) * 0.14) * (0.85 + 0.15 * flex) * DEG, WHEEL_RANGE.alphaPeakRad[0], WHEEL_RANGE.alphaPeakRad[1]);
   // Initial cornering stiffness slope (dimensionless d(mu)/d(alpha) at alpha=0)
-  const cornerStiff = ov.cornerStiff ?? (muPeak / alphaPeakRad) * 1.42;
+  const cornerStiff = ov.cornerStiff ?? (muPeak / (alphaPeakRad * builds)) * 1.42;
   // Post-peak transition exponent (square lips snap sharper; rounded lips roll out progressively)
   const falloffExp = ov.falloffExp ?? Math.max(1, lip[2]);
   // Load sensitivity exponent: real rubber/urethane loses mu slightly as normal load increases (N / N_ref)^(-loadExp)
@@ -289,6 +295,7 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
     muSlideBase,
     alphaPeakRad,
     cornerStiff,
+    builds,
     falloffExp,
     loadExp,
     speedHalfV,
@@ -314,7 +321,7 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
 export function wornWheel(spec, din = 0, dout = 0) {
   const w = spec.wheels, S = w.section, p = profileOf(S, din, dout), was = profileOf(S, 0, 0), thin = p.ring / was.ring, gone = din + dout > 0;
   const now = compileWheel(gone ? { ...w, diameter: 2 * p.radius, contactPatch: p.wide, lipR: p.lipR, thin: p.thin, deep: Math.max(0.03, w.deep * thin), flex: Math.max(0.03, w.flex * thin), massEach: Math.max(0.06, w.massEach * p.radius * p.radius * p.wide / (was.radius * was.radius * was.wide)) } : w, spec.bearings);
-  if (p.icy > 0) { const c = p.core + (1 - p.core) * WEAR.ice * p.icy, mix = (k) => { now[k] += (CORE[k] - now[k]) * c; }; for (const k of ['muPeak', 'muSlideBase', 'alphaPeakRad', 'loadExp', 'hystDrop', 'thermalSoft']) mix(k); now.cornerStiff = now.muPeak / now.alphaPeakRad * 1.42; now.crr += CORE.crr * c; now.spread = now.spread.map((v, k) => v + (CORE.spread[k] - v) * c); }
+  if (p.icy > 0) { const c = p.core + (1 - p.core) * WEAR.ice * p.icy, mix = (k) => { now[k] += (CORE[k] - now[k]) * c; }; for (const k of ['muPeak', 'muSlideBase', 'alphaPeakRad', 'loadExp', 'hystDrop', 'thermalSoft']) mix(k); now.builds += (1 - now.builds) * c; now.cornerStiff = now.muPeak / (now.alphaPeakRad * now.builds) * 1.42; now.crr += CORE.crr * c; now.spread = now.spread.map((v, k) => v + (CORE.spread[k] - v) * c); }
   now.layers = layersOf(now, lossOf(0.72)); now.skin = !!w.skin; now.left = p; return now;
 }
 
