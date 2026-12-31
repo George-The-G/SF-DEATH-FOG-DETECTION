@@ -3,7 +3,7 @@
 import { NET } from '../core/const.js';
 import { MIND, NO_MIND } from '../core/inputlog.js';
 
-export const PROTO = 16;
+export const PROTO = 18;
 export const FRAME = Object.freeze({ POSES: 1, SNAPSHOT: 2, RUN: 3 }); // first byte of a binary message; one without it, isPose() long, is one pose
 export const POSE_BYTES = 25, POSE_EVERY = 6;       // a device sends its pose every 6th tick
 export const FIGURE = 135, FINE = 2000, LYING = 83, BODY_BYTES = POSE_BYTES + 4 + 2 * FIGURE, UP_BYTES = POSE_BYTES + 4 + 2 * LYING; // the new skater sends what his drawing needs too: body.figure (MORE numbers, skater/player.js) in steps of 1 / FINE. From LYING on they are his fall (FALL_AT there) and only sent during one
