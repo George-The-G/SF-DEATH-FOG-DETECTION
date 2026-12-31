@@ -13,7 +13,7 @@ const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${
 
 test('core shapes: every drawing makes a sound section, and a core too wide for its wheel is refused', () => {
   for (const [k, { w }] of Object.entries({ ...SHAPES, ...SPOKED })) { const m = section(w, { lip: 1.1, most: 3.2, deep: 5 }); assert.doesNotThrow(() => factor(m, 3), k); assert.ok(m.held.some((v, i) => v && m.used[i]), `${k}: held at the bearings`); near(m.line.reduce((a, b) => a + b, 0), 2 * m.top.at(-1).y, 1e-9, `${k}: the running surface's shares add up to its width`); }
-  assert.throws(() => section(drawn({ width: 60 })), /wider than the wheel/);
+  assert.throws(() => section(drawn({ width: 60 })), /wider than the wheel/); assert.throws(() => section(drawn({ width: 55.6 })), /60 degrees/);
 });
 
 test('core shapes: a ring pressed evenly gives as the textbook\'s thick tube does', () => {
@@ -48,6 +48,12 @@ test('core shapes: spokes that are no spokes change nothing, and a disc of half 
   const half = spoked(m, { n: 3, top, like: () => 0.5, tol: 1e-7 }).solve(F), thin = section({ ...SPOKED.three.w, core: { ...SPOKED.three.w.core, fill: SPOKED.three.w.core.fill / 2 } }, ROUGH.mesh);
   for (const n of [0, 1, 3, 6]) { const x = new Float64Array(3 * m.n); for (let j = 0; j < m.nx; j++) for (let a = 0; a < (n ? 3 : 2); a++) x[3 * m.id(j, m.nr - 1) + a] = F[n][3 * j + a] / (n ? 1 : 2); backsolve(factor(thin, n), x); near(half.U[n][edge], x[edge], 1e-5 * Math.abs(x[edge]) + 1e-9, `wave ${n}`); }
   const u = (at) => spoked(m, { n: 3, at, top: 15 }).extra(on.forces(15)).reduce((s, v) => s + v[3 * ((m.nx - 1) / 2)], 0); assert.ok(u(0.5) < u(0), 'outward is up, so: between two spokes the wheel gives more');
+});
+
+test('core shapes: the air between spokes is soft enough not to hold the rim up, and an unfinished answer is an error', () => {
+  const { m, on } = wheelOn(SPOKED.threeBig.w, ROUGH); on.carry(28); const top = 8, F = on.forces(top), mid = 3 * ((m.nx - 1) / 2), u = (opt) => spoked(m, { n: 3, at: 0.5, top, ...opt }).extra(F).reduce((s, v) => s + v[mid], 0), usual = u({});
+  near(u({ air: 3e-5 }), usual, 0.04 * Math.abs(usual), 'thinner air changes little'); assert.ok(Math.abs(u({ air: 1e-2 })) < 0.8 * Math.abs(usual), 'air of a hundredth of the plastic would carry the rim');
+  assert.throws(() => u({ most: 20 }), /did not settle/);
 });
 
 test('core shapes: on a road that is lower in the middle the wheel still carries what it is asked to, or says that it can\'t', () => {

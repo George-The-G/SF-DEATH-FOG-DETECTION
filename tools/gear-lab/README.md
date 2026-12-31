@@ -115,13 +115,13 @@ One table serves every durometer and rebound of a shape, because the solve is in
 `core3d.mjs` solves a whole wheel with a drawn core: urethane bonded to plastic that bends too, held at its two bearings, pressed on the road and pushed sideways. It splits the round wheel into waves round the axle, so that each is a flat problem on the cross section. A wheel takes about ten seconds instead of 13 minutes, and valleys, ribs and thin edges can be meshed finely. The price is small strain: no large bending of the urethane.
 
     node tools/gear-lab/core3d_lab.mjs compare [name ...]   the cores in core_shapes.mjs side by side (two minutes for all)
-    node tools/gear-lab/core3d_lab.mjs spokes               over a spoke against between two, solved all the way round
+    node tools/gear-lab/core3d_lab.mjs spokes               over a spoke against between two, solved all the way round (a minute and a half)
     node tools/gear-lab/core3d_lab.mjs mesh base            the same wheel on finer blocks
-    node tools/gear-lab/core3d_lab.mjs against              the usual wheel beside the 3D slice's table
+    node tools/gear-lab/core3d_lab.mjs against usual        a reference wheel beside the 3D slice's table
     node tools/gear-lab/core3d_lab.mjs strips out.json      load on every point across the width for 14 wheels, as in tables/core_strips.json (a minute)
     node tools/gear-lab/core3d_lab.mjs draw cores.svg       cuts through wheels in a hard corner
 
-**Checks.** On the old rigid 40 x 30 mm block it was compared with the stored table of the usual wheel (the slice at large deformation). Pressed straight down it carries 3, 6 and 10 % less at 0.4, 0.9 and 1.6 mm of sink; side force is mostly within 6 % and up to 12 % off at the hardest pushes; the load's middle is within 1.4 mm. At 233 N the wheel sinks about 0.6 mm. A thick tube on a rigid core comes out as the textbook has it within 1 %. Finer blocks (0.6 against 1.1 mm at the lips, checked on three cores) move the stiffness by up to 4 %, the lip's by up to 6 % and the load's middle by 0.1 mm. So differences of a few percent between two cores mean nothing. Nothing here has been compared with a real wheel.
+**Checks.** Against the stored tables of the 3D slice (large deformation, rigid 40 x 30 mm block; 11 of the 13 shapes, review of PR 537): straight down it carries 2 to 5 % less at 0.4 mm of sink, 3 to 7 % at 0.9 and 6 to 11 % at 1.6; side force is off by at most 4 to 11 % of the load depending on the shape, cores off the middle most; the load's middle by up to 1.5 mm. At 233 N a wheel sinks about 0.6 mm. The other two shapes can't be solved here: their core is flush with one side, and a lip's rounding is followed for 60 degrees only, so the core reaches past the end of it. A separate 3D solver written for the review agrees within 2 % on closed discs, and the contact with the textbook's (Hertz) within 1 %. A thick tube on a rigid core comes out as the textbook has it within 1 %. Finer blocks (0.6 against 1.1 mm at the lips, checked on three cores) move the stiffness by up to 4 %, the lip's by up to 6 % and the load's middle by 0.1 mm. So differences of a few percent between two cores mean nothing. Nothing here has been compared with a real wheel.
 
 **What it shows**: 72 mm wheel, 52 mm contact, 78A, 233 N; the core 44 mm across and 36 wide unless named. "Lip" is how hard its outer 8 mm are to press in when only they find road.
 
@@ -141,8 +141,10 @@ One table serves every durometer and rebound of a shape, because the solve is in
 - **Set moves the support**: a core 6 mm off the middle gives 74 N/mm at the lip it is near and 35 at the other.
 - **Valleys, grooves and rim shape do little**: up to 10 % on the ride, nothing on the lips. What counts is how far out the core's edges reach.
 - **Any firm plastic is stiff enough.** From 1 GPa to aluminium the wheel changes by 4 %. A core of hard urethane is 22 % softer than plastic. A 1.5 mm rim with only the disc under it loses 13 %, ribs under it bring that back.
-- **Spokes.** Eight, or a closed disc with eight ribs, ride within 1 % the same over a spoke and between two, so the flat section with its spokes smeared round will do. Three spokes sink 4 % deeper between spokes, on a 52 mm core with a 2 mm rim 26 % (five: 14 %): a wheel that hums. Those need the solve all the way round.
+- **Spokes.** Eight, or a closed disc with eight ribs, sink the same within 2 % over a spoke and between two, so the flat section with its spokes smeared round will do. Five spokes: 2 %, three: 7 %. On a 52 mm core with a 2 mm rim five sink 22 % deeper between spokes and three 46 % (the review's 3D solver, without friction: 44 %): a wheel that should hum. Those need the solve all the way round. What stands in the gaps is a ten thousandth of the plastic's stiffness: at a hundredth it is stiffer than the urethane and holds the rim up.
 - **Grip hardly moves** (1.04 to 1.09, within what the friction law gives for any footprint). That law is known to miss what lips do ("Open", Lips), so this says nothing about a core's grip on the road.
+
+**In a corner the way there counts**: one big shove or many small ones differ by 4 % in side force near the limit, because the sink is corrected after each shove (review of PR 537).
 
 **Guesses in it**: the plastic's stiffness (2 GPa), rim, disc and rib sizes, how a side wall curves, bearings that hold the core rigidly. Core sizes a maker prints are in `core_shapes.mjs`. Not in it: large bending of a thin lip, warmth, the wheel tipping, a core that comes off its bearings. A drawing with a very steep step can turn a block inside out on a finer mesh; the solver then says so.
 

@@ -26,7 +26,7 @@ export function section(w, opt = {}) {
   const half = [{ y: 0, drop: 0 }], add = (hs, at) => { let s = 0; for (const h of hs) { half.push(at(s + h / 2), at(s + h)); s += h; } };
   add(graded(P, o.lip, 1.3, o.most).reverse(), (s) => ({ y: s, drop: 0 })); add(graded(lr * phi, o.lip, 1.3, o.most), (s) => ({ y: P + lr * sin(s / lr), drop: lr * (1 - cos(s / lr)) }));
   const top = [...half.slice(1).reverse().map((q) => ({ y: -q.y, drop: q.drop })), ...half], nx = top.length, ne = (nx - 1) / 2, ye = top.at(-1).y, cw = c.width, yc = c.y ?? 0, rc = c.dia / 2;
-  if (!(yc + cw / 2 < ye + 1e-6 && yc - cw / 2 > -ye - 1e-6)) throw new Error('the core is wider than the wheel');
+  if (!(yc + cw / 2 < ye + 1e-6 && yc - cw / 2 > -ye - 1e-6)) throw new Error(abs(yc) + cw / 2 > w.width / 2 + 1e-6 ? 'the core is wider than the wheel' : `the core reaches past the end of the running surface that is solved (${ye.toFixed(1)} mm from the middle: a lip\'s rounding is followed for 60 degrees)`);
   const prof = c.profile ?? [[-1, 0], [1, 0]], outer = (y) => rc - along(prof, (y - yc) / (cw / 2)), web = c.web ?? { width: cw }, wy = yc + (web.y ?? 0), solid = web.width >= cw - 1e-6;
   // columns on the core's face: spread between even spacing and the running surface's, then moved so that every edge in the drawing falls on a column
   const cuts = [-cw / 2, cw / 2]; if (!rigid) { for (const s of [-1, 1]) cuts.push(s * SEAT.from, s * SEAT.to); if (!solid) cuts.push(wy - yc - web.width / 2, wy - yc + web.width / 2); } for (const [x] of prof) cuts.push(x * cw / 2);
@@ -155,8 +155,8 @@ export function contact(m, gives, { step = 0.8, reach = 11, mu = 1.5, tol = 2e-5
 export function wheelOn(w, { mesh = {}, step = 0.8, ...opt } = {}) { const m = section(w, mesh), most = round(3 * 2 * PI * w.R / step), gives = new Map(waves(most).map((n) => [n, give(m, n)])); return { m, gives, on: contact(m, gives, { step, ...opt }) }; }
 
 /** What spokes, windows and ribs do that a disc of the same plastic smeared round does not: the real one is full plastic in some places and air in others, which ties the waves together. Solved by conjugate gradients with the smeared wheel as the guide.
-    n: how many round the wheel; like(theta): a stiffness of your own over the smeared disc's, for checks; at: 0 one stands over the road, 0.5 a gap does; top: highest wave. Returns { extra(forces) -> how much more (or less) the running surface gives, as waves, rounds } */
-export function spoked(m, { n: many = 8, at = 0, top = 40, air = 0.01, angles = 240, tol = 1e-5, like = null } = {}) {
+    n: how many round the wheel; like(theta): a stiffness of your own over the smeared disc's, for checks; at: 0 one stands over the road, 0.5 a gap does; top: highest wave; air: what stands in a gap, as a share of the plastic: it has to be far softer than the urethane (which is 0.4 % of the plastic) or it holds the rim up; tol, most: how exactly, and rounds after which it gives up with an error. Returns { extra(forces) -> how much more (or less) the running surface gives, as waves, rounds } */
+export function spoked(m, { n: many = 8, at = 0, top = 40, air = 1e-4, angles = 240, tol = 1e-4, most = 2000, like = null } = {}) {
   const N = 3 * m.n, fac = Array.from({ length: top + 1 }, (_, n) => factor(m, n)), wt = (n) => (n ? 1 : 2), mine = m.blocks.map((e, k) => ({ e, pts: m.pts[k] })).filter(({ e }) => e.part === 'web' && e.fill < 1), G0 = 1 / (2 * (1 + NU_CORE)), lame = NU_CORE / ((1 + NU_CORE) * (1 - 2 * NU_CORE)), full = m.w.core.ratio, dth = PI / angles, th = Array.from({ length: angles }, (_, i) => (i + 0.5) * dth);
   const Cn = th.map((t) => Float64Array.from({ length: top + 1 }, (_, n) => cos(n * t))), Sn = th.map((t) => Float64Array.from({ length: top + 1 }, (_, n) => sin(n * t)));
   const isPlastic = (t, fill) => { const u = ((t * many / (2 * PI) + at) % 1 + 1) % 1, d = min(u, 1 - u); return d < fill / 2; }, dead = (q, n) => { const g = (q / 3) | 0; return !m.used[g] || m.held[g] || (n === 0 && q % 3 === 2); };
@@ -172,11 +172,11 @@ export function spoked(m, { n: many = 8, at = 0, top = 40, air = 0.01, angles = 
   }
   const zero = () => Array.from({ length: top + 1 }, () => new Float64Array(N)), dot = (a, b) => { let s = 0; for (let n = 0; n <= top; n++) for (let i = 0; i < N; i++) s += a[n][i] * b[n][i]; return s; }, guide = (r) => r.map((v, n) => { const x = backsolve(fac[n], Float64Array.from(v)); for (let i = 0; i < N; i++) x[i] /= wt(n); return x; });
   /* solve (K + dK) d = -dK U0, d: what the spokes add to the smeared answer U0. K p is carried along instead of worked out: K z = r where z = guide(r) */
-  function solve(forces) {
+  function solve(forces, to = tol) {
     const F = zero(); forces.forEach((v, n) => { for (let j = 0; j < m.nx; j++) for (let a = 0; a < 3; a++) if (!(n === 0 && a === 2)) F[n][3 * m.id(j, m.nr - 1) + a] = v[3 * j + a]; }); const U0 = guide(F), r = zero(); extraK(U0, r); for (const v of r) for (let i = 0; i < N; i++) v[i] = -v[i];
     const d = zero(); let z = guide(r), p = z.map((v) => Float64Array.from(v)), Kp = r.map((v) => Float64Array.from(v)), rz = dot(r, z); const first = rz; let k = 0;
-    for (; k < 200 && rz > tol * tol * first && first > 0; k++) { const Ap = Kp.map((v) => Float64Array.from(v)); extraK(p, Ap); const a = rz / dot(p, Ap); if (!(a > 0)) throw new Error('the spoked core lost its stiffness'); for (let n = 0; n <= top; n++) for (let i = 0; i < N; i++) { d[n][i] += a * p[n][i]; r[n][i] -= a * Ap[n][i]; } z = guide(r); const next = dot(r, z), b = next / rz; rz = next; for (let n = 0; n <= top; n++) for (let i = 0; i < N; i++) { p[n][i] = z[n][i] + b * p[n][i]; Kp[n][i] = r[n][i] + b * Kp[n][i]; } }
+    for (; rz > to * to * first && first > 0; k++) { if (k >= most) throw new Error(`the spokes did not settle in ${most} rounds`); const Ap = Kp.map((v) => Float64Array.from(v)); extraK(p, Ap); const a = rz / dot(p, Ap); if (!(a > 0)) throw new Error('the spoked core lost its stiffness'); for (let n = 0; n <= top; n++) for (let i = 0; i < N; i++) { d[n][i] += a * p[n][i]; r[n][i] -= a * Ap[n][i]; } z = guide(r); const next = dot(r, z), b = next / rz; rz = next; for (let n = 0; n <= top; n++) for (let i = 0; i < N; i++) { p[n][i] = z[n][i] + b * p[n][i]; Kp[n][i] = r[n][i] + b * Kp[n][i]; } }
     return { rounds: k, U: U0.map((v, n) => v.map((x, i) => x + d[n][i])), extra: d.map((v) => { const e = new Float64Array(3 * m.nx); for (let j = 0; j < m.nx; j++) for (let a = 0; a < 3; a++) e[3 * j + a] = v[3 * m.id(j, m.nr - 1) + a]; return e; }) };
   }
-  return { solve, extra: (f) => solve(f).extra, top };
+  return { solve, extra: (f, to) => solve(f, to).extra, top };
 }
