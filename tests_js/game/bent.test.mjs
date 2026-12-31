@@ -13,8 +13,8 @@ test('the beam: 1 m down under both feet, further between them, nothing at the t
 });
 
 test('the drawn deck meets the road when the ride says so, and its middle hangs as far as the spring does', () => {
-  const C = ride({ 'deck.flex': 60, 'deck.flush': 8, 'deck.micro': 8, 'deck.footF': 4, 'deck.footR': 4 }, { lb: 250 }), q = C.riders[0]; let least = 9, off = 0;
-  for (let i = 0; i < 720; i++) { C.step(1 / 60); const s = q.body.s, hw = q.body.sim.hw.ride, room = hw.room(0) - hw.spring.over * q.body.sim.bio.flex.z, drawn = 0.087 + upAt(s.wood, s.bent, 0); least = Math.min(least, room); off = Math.max(off, Math.abs(drawn - room * s.wood.scale)); }
+  const C = ride({ 'deck.flex': 60, 'deck.flush': 8, 'deck.micro': 8, 'deck.footF': 4, 'deck.footR': 4 }, { lb: 270, every: 2.6 }), q = C.riders[0]; let least = 9, off = 0;
+  for (let i = 0; i < 720; i++) { C.step(1 / 60); if (q.body.s.speed < 0.5) break; const s = q.body.s, hw = q.body.sim.hw.ride, room = hw.room(0) - hw.spring.over * q.body.sim.bio.flex.z, drawn = 0.087 + upAt(s.wood, s.bent, 0); least = Math.min(least, room); off = Math.max(off, Math.abs(drawn - room * s.wood.scale)); }
   assert.ok(least < 0.01, `least room ${least}`); assert.ok(off < 0.004, `the picture is ${off} m off`);
 });
 

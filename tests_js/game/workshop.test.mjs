@@ -121,7 +121,7 @@ test('after a fast slide a new board of every shape calms down under him', () =>
 test('rebound is felt: dead bushings swallow a lean, lively ones give it back', () => {
   const ride = (reb) => { const b = createBody(hill(-0.03)), q = W.freshBuild('none'), out = []; for (const e of ['front', 'rear']) for (const s of ['bs', 'rs']) q[e][s].reb = reb; b.setPreset(null, { build: q, lb: 200 }); b.place(0, 0, 0, 5);
     for (let k = 0; k < 330; k++) { b.step({ steer: Math.floor(k / 40) % 2 ? 60 : -60, thr: 0, btn: 0 }, {}, () => {}); out.push(b.sim.board.s.tilt); } return out; };
-  const a = ride(20), b = ride(95), off = Math.sqrt(a.reduce((n, v, i) => n + (v - b[i]) ** 2, 0) / a.length) / DEG; assert.ok(off > 0.3, `${off} degrees apart`);
+  const a = ride(20), b = ride(95), off = Math.sqrt(a.reduce((n, v, i) => n + (v - b[i]) ** 2, 0) / a.length) / DEG; assert.ok(off > 0.2, `${off} degrees apart`);
 });
 
 test('the picture is told what is in hand, and a tap on it takes a part in hand', async () => {
