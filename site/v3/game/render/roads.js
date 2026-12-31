@@ -13,7 +13,7 @@ import { createBrush, makeRoom, readBrush } from './brush.js';
 import { createStreetWeather, weatherGLSL } from './streetweather.js';
 
 const QUALITY = { low: { road: 1100, walk: 350, step: 9 }, med: { road: 2200, walk: 700, step: 6 }, high: { road: 3500, walk: 1100, step: 5 } };
-const AHEAD = 150, LATE = 150, SLICE = 2, HURRY = 6; // a tile is begun this many metres before it is shown; ms of a picture its building may take, and when it should have been there already. Missing this far inside its distance (LATE), as where somebody comes down from the map, it is built whole, one a picture
+const AHEAD = 150, SLICE = 2, HURRY = 6, HURRY_AT = 75; // a tile is begun AHEAD metres before it is shown; ms of a picture its building may take, and in the last HURRY_AT metres. What is still missing when it should be seen is finished at once, one a picture
 const KERB = KERB_M, SKIRT = 2.2, DECK = 1.3, PAD_SEG = 28; // kerb height, skirt depth, bridge side depth (m), pad outline points
 
 // @sec: shading
@@ -431,18 +431,19 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   }
   const drop = (T, k) => { T.making[k] = null; const m = T[k]; if (m) { group.remove(m); m.geometry.dispose(); T[k] = null; } };
   const lastAt = { x: 1e9, z: 1e9 };
-  /// patient: build one whole piece in a call, never more, however far the focus has jumped. Else, once the first view is there, a tile grows a little in every picture and is there before it is shown.
+  /// patient: build one whole piece in a call, never more, however far the focus has jumped. Else, once the first view is there, a tile grows a little in every picture and is there before it is shown; where that was not enough, as on a slow phone at high speed, the rest is built at once.
   function update(focus, minute = world.minute || 0, patient = false) {
     if (patient) started = true; else if (Math.abs(focus.x - lastAt.x) + Math.abs(focus.z - lastAt.z) > 250) started = false; // first view, or a jump to another place: build it all at once
     lastAt.x = focus.x; lastAt.z = focus.z; 
     if (bushes) { brush = createBrush({ THREE, data: makeRoom(bushes, world), ground: world.farGround, quality, hue: world.leafHue, moist: forestAmt > 0 }); group.add(brush.group); bushes = null; } if (brush) brush.update(focus.eye || focus); // made here, once the ground is there (city.js)
     if (!far && world.wet) { const w = world.wet; if (file !== w) { file = w; weather.setFile(0, w.data, w.frames, w.cols); } weather.setFrame(minute / w.stepMin); } // else the map moves the clock
-    const slow = started && !patient, late = slow ? LATE : 0; let budget = started ? 1 : 1e9;
+    let budget = started ? 1 : 1e9;
     const near = tiles.map((T) => [away(T, focus.x, focus.z), T]).sort((a, b) => a[0] - b[0]);
     const alone = !!far && far.mode > 0 && map.uniforms.uMap.value > 0.5; // sunshine and road temperature are colours only the far streets have
     const missing = (T) => [['road', buildRoad, Q.road], ['walk', buildWalk, Q.walk]].filter(([k]) => !T[k]);
-    for (const [d, T] of near) for (const [k, build, r] of missing(T)) if (d < r - late && budget > 0) { make(T, k, build, 1e9); budget--; }
-    if (slow && budget > 0) { let left = -1; for (const [d, T] of near) for (const [k, build, r] of missing(T)) if (d < r + AHEAD && left !== 0) left = Math.max(0, make(T, k, build, left < 0 ? (d < r ? HURRY : SLICE) : left)); } // nothing overdue: the next ones, a little
+    const todo = near.flatMap(([d, T]) => missing(T).map(([k, build, r]) => ({ T, k, build, gap: d - r }))); // gap: m until it is shown, below 0 it should be there
+    for (const q of todo) if (q.gap < 0 && budget > 0) { make(q.T, q.k, q.build, 1e9); budget--; }
+    if (started && !patient && budget > 0) { let left = -1; for (const q of todo.filter((q) => q.gap < AHEAD).sort((a, b) => a.gap - b.gap)) { if (left < 0) left = q.gap < HURRY_AT ? HURRY : SLICE; left = Math.max(0, make(q.T, q.k, q.build, left)); if (!left) break; } } // nothing is missing: the next ones, a little, the one that is shown first ahead of the others
     for (const [d, T] of near) {
       const want = d < Q.road, walk = d < Q.walk;
       if (d > Q.road * 1.3 + 300) drop(T, 'road'); if (d > Q.walk * 1.4 + 300) drop(T, 'walk');

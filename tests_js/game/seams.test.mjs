@@ -55,3 +55,18 @@ test('streets that grow a little in every picture are the same as those made at 
     assert.ok(same > 10); console.log(`# ${slower} times slower: ${same} pieces the same, longest call ${longest.toFixed(1)} ms`); roads.dispose(); once.dispose();
   }
 });
+
+test('nor does a phone too slow to build them in time show streets or sidewalks later than one a picture; after a jump all are there at once, on the way down from the map one a picture', { skip }, async () => {
+  const land = await loadLaserGround(read, DEFAULT.live), d = await loadWorld({ base: 'grow|', read: async (u) => { const p = u.split('|')[1]; return land.get(p) || read(p); } }), world = createWorld(d), g = d.graph, on = new Set(), ROAD = 2200, WALK = 700, now = performance.now;
+  const roads = createRoads({ THREE, scene: new THREE.Scene(), graph: g, world, quality: 'med', far: { weather: none, setTile(t, v) { if (v) on.add(t); else on.delete(t); }, mode: 0 }, map: { uniforms: { uMap: { value: 0 } } } });
+  const missing = (x, z) => { let n = 0; g.tiles.forEach(([tx, tz], i) => { const off = Math.hypot(Math.max(0, Math.abs(x - (tx + 0.5) * 500) - 250), Math.max(0, Math.abs(z - (tz + 0.5) * 500) - 250)); if (off < ROAD && !on.has(i)) n++; if (off < WALK && !roads.drawn(i)) n++; }); return n; };
+  let t = 0; performance.now = () => (t += 1); // every street takes a millisecond: the same on every computer
+  try {
+    roads.update({ x: 5600, z: -6600 }); assert.equal(missing(5600, -6600), 0, 'the first view is whole');
+    let since = 0, worst = 0; for (let x = 5600; x <= 7600; x += 1) { roads.update({ x, z: -6600 }); since = missing(x, -6600) ? since + 1 : 0; worst = Math.max(worst, since); } // 30 m/s at 30 pictures a second
+    assert.ok(worst <= 8, `something was missing for ${worst} pictures in a row`);
+    roads.update({ x: 5000, z: -3000 }); assert.equal(missing(5000, -3000), 0, 'a jump is whole');
+    roads.update({ x: 9000, z: -3000 }, 0, true); let left = missing(9000, -3000); assert.ok(left > 5); while (left) { roads.update({ x: 9000, z: -3000 }, 0, true); const m = missing(9000, -3000); assert.ok(m < left, 'one a picture from the map'); left = m; }
+    const before = roads.group.children.length; roads.update({ x: 9000, z: -3000 }, 0, true); assert.equal(roads.group.children.length, before, 'nothing is built ahead from the map');
+  } finally { performance.now = now; roads.dispose(); }
+});
