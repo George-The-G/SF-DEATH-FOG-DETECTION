@@ -2,7 +2,7 @@
    and the constellations with their names. All of it stands where it stands over the place and at the time shown (ephemeris and eq2w in sky.js, which draws with what is made here).
    How much one sees depends on the lights of the towns around the place, worked out from where they are and how many people live there, so every new level has its own night by itself.
    Sources: nightsky.bin (tools/pack_nightsky.py): d3-celestial (BSD-3) with the Hipparcos and Yale Bright Star catalogues, GeoNames (CC BY 4.0). Planets: "Approximate Positions of the Planets", NASA JPL. */
-const R = Math.PI / 180, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const R = Math.PI / 180, TILT = 23.43928 * R, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const BIG = { sun: 3.6, moon: 5 }; // times their true size: on a screen the true one is a dot
 
 // @sec: file
@@ -52,7 +52,7 @@ function around(name, T) { // from the sun, in the ecliptic of J2000, au
 }
 /** The planets one can see, as the stars are kept: [{ name, dir (J2000), mag }]. */
 export function planets(ms) {
-  const T = (ms / 86400000 + 2440587.5 - 2451545) / 36525, home = around('Earth', T), ce = Math.cos(23.43928 * R), se = Math.sin(23.43928 * R), len = (v) => Math.hypot(...v);
+  const T = (ms / 86400000 + 2440587.5 - 2451545) / 36525, home = around('Earth', T), ce = Math.cos(TILT), se = Math.sin(TILT), len = (v) => Math.hypot(...v);
   return PLANETS.map((name) => {
     const p = around(name, T), g = p.map((v, k) => v - home[k]), r = len(p), d = len(g), i = Math.acos(clamp((p[0] * g[0] + p[1] * g[1] + p[2] * g[2]) / (r * d), -1, 1)) / R;
     return { name, dir: [g[0] / d, (g[1] * ce - g[2] * se) / d, (g[1] * se + g[2] * ce) / d], mag: SHINE[name](i) + 5 * Math.log10(r * d) };
@@ -202,7 +202,7 @@ export function createNight({ THREE, scene, renderer, d, place }) {
     town, dark, dome, lin: u.uLin,
     /// The sky of another moment. E: ephemeris(); returns how strong the towns' light is on the sky, for its colours.
     setTime(ms, E) {
-      lim = seeing(town.limit, E.sun.alt, E.moon.alt, E.illum); u.uLim.value = lim; u.uM.value.set(...E.eq2w); dome.uW2e.value.copy(u.uM.value).transpose(); dome.uPole.value.set(E.eq2w[2], E.eq2w[5], E.eq2w[8]); u.uMoon.value.set(...E.moonDir);
+      lim = seeing(town.limit, E.sun.alt, E.moon.alt, E.illum); u.uLim.value = lim; u.uM.value.set(...E.eq2w); dome.uW2e.value.copy(u.uM.value).transpose(); dome.uPole.value.set(...[0, 3, 6].map((r) => E.eq2w[r + 2] * Math.cos(TILT) - E.eq2w[r + 1] * Math.sin(TILT))); /* the pole of the ecliptic: the moon's axis stands within 1.5 degrees of it */ u.uMoon.value.set(...E.moonDir);
       dome.uDeep.value = 0.17 * clamp((lim - 5.3) / 1.7) ** 1.3; dome.uTowns.value = 0.04 * clamp(-(E.sun.alt + 6) / 9);
       const g = wander.geometry.attributes, p = names.geometry.attributes.position; planets(ms).forEach((q, i) => { g.position.array.set(q.dir, i * 3); g.aMag.array[i] = q.mag; for (let c = 0; c < 4; c++) p.array.set(q.mag < lim ? q.dir : [0, 0, 0], (i * 4 + c) * 3); }); g.position.needsUpdate = g.aMag.needsUpdate = p.needsUpdate = true;
       stars.visible = wander.visible = lim > -4.6; return clamp(-(E.sun.alt + 6) / 10);

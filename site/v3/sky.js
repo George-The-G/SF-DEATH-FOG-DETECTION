@@ -40,7 +40,7 @@ export function ephemeris(ms, { lat: LAT, lon: LON } = SF) {
   const elong = Math.acos(Math.cos(mb) * Math.cos(ml - sl)), illum = (1 - Math.cos(elong)) / 2, waxing = norm(lon - sunLon) < 180;
   // equatorial-of-date -> world, with precession from J2000 for the catalogue stars (about 0.4 deg by 2026)
   const zeta = 2306.2181 * T / 3600 * R, z = (2306.2181 * T + 0.30188 * T * T) / 3600 * R, theta = 2004.3109 * T / 3600 * R;
-  const P = mul3(Rz(-z), mul3(Ry(theta), Rz(-zeta)));
+  const P = mul3(Rz(z), mul3(Ry(-theta), Rz(zeta)));
   const cL = Math.cos(lst), sL = Math.sin(lst), sp = Math.sin(LAT * R), cp = Math.cos(LAT * R);
   const loc = (X, Y, Z) => [cL * Y - sL * X, Z * sp + (cL * X + sL * Y) * cp, -(Z * cp - (cL * X + sL * Y) * sp)]; // east, up, -north
   const e = loc(1, 0, 0), u = loc(0, 1, 0), w = loc(0, 0, 1);
