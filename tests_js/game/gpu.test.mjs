@@ -1,13 +1,14 @@
 /* The WebGPU port (site/v3/gpu): its translator on small shaders, the room it hands out in shared buffers, and that nobody gets it without asking. Pictures are compared in a browser: tools/gpu/shots.cjs. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { preprocess, parse } from '../../site/v3/gpu/glsl.js';
 import { toWGSL, LOWEST } from '../../site/v3/gpu/wgsl.js';
 import { toGLSL } from '../../site/v3/gpu/fallback.js';
 import { createRoom, createPools, keepShared } from '../../site/v3/gpu/pool.js';
 import { GPU, createRenderer, fallBack } from '../../site/v3/gpu/index.js';
 import { CHUNKS, LIB } from '../../site/v3/gpu/chunks.js';
+import { KIND } from '../../site/v3/gpu/bridge.js';
 
 const outside = (n, g) => (g && g.kind !== 'const' && g.kind ? { type: g.type, code: `in_${n}` } : n === 'gl_FragColor' ? { type: 'vec4', code: 'colour' } : null);
 const both = (text) => { const tree = () => parse(preprocess(text)); return [toWGSL(tree(), { outside, stage: 'fragment' }), toGLSL(tree(), { outside })]; };
@@ -63,6 +64,10 @@ test('a word the translator does not know stops it, instead of drawing something
 test('the shaders it starts from are complete: every part they ask for is there', () => {
   for (const s of [...Object.values(LIB).flatMap((l) => [l.vertexShader, l.fragmentShader]), ...Object.values(CHUNKS)]) for (const m of s.matchAll(/#include +<(\w+)>/g)) assert.ok(CHUNKS[m[1]] !== undefined, m[1]);
 });
+test('every kind of material the game makes can be drawn: the board on the skater page was of one that WebGPU did not know, and was not there', () => {
+  const root = new URL('../../site/v3/', import.meta.url), used = new Map(); for (const f of readdirSync(root, { recursive: true })) if (/\.js$/.test(f)) for (const m of readFileSync(new URL(f.replaceAll('\\', '/'), root), 'utf8').matchAll(/new [\w.]*?\b(\w+Material)\(/g)) if (!/^((Raw)?Shader|Line)Material$|Node/.test(m[1])) /* those bring their own shader */ used.set(m[1], f);
+  assert.ok(used.has('MeshPhongMaterial') && used.size > 4, 'they are found'); for (const [k, f] of used) assert.ok(LIB[KIND[k]], `${k} in ${f}: add it to KIND in gpu/bridge.js and to tools/gpu/chunks.mjs`);
+});
 test('room in a shared buffer: nothing overlaps, and what is given back is joined again', () => {
   const R = createRoom(1000), live = new Map(); let seed = 5; const dice = (n) => (seed = seed * 16807 % 2147483647) % n;
   for (let i = 0; i < 3000; i++) {
@@ -83,6 +88,14 @@ test('shared buffers: each thing finds its own numbers, also when two share a li
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); const home = I([5, 6]); g.setAttribute('aHome', home);
   const M = new THREE.InstancedMesh(g, mat, 2), many = Array.from({ length: 5 }, () => new THREE.InstancedMesh(g, mat, 2)); draw(M); M.instanceColor = I([1, 0, 0, 0, 1, 0], 3); draw(M); has(M, 'instanceColor', [1, 0, 0, 0, 1, 0]); has(M, 'aHome', [5, 6]);
   draw(M, ...many); for (let i = 0; i < 1300; i++) draw(M); draw(M, ...many); for (const m of [M, ...many]) has(m, 'aHome', [5, 6]); draw(A, B); has(A, 'aSize', [4, 5, 6]); has(B, 'aSize', [7, 8, 9]);
+});
+test('shared buffers: a thing that moves all the time is drawn on its own, not laid out anew for each picture, and joins the others when it stands still', { skip: !THREE && 'three is not installed (set THREE_PATH)' }, () => {
+  let shared = [], alone = []; const made = new Set(), renderer = { _attributes: { delete() {} }, backend: { _draw() {} }, _renderObjects(list) { alone.push(...list.map((i) => i.object)); }, _currentRenderObjectFunction(q) { made.add(q); shared.push(...q.gpuKind.list.map((i) => i.object)); } }; createPools(THREE, renderer);
+  const mat = new THREE.MeshBasicMaterial(), g = new THREE.BoxGeometry(), [still, mover, twin] = [0, 1, 2].map((x) => { const m = new THREE.Mesh(g, mat); m.position.x = x; m.updateMatrixWorld(); return m; }), all = [still, mover, twin]; // three of one shape: standing apart is no move
+  const draw = () => { shared = []; alone = []; renderer._renderObjects(all.map((o) => ({ object: o, geometry: g, material: mat, group: null, groupOrder: 0 })), null, {}, null); assert.deepEqual(new Set([...shared, ...alone]), new Set(all)); assert.equal(shared.length + alone.length, 3, 'each once'); };
+  for (let i = 0; i < 100; i++) draw(); assert.equal(alone.length, 0); assert.equal(made.size, 3);
+  for (let i = 0; i < 300; i++) { mover.position.y += 0.01; mover.updateMatrixWorld(); draw(); } assert.deepEqual(alone, [mover]); assert.ok(made.size < 12, `${made.size} made`);
+  for (let i = 0; i < 200; i++) draw(); assert.equal(alone.length, 0);
 });
 
 test('a level that loses the graphics chip starts again twice and says so, and then stops with a button', async () => {
