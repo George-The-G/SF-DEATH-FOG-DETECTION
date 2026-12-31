@@ -68,11 +68,10 @@ New work goes to the [beta](https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/) fi
 
 **Being worked on**
 
-* The skater's body and slides: speed wobble, gear that feels different to ride, and computer riders that skate like real ones.
-* Generated roads that look like the real place.
-* Fog that spills over hill crests, and clothes that flap in the wind.
+* The skater's body and slides, and computer riders that skate like real ones.
+* Wheels on your own board that warm up and wear.
+* Generated roads that look like the real place, and a way to ask for new ones.
 * Split screen for up to four players on one computer (on trial in the beta).
-* A faster way of drawing (WebGPU), off by default for now.
 
 **Later**
 

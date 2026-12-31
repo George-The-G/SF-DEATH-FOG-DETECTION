@@ -2,7 +2,7 @@
 
 Purpose: what the game is and why, so everyone builds the same thing. Read before adding or changing anything a player notices.
 Status: current
-Last verified: 2026-12-28, at cbb0f45; live is version 3d03727011
+Last verified: 2026-12-31, at 02fad8a5; live is version 0d5c1419a1
 
 Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [PLAN.md](PLAN.md). **(G)** marks what George decided. **(us)** marks choices made while building, which George can change at any time.
 
@@ -114,7 +114,7 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 
 ### Roads beyond San Francisco
 
-**(G)** The Overworld is this map zoomed out until roads elsewhere show. It fits the one-world rule **(G)**, and any road in the world should be able to become a level **(G)**. George builds new roads himself with a tool on his PC and picks which can be played online **(G)**. Live has four: Mount Hamilton, Tuna Canyon, Old San Marcos and Jamison Creek. Beta also has Montevina Road, HWY 35 and Metcalf Road.
+**(G)** The Overworld is this map zoomed out until roads elsewhere show. It fits the one-world rule **(G)**, and any road in the world should be able to become a level **(G)**. George builds new roads himself with a tool on his PC and picks which can be played online **(G)**. Its roads include Mount Hamilton, Tuna Canyon, Old San Marcos, Jamison Creek, Montevina Road, HWY 35, Metcalf Road and Cowtown, with its dirt riding.
 
 - At the bottom, parked cars wait, and you and your friends drive back up.
 - At the top you set uphill traffic (0 to 100 cars) and the crowd (none up to a skate event), and can start a race, film a friend, film from a car or drive a bumper car.
@@ -130,6 +130,10 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 - **No pop-in (G).** Things should not appear, vanish or float as you ride, for any kind of object. San Francisco's way is the model: what is drawn follows its size on the screen.
 
 How to build one is in [LEVELS.md](../runbooks/LEVELS.md).
+
+### Night sky and units
+
+The night sky shows real constellations, planets and the Milky Way, with a larger sun and moon. Distances and speeds are imperial, or metric in Settings.
 
 ### Weather on the street
 
@@ -173,7 +177,7 @@ The full agreed direction for skating and the skater's body (principles, form, s
 - **Height and lean.** Any height between tuck and standing can be held in a lean, both ways **(G)**.
 - **Slow turns** are no tighter than the trucks allow, about 1.1 m **(G; the number is an estimate, us)**.
 - **Nose-up pivot.** Slower than that, he lifts the nose and swings round on the back wheels **(G)**: below 6 mph, lean hard with the thumb back **(us)**.
-- **Pushing.** The foot on the side of your swipe pushes, so mongo works too **(G)**. A long swipe is a big push, quick or slow **(us)**. It draws the leg out behind him, held only briefly, and the arms swing against the leg **(G)**. No top speed is set on live: it comes from how fast a leg can go, about 16 mph **(us)**. Beta has a setting, below.
+- **Pushing.** The foot on the side of your swipe pushes, so mongo works too **(G)**. A long swipe is a big push, quick or slow **(us)**. It draws the leg out behind him, held only briefly, and the arms swing against the leg **(G)**. The top speed is a setting of the skater, below.
 - **Spins in one gesture (G).** Swipe to a side, curve round like a U and lift: a 180. Draw the full circle: a 360. Stop before it closes and stay there: a 270 check, held until the thumb lifts.
 - **Weight on the trucks (G).** The thumb leans his weight, and the bushings decide how far that tilts the deck. Loose trucks answer a small lean, tight ones want more of him, and a squat steadies either. Stock trucks ride as before. George, on the test page: "Feels more lifelike."
 - **Strength (G).** He throws his weight and twists only as hard and fast as a person can. The skater page has a slider; the middle is what George tried and approved.
@@ -184,16 +188,17 @@ The full agreed direction for skating and the skater's body (principles, form, s
 
 **The skater page (G).** "Your skater" is a character page as in a video game: he rides in the picture and every change shows at once.
 
+- **Clothes (G).** Jackets and pants flap in the wind of the ride, and an editor makes your own outfits.
 - **Look:** helmet, glasses, hair, clothes, gloves, pads, shoes and colours. **Board:** three boards, trucks, bushings and wheels. **Skater:** stance, strength, skill and style.
 - Board, trucks, bushings, wheels and strength change the riding. Skill and style change only how he moves, and the page says so for skill **(us)**.
 
 Falls from slides were tried and parked by George (SKATING.md section 6).
 
-### The realistic skater (beta)
+### The realistic skater
 
-**(G)** Beta's skater is a physics simulation: four wheels, real parts and a body with weight. It is the skater everybody rides on beta, and the live page is what to compare it with. The goal is hyper-realism: it looks lifelike and moves endlessly differently with the input. Where this differs from the bullets above, beta works this way:
+**(G)** The skater is a physics simulation: four wheels, real parts and a body with weight. It is the skater everybody rides. The goal is hyper-realism: it looks lifelike and moves endlessly differently with the input. Where this differs from the bullets above, it works this way:
 
-- Pushes, flips, grabs, walking and falls are the live page's moves on top of the simulation.
+- Pushes, flips, grabs, walking and falls are built on top of the simulation.
 - **Top push speed is 20 mph (G)**, a setting of the skater from 10 to 30. Online everybody has 20.
 - **The thumb controls the body (G).** The board and its grip follow from how he stands, leans and kicks. A weak or badly timed swipe may not slide. Help for the player comes much later.
 - **One way to swipe (G).** The thumb always moves the body. The setting for the other way is gone.
@@ -206,7 +211,7 @@ What makes a slide good, and the rest of the direction, are in [SKATING.md](SKAT
 
 **(G)** The camera makes speed felt: it starts at 1 mph, is first noticeable around 15, very fast at 30 and like hyper speed at 50. A push should feel like being shoved forward.
 
-**(G)** The effects grow gradually over the whole speed range. A quick rush comes only from hard acceleration on very steep parts. The view never cuts into the skater. The player can set how close and how wide the camera is and turn the effects down. A faster follow camera with these sliders is being built.
+**(G)** The effects grow gradually over the whole speed range. A quick rush comes only from hard acceleration on very steep parts. The view never cuts into the skater. The player can set how close and how wide the camera is and turn the effects down. A newer follow camera, which looks ahead into a turn, has its own menu screen with timing sliders.
 
 ### Hints and lessons
 
@@ -221,8 +226,8 @@ What makes a slide good, and the rest of the direction, are in [SKATING.md](SKAT
 
 **(G)** They have their own one-thumb controls with a similar weighted feel, with vehicle actions where the skater does tricks. The horn stays, and the jump stays as a hidden extra that nothing on screen mentions.
 
-- **Getting out (G, beta).** A button gets you out of what you drive, or off a bus, and the points earned count.
-- **Few words (G, beta).** Menus use short words with icons, one kind of message serves all warnings, and hints stay about three seconds. The rules are in [DESIGN_LANGUAGE.md](../DESIGN_LANGUAGE.md).
+- **Getting out (G).** A button gets you out of what you drive, or off a bus, and the points earned count.
+- **Few words (G).** Menus use short words with icons, one kind of message serves all warnings, and hints stay about three seconds. The rules are in [DESIGN_LANGUAGE.md](../DESIGN_LANGUAGE.md).
 - The thumb forward is gas, back is brake and then reverse, a hard flick sideways drifts. Above it, swipes give boost, hard braking and the doors **(us)**.
 - Stop times follow Muni's schedule, not live arrivals, with extra time where a hop is too tight to drive **(us)**.
 
@@ -238,6 +243,8 @@ What makes a slide good, and the rest of the direction, are in [SKATING.md](SKAT
 This gives the player's gear a real effect on the ride, beyond the colours that stars unlock. Online, everyone uses ordinary wheels for now, because the check of finished runs assumes them.
 
 ### Saved rides
+
+**Going back (G).** Rewind a few seconds to try a corner again, or save a spot and return to it with one press.
 
 **(G asked, first step built)** "Save" in the pause menu puts your ride into Clips and shows it, in the same screen as what you filmed, from a filmer ahead or behind or in third person **(G)**. The ride kept is the one since you were last put on the street, up to ten minutes **(us)**. Settings still has the file with your inputs, which replays exactly. Racing your own ghost and checked leaderboards can follow from it.
 
@@ -295,9 +302,11 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 **(G)** 30 to 60 players in one open city. The server was planned for a Raspberry Pi 5. That Pi runs George's Home Assistant, so the server runs on Cloudflare's free plan instead. It takes up to 20 players at once for now, and we estimate about 50 player-hours a day when people ride together. Every device works out the same traffic, skaters and fog from one shared seed, so only players' own moves are sent. Finished runs are checked by replaying them.
 
-**One rides with others in the city one sees.** On beta since 29 December 2026. On the normal page the Online button still reopens the page in the old city, on the same street, until the next release switches it (`owncity` in `site/v3/app.js`) **(us)**.
+**One rides with others in the city one sees.** Since the release of 30 December 2026, online play is in the new city and on every level.
 
 **The "Online" switch** under Pause moves you into the shared city on the spot and back again. It is off until you turn it on, then remembered. It waits while you are in a run or on a bus. A page older than the server says so and you ride on alone **(us)**.
+
+**Seeing friends (G).** Friends are drawn where they are, also high up a road.
 
 **Names and looks (G).** Over each other player is the name they chose, and you see their whole outfit.
 
