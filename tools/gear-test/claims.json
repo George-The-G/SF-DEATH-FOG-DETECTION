@@ -16,6 +16,7 @@
  "deck.dropLen": [{"measure": "midRadiusM", "at": {"4": 10.6, "24": 9.9}}],
  "deck.dropAt": [{"is": "little"}],
  "deck.stiff": [{"is": "little"}],
+ "deck.flex": [{"measure": "slowRadiusM", "at": {"0": 2.43, "45": 2.07}}, {"measure": "shimmyDeg", "at": {"0": 9.4, "45": 12.3}}, {"base": "double", "measure": "wobbleMph", "sign": -1}],
  "truck.angle": [{"measure": "slowLeanDeg", "at": {"-8": 9.6, "8": 5.6}}, {"measure": "slowRadiusM", "sign": 0}, {"way": "rear", "base": "double", "measure": "wobbleMph", "at": {"-8": 72.5, "8": 47.5}}, {"way": "front", "base": "double", "measure": "wobbleMph", "at": {"-8": 57.5, "8": 62.5}}, {"way": "both", "measure": "shimmyDeg", "at": {"-8": 5.6, "8": 16.1}}],
  "truck.height": [{"measure": "midRadiusM", "at": {"-10": 8.7, "10": 11.9}}, {"measure": "gripG", "sign": -1}],
  "truck.rake": [{"measure": "fastRadiusM", "at": {"0": 35.6, "12": 31.4}}, {"measure": "gripG", "sign": 1}],

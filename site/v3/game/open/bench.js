@@ -12,8 +12,9 @@ import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, LIGHTEST, NAME_MAX, fact
 const RISER = TRUCK.find((f) => f.key === 'riser'); // sits between deck and truck, so it is set with the deck
 /* the rarer settings of a part, folded away under a line that says how they stand. [id, name, its fields, that line] */
 const of = (list, ...keys) => keys.map((k) => list.find((f) => f.key === k)), mm = (v) => `${n1(v)} mm`, MORE = {
-  contour: ['Contour', of(DECK, 'concave', 'contour', 'stiff'), (b) => (b.concave ? `${nameIn(DECK, 'contour', b.contour)} ${mm(b.concave)}` : 'Flat')],
+  contour: ['Contour', of(DECK, 'concave', 'contour'), (b) => (b.concave ? `${nameIn(DECK, 'contour', b.contour)} ${mm(b.concave)}` : 'Flat')],
   rocker: ['Rocker or camber', of(DECK, 'rocker', 'rockAt', 'rockF', 'rockR'), (b) => (b.rocker ? `${b.rocker > 0 ? 'Rocker' : 'Camber'} ${mm(Math.abs(b.rocker))} · ${n1(b.rockF + b.rockR, 2)} in long` : 'None')],
+  flex: ['Flex', of(DECK, 'flex', 'stiff'), (b) => (b.flex ? `${mm(b.flex)} in the middle` : 'Stiff')],
   micro: ['Micro drop', of(DECK, 'micro', 'dropLen', 'dropAt'), (b) => (b.micro ? `${mm(b.micro)} · ${n1(lineOf(b).dropLen, 2)} in long` : 'None')],
   mount: ['Mounting', of(DECK, 'flush'), (b) => [b.flush && `Flush ${mm(b.flush)}`, (b.front.riser || b.rear.riser) && 'risers'].filter(Boolean).join(' · ') || 'On top'],
   weights: ['Weights under the deck', [], (b) => (b.weights.length ? `${b.weights.length > 1 ? `${b.weights.length} · ` : ''}${n1(b.weights.reduce((n, w) => n + w.lb, 0), 2)} lb` : 'None')],
@@ -145,7 +146,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
   };
   const start = () => `<div class="df-bench"><div class="df-ward-row"><h3>Pick a shape</h3>${garage.dirty ? '<p>This takes the place of the board you have not saved.</p>' : ''}<div class="df-bench-shapes">${SHAPES.map(([v, name, say]) => `<button type="button" data-do="shape" data-v="${v}"><strong>${name}</strong><small>${say}</small></button>`).join('')}</div></div></div>`;
   function bench() {
-    const q = garage.bench, b = q.build, about1 = { deck: () => rows('', of(deckFields(b), 'wb', 'length', 'width', 'shape')) + more('contour', '') + more('rocker', '') + group('micro', rows('', of(deckFields(b), 'micro', 'dropLen', 'dropAt'))) + group('mount', rows('', MORE.mount[1]) + ['front', 'rear'].map((e) => range(e, { ...RISER, name: `${END[e]} riser`, quiet: e === 'rear', say: e === 'front' ? RISER.say : '' })).join('')) + group('weights', weights()),
+    const q = garage.bench, b = q.build, about1 = { deck: () => rows('', of(deckFields(b), 'wb', 'length', 'width', 'shape')) + more('flex', '')+ more('contour', '') + more('rocker', '') + group('micro', rows('', of(deckFields(b), 'micro', 'dropLen', 'dropAt'))) + group('mount', rows('', MORE.mount[1]) + ['front', 'rear'].map((e) => range(e, { ...RISER, name: `${END[e]} riser`, quiet: e === 'rear', say: e === 'front' ? RISER.say : '' })).join('')) + group('weights', weights()),
       wheels: () => rows('wheels', of(WHEELS, 'dia', 'patch', 'width', 'lip', 'lipR')) + more('urethane', 'wheels') + more('core', 'wheels'),
       trucks: () => `${ends()}${rows(end, TRUCK.filter((f) => f !== RISER))}${group('base', `<p>How the truck is built up. They add up to the ride height. Riot measures its numbers of similar names along other lines, so one truck's numbers can't be copied in here.</p>${rows(end, MORE.base[1])}`)}${more('pivot', end)}${CREDIT}`,
       bushings: () => `${act('fit', `Set bushings for ${garage.lb} lb`)}${ends()}${rows(end, STACK)}${more('bs', `${end}.bs`)}${more('rs', `${end}.rs`)}`,

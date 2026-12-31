@@ -20,6 +20,7 @@ export const EFFECTS = {
   'deck.dropLen': 'Matters once both feet stand in it: with an 8 mm drop, a turn begun at 18 mph is 10.6 m at 4 in long, 9.9 m at 24 in.',
   'deck.dropAt': 'Too little to feel. What counts is whether your feet stand in the drop.',
   'deck.stiff': 'Hardly changes the ride.',
+  'deck.flex': 'More flex pops you up out of slow carves and turns tighter: a slow turn takes 2.4 m, 2.1 at 45 mm. It shakes a third more on bad pavement and wobbles sooner.',
   'truck.angle': 'Steeper leans less for the same turn, 5.6° after 16° more, 9.6° before. A steep rear truck wobbles sooner: a double kick from 48 mph, 73 when 16° flatter.',
   'truck.height': '20 mm lower turns tighter, 8.7 m instead of 11.9 m if begun at 18 mph, and corners harder.',
   'truck.rake': 'More turns tighter at speed: begun at 31 mph, 31 m at 12 mm, 36 m at none. It also corners harder.',
