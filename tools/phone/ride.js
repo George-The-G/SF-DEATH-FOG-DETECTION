@@ -52,7 +52,7 @@ async function level() {
   try {
     say('loading the road'); const t = clock(); while (window.__game?.state() !== 'run') { if (clock() - t > 120000) throw new Error('the road did not open: ' + (document.getElementById('loaderr')?.textContent || document.getElementById('loadmsg')?.textContent)); await wait(10); }
     const load = Math.round(clock()), app = window.__game.app, frame = app.frame; app.frame = (now) => (P.rec ? P.rec.around(() => frame(now), now) : frame(now));
-    if (!spec.start) await wait(1500); await passes(app, app.renderer, app.game.route || app.routes[0], { ready: load });
+    if (!spec.start) await wait(1500); await passes(app, app.renderer, app.game.route || app.routes[0], { ready: load, ...(window.__opening && { opening: window.__opening.slice(0, 400) }) });
   } catch (e) { failed(e); }
 }
 if (P && spec.page !== 'index.html') level();
