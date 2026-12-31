@@ -11,7 +11,7 @@ import { createBody } from '../../site/v3/game/skater/player2.js';
 import { createPave } from '../../site/v3/game/world/pave.js';
 import { newThumb } from '../../site/v3/game/ui/hand.js';
 import { specOf } from '../../site/v3/game/skater/workshop.js';
-import { settings, BASES, baseOf } from './settings.mjs';
+import { settings, BASES, baseOf } from '../../site/v3/game/open/settings.js';
 
 const { PI, sin, cos, abs, max, min, sqrt, hypot, exp, log } = Math, DEG = 180 / PI, MPH = 2.23694, G = 9.81, turnBy = (a, b) => Math.atan2(sin(a - b), cos(a - b));
 const mean = (a) => a.reduce((n, v) => n + v, 0) / a.length, rms = (a) => sqrt(mean(a.map((v) => v * v)));

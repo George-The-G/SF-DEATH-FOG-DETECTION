@@ -15,7 +15,7 @@ node tools/gear-test/gear.mjs list                              settings and mea
 
 ## When to run it
 - **Changing the skating physics:** `run --save` before and after, `compare`, then `check`. When a claim no longer holds, correct the text in `site/v3/game/open/effects.js` and its numbers in `claims.json` together. How close the ride is to real riders is a different question: `tools/physics-bench/`.
-- **Adding a setting:** give it a usual range in `settings.mjs`, run it, write its text and claims. `tests_js/game/gear_test.test.mjs` fails until all three are there.
+- **Adding a setting:** give it a usual range in `site/v3/game/open/settings.js`, run it, write its text and claims. `tests_js/game/gear_test.test.mjs` fails until all three are there.
 
 ## What is ridden
 Three fresh workshop boards (no kick, single, double), a 200 lb rider. Tuck, roll-out and pushing; half and full lean turns at 9, 18 and 31 mph; 20 thumb swipes into slides; and a nudge at rising speed to find where the board wobbles by itself. Results are averaged over the boards, so that one odd ride decides nothing.
@@ -32,7 +32,7 @@ What counts as noticed (`feel` in `site/v3/game/open/rides.js`) is our own judge
 `!` marks a setting that does otherwise than real gear, or misses something real gear does. A plain text on the page doesn't make up for that: it says what the simulation does.
 
 ## Found on 2026-12-29
-- **Nothing, looks only:** glasses, height, stance (mirrored), feet apart, front foot, back foot, In the wind, Slide entry.
+- **Nothing, looks only:** fabric, glasses, height, stance (mirrored), feet apart, front foot, back foot, In the wind, Slide entry.
 - **Too little to notice:** deck length (since 2026-12-30 it no longer moves the trucks), hanger width, wheel diameter, wheel core, bushing rebound, deck stiffness, flush mount up to 5 mm, bolts to kingpin, arms. Since the trucks of own boards come from the gear bench (2026-12-30): pivot length, all three pivot cup sizes, washers, a washer cup's height and wall. Space between bushings and bushing height no longer belong here.
 - **Unlike real gear:**
   - Ride height and riser: makers say higher turns more. Here that is so only at walking pace (see "Board workshop" in `docs/game/SKATING.md`).
@@ -69,7 +69,7 @@ Found 2026-12-30 (made-up rides, nothing measured on a real board; over what peo
 
 - **Felt only once the road is not smooth:** hanger width (a stone at 27 mph knocks a 105 mm board round 40 % harder than a 180 mm one, 9 to 43 % between 16 and 35 mph), wheel diameter (+16 % shimmy from 65 to 80 mm), bushing rebound (+19 % from 35 to 85 %), foot places (13 to 14 %). The descriptions on the page come from smooth roads.
 - **The road was too smooth in the small, and wheel set the wrong way round.** Both put right the same day for own boards (`skater/grit.js`, `wheelShape` in `skater/workshop.js`); see "Rough road and wheel shape" below. Until then speed lost on rough road did not depend on the wheels at all.
-- **Deck twist does little.** From 60 to 1825 Nm per rad (plain maple is at about 130, DECK.md; the page's softest deck at 400) nothing changes by more than 12 %, gradually, without a threshold.
+- **Deck twist does little, but what it does is there now.** Until 2026-12-30 the page's softest deck (400 Nm per rad) was three to four times as firm as plain maple. Own boards now twist as the deck model says (`twistOf` in `skater/deck_ride.js`): 104 at 0 %, 560 at 25 %, 2,450 at 100 % on a 21 in wheelbase, softer the longer and narrower it is. The start boards ride as before within what a rider notices. What a stiffer deck (0 to 95 %) does: a single kick wobbles from 80 mph instead of 75, with a steep rear truck from 68 instead of 60; a race board of plain maple lets 1 in 5 swipes pass without a slide, a carbon one none. A guess like the cloth in it: nothing measured on a real deck.
 - **Firm ankles hide part of the wobble.** `CALM` in `board_sim.js` calms every board. As it is, 35 to 85 % of bushing rebound leaves 38 to 45 % of each swing at 35 mph on the double kick, 28 to 31 on the single, 19 to 21 without a kick. With `CALM` off in a scratch copy: 84 to 101, 58 to 67, 30 to 32. Weight counts either way (at 55 mph, 140 to 260 lb: 25 more points on average).
 - **Not even.** Softer bushings let a slide hook up more suddenly, and faster the softer they are: +19 % at 5A under the start board's own, +45 % at 8A; harder than that changes little on average. Most other settings act evenly over what people use.
 - **Little in both the game and the detailed models:** space between bushings, bolts to kingpin, bushing seat, seat depth, the pivot cup's sizes, contour.
@@ -95,6 +95,22 @@ Rough road, wheels, trucks, bushings, deck and weights in one ride (2026-12-30),
 - **Got worse:** a light rider (140 lb) riding switch on the no kick board loses his balance for 0.2 s in about 6 % of hard slides, 2.4 % before (500 slides, two seeds; found in the review of PR 472). It comes from the truck table; at 200 and 350 lb nothing clear changes.
 - **Added weights** need nothing more against rough road. The 15 % less shaking of `tools/gear-lab/MASS.md` is for a stutter above about 60 Hz; the short bumps here come at 22 to 58 Hz at 22 mph, where a heavier board moves the same.
 
+### Flex along the length
+
+`deck.flex`, own boards, since 2026-12-31: mm that 200 lb in the middle press the deck down. The softest deck of the bench (plain maple, seven plies) gives about 2 mm under his feet, so a carving deck of thin bamboo and glass could not be set at all. From 0 to 45 mm, mean of three boards: a slow turn 2.43 to 2.07 m, one begun at 18 mph 10.3 to 9.2 m, shimmy on bad pavement 9.4 to 12.3 degrees per second, wobble 78 to 75 mph (double kick 60 to 55). On the double kick at 13 mph his middle rises 0.8 cm in linked carves on a stiff deck, 4.2 on one of 40 mm. How far real decks give, how firm riders hold their knees on them and how much they play along are guesses.
+
+### Speed wobble
+
+Until 2026-12-30 firm ankles (`CALM` in `board_sim.js`) hid what gear does here. On own boards they now firm up less, but sooner, while the board rolls, so the settings riders name show, the way they say it: a steep rear truck, sharper edges, livelier bushings, a front foot further back and more weight wobble sooner; a steeper front truck and round lips later. On the double kick, mph at which a nudge begins to grow: as it comes 60, both trucks 8 degrees flatter or steeper 70 or 50, only the rear one 73 or 48, front foot 0 or 4 in back 63 or 55, rider 140, 200, 260 lb 68, 60, 58.
+
+- **The speed is held** in the nudge, as a hill does. Until the review of PR 474 the board rolled free on the flat; a swing brakes, so it slowed below its own limit before it was read, and every wobble speed here came out 5 to 17 mph too high. Numbers from before that are not comparable.
+- He stands low in it. Standing up a double kick swings from 56 mph (64 before this change), with the rear truck 8 degrees steeper from 40 (52); on a 10 % hill within 4 mph the same. No single setting within what people use goes below that; `gear_wobble.test.mjs` holds the shakiest up to 36 mph.
+- A rider of 260 lb on a steep rear truck wobbled from 20 mph before; now from 40. With the ankles firming up as slowly as on ready-made boards (18 instead of 11 m/s) a second, slower swing begins at 24 mph on steep trucks.
+- In a slide (`CALM.slides`) they are never less firm than before, or the kick boards ended hard slides far off balance more often; between 6 and 18 m/s they are firmer, 2.4 times at 11 m/s, because `ownFull` counts there too.
+- Of 1,296 hard slides begun at 20 to 45 mph nobody fell; past 25 degrees off balance 150 of 432 without a kick (160 before), 112 (119) on the single, 192 (187) on the double. A 350 lb rider in switch without a kick loses his balance in 11 % of slides, 44 before.
+- **Got worse:** on the double kick a rider of skill 0.3 to 0.55 who begins a slide at 47 to 56 mph is off balance for 0.2 s in 24 % of them at 200 lb (6 before), 14 % (4) at 140 lb. Nobody falls; above skill 0.55 hardly anything changes. Found in the review, 400 slides each, two seeds.
+- Bad pavement shakes own boards about 10 % less than before, because his ankles are firm sooner.
+
 ### Rough road and wheel shape
 
 `gear.mjs` rides two things on rough roads: `shimmyDeg`, straight over bad pavement at 18, 22 and 27 mph from four places each, and `dirtMph`, half a minute down a dirt road. Before and after the short bumps and the wheel's shape (2026-12-30, mean of three boards, over what people use; nothing measured on a real road):
@@ -114,7 +130,7 @@ Rough road, wheels, trucks, bushings, deck and weights in one ride (2026-12-30),
 - A bigger wheel still shimmies more, unlike what riders say: its side force builds up over a longer way (`relaxLen`), and with that held the difference is gone.
 
 ## Files
-`settings.mjs` what is turned and how far · `site/v3/game/open/rides.js` the rides and measures (the Board tab runs some of them too) · `judge.mjs` verdicts and claims · `claims.json` the numbers behind each text · `gear.mjs` the command · `moving.mjs` the moving rides
+`site/v3/game/open/settings.js` what is turned and how far · `site/v3/game/open/rides.js` the rides and measures (the Board tab runs some of them too) · `judge.mjs` verdicts and claims · `claims.json` the numbers behind each text · `gear.mjs` the command · `moving.mjs` the moving rides
 
 ## Where he stands
 

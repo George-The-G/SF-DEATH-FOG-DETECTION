@@ -2,6 +2,7 @@
    out from the level's level.toml and writes them into routes.json as `runs`, each { id, name, of, from, to, a, b, length, .. }: of = the id of the road, a and b = metres down it.
    Here they become routes like any other. The page and the relay do it alike. No DOM, no three.js, deterministic (CONTRACTS.md sections 3 and 4). */
 import { hashStr, HASH0 } from '../core/hash.js';
+import { placeName } from '../core/units.js';
 
 const EPS = 0.01;
 
@@ -25,6 +26,8 @@ export function cutRoute(graph, route, a, b) {
 
 /** All runs of routes.json as routes. */
 export const cutRuns = (graph, { routes, runs }) => runs.map((r) => ({ ...routes.find((q) => q.id === r.of), ...r, ...cutRoute(graph, routes.find((q) => q.id === r.of), r.a, r.b) }));
+/** San Francisco's runs (game/data/runs.js) on these roads of it: the measured streets and the older ones differ by some metres, so a run that ends at the bottom ends where this road does. */
+export const fitRuns = (routes, runs) => runs.filter((r) => routes.some((q) => q.id === r.of)).map((r) => { if (r.to.id !== 'bottom') return r; const b = routes.find((q) => q.id === r.of).length; return { ...r, b, length: b - r.a }; });
 /** What tells two versions of a level apart that differ in their runs only: other ends have other parked cars. Goes at the end of worldId. */
 export const runsId = (runs) => `-${(hashStr(HASH0, JSON.stringify(runs)) >>> 0).toString(16)}`;
 
@@ -38,7 +41,7 @@ export function choices(routes, on) {
       if (end) has.name = end.name; if (keeps > has.keeps || (keeps === has.keeps && r.length > has.run.length)) { has.run = r; has.keeps = keeps; }
     }
     const at = (q) => (k === 'from' ? q.run.a || 0 : q.run.b || Infinity);
-    return out.sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0)).map(({ id, name, run }) => ({ id, name: name || (k === 'from' ? 'Top' : 'Bottom'), run }));
+    return out.sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0)).map(({ id, name, run }) => ({ id, name: placeName(name) || (k === 'from' ? 'Top' : 'Bottom'), run }));
   };
   return { starts: pick('from', 'to', 'top'), ends: pick('to', 'from', 'bottom'), from: idOf(on, 'from'), to: idOf(on, 'to') };
 }

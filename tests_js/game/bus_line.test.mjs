@@ -29,7 +29,7 @@ const park = (g, k) => { const s = g.mode.stops[k]; g.mode.body.place(s.x, s.z, 
 
 test('ten stops on streets for each line, in timetable order', () => {
   for (const r of routes) {
-    const l = mode.lineFor(city.createWorld(sf), r); assert.equal(l.stops.length, 10, r.id); assert.equal(l.line, r.id === 'potrero' ? '19' : '66');
+    if (r.of) continue; const l = mode.lineFor(city.createWorld(sf), r); assert.equal(l.stops.length, 10, r.id); assert.equal(l.line, r.id === 'potrero' ? '19' : '66');
     for (let i = 1; i < 10; i++) assert.ok(l.stops[i].t > l.stops[i - 1].t);
   }
 });

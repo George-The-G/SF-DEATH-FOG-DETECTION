@@ -79,6 +79,7 @@ export const DEFAULTS = {
   veil: 0,         // column march: high cloud as a thin veil of ice, drawn out along its wind, instead of a sheet with a grain
   hiDist: 0,       // column march: 1 = the distance of the cloud in a pixel counts the high cloud too, or it moves in blocks where a trace of low cloud lies before it. On for beta's roads (clouds/anywhere.js)
   air: 1,          // strength of the weather's haze near the street, 1 = as the weather says
+  bright: 0,       // column march: how much brighter the underside of the clouds is by day (clouds/registry.js, column-bright)
   close: 0,        // column march: 1 = no creases in cloud close to a low camera, and less brown on an overcast afternoon (the shape and colour changes of PR 165, waiting for George's pick)
   redraw: 'moved', // column march: 'moved' = drawn again once the cloud has moved about a pixel (saves power, moves in small jumps), 'always' = on every frame while the clock runs
   quality: 'auto', // short menu (beta): 'auto' = by device, 'sharp', 'saver'
@@ -848,7 +849,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     else if (tier === 0) setTier(baseTier, 'lab');
     const bSig = [P.mode, P.follow, P.soft, P.bump, P.warp, P.advect, P.topSrc, P.topFixed, P.topMin, P.topMax, P.smooth, P.vres, P.vlayers, P.data3d, P.travel].join('|');
     if (bSig !== lastBakeSig) { lastBakeSig = bSig; bakeVer++; occKey = ''; }
-    deck.uniforms.uClose.value = P.close ? 1 : 0; deck.uniforms.uBelly.value = P.belly || 0; deck.uniforms.uUnder.value = P.under ? 1 : 0; deck.uniforms.uVeil.value = P.veil ? 1 : 0; deck.uniforms.uHiDist.value = P.hiDist ? 1 : 0; airNow(); paramVer++;
+    deck.uniforms.uClose.value = P.close ? 1 : 0; deck.uniforms.uBelly.value = P.belly || 0; deck.uniforms.uBright.value = P.bright || 0; deck.uniforms.uUnder.value = P.under ? 1 : 0; deck.uniforms.uVeil.value = P.veil ? 1 : 0; deck.uniforms.uHiDist.value = P.hiDist ? 1 : 0; airNow(); paramVer++;
     applyTop(); if (lastL) setLight(lastL); tvSync();
   }
   let lightSig = '', softLight = '';
@@ -1006,7 +1007,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     ensureRT(renderer);
     if (!tvOn()) { const hnow = hoursOf(U.uFrame.value); if (tv.lastH !== null && hnow !== tv.lastH) { const dt = Math.max(0.001, (now - tv.lastT) / 1000); tv.hps = tv.hps * 0.7 + 0.3 * (Math.abs(hnow - tv.lastH) / dt); tv.lastChange = now; } if (now - tv.lastChange > 500) tv.hps = 0; tv.lastH = hnow; tv.lastT = now; }
     const vsig = vox ? prepVoxel(renderer) : '';
-    if (vox && vsig === null) { renderer.setRenderTarget(prev); draw(); phase = 'waiting for data'; return; }
+    if (vox && vsig === null) { phase = 'waiting for data'; renderer.setRenderTarget(prev); draw(); return; }
     setCamUniforms(camera);
     renderer.setRenderTarget(sceneRT); renderer.render(scn, camera); CU.uUp.value = 0;
     if (!vox) { // procedural march: unchanged pipeline (its noise drifts with wall time, so every frame is new)
@@ -1105,6 +1106,8 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   return {
     build, renderFrame, bench, info,
     /* hooks for render-on-demand and the Performance settings (app.js): busy = the fog still changes without any input */
+    /// The sky is meant to be there, but its numbers are not yet: until then the scene is drawn alone, straight to the screen
+    get waiting() { return phase === 'waiting for data'; },
     busy() { if (!want || !ready) return false; if (tier === 0) return true; return phase !== 'still (fog reused)'; },
     setMsaa(n) { msOver = n; },
     /// How often the clouds were traced since the start: the playground shows it beside the frame rate, because a page can run at 60 while its clouds move at 10.

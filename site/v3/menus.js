@@ -1,5 +1,6 @@
 /* Shorter menus (beta; George, 2026-12-25). Fog joins one short "Map" menu, and the night and time range open from the clock.
    It moves the elements the page already has, so what each one does is unchanged. ?beta=1&feat=-menus keeps the old menus. */
+import { isMetric, setUnits, onUnits } from './game/core/units.js';
 const $ = (id) => document.getElementById(id);
 const make = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const two = (name, sub) => `<i class="bx-tt"><b>${name}</b><small>${sub}</small></i>`;
@@ -39,11 +40,15 @@ export async function tidy({ setSheet, picture, chosen, oneFog, engine }) {
   if (drawn) { const s = drawn.querySelector('select'); s.value = engine.get(); s.onchange = () => engine.set(s.value); }
 
   /* what is set rather than looked at, under Settings, as while skating */
-  const set = make('<details class="tm-more"><summary class="tm-row"><span>Settings</span><small>Picture, speed test</small></summary></details>');
+  const set = make('<details class="tm-more"><summary class="tm-row"><span>Settings</span><small>Units, picture, speed test</small></summary></details>');
   /* what is looked at now and then */
   const more = make('<details class="tm-more"><summary class="tm-row"><span>More</span><small>Stations, data</small></summary></details>');
   const bench = $('pf-bench');
-  for (const x of [quality, drawn, bench, bench && bench.nextElementSibling]) if (x) set.appendChild(x);
+  /* metric or imperial, for places, runs and weather; gear keeps its own units (game/core/units.js) */
+  const units = make('<label class="tm-row"><span>Units</span><select id="tm-units"><option value="imperial">Imperial</option><option value="metric">Metric</option></select></label>'), unit = units.querySelector('select');
+  unit.value = isMetric() ? 'metric' : 'imperial'; unit.onchange = () => setUnits(unit.value);
+  onUnits(() => { unit.value = isMetric() ? 'metric' : 'imperial'; }); // also set while skating
+  for (const x of [units, quality, drawn, bench, bench && bench.nextElementSibling]) if (x) set.appendChild(x);
   for (const x of [$('bx-g-obs'), $('bx-g-data'), colour.querySelector('.bx-hint')]) if (x) more.appendChild(x);
   sheet.append(colour, map, set, more, time);
 

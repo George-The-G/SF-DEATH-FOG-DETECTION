@@ -1,7 +1,7 @@
 /** Weather and time of day chosen for a level (site/v3/game/open/outlook.js): one choice for the Overworld and the road. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WEATHERS, TIMES, outlookOf, readOutlook, keepOutlook, outlookWords, momentOf, createOutlook } from '../../site/v3/game/open/outlook.js';
+import { WEATHERS, weathersOf, TIMES, outlookOf, readOutlook, keepOutlook, outlookWords, momentOf, createOutlook } from '../../site/v3/game/open/outlook.js';
 import { createHilltop } from '../../site/v3/game/open/hilltop.js';
 import { DAYS, madeUp, seaTop } from '../../site/v3/clouds/madeup.js';
 import { buildPlayUrl } from '../../site/v3/game/tracks/registry.js';
@@ -15,6 +15,15 @@ test('real until something is chosen, safe from anything stored, and kept', () =
   assert.deepEqual(readOutlook({ getItem: () => '{' }), REAL); assert.deepEqual(readOutlook(null), REAL);
   const s = box(); keepOutlook(s, { weather: 'rain' }); keepOutlook(s, { time: 'dusk' }); assert.deepEqual(readOutlook(s), { weather: 'rain', time: 'dusk' });
   assert.equal(outlookWords(REAL), ''); assert.equal(outlookWords({ weather: 'fog', time: 'golden' }), 'Foggy road, golden hour'); assert.equal(outlookWords({ weather: 'real', time: 'night' }), 'Night');
+});
+
+test('a weather still on trial is only there on beta; a kept one counts as real elsewhere', () => {
+  assert.ok(weathersOf(false).some((w) => w.id === 'storm'), 'Storm is for everyone'); WEATHERS.push({ id: 'trial', name: 'Trial', beta: true, day: 'rain' });
+  try {
+    const s = box(); keepOutlook(s, { weather: 'trial', time: 'dusk' }, true); assert.equal(readOutlook(s, true).weather, 'trial'); assert.deepEqual(readOutlook(s), { weather: 'real', time: 'dusk' });
+    const go = { rain() {}, changed() {}, sunAt: () => 0 }, cards = (beta) => createOutlook({ storage: s, go, beta }).sections()[0]; assert.equal(cards(true).sel, 'trial'); assert.equal(cards(false).sel, 'real'); assert.ok(!cards(false).cards.some((w) => w.id === 'trial'));
+    const o = createOutlook({ storage: s, go }); o.set({ weather: 'trial' }); assert.equal(o.value.weather, 'real');
+  } finally { WEATHERS.pop(); }
 });
 
 test('each time of day is found by the sun, within the forecast, at any hour, season and place', () => {

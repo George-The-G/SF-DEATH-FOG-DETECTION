@@ -29,7 +29,7 @@ Leaning the deck to the right counts as positive, as in the game. The answers ar
 
 For the game, `torsion` is `deck.torsionStiff` in `board_sim.js`, and `leanF`, `leanR` say how `footRollTorqueF` and `footRollTorqueR` split between the trucks. Today the game gives each foot's lean wholly to its own truck.
 
-The twist figures for carbon decks rest on guessed cloth. They are what the live game would take over, so the twist measurement below should come before that.
+The twist figures for carbon decks rest on guessed cloth. The live game has taken them over for own boards, so the twist measurement below would settle them there too.
 
 ## Where each input comes from
 
@@ -48,7 +48,7 @@ The twist figures for carbon decks rest on guessed cloth. They are what the live
 
 890 N on a race deck of 34 x 9.25 in, wheelbase 21 (`usual`), 60 % on the front foot, fresh grip.
 
-- **Twist is where wood and carbon part ways.** Plain 7-ply maple: 132 Nm/rad between the trucks. The same deck with a little carbon cloth at 45 degrees: about 1,060. In bending the carbon makes it less than twice as stiff. The live game goes from 400 to 1,900, so its softest deck is three times as firm as plain maple. That may be why Stiffness can't be felt there: 400 is already far firmer than the bushings. The page's start decks come to 2,310 (no kick), 530 (single) and 250 (double).
+- **Twist is where wood and carbon part ways.** Plain 7-ply maple: 132 Nm/rad between the trucks. The same deck with a little carbon cloth at 45 degrees: about 1,060. In bending the carbon makes it less than twice as stiff. Until 2026-12-30 the live game went from 400 to 1,900, so its softest deck was three times as firm as plain maple; own boards now take their twist from here (`twistOf` in `site/v3/game/skater/deck_ride.js`, a fit within 7 %). The page's start decks come to 2,310 (no kick), 530 (single) and 250 (double).
 - **What twist does.** 20 Nm from the front foot alone, on bushings of 100 Nm/rad a truck: maple leans the front truck 6.8 degrees and the rear 4.6. The carbon deck leans them 5.9 and 5.6.
 - **A deck that sinks steepens both trucks**: front and rear 0.6 and 0.5 degrees on `usual`, 0.7 and 0.6 on the same deck with the thinner `race` layup, 1.0 and 0.8 on plain maple, 1.6 and 1.3 on the page's double kick, 3.2 and 2.6 on a flexy carver (its layup is a guess).
 - **Concave stiffens.** From 0 to 16 mm the front foot sinks 0.6 mm in place of 1.3. The twist hardly changes.
@@ -71,7 +71,7 @@ Precision: twice as fine a mesh changes sink by under 2 % and twist by under 3 %
 
 - **Sag:** how much steeper each truck gets per newton on each foot, over stiffness, wheelbase, concave, width and where the foot stands. Contour, shape and rocker are left out: they change it by 6 % at most.
 - **Hold:** the side force and the turning a foot passes on over its weight, by contour and concave, the average of three widths and two places.
-- **Not taken:** feet that slip, the reach of toes and heels to the rail, twist (the game has its own, `torsionStiff`).
+- **Not taken:** feet that slip, the reach of toes and heels to the rail, the split of a foot's lean between the trucks (twist itself is taken, `twistOf`).
 
 ## Open
 

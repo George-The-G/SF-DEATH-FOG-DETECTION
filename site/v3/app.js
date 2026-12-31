@@ -8,11 +8,13 @@ import { pickCloud, startCloud } from './clouds/registry.js'; // the ways to dra
 import { createStreets } from './city/streets.js';
 import { loadStreets } from './game/world/roads.js';
 import { createFlyover, FLY, smooth } from './city/flyover.js';
-import { onOutward } from './city/outward.js';
+import { onOutward, reachOf } from './city/outward.js';
+import { spared } from './held.js';
 import { takeLink, keepCrew, readCrew } from './game/net/invite.js';
 import { keepWanted } from './game/net/switch.js';
 import { createTrail, backWords } from './city/trail.js';
 import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS, ICON_WORLD } from './icons.js';
+import { long, height, tempNum, tempUnit, speedNum, speedUnit, rain, onUnits } from './game/core/units.js';
 
 /* ------------------------------------------------------------------ config */
 const SRC_Q = new URLSearchParams(location.search).get('src');
@@ -34,9 +36,11 @@ function featOn(slug, defaultInBeta = false) {
   return defaultInBeta;
 }
 window.__featOn = featOn;
-/* Released to everyone (2026-12-27 and 2026-12-30): on for beta and the public page alike, off with ?feat=-<slug>. A feature still being tried uses featOn. */
+/* Released to everyone (since 2026-12-27): on for beta and the public page alike, off with ?feat=-<slug>. A feature still being tried uses featOn. */
 const shipped = (slug) => !FEAT_TOKENS.includes('-' + slug);
 const MENUS = shipped('menus'); // shorter menus, on the map (menus.js) and while skating (game/ui/menu.js); ?feat=-menus keeps the old ones.
+const ONETRIP = shipped('onetrip') && shipped('overworld') && shipped('drop') && !spared(); // between San Francisco and the Overworld without a new page (overworld_drop.js, overworld_lift.js)
+const REACH = ONETRIP && UI2 ? () => reachOf(innerWidth / innerHeight) : null; // how far out this map goes before the Overworld takes over (city/outward.js)
 const OVERWORLD = shipped('overworld'); // the Overworld (overworld.html), this map zoomed out until the roads elsewhere show: a button on the right, or zooming out past the end; ?feat=-overworld leaves it out
 const NEWPB = BETA || QP.get('classic') !== '1'; // new playback for everyone: real time by default, chevron speed button, buses on the simulation clock; ?classic=1 brings back the old 1x/4x/16x control
 const FOGV = QP.get('fog') !== 'sheets'; // volumetric fog (and the sky that lights it) for everyone; ?fog=sheets gets the old sheets back
@@ -140,7 +144,8 @@ function lostForGood() {
   if (TRAIL.mayReload()) { location.reload(); return; } if (fallBack('the picture was lost again and again')) return;
   uncover(); setStatus('This device keeps losing the picture. Closing other apps or tabs can help.', true); $('retry').textContent = 'Reload'; document.documentElement.classList.add('df-back'); // over the street too
 }
-canvas.addEventListener('webglcontextlost', () => { TRAIL.lost(true); clearTimeout(TRAIL.wait); TRAIL.wait = setTimeout(() => { if (!document.hidden) lostForGood(); else document.addEventListener('visibilitychange', lostForGood, { once: true }); }, 4000); });
+let freed = false; // given back for another place (overworld_lift.js)
+canvas.addEventListener('webglcontextlost', () => { if (freed) return; TRAIL.lost(true); clearTimeout(TRAIL.wait); TRAIL.wait = setTimeout(() => { if (!document.hidden) lostForGood(); else document.addEventListener('visibilitychange', lostForGood, { once: true }); }, 4000); });
 canvas.addEventListener('webglcontextrestored', () => { clearTimeout(TRAIL.wait); TRAIL.lost(false); TRAIL.fail('picture lost and given back'); invalidate(8); });
 const BASE_PR = Math.min(devicePixelRatio || 1, isTouch ? 2 : 1.75);
 renderer.setPixelRatio(BASE_PR);
@@ -178,9 +183,14 @@ moon.position.set(-6000, 9000, 5000); scene.add(moon);
 const amb = new THREE.AmbientLight(0x202840, 0.8); scene.add(amb);
 /* Sky (sky.js): live sun, moon, stars for the time on screen; it also lights the volumetric fog. The perf HUD (&hud=1) is beta only. */
 let SKY = null;
+/// Beside the fog in the map's layers: the constellations' lines always, or only after a longer stop (nightsky.js).
+function figureSwitch(F) {
+  const l = document.createElement('label'); l.className = 'bx-tall'; l.innerHTML = '<input type="checkbox" id="figtoggle"><span><i class="bx-tt"><b>Constellation lines</b><small>Off shows them after a longer stop</small></i></span>';
+  const box = l.firstChild; box.checked = F.on; box.addEventListener('change', () => { F.set(box.checked); invalidate(4); }); $('fogtoggle').closest('.tgs').append(l);
+}
 if ((FOGV && QP.get('sky') !== '0') || (BETA && QP.get('hud') === '1')) { // live sky (it also lights the fog); ?sky=0 turns it off
-  import('./sky.js').then((m) => m.createSky({ THREE, scene, camera, renderer, starsUrl: 'stars.bin', sky: QP.get('sky') !== '0', hud: BETA && QP.get('hud') === '1' }))
-    .then((s) => { SKY = s; if (FOGV) s.setExtra(() => fog.info()); if (night) skyTime(curF); }).catch((e) => console.warn('sky unavailable', e));
+  import('./sky.js').then((m) => m.createSky({ THREE, scene, camera, renderer, starsUrl: 'stars.bin', night: shipped('nightsky'), sky: QP.get('sky') !== '0', hud: BETA && QP.get('hud') === '1' }))
+    .then((s) => { SKY = s; if (s.figures) figureSwitch(s.figures); if (FOGV) s.setExtra(() => fog.info()); if (night) skyTime(curF); }).catch((e) => console.warn('sky unavailable', e));
 }
 /* Live buses (buses.js): the two skate shuttles, bus-stop shelters with pinned arrival popups. Two ways in:
    - beta preview: ?beta=1&buses=1 (works with no feed: simulated MOCK buses, labelled)
@@ -213,7 +223,9 @@ function cityHost() {
     tidyMenus: MENUS, // a shorter pause menu, with the settings behind one button
     graphics: { get: () => $('tm-picture')?.value ?? null, set: (v) => { const s = $('tm-picture'); if (s) { s.value = v; s.dispatchEvent(new Event('change')); } } }, // the map's own choice (menus.js), so the two cannot differ
     pads: shipped('pads'), // a controller has controls of its own, button names on screen and rumble (game/ui/pad.js); ?feat=-pads brings the plain ones back
+    cloth: shipped('cloth'), // the clothes of your skater and of friends are real cloth that flaps in the wind and at speed (game/render/garments.js); ?feat=-cloth brings the stiff ones back. storm=1 lets a storm blow in the streets, to look at it
     rewind: shipped('rewind') && (Number(QP.get('rewind')) || true), // back in time in the middle of a ride (game/open/rewind.js); ?feat=-rewind takes the button away, ?rewind=30 keeps 30 seconds instead of 20
+    spots: shipped('spots'), // Save spot while choosing a moment, and the flag that takes you back there at once (game/open/rewind.js); ?feat=-spots leaves it out
     fastCam: shipped('fastcam'), // the lower, wider follow cam, the blur and their sliders (game/render/feel.js); ?feat=-fastcam brings the view before back
     clipCam: shipped('clipcam'), // the Camera button and third person on the clip screen (game/render/lens.js CAM), and your own rides among the clips (game/core/reel.js); ?feat=-clipcam leaves it out.
     poles: shipped('poles'), // the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?feat=-poles shows the ones before.
@@ -262,9 +274,11 @@ if (UI2 && QP.get('street') !== '0') {
 }
 /* The Overworld is this map seen from farther up. Zooming on outward where the camera already stands at its limit leads there, and so does the button. */
 if (OVERWORLD && UI2) {
-  const go = () => { if (HOST) { HOST.leave(); return; } location.href = `overworld.html?${BETA ? 'beta=1&' : ''}${shipped('sim2') ? '' : 'feat=-sim2&'}from=sf`; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
+  const url = `overworld.html?${BETA ? 'beta=1&' : ''}${shipped('sim2') ? '' : 'feat=-sim2&'}from=sf`; let lift = null;
+  const go = () => { if (HOST) { HOST.leave(); return; } if (ONETRIP) { import('./overworld_lift.js').then((m) => (lift ||= m.createLift({ game: aloftSide(), url })).open()).catch(() => { location.href = url; }); return; } location.href = url; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
   const b = document.createElement('button'); b.id = 'worldbtn'; b.type = 'button'; b.innerHTML = `${ICON_WORLD}<span>World</span>`; b.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); b.onclick = go; rail.appendChild(b);
-  onOutward(canvas, () => !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, go);
+  onOutward(canvas, () => !led && !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, go, () => ONETRIP && (!HOST || !!HOST.soft));
+  if (REACH) { const fit = () => { controls.maxDistance = REACH(); }; fit(); addEventListener('resize', fit); }
 }
 /* after the page came back on its own: down to the same street, under the cover */
 async function goBack() {
@@ -527,13 +541,13 @@ function buildPoints() {
 let ROUTES = [], selRoute = -1, fly = null, flySpeed = 1;
 const labelEls = [];
 const beacons = [];
-const mi = (m) => (m / 1609.344).toFixed(2), ft = (m) => Math.round(m * 3.28084).toLocaleString('en-US');
-const routeStats = (R) => `${mi(R.len)} mi \u00b7 ${ft(R.def.drop_m)} ft drop` + (R.def.climb_m >= 3 ? ` \u00b7 ${ft(R.def.climb_m)} ft climb` : ''); // one wording: list, header, everywhere
+const mi = (m) => long(m, 2);
+const routeStats = (R) => `${mi(R.len)} \u00b7 ${height(R.def.drop_m)} drop` + (R.def.climb_m >= 3 ? ` \u00b7 ${height(R.def.climb_m)} climb` : ''); // one wording: list, header, everywhere
 const lift = (p) => new THREE.Vector3(p[0], Math.max(p[1] * EX, terrainH ? terrainH.at(p[0], p[2]) : 0) + 3, p[2]);
 const shortName = (r, zones) => r.name.replace((zones.find((z) => z.id === r.zone) || {}).name + ': ', '');
 /* the top bar with the shorter menus: the hill as people say it (as game/world/activities.js does), and one line under it */
 const hillName = (r, zones) => (r.name.startsWith('Potrero Hill') ? 'Potrero Hill' : shortName(r, zones));
-const barStats = (R, wet) => `${(R.len / 1609.344).toFixed(1)} mi \u00b7 ${ft(R.def.drop_m)} ft drop` + (R.def.climb_m >= 3 ? ` \u00b7 ${ft(R.def.climb_m)} ft up` : '') + (wet >= 0 ? ` \u00b7 wet ${Math.round(wet)} of 100` : '');
+const barStats = (R, wet) => `${long(R.len)} \u00b7 ${height(R.def.drop_m)} drop` + (R.def.climb_m >= 3 ? ` \u00b7 ${height(R.def.climb_m)} up` : '') + (wet >= 0 ? ` \u00b7 wet ${Math.round(wet)} of 100` : '');
 
 function buildRoutes(rj) {
   ROUTES = rj.routes.map((def) => {
@@ -571,6 +585,13 @@ function buildRoutes(rj) {
   $('rbtn').disabled = !ROUTES.length; clearRoute(false);
 }
 let ZONES = [];
+/* metric or imperial was changed (menus.js): what is written and does not redraw by itself */
+onUnits(() => {
+  for (const b of $('rlist').querySelectorAll('.ritem[data-i]')) b.querySelector('.rm').textContent = routeStats(ROUTES[+b.dataset.i]);
+  const R = ROUTES[selRoute]; if (R) $('rstat').textContent = MENUS ? barStats(R, -1) : routeStats(R);
+  if (BX) BX.units();
+  applyTime(true); perfNote(); ui2Refresh(true);
+});
 
 /* no route selected: whole-city state (chip says "Whole city", route outline and beacons off, flyover button disabled) */
 function clearRoute(goCity = true) {
@@ -761,7 +782,7 @@ else { ({ cloud: CLOUD, fog } = await startCloud(CLOUD, BETA, fogCtx)); SOFT = C
 let macroAsked = false;
 function wideView() { // the land and clouds around the city: on beta always, on the public page when its build has the wide clouds
   if (macroAsked || !FOGV || !fog.params) return; macroAsked = true;
-  import('./macro.js').then((m) => { MACRO = m.createMacro({ THREE, scene, camera, controls, EX, getMeta: () => meta, getFogGrid: () => fogGrid, getTerrainH: () => terrainH, fog, invalidate }); if (MACROSRC) MACRO.setSource(MACROSRC); if (SKY && SKY.light) MACRO.setLight(SKY.light); invalidate(); }).catch((e) => console.warn('macro view unavailable', e));
+  import('./macro.js').then((m) => { MACRO = m.createMacro({ reach: REACH, THREE, scene, camera, controls, EX, getMeta: () => meta, getFogGrid: () => fogGrid, getTerrainH: () => terrainH, fog, invalidate }); if (MACROSRC) MACRO.setSource(MACROSRC); if (SKY && SKY.light) MACRO.setLight(SKY.light); invalidate(); }).catch((e) => console.warn('macro view unavailable', e));
 }
 if (BETA) wideView();
 if (LAB) window.__fogLab = { fog, renderer, scene, camera, get macro() { return MACRO; } }; // benchmark handle (tools/fogbench.cjs)
@@ -928,13 +949,13 @@ function applyTime(force) {
     }
     if (weather) {
       const i = Math.round(f), g = (arr, d = 0) => (arr && arr[i] != null ? arr[i].toFixed(d) : '--');
-      const gF = (arr) => (arr && arr[i] != null ? (arr[i] * 9 / 5 + 32).toFixed(0) : '--'); // deg C to deg F
-      $('wx-temp').textContent = gF(weather.temp_c) + ' °F'; $('wx-dew').textContent = gF(weather.dewpoint_c) + ' °F';
-      $('wx-wind').textContent = (weather.wind_ms && weather.wind_ms[i] != null ? (weather.wind_ms[i] * 2.23694).toFixed(0) : '--') + ' mph ' + (weather.wind_dir ? compass(weather.wind_dir[i]) : '');
+      const gF = (arr) => (arr && arr[i] != null ? tempNum(arr[i]).toFixed(0) : '--'); // deg C to the chosen unit
+      $('wx-temp').textContent = `${gF(weather.temp_c)} ${tempUnit()}`; $('wx-dew').textContent = `${gF(weather.dewpoint_c)} ${tempUnit()}`;
+      $('wx-wind').textContent = (weather.wind_ms && weather.wind_ms[i] != null ? speedNum(weather.wind_ms[i]).toFixed(0) : '--') + ` ${speedUnit()} ` + (weather.wind_dir ? compass(weather.wind_dir[i]) : '');
       $('wx-cloud').textContent = g(weather.cloud_low_pct, 0) + ' %';
       if (FOGV) fog.setWeather({ top: weather.fog_top_m ? weather.fog_top_m[i] : null, series: weather.fog_top_m, at: f, step_min: night.step_min, wind_ms: weather.wind_ms, wind_dir: weather.wind_dir });
       const s = weather.sun_el ? weather.sun_el[i] : null; $('wx-sun').textContent = s == null ? '--' : (s > 0 ? 'up ' : 'down ') + minus(s.toFixed(0)) + '°';
-      const t = $('wx-temp').textContent.replace(' ', ''), dp = $('wx-dew').textContent.replace(' °F', '°F'), wd = $('wx-wind').textContent.trim() + ($('wx-note').hidden ? '' : '*');
+      const t = $('wx-temp').textContent.replace(' ', ''), dp = $('wx-dew').textContent.replace(' °', '°'), wd = $('wx-wind').textContent.trim() + ($('wx-note').hidden ? '' : '*');
       if (LV && LV.el) liveWx(i);
       if (UI2) $('wxline').innerHTML = ui2WxLine(i); else $('wxline').textContent = `${t} · dew ${dp} · ${wd} · ${$('wx-cloud').textContent.replace(' ', '')} cloud · sun ${s == null ? '--' : minus(Math.round(s)) + '°'}`;
     }
@@ -1057,7 +1078,7 @@ function keepCameraAboveGround() {
 
 /* ------------------------------------------------------------------ beta performance (Settings > Performance), see docs/perf/README.md */
 let lastMoveT = 0, camSig = '';
-const keepDrawing = () => playing || (CL && CL.moves(performance.now() - lastRenderT)) || flight || fly || (BUSES && (BUSES.isMoving ? BUSES.isMoving() : true)) || (FOGV ? (fog.busy ? fog.busy() : false) : false) || (!FOGV && $('fogtoggle').checked);
+const keepDrawing = () => playing || (SKY && SKY.busy && SKY.busy(performance.now())) || (CL && CL.moves(performance.now() - lastRenderT)) || flight || fly || (BUSES && (BUSES.isMoving ? BUSES.isMoving() : true)) || (FOGV ? (fog.busy ? fog.busy() : false) : false) || (!FOGV && $('fogtoggle').checked);
 const moving = (ts) => { // the camera moved this frame (orbit, damping, flights, fly-along): compared by value, so it does not depend on events
   const p = camera.position, t = controls.target, sig = p.x.toFixed(1) + p.y.toFixed(1) + p.z.toFixed(1) + t.x.toFixed(1) + t.z.toFixed(1);
   const m = sig !== camSig || !!flight || (fly && !fly.paused); camSig = sig; if (m) invalidate(2); return m;
@@ -1123,7 +1144,7 @@ function applyPerf() { if (!PERFON) return; if (FOGV && fog.setMsaa) fog.setMsaa
 function perfNote() {
   const n = $('pf-note'); if (!n) return;
   const why = PERF.auto ? ' (turned on automatically, frames were slow)' : PERF.weak && PERF.stored.dynres === undefined ? ' (on by default for this device)' : '';
-  n.textContent = (PERF.lod ? `Far buildings simplified beyond ${(LODS.dFar / 1000).toFixed(1)} km, ${LODS.nFar} of ${LODS.nTiles} tiles now` : 'All buildings at full detail') + ' · ' +
+  n.textContent = (PERF.lod ? `Far buildings simplified beyond ${long(LODS.dFar)}, ${LODS.nFar} of ${LODS.nTiles} tiles now` : 'All buildings at full detail') + ' · ' +
     (PERF.dynres ? `resolution ${Math.round(PERF.scale * 100)}% while moving${why}` : 'full resolution while moving') + ' · edges ' + (PERF.aa ? 'smoothed' : 'not smoothed');
 }
 function syncPerfUi() { for (const k of ['lod', 'dynres', 'aa']) { const e = $('pf-' + k); if (e) e.checked = !!PERF[k]; } perfNote(); }
@@ -1178,8 +1199,23 @@ if (PERFON) {
 let drive = null, aim = null, pixels = 1; // the benchmark (play/bench.js): drive(ts, draw) decides when a picture is drawn and at what time, aim = where the camera is and what it looks at, pixels = share of the usual width
 /* on the way down from the Overworld it holds the camera until both show the same */
 let led = null, asleep = false; // asleep: ready under the map, nobody looks yet
-addEventListener('popstate', () => { if (location.pathname.endsWith('/overworld.html')) location.reload(); }); // reloaded after such a drop: Back only changes the address
-if (HOST) { let n = 0; const wait = () => { if (window.__ready && !flight) n++; invalidate(3); if (n < 8) { requestAnimationFrame(wait); return; } const seen = () => ({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov }); let eye = null; HOST.ready({ get eye() { return (eye = seen()); }, land() {}, rest(v) { asleep = v; }, fly(v) { led = v || (eye ||= seen()); if (!v) requestAnimationFrame(() => { led = null; controls.enabled = true; }); invalidate(3); } }); }; requestAnimationFrame(wait); }
+addEventListener('popstate', () => { if (!window.__lift && /\/overworld(\.html)?$/.test(location.pathname)) location.reload(); }); // reloaded after such a drop: Back only changes the address
+/* what the pages around this one see of the map: overworld_drop.js holds it when the Overworld opened it, overworld_lift.js when it opened the Overworld */
+let side = null; function aloftSide() {
+  if (side) return side; const seen = () => ({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, t: ONETRIP ? controls.target.toArray() : null }), root = document.documentElement.classList; let eye = null, home = null;
+  if (ONETRIP) { const st = document.createElement('style'); st.textContent = 'html.df-led body > :not(#mid, iframe), html.df-led #stage > :not(#gl) { opacity: 0 !important; pointer-events: none !important; transition: opacity .4s; } html.df-lands body > :not(#mid, iframe), html.df-lands #stage > :not(#gl) { animation: df-lands .45s; } @keyframes df-lands { from { opacity: 0; } }'; document.head.append(st); }
+  /* on the way out, while the Overworld gets ready: the camera draws back slowly */
+  const drift = () => { const { p, q, fov, t } = home, d = p.map((v, i) => v - t[i]); let k = 1, was = 0; const step = (now) => { if (led !== mine) return; const dt = was ? Math.min(60, now - was) : 0; was = now; k += k * dt * 6e-5 * Math.min(1, (k - 1) * 40 + .1); led = mine = { p: d.map((v, i) => t[i] + v * k), q, fov }; invalidate(3); requestAnimationFrame(step); }; let mine = led = { p, q, fov }; requestAnimationFrame(step); };
+  return (side = {
+    get eye() { return (eye = seen()); }, unseen() { if (ONETRIP) root.add('df-led'); }, land() { if (!root.contains('df-led')) return; root.remove('df-led'); root.add('df-lands'); setTimeout(() => root.remove('df-lands'), 600); }, rest(v) { asleep = v; },
+    fly(v) { led = v || home || (eye ||= seen()); if (!v) requestAnimationFrame(() => { led = home = null; controls.enabled = true; }); invalidate(3); },
+    /** Up from the street if one is there, and outward. -> true once it does. */
+    async out() { if (!ONETRIP) return false; if (CL?.holds) { CL.leave(); for (let i = 0; i < 120 && CL.holds; i++) await new Promise((ok) => setTimeout(ok, 100)); if (CL.holds) return false; } flight = null; home = seen(); root.add('df-led'); drift(); return true; },
+    back() { if (home) { led = home; follow(home); } }, skate() { cityView().then((c) => { const r = c?.levels?.[0]?.route; if (r) c.join({ modeId: 'roam', route: r, at: r.start }); }); },
+    free() { freed = asleep = true; if (renderer.forceContextLoss) renderer.forceContextLoss(); else renderer.dispose(); },
+  });
+}
+if (HOST) { let n = 0; const wait = () => { if (window.__ready && !flight) n++; invalidate(3); if (n < 8) { requestAnimationFrame(wait); return; } aloftSide().unseen(); HOST.ready(aloftSide()); }; requestAnimationFrame(wait); }
 const follow = (v) => { controls.enabled = false; camera.position.fromArray(v.p); camera.quaternion.fromArray(v.q); camera.fov = v.fov; if (v.off) camera.setViewOffset(...v.off); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
 const STRAWS = straws();
 function frame(ts) { requestAnimationFrame(frame); if (asleep) return; try { if (drive) drive(ts, draw); else draw(ts); } catch (e) { if (!STRAWS.bad(e)) throw e; } }
@@ -1233,7 +1269,7 @@ function draw(ts) {
   if (BUSES && riding) BUSES.street(CL.world); else if (BUSES) BUSES.update(NEWPB && night ? { t: simEpoch(), speed: playing ? speed : 0 } : undefined); // buses follow the simulation clock (replay), public: wall clock
   if (MACRO) { if (night) MACRO.setTime(simEpoch() * 1000); MACRO.update(dist); }
   if (FOGV) fog.renderFrame(renderer, scene, camera, PERFON && PERF.aa ? aaRender : undefined); else if (PERFON && PERF.aa) aaRender(); else renderer.render(scene, camera);
-  STRAWS.good(); if (riding) CL.over?.();
+  STRAWS.good(); CL?.over?.();
   if (PERFON) { lastRenderT = ts; if (dirty > 0) dirty--; }
 }
 
@@ -1291,7 +1327,7 @@ function liveBar(idx, st) { // ui2 only: status inputs, data notices in the dock
 }
 function liveWx(i) { // rain row + source line for the selected hour
   const p = weather && weather.precip_mm ? weather.precip_mm[i] : null;
-  $('wx-rain').textContent = p == null ? '--' : p.toFixed(1) + ' mm/h';
+  $('wx-rain').textContent = p == null ? '--' : `${rain(p)}/h`;
   const fr = LV.idx.observed_until_frame, obs = fr != null && i <= fr;
   $('wx-src').textContent = obs ? 'Observed hours: model nudged to Fort Point (CO-OPS), KSFO/KOAK/KHAF and GOES-18 satellite.' : 'Forecast hours: NWS RRFS model via Open-Meteo.';
 }
@@ -1453,12 +1489,12 @@ function ui2Clock(w, f) { // clock second line, status line, track
   ui2Track();
 }
 function ui2WxLine(i) { // the temperature large, then dew point, wind, low and high cloud and rain on two short lines
-  const g = (a) => (a && a[i] != null ? a[i] : null), F = (c) => (c == null ? '--' : Math.round(c * 9 / 5 + 32));
+  const g = (a) => (a && a[i] != null ? a[i] : null), F = (c) => (c == null ? '--' : Math.round(tempNum(c)));
   const ws = g(weather.wind_ms), c = g(weather.cloud_low_pct), p = g(weather.precip_mm);
   /* high: the share of the sky where one sees cloud above the low ones; together they are the forecast's whole cover. A phone has room for one of the two: rain when it falls, otherwise the high cloud */
   const all = g(weather.cloud_pct), high = all == null || c == null ? null : Math.round(Math.max(0, all - c)), wet = p != null && p >= 0.05, only = (yes) => (high != null && yes ? ' class="roomy"' : '');
-  const wind = (weather.wind_dir ? compass(weather.wind_dir[i]) + ' ' : '') + (ws == null ? '--' : Math.round(ws * 2.23694)) + '\u00a0mph' + ($('wx-note').hidden ? '' : '*');
-  return `<b class="big">${F(g(weather.temp_c))}°</b><span class="more"><span><i>dew</i> ${F(g(weather.dewpoint_c))}°</span><span>${wind}</span><span><i>${high == null ? '' : `<span${only(wet)}>low </span>`}cloud</i> ${c == null ? '--' : Math.round(c)}%</span>${high == null ? '' : `<span${only(wet)}><i>high</i> ${high}%</span>`}${p == null ? '' : `<span${only(!wet)}><i>rain</i> ${p < 0.05 ? '0' : p.toFixed(1)}\u00a0mm/h</span>`}</span>`;
+  const wind = (weather.wind_dir ? compass(weather.wind_dir[i]) + ' ' : '') + (ws == null ? '--' : Math.round(speedNum(ws))) + `\u00a0${speedUnit()}` + ($('wx-note').hidden ? '' : '*');
+  return `<b class="big">${F(g(weather.temp_c))}°</b><span class="more"><span><i>dew</i> ${F(g(weather.dewpoint_c))}°</span><span>${wind}</span><span><i>${high == null ? '' : `<span${only(wet)}>low </span>`}cloud</i> ${c == null ? '--' : Math.round(c)}%</span>${high == null ? '' : `<span${only(wet)}><i>high</i> ${high}%</span>`}${p == null ? '' : `<span${only(!wet)}><i>rain</i> ${rain(p < 0.05 ? 0 : p).replace(' ', '\u00a0')}/h</span>`}</span>`;
 }
 
 /* route profile: the route's samples grouped into 24 equal stretches along its length, mean wetness per stretch, drawn as hard-stop gradient */
@@ -1510,7 +1546,7 @@ function ui2List(force) { // route list rows: mini profile and current mean wetn
 }
 function ui2Refresh(force) { if (UI2) { ui2Chip(force); ui2List(force); } }
 function ui2Fly(s) { // flyover panel: route name and "0.33 of 0.78 mi · wet 84 here"
-  const R = fly.R, a = shortName(R.def, ZONES), b = `${mi(s)} of ${mi(R.len)} mi` + (fly.w == null ? '' : BX && BX.slick() ? ` · ${BX.flyHere(R, s, fly.w)}` : ` · wet ${fly.w} here`);
+  const R = fly.R, a = shortName(R.def, ZONES), b = `${mi(s)} of ${mi(R.len)}` + (fly.w == null ? '' : BX && BX.slick() ? ` · ${BX.flyHere(R, s, fly.w)}` : ` · wet ${fly.w} here`);
   if (fly.nm !== a) { $('fpnm').textContent = a; fly.nm = a; }
   if (fly.sub !== b) { $('fpsub').textContent = b; fly.sub = b; }
 }

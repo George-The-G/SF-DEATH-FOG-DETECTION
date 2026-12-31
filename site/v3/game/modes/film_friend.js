@@ -6,6 +6,7 @@ import { NPC } from '../npc/skaters.js';
 import { createFollow, FILM } from './follow.js';
 import { createHill, ms } from './hill.js';
 import { MODE, ranksOf } from '../sim/points.js';
+import { short } from '../core/units.js';
 
 export const meta = { id: 'film_friend', name: 'Film a friend', blurb: 'Skate down behind a friend and keep them in the shot. Get close, get beside them.', kind: 'skater', needsRoute: true, order: 42, density: 1, hidden: true }; // hidden: offered at the top of a level (world/activities.js), not in the mode menu
 
@@ -32,7 +33,7 @@ export function create(ctx) {
       if (go && !H.m.done) { film.with(0); film.step(tick); rolled++; if (film.framed) shot++; }
     },
     after() {},
-    fill(st) { if (H.t >= 0 && !H.m.done) film.fill(st); if (H.t >= 0 && film.state !== FILM.ON && !H.m.done) st.goal = `${friend.name} is ${Math.round(Math.abs(friend.s - down()))} m ${friend.s > down() ? 'ahead' : 'behind'}`; },
+    fill(st) { if (H.t >= 0 && !H.m.done) film.fill(st); if (H.t >= 0 && film.state !== FILM.ON && !H.m.done) st.goal = `${friend.name} is ${short(Math.abs(friend.s - down()))} ${friend.s > down() ? 'ahead' : 'behind'}`; },
     finish() {
       film.drop(); const near = Math.abs(friend.s - down()) < WAIT; if (near) H.p.score.add(HOME); const score = H.p.score.total;
       return { title: near ? 'You both got down' : 'You are down', timeMs: ms(H.endT), score, bestCombo: H.p.stats.best, rank: RANKS.find((r) => score >= r[0] * route.length)[1], ranks: RANKS.map(([perM, letter]) => [Math.ceil(perM * route.length), letter]),

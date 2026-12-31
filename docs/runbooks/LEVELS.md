@@ -31,7 +31,7 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 
 **Manage** on the card of a level opens everything about it. Names, checkpoints and sources are kept at once; only another road needs a build.
 
-- **Checkpoints.** "Add a checkpoint", then tap the road on the map or in the picture of its heights. Drag it later. At a checkpoint one can drop in, end a ride, or take a parked car up to any checkpoint above. The top and the bottom of the road are checkpoints too, so give them names. Each one with every one below it is a run with best scores of its own. Up to six fit between the top and the bottom. A pair shorter than 300 m, or one that climbs, is left out, and the page says so.
+- **Checkpoints.** A new level gets up to three by itself at the end of its first build, at places where cars can really park (`tools/tracks/stops.py`); move, rename or delete them, and a later build leaves them as they are. "Add a checkpoint", then tap the road on the map or in the picture of its heights. Drag it later. At a checkpoint one can drop in, end a ride, or take a parked car up to any checkpoint above. The top and the bottom of the road are checkpoints too, so give them names. Each one with every one below it is a run with best scores of its own. Up to six fit between the top and the bottom. A pair shorter than 300 m, or one that climbs, is left out, and the page says so. On the street these show their parked cars and no marker (`found = true` in level.toml); one that you add, move or rename gets a ring and a column of light.
 - **A longer or shorter road.** Drag the top or the bottom of the road. "Point to pass" makes it take a certain way. "Build this road" puts it on the list. "Keep today's run" turns the old top and bottom into checkpoints, and its best scores stay.
 - **View** opens the road in the world geometry playground, with a free camera; **Skate** rides it.
 - **More roads.** The map shows every paved public road around the level: solid white is built already as a side road, faint is not. "Add a route", tap its top and its bottom, then "Build this road". Each road has checkpoints of its own. Traffic, other skaters and so the events are on the longest road only.
@@ -81,6 +81,7 @@ A switch of "Online play" alone changes `meta.json`, `catalog.json` and `source/
 - Where a road is dirt or really bad pavement, `[[surface]]` says so: `kind = "dirt"` or `"bad"` (or `"good"`, against a wrong tag in the map), `from` and `to` = `"lat,lon"` on the road. Only from someone who knows the road: the laser and the photos take dark dirt for asphalt. The map's own `surface` and `smoothness` tags are read by themselves, but a street that the map calls unpaved is still left out when the streets are built. After a change: `python tools/tracks/surface.py site/v3/game/tracks/<id>`; the level need not be built again.
 - A road closed to traffic has `closed = true` under `[track]` in `source/level.toml`. The next build puts it in `roads.json`; the level then has no uphill traffic and no bumper car.
 - `tools/tracks/level_api.py` does the work of **Manage**, `levels.py` the checkpoints and runs, `sources.py` the list of sources.
+- `tools/tracks/stops.py <level id> | sf | --all` picks checkpoints for roads that have none, with `stops.mjs`, which asks the game where cars can park. San Francisco's are in `site/v3/game/data/source/level.toml`: change them there, then run `stops.py sf`. Run it too after new measured streets.
 - `routes.json` holds the line of the road once. Its `runs` say where on it each run begins and ends; the page and the server cut them out alike (`site/v3/game/world/runs.js`).
 - A level is about 2 MB in about 18 files, kept in git, and every rebuild adds that much again to the history. From about 100 levels on they belong in a storage bucket; that needs George's yes.
 
@@ -127,6 +128,22 @@ Nothing of it holds up the first picture. With data saver or a slow connection i
 - Where the land ends: the spot one looks at stays within `MARGIN` m of the roads, with a soft pull back, and `landOf()` limits how far out one can zoom.
 - Cost: from above the level draws about half the triangles of the street, because the haze is thinner but nothing new is built above `DETAIL` m. Far up and still, it draws about ten pictures a second. The road lines are two draws a road.
 - Off: `&feat=-map`.
+
+## One trip, one map screen
+
+Overworld, the map of a place and its street are one flight in both directions, for San Francisco and every level alike. A level needs nothing extra. Off: `&feat=-onetrip`, which leaves everything above as it was.
+- Down: Explore on a card, or zooming in on a road, goes to the map of that place at the view one has (`overlook()` and `dive()` in `overworld_flyover.js`, `above()` in `game/app.js`, `arrive()` in `aloft.js`). Start skating goes on to the street. `above=1` in the address of a level opens its map first, so a reload stays there.
+- Up: World, zooming out or the browser's Back. The game rises to its map if it was on the street and draws back slowly (`away()`), while the Overworld loads the ground; that ground stands where the game's camera is, fades in, and both rise together (`rise()`). After 12 s without it, it cuts.
+- Zooming out is the same as World (`city/outward.js`): a map ends where all of the place is in the picture (`reachOf()` for San Francisco, `landOf()` for a level), and two more notches of the wheel or a slightly smaller pinch start the way up, with the fingers still down. Without the one trip San Francisco's map goes out to 150 km and it takes a longer pull there, because a new page opens.
+- From San Francisco's own page the Overworld opens in a frame over it (`overworld_lift.js`), and the city rests below. The outermost page owns the addresses. On touch devices and with less than 8 GB, going from there to another place gives the city's graphics memory back; San Francisco then opens like any other place.
+- The map screen is `game/open/mapframe.js`: runs at the top (every place to drop in, with the longest way down), Skaters, World and Map at the right, weather and hour below. Map opens weather, time of day and how many skaters there are. Weather now and the time zone come from Open-Meteo.
+- Map at the upper right of the street is `.cl-back` in both places.
+- Not tried: a real iPhone. Memory is the question: two pages and up to three 3D pictures.
+- Tests: `tests_js/game/one_trip.test.mjs`.
+
+Start skating after Explore goes to the top of the run chosen on the Overworld until one picks another run or moves the map (`chosen()` in `game/open/aloft.js`); from the street it is the middle of the map. A new page only opens where the address and the picture would part: Forward in the middle of a flight, and Back after a reload.
+
+A device that asks for no animations (Windows with animation effects off, as George's PC) flies too: `glides()` in `overworld.js` is on with the one trip until the Glide button switches it off, and then every step fades instead. From high up a wide screen shows where the measured trees of a level end; `game/open/woods.js` thins them out there.
 
 ## Roads on the device (beta)
 

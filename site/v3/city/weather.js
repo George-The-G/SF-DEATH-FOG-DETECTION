@@ -68,17 +68,19 @@ export function sightKm(rh, rain = 0, seen = NaN) {
 /// The same as a multiple of the haze of the clearest day (203 km, the air of skydeck.js). night 0..1: past the street lamps walls sink into the dark sooner than daylight haze would take them (how much is a matter of looks).
 export const airHaze = (km, night = 0) => 203 / km * (1 + 1.5 * night) + 9 * night;
 
+/** A winter storm from the southwest, to look at one on a dry day (storm=1 in the address): 33 mph and heavy rain. */
+export const STORM = Object.freeze({ wx: 11, wz: -10, rain: 7, cloud: 1, sight: 4 });
 const AROUND = [0, 900, 2500, 5000]; // m: how far off a fog bank is still worth drawing from the street
 /** The weather at the street, from what the map shows at this moment. state: wx, wz, cloud, rain (airAt), real = the map's fog here,
     bank = how much of the map's own fog volume is drawn (0 when there is no fog for kilometres, so that a clear day costs nothing),
     fog = the plain haze on top of it: all of the fog where the volume cannot be drawn, a little of it where it is. */
-export function createStreetAir({ host, fogAt, now = () => performance.now() }) {
+export function createStreetAir({ host, fogAt, storm = false, now = () => performance.now() }) {
   const state = { wx: 0, wz: 0, cloud: 0, rain: 0, real: CLEAR, bank: 0, fog: CLEAR }; let looked = -1e9, last = 0, want = 0;
   return {
     state,
     update(x, z) {
       const t = now(), dt = Math.min(0.25, (t - last) / 1000); last = t;
-      airAt(host.weather(), host.frame(), state); state.real = fogAt(x, z) ?? CLEAR;
+      airAt(host.weather(), host.frame(), state); if (storm) Object.assign(state, STORM); state.real = fogAt(x, z) ?? CLEAR;
       if (t - looked > 1000) {
         looked = t; let most = 0;
         for (const r of AROUND) for (let i = 0; i < (r ? 8 : 1); i++) most = Math.max(most, fogAt(x + r * Math.cos(i * Math.PI / 4), z + r * Math.sin(i * Math.PI / 4)) ?? 0);

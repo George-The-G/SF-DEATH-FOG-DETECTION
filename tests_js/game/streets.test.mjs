@@ -8,7 +8,7 @@ import { weatherSpots, blendHour, createStreetWeather } from '../../site/v3/game
 
 const base = new URL('../../site/v3/', import.meta.url), EX = 1.5;
 const read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-const { graph: g, routes } = await loadStreets({ base, read }), W = createStreetWeather({ THREE: { DataTexture: class {} }, graph: g }), A = streetArrays(g, routes, EX, W.at), road = createRoadSurface(g);
+const { graph: g, routes: all } = await loadStreets({ base, read }), routes = all.filter((r) => !r.of), W = createStreetWeather({ THREE: { DataTexture: class {} }, graph: g }), A = streetArrays(g, all, EX, W.at), road = createRoadSurface(g);
 
 test('loadStreets reads the files once', async () => { assert.equal((await loadStreets({ base, read })).graph, g); });
 
@@ -61,7 +61,7 @@ test('the clock moves the colours of the near and far streets alike, an hour is 
 });
 
 test('a street with several runs has one line strip that carries them all', () => {
-  const { mask, list } = runStreets(g, routes); assert.equal(new Set(list.map((q) => q.e)).size, list.length); assert.equal(list.length, mask.size);
+  const { mask, list } = runStreets(g, all); assert.equal(new Set(list.map((q) => q.e)).size, list.length); assert.equal(list.length, mask.size);
   routes.forEach((r, i) => r.edges.forEach(([e]) => assert.ok(mask.get(e) >> i & 1)));
   assert.ok([...mask.values()].some((m) => m & (m - 1)), 'some streets are shared');
   const at = new Map(), dir = new Map(); // shared streets are ridden the same way by all their runs, so the lines keep their side

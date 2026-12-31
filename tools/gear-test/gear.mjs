@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { measure, MEASURES } from '../../site/v3/game/open/rides.js';
-import { settings, BASES, baseOf } from './settings.mjs';
+import { settings, BASES, baseOf } from '../../site/v3/game/open/settings.js';
 import { judge, mean, usualEnds } from './judge.mjs';
 
 const here = fileURLToPath(import.meta.url), CLAIMS = new URL('./claims.json', import.meta.url);

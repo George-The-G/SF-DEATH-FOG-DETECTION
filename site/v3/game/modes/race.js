@@ -5,6 +5,7 @@ import { clamp } from '../core/dmath.js';
 import { createPack } from '../npc/pack.js';
 import { createHill, ms } from './hill.js';
 import { MODE } from '../sim/points.js';
+import { short } from '../core/units.js';
 
 export const meta = { id: 'race', name: 'Race', blurb: 'Six skaters, one hill. Slide for boost, tuck in for a tow, and be first down.', kind: 'skater', needsRoute: true, order: 14, density: 1 };
 
@@ -43,7 +44,7 @@ export function create(ctx) {
       if (!rivals) return { title: 'You are down', timeMs: ms(H.endT), score: H.p.score.total, bestCombo: H.p.stats.best, rows: [['Drifts', H.p.stats.drifts], ['Style points', H.p.score.total]] };
       const c = H.p.score, style = c.total, prize = PRIZE[place - 1], ends = pack.riders.filter((r) => r.end).map((r) => r.end), best = pack.riders.reduce((a, r) => (r.end && (!a || r.end < a.end) ? r : a), null);
       const chase = pack.riders.filter((r) => !r.end).reduce((a, r) => (!a || r.s > a.s ? r : a), null);
-      const gap = place > 1 && best ? [`Behind ${best.name}`, `${((H.endT - Math.min(...ends)) / TICK_HZ).toFixed(1)} s`] : [`${place > 1 ? 'Behind' : 'Ahead of'} ${chase.name}`, `${Math.round(Math.abs(placed() - chase.s))} m`]; // behind someone still riding: only after a shortcut
+      const gap = place > 1 && best ? [`Behind ${best.name}`, `${((H.endT - Math.min(...ends)) / TICK_HZ).toFixed(1)} s`] : [`${place > 1 ? 'Behind' : 'Ahead of'} ${chase.name}`, short(Math.abs(placed() - chase.s))]; // behind someone still riding: only after a shortcut
       return { title: place === 1 ? 'You won' : `${ordinal(place)} place`, timeMs: ms(H.endT), score: style + prize, bestCombo: H.p.stats.best, rank: RANKS[place - 1], next: nextPlace(place),
         rows: [['Place', `${place} of ${RIVALS + 1}`], gap, ['Overtakes', passes], ['Slingshots', H.slings], ['Drifts', H.p.stats.drifts], ['Style points', style], ['Prize', prize]] };
     },

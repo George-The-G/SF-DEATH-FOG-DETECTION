@@ -23,27 +23,39 @@ if (LINK) { keepCrew(() => sessionStorage, LINK.code, Date.now()); keepWanted(()
 const ROAD = Q.get('track') && on('ahead') ? openRoad(Q.get('track')).catch(() => null) : null;
 /* opened by the Overworld in a frame, on the way down from the map (../overworld_drop.js) */
 const HOST = (() => { try { const h = window.parent !== window && window.parent.__drop; return h && h.frame === window.frameElement ? h : null; } catch { return null; } })(); HOST?.here();
-addEventListener('popstate', () => { if (!location.pathname.endsWith('/game.html')) location.reload(); }); // reloaded after such a drop: Back only changes the address, and that is the map's
+addEventListener('popstate', () => { if (!/\/game(\.html)?$/.test(location.pathname)) location.reload(); }); // reloaded after such a drop: Back only changes the address, and that is the map's
+/* One trip from the Overworld to the street and one screen for every place; off with ?feat=-onetrip */
+const ONE = on('onetrip') && on('map');
+/* The first time a phone opens a level it makes some forty shaders, for five seconds and more, and shows no picture meanwhile. They are made here, beside pictures that nobody sees yet; the time in the game stands still. The next visit has them. The sky's numbers get a moment to arrive, because with a sky all shaders are other ones than without. Where it took long (a first visit), the trees, which come a little later, are waited for as well */
+const SKY_MS = 1500, OPEN_MS = 20000, SLOW_MS = 1500;
+async function firstPictures(app) {
+  const G = app.renderer.gpu, t0 = performance.now(), took = () => performance.now() - t0, fog = app.clouds?.fog, A = G?.opening?.(app.scene, () => !!fog?.waiting && took() < SKY_MS); if (!A) return;
+  let slow = false, blur = null; const ready = () => { if (!A.seen || A.left || blur?.left) return false; slow ||= took() > SLOW_MS; return !(slow && app.world.greening); };
+  try { for (let done = 0; done < 3 && took() < (A.seen ? OPEN_MS : SKY_MS * 2); done = ready() ? done + 1 : 0) { await new Promise(requestAnimationFrame); app.draw(0); if (A.seen) blur ||= app.early(); } } catch (e) { console.error(e); } finally { G.opening(null); }
+}
 let RIDES = null; // the ride benchmark (play/bench_ride.js): it brings its own hour and weather, and draws the pictures itself
 async function boot() {
   RIDES = Q.get('bench') === 'ride' && Q.get('beta') === '1' && Q.get('track') ? await import('../play/bench_ride.js') : null; if (RIDES) await RIDES.prepare();
   /* a level is opened from the Overworld, and leaving it goes back there: to the very page it came from, or to a new one when there is none */
-  const cameFrom = () => { try { const u = new URL(document.referrer); return u.origin === location.origin && u.pathname.endsWith('/overworld.html') && history.length > 1; } catch { return false; } };
+  const cameFrom = () => { try { const u = new URL(document.referrer); return u.origin === location.origin && /\/overworld(\.html)?$/.test(u.pathname) && history.length > 1; } catch { return false; } };
   const onExit = Q.get('from') === 'overworld' ? () => { if (HOST) HOST.leave(); else if (cameFrom()) history.back(); else location.href = `overworld.html${overQuery()}#${encodeURIComponent(Q.get('track') || '')}`; } : null;
   const app = await createGameApp({
     canvas: $('gl'), root: $('ui'), say, quality: ['low', 'med', 'high'].includes(Q.get('q')) ? Q.get('q') : isTouch ? 'low' : 'med',
     onExit,
-    setup: { unseen: () => !!HOST?.waits, road: ROAD, real: list('real'), stub: list('stub'), track: Q.get('track'), aloft: on('map'), company: on('company'), from: Q.get('from'), tidy: Q.get('tidy') === '1', ex: num('ex'), fog: num('fog'), gates: Q.has('gates') ? Q.get('gates') !== '0' : undefined, district: Q.get('district'), cam: Q.get('cam'), seed: num('seed'), density: num('density'), tod: num('tod'), online: Q.has('online') ? Q.get('online') || '1' : null, name: Q.get('name'), events: testing, classic: Q.get('menu') === 'modes', poses: Q.get('poses') === '1', rewind: on('rewind') && (num('rewind') || true), clipCam: Q.get('clipcam') === '1', fastCam: on('fastcam'), pads: on('pads'), outlook: on('outlook') && !Q.has('play'), hiDist: on('hidist'), report: Q.get('beta') === '1', newSkater: Q.get('newskater') === '1', sim2: on('sim2'), preset: Q.get('preset') || undefined, crowds: Q.get('crowds') === '1', parking: Q.get('parking') === '1', friends: Q.get('friends') === '1' && (LINK ? LINK.code : true) },
+    setup: { unseen: () => !!HOST?.waits, road: ROAD, real: list('real'), stub: list('stub'), track: Q.get('track'), aloft: on('map'), oneMap: ONE, outward: ONE && HOST?.soft ? () => HOST.leave() : null, company: on('company'), from: Q.get('from'), tidy: Q.get('tidy') === '1', ex: num('ex'), fog: num('fog'), gates: Q.has('gates') ? Q.get('gates') !== '0' : undefined, district: Q.get('district'), cam: Q.get('cam'), seed: num('seed'), density: num('density'), tod: num('tod'), online: Q.has('online') ? Q.get('online') || '1' : null, name: Q.get('name'), events: testing, classic: Q.get('menu') === 'modes', poses: Q.get('poses') === '1', spots: on('spots'), rewind: on('rewind') && (num('rewind') || true), clipCam: Q.get('clipcam') === '1', cloth: on('cloth'), storm: Q.get('beta') === '1', night: on('nightsky'), fastCam: on('fastcam'), pads: on('pads'), outlook: on('outlook') && !Q.has('play'), hiDist: on('hidist'), report: Q.get('beta') === '1', newSkater: Q.get('newskater') === '1', sim2: on('sim2'), preset: Q.get('preset') || undefined, crowds: Q.get('crowds') === '1', parking: Q.get('parking') === '1', friends: Q.get('friends') === '1' && (LINK ? LINK.code : true) },
   });
   const S = straws(); let frameErr = 0, loopOn = true, still = false; // still: ready under the map, nobody rides yet
   const loop = (now) => { if (still) { requestAnimationFrame(loop); return; } try { app.frame(now); frameErr = 0; S.good(); } catch (e) { if (frameErr++ < 3) console.error(e); if (S.bad(e)) return; if (frameErr > 60) { fail(e); return; } } if (loopOn) requestAnimationFrame(loop); };
-  $('load').hidden = true; if (GPU) import('../gpu/lost.js').then((m) => m.watchLost({ canvas: $('gl'), box: $('load'), say, unseen: () => !!HOST?.waits, gone: () => HOST.failed(true) })); app.title();
+  const high = ONE && Q.get('above') === '1' && !HOST; if (GPU) import('../gpu/lost.js').then((m) => m.watchLost({ canvas: $('gl'), box: $('load'), say, unseen: () => !!HOST?.waits, gone: () => HOST.failed(true) })); app.title();
   if (Q.has('mode')) app.start({ modeId: Q.get('mode'), routeId: Q.get('route') });
   else if (Q.get('track') && Q.has('route')) app.start({ modeId: 'roam', routeId: Q.get('route') });
+  if (high) { say('Loading the map'); await app.above().catch((e) => console.warn('game:', e.message)); $('load').hidden = true; }
 
   if (/^\d+$/.test(Q.get('clip') || '')) { // a clip of this road, opened from somewhere else (showClips in app.js)
     const to = new URL(location.href); to.searchParams.delete('clip'); history.replaceState(history.state, '', to); if (app.phase === 'title') app.start({ modeId: 'roam', routeId: Q.get('route') }); app.watch(+Q.get('clip'));
   }
+
+  if (!high) { if (!RIDES && ['title', 'play'].includes(app.phase)) await firstPictures(app); if (!$('load').classList.contains('bad')) $('load').hidden = true; /* else lost.js or fail() says something there */ }
 
   // @sec: test hook (?test=1): lets tools/game/playtest step the same tick as normal play
   if (testing) {
@@ -64,8 +76,8 @@ async function boot() {
   window.__ready = true; requestAnimationFrame(loop); ROAD?.then((r) => r && setTimeout(() => r.keep(), 4000));
   if (HOST) {
     const ui = $('ui'), cam = app.camera, show = (v) => { ui.style.transition = v ? 'opacity .35s' : ''; ui.style.opacity = v ? '' : '0'; }; show(false); let n = 0; const { near } = cam;
-    const wait = () => { if (++n < 6) { requestAnimationFrame(wait); return; } HOST.ready({ get eye() { const f = app.scene.fog, L = app.scene.userData.gameLight; return { p: cam.position.toArray(), q: cam.quaternion.toArray(), fov: cam.fov, fog: f?.isFogExp2 ? [...f.color.toArray(), f.density] : null, light: L ? { key: L.key.toArray(), dir: L.keyDir.toArray(), sky: L.sky.toArray(), ground: L.ground.toArray(), night: L.night } : null }; }, land() { show(true); app.seen(); }, rest(v) { still = v; },
-      fly(v) { if (!v) { app.fly(null); cam.near = near; cam.clearViewOffset(); app.resize(); return; } app.fly((c) => { c.position.fromArray(v.p); c.quaternion.fromArray(v.q); c.fov = v.fov; c.near = Math.max(near, v.near); c.setViewOffset(...v.off); c.updateProjectionMatrix(); c.updateMatrixWorld(); }); } }); }; requestAnimationFrame(wait);
+    const wait = () => { if (++n < 6) { requestAnimationFrame(wait); return; } HOST.ready({ get eye() { const f = app.scene.fog, L = app.scene.userData.gameLight; return { p: cam.position.toArray(), q: cam.quaternion.toArray(), fov: cam.fov, t: app.phase === 'above' ? app.map.seen().t : null, fog: f?.isFogExp2 ? [...f.color.toArray(), f.density] : null, light: L ? { key: L.key.toArray(), dir: L.keyDir.toArray(), sky: L.sky.toArray(), ground: L.ground.toArray(), night: L.night } : null }; }, land() { show(true); app.seen(); }, rest(v) { still = v; }, above: (v) => app.above(v), out: () => (ONE ? app.out() : false),
+      fly(v) { const put = v && ((c) => { c.position.fromArray(v.p); c.quaternion.fromArray(v.q); c.fov = v.fov; c.setViewOffset(...v.off); c.updateProjectionMatrix(); c.updateMatrixWorld(); }); if (app.phase === 'above') { app.map.lead(put); if (!v) app.resize(); return; } if (!v) { app.fly(null); cam.near = near; cam.clearViewOffset(); app.resize(); return; } app.fly((c) => { c.position.fromArray(v.p); c.quaternion.fromArray(v.q); c.fov = v.fov; c.near = Math.max(near, v.near); c.setViewOffset(...v.off); c.updateProjectionMatrix(); c.updateMatrixWorld(); }); } }); if (ONE && HOST.waits) setTimeout(() => app.readyMap()?.catch(() => {}), 300); }; requestAnimationFrame(wait);
   }
   if (Q.get('ride') && Q.get('beta') === '1' && Q.get('track')) import('../play/ride.js').then((m) => m.show(app, Q)).catch((e) => console.warn('ride unavailable', e));
   if (['clouds', 'world'].includes(Q.get('play')) && Q.get('beta') === '1' && Q.get('track')) import('../play/level.js').then((m) => m.levelGround(app, Q, isTouch, Q.get('play'))).catch((e) => console.warn('playground unavailable', e));

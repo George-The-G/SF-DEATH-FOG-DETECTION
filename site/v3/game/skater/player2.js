@@ -20,7 +20,8 @@ import { specOf, packOwn, unpack, KEPT } from './workshop.js';
 import { freshWish, goRound } from './slide_sense.js';
 import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
-import { MORE, dress as putOn, blend, packPhysics, packStand } from './player.js';
+import { createGraze } from './graze.js';
+import { MORE, dress as putOn, blend, packPhysics, packStand, packGraze } from './player.js';
 
 export { MORE, blend };
 
@@ -73,6 +74,7 @@ export function createBody(world, kind = 'skater') {
   const wish = freshWish(); // the slide he is asked for
   const ride = createRide(course, sim, wish), r = createRider(course, {}, () => ride), input1 = { steer: 0, thr: 0, btn: 0 };
   ride.bind(r.m); r.opt.falls = 0; // he is never thrown off for being off balance in a slide: parked by George
+  const graze = createGraze(world);
   const PRESET_LIST = [null, 'ryan_zm1', 'adrien_ap1', 'freeride', 'cruiser'];
 
   const s = {
@@ -260,7 +262,7 @@ export function createBody(world, kind = 'skater') {
 
   function place(x, z, h, speed = 0) {
     tune(); r.place(x, z, wrap(h), speed); if (speed <= 0.3) stand();
-    r.m.safe = 0; d.on = false; d.holdT = d.driftPts = d.linkT = d.manT = d.gesture = d.foot = 0; s.burst = 0; show(true);
+    r.m.safe = 0; d.on = false; d.holdT = d.driftPts = d.linkT = d.manT = d.gesture = d.foot = 0; s.burst = 0; graze.clear(); show(true); packGraze(graze.out, s.figure);
   }
 
   function step(input, env, emitFn = () => {}) {
@@ -288,6 +290,7 @@ export function createBody(world, kind = 'skater') {
     nearMiss(cars); show(); updateDrifts();
     s.on = s.edging = d.on; if (s.state === STATE.RIDE || s.state === STATE.SLIDE) s.state = d.on ? STATE.SLIDE : STATE.RIDE;
     s.driftPts = d.on ? d.driftPts : 0; s.slideDir = d.slideDir; s.linkT = d.linkT; noteSlide(stood);
+    packGraze(graze.step(s, m.safe ? null : cars, m.move === MOVE.RIDE && !m.foot && s.state === STATE.RIDE && !s.grab), s.figure); // drawing only: nothing here is in save() or hash()
     s.toldState = d.toldState; s.toldBoost = d.toldBoost; announce(emit, s); d.toldState = s.toldState; d.toldBoost = s.toldBoost;
     emit = () => {};
   }
@@ -305,22 +308,24 @@ export function createBody(world, kind = 'skater') {
   const [n1, n2] = r.save().map((a) => a.length);
   const LEN = n1 + n2 + D_KEYS.length + OWN.length;
 
-  function save(out = new Float64Array(own ? LEN + own.length : LEN)) {
+  /* A ride on an own board ends with that board's numbers and how far his feet have pressed its deck down (`flex` in biomech.js): two numbers that rides kept before 2026-12-31 lack. */
+  const DOWN = 2;
+  function save(out = new Float64Array(own ? LEN + own.length + DOWN : LEN)) {
     const [a, b] = r.save(); out.set(a, 0); out.set(b, n1); let k = n1 + n2;
     for (const f of D_KEYS) out[k++] = +d[f];
     for (const f of OWN) out[k++] = s[f];
-    if (own) out.set(own, k);
+    if (own) { out.set(own, k); k += own.length; out[k++] = sim.bio.flex.z; out[k++] = sim.bio.flex.v; }
     return out;
   }
 
   function load(a) {
-    if (a.length !== LEN && !KEPT.includes(a.length - LEN - 2)) throw new Error(`player2.load: expected ${LEN}, got ${a.length}`);
+    if (a.length !== LEN && !KEPT.includes(a.length - LEN - 2) && !KEPT.includes(a.length - LEN - 2 - DOWN)) throw new Error(`player2.load: expected ${LEN}, got ${a.length}`);
     r.load([a.subarray(0, n1), a.subarray(n1, n1 + n2)]); let k = n1 + n2;
     D_KEYS.forEach((f, i) => { d[f] = bools[i] ? a[k++] !== 0 : a[k++]; });
     const put = () => OWN.forEach((f, i) => { s[f] = a[k + i]; });
-    own = a.length > LEN ? Array.from(a.subarray(LEN)) : null; s.preset = PRESET_LIST[d.hwPreset] || null;
+    const pressed = KEPT.includes(a.length - LEN - 2 - DOWN) ? DOWN : 0; own = a.length > LEN ? Array.from(a.subarray(LEN, a.length - pressed)) : null; s.preset = PRESET_LIST[d.hwPreset] || null;
     put(); d.hwRide = -1; tune(); // force hardware re-sync on load
-    course.tell(ride.s.y, r.m.lift); show(true); put();
+    course.tell(ride.s.y, r.m.lift); show(true); put(); sim.bio.flex.z = pressed ? a[a.length - 2] : 0; sim.bio.flex.v = pressed ? a[a.length - 1] : 0;
   }
 
   function hash() {

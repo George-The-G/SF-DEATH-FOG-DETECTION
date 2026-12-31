@@ -1,7 +1,7 @@
 /** The picture on the skater page (open/studio.js): the moves that show a setting really show it, nobody falls in them, and the board alone (render/board.js) is as it was measured. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MOVES, SHOWS, boardShown } from '../../site/v3/game/open/studio.js';
+import { MOVES, SHOWS, boardShown, createPassed } from '../../site/v3/game/open/studio.js';
 import { TABS, FRESH, rideOf, styleOf, wearOf } from '../../site/v3/game/open/gear.js';
 import { grow } from '../../site/v3/game/render/tall.js';
 import { createMe } from '../../site/v3/game/open/me.js';
@@ -15,10 +15,11 @@ const flat = { minute: 0, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { 
 
 /** His joints on every tick of one round of these moves, as studio.js rides them. */
 function ride(list, g, stance = 1) {
-  const b = createBody(flat), r = { ...rideOf(g), stance }, st = styleOf(g), p = {}, m = { j: new Float32Array(51) }, out = []; b.setPreset('ryan_zm1', null); Object.assign(b.s, r); b.place(0, 0, 0, MOVES[list[0]].v);
+  const b = createBody(flat), other = createPassed(), r = { ...rideOf(g), stance }, st = styleOf(g), p = {}, m = { j: new Float32Array(51) }, out = []; b.setPreset('ryan_zm1', null); Object.assign(b.s, r); b.place(0, 0, 0, MOVES[list[0]].v);
   for (const id of list) for (const [n, steer, thr, btn] of MOVES[id].steps) for (let t = 0; t < n; t++) {
     const s = b.s, v = MOVES[id].v; Object.assign(s, r); if (!MOVES[id].free && s.speed > 0.3 && !(btn & BTN.SLIDE)) { const k = 1 + Math.max(-0.02, Math.min(0.03, (v - s.speed) * 0.02)); s.vx *= k; s.vz *= k; }
-    b.step({ steer: steer * stance, thr, btn }, { tick: out.length, wetMinute: 0, cars: null }); assert.ok(!s.afoot && s.state !== STATE.BAIL, `${id} ${JSON.stringify(g)}: he fell`);
+    if (MOVES[id].near) other.step(s);
+    b.step({ steer: steer * stance, thr, btn }, { tick: out.length, wetMinute: 0, cars: MOVES[id].near ? other.cars : null }); assert.ok(!s.afoot && s.state !== STATE.BAIL, `${id} ${JSON.stringify(g)}: he fell`);
     const { ownBody, ownFree, ownDeck, ownStyle, ownBio } = p; Object.assign(p, s, { ownBody, ownFree, ownDeck, ownStyle, ownBio }); dress(p, st); p.body(m, p, 1 / 60, p.slide || 0); out.push(Float32Array.from([...grow(m.j, wearOf(g).tall, 0, 0.115, 0, false, new Float32Array(51)), s.speed]));
   } return out;
 }
@@ -90,4 +91,10 @@ test('on the Ride page the leaning board rolls round its circle with every wheel
     g.traverse((o) => { if (!o.isMesh) return; const p = o.geometry.attributes.position; let m = Infinity; for (let i = 0; i < p.count; i++) m = Math.min(m, v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).y); if (o.userData.part === 'wheels') low.push(m); least = Math.min(least, m); });
     assert.ok(least > -0.004, `frame ${k}: ${least} m`); assert.equal(low.filter((y) => y < 0.004).length, 4, `frame ${k}: four wheels on the road, ${low}`);
   } studio.dispose();
+});
+
+test('where a new board is chosen, a tap on each of the three gives its shape, a tap beside them nothing', { skip: THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)' }, async () => {
+  const { createStudio } = await import('../../site/v3/game/open/studio.js'), renderer = { getSize: (v) => v.set(390, 760), getRenderTarget: () => null, setRenderTarget() {}, render() {} }, free = { x: 0, y: 0, w: 390, h: 360 };
+  const studio = createStudio({ THREE, renderer, me: createMe({ real: true }), F: { createPlayerBody: createBody, dress, sim2: true } }); studio.show('board'); studio.bench = { shapes: true }; for (let i = 0; i < 90; i++) studio.frame(1 / 60, free); studio.scene.updateMatrixWorld(true);
+  const got = []; for (let y = 0; y < 360; y += 6) { const s = studio.pick(195, y)?.shape; if (s && got.at(-1) !== s) got.push(s); } assert.deepEqual(got.sort(), ['double', 'none', 'single']); assert.equal(studio.pick(195, 740), null); studio.dispose();
 });

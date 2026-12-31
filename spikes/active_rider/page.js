@@ -170,7 +170,7 @@ function tick(t) {
 }
 const A = { id: 1, color: 0xf2f4f5, body: null }, B = { id: 2, color: 0xff7a2f }, cam = { x: 0, y: 0, z: 0, h: 0, fresh: true };
 /** The game stretches heights when it draws; this ground is not stretched, so undo it. */
-const scaled = (p, z) => { p.y = ((p.y - 1000) * K) / VIEW_EX; p.air = (p.air * K) / ENTITY_SCALE; p.pitch = Math.atan((Math.tan(p.pitch) * K) / VIEW_EX); p.bank = -Math.atan(Math.tan(p.bank || 0) * K); p.z += z; return p; };
+const scaled = (p, z) => { p.y = ((p.y - 1000) * K) / VIEW_EX; p.air = (p.air * K) / ENTITY_SCALE; p.pitch = Math.atan((Math.tan(p.pitch) * K) / VIEW_EX); p.bank = Math.atan((Math.tan(p.bank || 0) * K) / VIEW_EX); p.z += z; return p; };
 /* the same ride twice, side by side as the camera sees it: posed by rules, and by the game's shapes */
 const twin = { id: 3, color: 0xf2f4f5, body: BODY }, shape = { id: 4, color: 0xff7a2f };
 function drawPoses(dt) {

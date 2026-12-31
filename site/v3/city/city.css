@@ -18,7 +18,7 @@
 .cl-acts button { min-height: var(--ui-tap); padding: 0 14px; border: 0; border-radius: var(--ui-round); background: none; box-shadow: var(--ui-ring); font-size: var(--ui-t3); font-weight: 600; }
 .cl-acts button.main { background: var(--ui-ink); box-shadow: none; color: rgb(var(--ui-deep)); }
 .cl-pins { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; clip-path: inset(calc(var(--top-h, 64px) + var(--sat) + 12px) 0 calc(var(--cl-dock, 120px) + 90px) 0); } /* clear of the top row and of the bar */
-.cl-pin { position: absolute; left: 0; top: 0; pointer-events: auto; height: 26px; padding: 0 1px; border: 0; border-bottom: 2px solid var(--c, var(--ui-ink)); background: none; white-space: nowrap; font-size: var(--ui-t3); line-height: 24px; font-weight: 600; text-shadow: var(--ui-halo); }
+.cl-pin { position: absolute; left: 0; top: 0; pointer-events: auto; touch-action: none; height: 26px; padding: 0 1px; border: 0; border-bottom: 2px solid var(--c, var(--ui-ink)); background: none; white-space: nowrap; font-size: var(--ui-t3); line-height: 24px; font-weight: 600; text-shadow: var(--ui-halo); }
 .cl-pin::before { content: ""; position: absolute; inset: -9px -8px; } /* a full-size target around small lettering */
 .cl-pin .n:not(:empty) { margin-left: 5px; } /* +2: how many more are here */
 body:has(#rpop:not([hidden])) :is(.cl-pins, .cl-bar, #rail) { visibility: hidden; } /* the list of runs is open over them */
@@ -37,6 +37,7 @@ body.cl-going > :not(#mid):not(.cl-street):not(.bench), body.cl-going #dock, bod
 body:has(#foglab.open) .cl-bar, body:not(.sheet-closed) .cl-bar { visibility: hidden; } /* an open panel needs the room */
 
 /* the map of a level (game/open/aloft.js): the same parts on the game's own page, which has no bottom bar and none of the app's style sheets */
+#ui > .cl-back { --sat: env(safe-area-inset-top, 0px); --sar: env(safe-area-inset-right, 0px); color: var(--ui-ink); font-family: var(--ui-font); line-height: 1.25; cursor: pointer; pointer-events: auto; } /* Map on a level's street */
 body.cl-level { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px); --cl-dock: calc(38px + var(--sab)); --top-h: 0px; color: var(--ui-ink); font-family: var(--ui-font); font-weight: 500; }
 :where(body.cl-level) :where(.cl-bar, .cl-card, .cl-pins) button { font: inherit; color: inherit; cursor: pointer; }
 body.cl-level :is(.cl-bar, .cl-card, .cl-pins)[hidden], .cl-pin[hidden], .cl-out[hidden] { display: none; }
@@ -47,3 +48,57 @@ body.cl-level .cl-bar .cl-all { text-decoration: underline; text-decoration-thic
 body.cl-level .cl-pin { max-width: 46vw; overflow: visible; }
 .cl-out { position: fixed; z-index: 6; right: max(4px, var(--sar)); bottom: calc(var(--cl-dock, 120px) + 10px); display: grid; place-items: center; align-content: center; gap: 1px; width: 58px; height: 54px; padding: 0; border: 0; background: none; color: var(--ui-ink); font: 500 var(--ui-t2)/1.2 var(--ui-font); text-shadow: var(--ui-halo); cursor: pointer; } /* like the switches on the right of San Francisco's map (ui/bare.css) */
 .cl-out svg { width: 24px; height: 24px; filter: var(--ui-halo-icon); }
+
+/* what stands around it (game/open/mapframe.js): the top row, switches and weather of San Francisco's map (ui/bare.css), in the same places */
+.lv-map { position: fixed; inset: 0; z-index: 5; pointer-events: none; color: var(--ui-ink); font: 500 var(--ui-t2)/1.25 var(--ui-font); font-variant-numeric: tabular-nums; text-shadow: var(--ui-halo);
+  background: linear-gradient(rgba(var(--ui-deep), .84), rgba(var(--ui-deep), .5) calc(var(--top-h, 64px) + var(--sat)), rgba(var(--ui-deep), 0) calc(var(--top-h, 64px) + var(--sat) + 70px)), linear-gradient(0deg, rgba(var(--ui-deep), .94), rgba(var(--ui-deep), .7) calc(var(--cl-dock, 120px) - 6px), rgba(var(--ui-deep), 0) calc(var(--cl-dock, 120px) + 90px)); }
+.lv-map[hidden], .lv-map [hidden] { display: none; }
+body.cl-level .df-rewind { display: none; }
+.lv-map button { pointer-events: auto; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; text-shadow: inherit; cursor: pointer; }
+.lv-map button:focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 2px; }
+.lv-map svg { width: 24px; height: 24px; filter: var(--ui-halo-icon); }
+.lv-top { position: absolute; top: calc(var(--sat) + 8px); left: max(var(--ui-edge), var(--sal)); right: max(var(--ui-edge), var(--sar)); display: flex; align-items: stretch; gap: 6px; }
+.lv-run { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 2px 0 9px !important; border-bottom: 1px solid var(--ui-line) !important; line-height: 1.2 !important; }
+.lv-run > span { min-width: 0; }
+.lv-run :is(b, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lv-run b { font-size: var(--ui-t4); font-weight: 600; }
+.lv-run small { margin-top: 1px; color: var(--ui-soft); font-size: var(--ui-t2); }
+.lv-run > i { font-style: normal; font-size: 13px; }
+.lv-fly { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 54px; font: 600 var(--ui-t1)/1 var(--ui-font) !important; }
+.lv-list { position: absolute; top: calc(var(--sat) + 8px + var(--top-h, 64px)); left: 0; right: 0; max-height: calc(100dvh - var(--top-h, 64px) - var(--cl-dock, 120px) - 16px); overflow: auto; overscroll-behavior: contain; padding: 4px var(--ui-edge) 10px; background: var(--ui-panel); pointer-events: auto; text-shadow: none; }
+.lv-map h2 { margin: 0; padding: 12px 0 2px; color: var(--ui-soft); font: 500 var(--ui-t2)/1.25 var(--ui-font); }
+.lv-row { display: grid; grid-template-columns: 10px minmax(0, 1fr); column-gap: 12px; align-items: center; width: 100%; min-height: 52px; padding: 6px 0 !important; }
+.lv-row i { grid-row: span 2; width: 10px; height: 10px; border-radius: var(--ui-round); }
+.lv-row i[style=""] { border: 1.5px dashed var(--ui-soft); border-radius: 50%; }
+.lv-row b { font-size: var(--ui-t3); font-weight: 600; }
+.lv-row small { color: var(--ui-soft); font-size: var(--ui-t2); font-weight: 400; }
+.lv-row.on b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.lv-rail { position: absolute; right: max(4px, var(--sar)); bottom: calc(var(--cl-dock, 120px) + 10px); display: flex; flex-direction: column; gap: 2px; }
+.lv-rail > button { display: grid; place-items: center; align-content: center; gap: 1px; width: 58px; height: 54px; font-size: var(--ui-t2); line-height: 1.2; }
+.lv-rail > button:is(.on, [aria-expanded="true"]) > span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.lv-dock { position: absolute; left: max(var(--ui-edge), var(--sal)); right: max(var(--ui-edge), var(--sar)); bottom: calc(max(8px, var(--sab)) + 34px); } /* above whom the map comes from (.df-credit) */
+.lv-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.lv-wx { display: flex; align-items: center; gap: 12px; min-width: 0; font-weight: 600; }
+.lv-wx > b { font-size: var(--ui-t6); line-height: 1; font-weight: 400; }
+.lv-wx > span { display: flex; flex-wrap: wrap; column-gap: 12px; max-height: 36px; overflow: hidden; line-height: 18px; }
+.lv-wx span span { white-space: nowrap; }
+.lv-wx i { color: var(--ui-soft); font-style: normal; font-weight: 400; }
+.lv-clock { flex: none; min-width: 74px; min-height: 48px; text-align: right !important; line-height: 1 !important; }
+.lv-clock b { display: block; font-size: var(--ui-t5); font-weight: 500; }
+.lv-clock small { display: block; margin-top: 2px; color: var(--ui-soft); font-size: var(--ui-t1); }
+.lv-clock small::after { content: " ▾"; }
+.lv-set { position: absolute; bottom: 100%; left: calc(-1 * max(var(--ui-edge), var(--sal))); right: calc(-1 * max(var(--ui-edge), var(--sar))); max-height: calc(100dvh - var(--cl-dock, 120px) - var(--top-h, 64px) - 40px); overflow: auto; overscroll-behavior: contain; padding: 0 var(--ui-edge) 12px; background: var(--ui-panel); pointer-events: auto; text-shadow: none; }
+.lv-map.setting .lv-dock::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * max(var(--ui-edge), var(--sal))) calc(-1 * max(8px, var(--sab)) - 34px); background: var(--ui-panel); }
+.lv-grab { display: block; width: 100%; height: 28px; background: linear-gradient(var(--ui-ink), var(--ui-ink)) center / 40px 2px no-repeat !important; }
+.lv-seg { display: flex; flex-wrap: wrap; column-gap: 20px; }
+.lv-seg button { min-height: var(--ui-tap); color: var(--ui-soft); font-size: var(--ui-t3); }
+.lv-seg button[aria-pressed="true"] { color: var(--ui-ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+:is(.lv-map.listing, .lv-map.setting, .lv-map.flying) .lv-rail, :is(body.lv-listing, body.lv-setting, body.lv-flying) :is(.cl-bar, .cl-pins) { visibility: hidden !important; }
+@media (min-width: 700px) and (min-height: 501px) {
+  .lv-top { right: auto; width: 420px; }
+  .lv-list { right: auto; width: 448px; }
+  .lv-dock { left: 0; right: 0; width: 720px; max-width: calc(100vw - 2 * var(--ui-edge)); margin: 0 auto; }
+  .lv-set { left: 0; right: 0; }
+  .lv-rail { right: 10px; }
+}
+@media (max-height: 500px) { .lv-top { right: auto; width: min(420px, 60vw); } .lv-list { right: auto; width: 448px; } .lv-rail { flex-direction: row; } .lv-wx > b { font-size: var(--ui-t5); } }

@@ -8,10 +8,12 @@ import { parseTerrain } from './game/world/terrain.js';
 import { lightFor } from './game/render/light.js';
 import { createSharp, sharpen } from './overworld_sharp.js';
 import { FLAT_FOV, between, cameraOf, groundOf, metresPerPixel, poseOf, zoomFor } from './overworld_fly.js';
+import { placeName } from './game/core/units.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 const FOV = 50, REST_FOV = 38, STEEP = 47 * Math.PI / 180, DIVE = 3000, RISE = 2800, FADE = 450, LIFT = 700; // degrees; ms down to the road, up from its end, for the flat map to fade, and back up to it
 const PACE = 2, WAITS = 260, LEVELS = 1.4, SEEN = 1000, GROW = 1.35, GROW_MS = 9000, BELOW = 700, HAZY = 2200; // on the way into the street: doublings a second; half the height of the picture (m) near which it waits for the game; how many doublings before the end it levels out; ms the two pictures lie over each other; how much the last picture grows by itself while no new one comes, and over how long
+const UPWARD = 2600, READY = 4000; // ms: from a level's map up over all of its road; how long that waits at most until the place stands
 const CITY_EX = 1.5, LAND = 16000, FAR = 48000, ROUND = 200000, RIM = 420, NIGHT = 0x0b1224; // how much taller San Francisco is drawn; how far the land around a level goes (m), and around a city that builds itself while the map is still high above it; how far the flat map goes on around a level for that; how wide the rim is where its own ground fades into that land (m)
 
 // @sec: the ground
@@ -141,7 +143,7 @@ const close = (p, most) => p.flatMap((q, i) => { if (!i) return [q]; const o = p
 
 // @sec: the stage
 /** go = { sparing(): whether to load little, canvas, frame(): something changed, draw the map again (it calls draw()), soon(): the same with the next picture, once for all that ask, tile(z, x, y) -> an air photo of the map or null, view() -> { w, h: of the picture, cx, cy: the middle of what one sees of it, wide, high: how much of it is free } }. null where the device can't draw in 3D. */
-export function createStage(go) { // go.builds: places build themselves (overworld_build.js); go.flatTile(z, x, y): the same for the map one comes from
+export function createStage(go) { // go.enters: zooming in leads on into the map of any place, not only into San Francisco's; go.builds: places build themselves (overworld_build.js); go.flatTile(z, x, y): the same for the map one comes from
   let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: go.canvas, antialias: true, powerPreference: 'low-power' }); } catch { return null; }
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 4, 60000), sun = new THREE.DirectionalLight(0xfff1d6, 1.9), hemi = new THREE.HemisphereLight(0xd9ecff, 0x263244, 1.5), v3 = new THREE.Vector3(), v4 = new THREE.Quaternion();
   scene.background = new THREE.Color(NIGHT); scene.fog = new THREE.Fog(NIGHT, 1, 2); sun.position.set(-1, 1.15, -0.55); scene.add(sun, hemi);
@@ -153,6 +155,8 @@ export function createStage(go) { // go.builds: places build themselves (overwor
   const asphalt = { value: new THREE.Color() }, ROAD = new THREE.Color(0.184, 0.204, 0.238), air = { color: new THREE.Color(), part: 0 }; // a level's streets in this light, as bright as the game's, and the haze before them
   const street = () => asphalt.value.copy(shines.key).multiplyScalar(shines.dir.y).add(shines.sky).multiplyScalar(1 / Math.PI).multiply(ROAD).lerp(air.color, air.part).convertLinearToSRGB();
   const lightOf = (l) => { const c = (q, k) => new THREE.Color().setRGB(...q, THREE.SRGBColorSpace).multiplyScalar(k); return { key: c(l.keyColor, 1.6), dir: new THREE.Vector3(...l.dir).normalize(), sky: c(l.skyLight, 2.2), ground: c(l.ground, 2.2), night: l.night }; }; // as strong as in game/render/sky.js
+  const some = () => ({ key: new THREE.Color(), dir: new THREE.Vector3(), sky: new THREE.Color(), ground: new THREE.Color(), night: 0 }), mix = (a, b, k, to) => { for (const c of ['key', 'sky', 'ground']) to[c].lerpColors(a[c], b[c], k); to.dir.lerpVectors(a.dir, b.dir, k).normalize(); to.night = a.night + (b.night - a.night) * k; return to; }; // one light on its way to another
+  const lightIn = (l) => { const col = (a, k) => new THREE.Color(...a).multiplyScalar(k); return l && { key: col(l.key, 1.6), dir: new THREE.Vector3(...l.dir).normalize(), sky: col(l.sky, 2.2), ground: col(l.ground, 2.2), night: l.night }; }; // as the game says it
   const MAPS = { key: sun.color.clone().multiplyScalar(sun.intensity), dir: sun.position.clone().normalize(), sky: hemi.color.clone().multiplyScalar(hemi.intensity), ground: hemi.groundColor.clone().multiplyScalar(hemi.intensity), night: 0 }, DAY = lightOf({ ...lightFor(40, 0.1, 0, true), dir: [-0.6, 0.7, 0.35] }); // the map's own light, and a clear day in a level
   function drop() { if (!level) return; level.build?.end(); for (const a of [...level.air, level.sharp, level.near, level.real]) a?.end(); scene.remove(level.group); level.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); }); level = null; }
   const builds = () => !!go.builds && !go.sparing?.(); // on beta: the real city and the real roads build themselves
@@ -197,7 +201,7 @@ export function createStage(go) { // go.builds: places build themselves (overwor
     }
     if (sf) {
       const boxes = files.houses && buildMiniCityBoxes(files.houses, ex); if (boxes) group.add(boxes);
-      for (const r of files.routes) { line(r.poly.map((q) => [q[0], q[1] * ex + 8, q[2]]), r.color || '#5ef2ff', 4); level.places.push({ name: r.name.replace(/^.*?: /, ''), at: [r.start.p[0], r.start.p[1] * ex + 8, r.start.p[2]], color: r.color || '#5ef2ff' }); }
+      for (const r of files.routes) { line(r.poly.map((q) => [q[0], q[1] * ex + 8, q[2]]), r.color || '#5ef2ff', 4); level.places.push({ name: placeName(r.name.replace(/^.*?: /, '')), at: [r.start.p[0], r.start.p[1] * ex + 8, r.start.p[2]], color: r.color || '#5ef2ff' }); }
     }
     if (site) {
       const road = files.routes.find((r) => r.id === files.routes[0].id).poly, mid = sf ? ground.to(...TOWN) : [road[0][0], road[0][2]], reach = Math.max(...[[city.x0, city.z0], [x1, city.z0], [city.x0, z1], [x1, z1]].map(([x, z]) => Math.hypot(x - mid[0], z - mid[1])));
@@ -232,13 +236,13 @@ export function createStage(go) { // go.builds: places build themselves (overwor
   }
   const aims = () => (level.files.sf ? level.files.routes.flatMap((r) => [r.poly[0], r.poly.at(-1)]).map((q) => [q[0], q[1] * level.ex, q[2]]).concat([[4500, 0, -9000], [13500, 0, -11500], [13500, 0, -5000]]) : level.road.filter((_, i, all) => i % Math.ceil(all.length / 60) === 0 || i === all.length - 1));
   /** All of the road at a slant, seen from below, from the side from which it fills the picture best. */
-  function whole() {
-    const pts = aims(), a = pts[0], b = pts[level.files.sf ? 1 : pts.length - 1], up = level.files.sf ? 0 : Math.atan2(a[0] - b[0], b[2] - a[2]), v = go.view(); let best = null;
-    for (const off of level.files.sf ? [0] : [0, -0.5, 0.5, -1, 1, -1.5, 1.5]) { const p = fit(pts, up + off, v), cost = p.half * (1 + 0.16 * Math.abs(off)); if (!best || cost < best.cost) best = { cost, p }; }
+  function whole(v = go.view(), fov = REST_FOV) {
+    const pts = aims(), a = pts[0], b = pts[level.files.sf ? 1 : pts.length - 1], up = level.files.sf ? 0 : Math.atan2(a[0] - b[0], b[2] - a[2]); let best = null;
+    for (const off of level.files.sf ? [0] : [0, -0.5, 0.5, -1, 1, -1.5, 1.5]) { const p = fit(pts, up + off, v, fov), cost = p.half * (1 + 0.16 * Math.abs(off)); if (!best || cost < best.cost) best = { cost, p }; }
     return best.p;
   }
-  function fit(pts, yaw, v) {
-    const p = { x: 0, y: 0, z: 0, half: 1500, pitch: STEEP, yaw, fov: REST_FOV }; for (const q of pts) { p.x += q[0] / pts.length; p.y += q[1] / pts.length; p.z += q[2] / pts.length; }
+  function fit(pts, yaw, v, fov) {
+    const p = { x: 0, y: 0, z: 0, half: 1500, pitch: STEEP, yaw, fov }; for (const q of pts) { p.x += q[0] / pts.length; p.y += q[1] / pts.length; p.z += q[2] / pts.length; }
     const fx = Math.sin(yaw), fz = -Math.cos(yaw);
     for (let k = 0; k < 9; k++) {
       aim(p, v); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const q of pts) { v3.set(...q).project(camera); const x = (v3.x + 1) * v.w / 2 - v.cx, y = (1 - v3.y) * v.h / 2 - v.cy; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -306,14 +310,15 @@ export function createStage(go) { // go.builds: places build themselves (overwor
     /* on the way into the street (overworld_drop.js) */
     /** One zoom from where one is down to the camera of the game, which loads meanwhile: it sets off at once, gets slower while the game takes its time but never stands still, and goes on once meet() is told where the game's camera is.
         light: a promise of the hour down there (game/render/light.js, plus dir) or of null; the ground takes it on while one flies. -> { meet(eye, each, fade, then), up() } or null.
-        eye = { p, q, fov, fog: [r, g, b, density], light } (the last two may be missing); each(view) gets the way as such a camera, shifted and magnified as this one: off = what setViewOffset takes; fade(ms): the picture of the game is ready below, this one can go; then(): arrived. */
-    dive(light) {
-      if (!on || !pose || diving) return null; const mine = level, from = pose, high = level.files.sf;
-      const guess = high ? { ...whole(), fov: FOV } : (([a, b]) => { const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, ux = (b[0] - a[0]) / l, uz = (b[2] - a[2]) / l; return poseOf([a[0] - ux * 4, a[1] + 2.4, a[2] - uz * 4], [a[0] + ux * 10, a[1] + 1, a[2] + uz * 10], 60); })(level.top); if (high) guess.half *= 0.55;
+        view: down only as far as this pose, to the map of the level (overlook()); without it to the street, or to San Francisco's map.
+        eye = { p, q, fov, t: what it looks at, fog: [r, g, b, density], light } (the last three may be missing); each(view) gets the way as such a camera, shifted and magnified as this one: off = what setViewOffset takes; fade(ms): the picture of the game is ready below, this one can go; then(): arrived. */
+    dive(light, view = null) {
+      if (!on || !pose || diving) return null; const mine = level, from = pose, high = level.files.sf || !!view;
+      const guess = view ? { ...view } : high ? { ...whole(), fov: FOV } : (([a, b]) => { const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, ux = (b[0] - a[0]) / l, uz = (b[2] - a[2]) / l; return poseOf([a[0] - ux * 4, a[1] + 2.4, a[2] - uz * 4], [a[0] + ux * 10, a[1] + 1, a[2] + uz * 10], 60); })(level.top); if (high && !view) guess.half *= 0.55;
       let litFrom = 0, end = guess, real = null, metAt = 0, s = 0, v = 0, was = 0, t = 0, told = 0, fading = 0, mag = 1, me = null; // s: how far it has zoomed, in doublings; v: doublings a second; mag: how much the picture itself is magnified
       /* While the page is busy building the game no picture can be drawn; the browser goes on magnifying the last one by itself, so that the zoom does not stand still */
       const grow = go.canvas.animate?.([{ transform: 'scale(1)' }, { transform: `scale(${GROW})` }], { duration: GROW_MS, easing: 'cubic-bezier(.3, .3, .5, 1)', fill: 'forwards' }), shown = () => { const m = grow && new DOMMatrixReadOnly(getComputedStyle(go.canvas).transform).a; return m > 0 ? m : 1; };
-      const day = shines, some = () => ({ key: new THREE.Color(), dir: new THREE.Vector3(), sky: new THREE.Color(), ground: new THREE.Color(), night: 0 }), goal = some(), now1 = some(), mix = (a, b, k, to) => { for (const c of ['key', 'sky', 'ground']) to[c].lerpColors(a[c], b[c], k); to.dir.lerpVectors(a.dir, b.dir, k).normalize(); to.night = a.night + (b.night - a.night) * k; return to; };
+      const day = shines, goal = some(), now1 = some();
       let there = null; light?.then((light) => { if (there || !light) return; there = lightOf(light); litFrom = t; });
       const lit = (k) => { if (!there) return; if (!k) { shine(day); return; } shine(mix(day, real?.light ? mix(there, real.light, ease(clamp(metAt / 900, 0, 1)), goal) : there, k, now1)); }; // as told before, and once the game is there exactly its own
       const over = () => { diving = null; landing = null; grow?.cancel(); go.canvas.style.transform = ''; scene.fog.color.set(NIGHT); air.part = 0; lit(0); };
@@ -322,7 +327,7 @@ export function createStage(go) { // go.builds: places build themselves (overwor
       const step = (now) => {
         if (diving !== me) return; if (!on || level !== mine) { over(); me.lost = true; real?.then(); return; }
         const dt = was ? Math.min(60, now - was) : 16; was = now; t += dt; if (real) { metAt += dt; end = between(guess, real.pose, ease(clamp(metAt / 900, 0, 1))); }
-        const all = Math.log2(from.half / end.half), most = high ? Math.max(0.15, all / 2.4) : PACE, hold = high ? all * 0.6 : Math.log2(from.half / WAITS), left = all - s; // while it waits it comes to rest over the start, almost
+        const all = view ? Math.max(0.5, Math.abs(Math.log2(from.half / end.half))) : Math.log2(from.half / end.half), most = high ? Math.max(view ? 0.3 : 0.15, all / 2.4) : PACE, hold = high ? all * 0.6 : Math.log2(from.half / WAITS), left = all - s; // while it waits it comes to rest over the start, almost
         const want = real ? Math.min(most, Math.sqrt(Math.max(0, left)) * 1.3 + left * 0.6) : Math.min(most, Math.max((hold - s) * 1.1, 0.06 * clamp((all * (high ? 0.8 : 1) - 3 * !high - s) / 0.5, 0, 1)));
         v = want < v ? Math.max(want, v - (real ? 9 : 4) * dt / 1000) : v + (want - v) * (1 - Math.exp(-dt / 350)); s = Math.min(all, s + v * dt / 1000); const there1 = real && all - s < 0.004 && metAt > 900; if (there1) s = all;
         const k = clamp(s / all, 0, 1), p = between(from, end, k); pose = p;
@@ -342,13 +347,32 @@ export function createStage(go) { // go.builds: places build themselves (overwor
       motion = null; resting = false; if (raf) { cancelAnimationFrame(raf); raf = 0; } requestAnimationFrame(step);
       return (diving = me = {
         meet(eye, each, fade, then) {
-          const at = new THREE.Vector3(...eye.p), to = new THREE.Vector3(0, 0, -1).applyQuaternion(v4.set(...eye.q)), h = at.y - heightAt(at.x, at.z); to.multiplyScalar(high ? Math.max(3, h) / Math.max(0.2, -to.y) : 14).add(at); // what it looks at: the ground far below, or the rider
-          mag = shown(); grow?.cancel(); go.canvas.style.transform = `scale(${mag})`; const l = eye.light, col = (a, k) => new THREE.Color(...a).multiplyScalar(k), its = l && { key: col(l.key, 1.6), dir: new THREE.Vector3(...l.dir).normalize(), sky: col(l.sky, 2.2), ground: col(l.ground, 2.2), night: l.night }; if (its && !there) { there = its; litFrom = t; }
+          const at = new THREE.Vector3(...eye.p), to = new THREE.Vector3(0, 0, -1).applyQuaternion(v4.set(...eye.q)), h = at.y - heightAt(at.x, at.z); if (eye.t) to.set(...eye.t); else to.multiplyScalar(high ? Math.max(3, h) / Math.max(0.2, -to.y) : 14).add(at); // what it looks at: the ground far below, or the rider
+          mag = shown(); grow?.cancel(); go.canvas.style.transform = `scale(${mag})`; const its = lightIn(eye.light); if (its && !there) { there = its; litFrom = t; }
           real = { eye, light: its, each, fade, then, pose: poseOf(eye.p, to.toArray(), eye.fov) };
         },
         /** Not down after all: back up over the whole road. away: at once, whoever calls shows it again. */
         up(away = false) { if (diving !== me) return; over(); for (const l of mine.lines) { l.material.opacity = l.userData.own ?? l.material.opacity; l.visible = true; } if (!on || level !== mine) return; if (away) hide(); else api.whole(false); },
       });
+    },
+    /** Where the level's own map opens (game/open/aloft.js), as a pose, or as { p, t } for the game: all of the road in the whole picture, or a step nearer to what a hand has turned to. */
+    overlook(fov) { if (resting || !pose) { const { w, h } = go.view(); return whole({ w, h, cx: w / 2, cy: h / 2, wide: w, high: h * 0.72 }, fov); } return { ...pose, half: pose.half * 0.8, pitch: clamp(pose.pitch, 0.35, 1.4), fov }; }, asView(p) { return { p: cameraOf(p).at, t: [p.x, p.y, p.z] }; },
+    /** Up from the map of a place, whose picture still shows: this ground stands where the game's camera does, show(ms) is called once it can be seen, both go on together, and it ends over all of the road. each(view): as in dive(). calm: no flight. -> false where it can't. */
+    rise(eye, each, show, then, calm = false) {
+      if (!level || lost || diving) return false; const mine = level, end = whole(), from = calm ? end : poseOf(eye.p, eye.t, eye.fov), day = shines, its = lightIn(eye.light), now1 = some(), me = diving = { meet() {}, up() { if (diving === me) over(true); } }; let was = 0, t = 0, n = 0, first = 0, begun = calm ? 0 : -1;
+      const over = (gone = false) => { diving = null; landing = null; shine(day); for (const l of mine.lines) { l.material.opacity = l.userData.own ?? l.material.opacity; l.visible = true; } if (gone) hide(); else if (level === mine) { rest(); go.frame(); } };
+      on = true; motion = null; resting = false; flat = 0; go.canvas.style.visibility = 'visible'; go.canvas.style.transform = ''; level.build?.atOnce();
+      const step = (now) => {
+        if (diving !== me) return; if (level !== mine || !on) { diving = null; then(false); return; } t += was ? Math.min(60, now - was) : 16; was = now; first ||= now; n++;
+        if (begun < 0 && ((n > 3 && level.build?.done !== false) || now - first > READY)) { begun = t; show(SEEN); } if (calm && n === 3) show(SEEN / 2);
+        const k = begun < 0 ? 0 : clamp((t - begun) / UPWARD, 0, 1), p = between(from, end, ease(k)); pose = p; const c = cameraOf(p), m = calm ? 0 : 1 - smoothstep(0.1, 1, k), v0 = go.view(), w = { ...v0, cx: v0.cx + (v0.w / 2 - v0.cx) * m, cy: v0.cy + (v0.h / 2 - v0.cy) * m, seen: m ? null : v0.seen };
+        camera.up.set(...c.up); camera.position.set(c.at[0], Math.max(c.at[1], heightAt(c.at[0], c.at[2]) + 2), c.at[2]); camera.lookAt(p.x, p.y, p.z); if (its) shine(mix(its, day, ease(k), now1));
+        for (const l of level.lines) { l.material.opacity = (l.userData.own ??= l.material.opacity) * smoothstep(0, 0.5, k); l.visible = k > 0; }
+        lens(w, p.fov, Math.max(0.5, c.far * 0.03), c.far + LAND + 12000); scene.fog.near = c.far + 5000; scene.fog.far = c.far + LAND;
+        if (!calm && (begun < 0 || t < begun + SEEN)) each({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, near: 0, off: [w.w, w.h, w.w / 2 - w.cx, w.h / 2 - w.cy, w.w, w.h] });
+        landing = w; go.frame(); landing = null; if (k >= 1 && t > SEEN) { over(); then(true); return; } requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step); return true;
     },
     /** Nobody looks at it for a long while: give the memory back. */
     rest() { asked++; hide(); drop(); renderer.setSize(1, 1, false); },
@@ -371,7 +395,7 @@ export function createStage(go) { // go.builds: places build themselves (overwor
       if (!pose) return; api.stop(); const m = pose.half * 2 / go.view().h, fx = Math.sin(pose.yaw), fz = -Math.cos(pose.yaw), r = -dx * m, f = dy * m / Math.max(0.4, Math.sin(pose.pitch)), c = level.files.city, x = clamp(pose.x - fz * r + fx * f, c.x0, c.x0 + (c.nx - 1) * c.cell), z = clamp(pose.z + fx * r + fz * f, c.z0, c.z0 + (c.nz - 1) * c.cell); pose = { ...pose, x, z, y: heightAt(x, z) }; go.frame();
     },
     /** Nearer (d > 0) or further, in steps of the map's zoom. -> 'out' or 'in' when that goes past what this ground can show. */
-    zoom(d) { if (!pose) return ''; api.stop(); const w = whole(), all = w.half, k = 2 ** -d, half = pose.half * k; if ((d < 0 || !level.site) && half > all * 1.5) return 'out'; if (level.site && d > 0 && pose.half > all) pose = { ...pose, x: w.x + (pose.x - w.x) * k, z: w.z + (pose.z - w.z) * k }; /* from high above: towards the place */ pose = { ...pose, half: Math.max(60, half) }; go.frame(); return level.files.sf && half < all * 0.4 ? 'in' : ''; },
+    zoom(d) { if (!pose) return ''; api.stop(); const w = whole(), all = w.half, k = 2 ** -d, half = pose.half * k; if ((d < 0 || !level.site) && half > all * 1.5) return 'out'; if (level.site && d > 0 && pose.half > all) pose = { ...pose, x: w.x + (pose.x - w.x) * k, z: w.z + (pose.z - w.z) * k }; /* from high above: towards the place */ pose = { ...pose, half: Math.max(60, half) }; go.frame(); return (level.files.sf || go.enters) && half < all * 0.4 ? 'in' : ''; },
     /** Where a place stands in the picture, in px: [x, y]. Behind the camera: far outside. */
     project(lat, lon) { const p = spotOf(lat, lon); return api.spot([p.x, p.y + 5, p.z]); },
     spot(at) { const v = go.view(); v3.set(...at).applyMatrix4(camera.matrixWorldInverse); if (v3.z > -1) return [-9999, -9999]; v3.applyMatrix4(camera.projectionMatrix); return [(v3.x + 1) * v.w / 2, (1 - v3.y) * v.h / 2]; },

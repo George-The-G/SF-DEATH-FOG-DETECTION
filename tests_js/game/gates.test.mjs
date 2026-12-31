@@ -55,9 +55,9 @@ function skate(R) {
 }
 test('every hill: posts stand on the street, and a scripted rider links most gates and gets down', () => {
   for (const def of real.routes) {
-    const R = makeRoute(def), g = layGates(R, streets), sf = {}; assert.ok(g.n >= 10, `${def.id}: ${g.n} gates`);
+    const R = makeRoute(def), g = layGates(R, streets), sf = {}; assert.ok(g.n >= (def.of ? 5 : 10), `${def.id}: ${g.n} gates`);
     for (let i = 0; i < g.n; i++) for (const e of [-1, 1]) { streets.surface(g.x[i] - Math.sin(g.h[i]) * GATE_HALF * e, g.z[i] + Math.cos(g.h[i]) * GATE_HALF * e, Math.cos(g.h[i]), Math.sin(g.h[i]), sf); assert.ok(sf.onRoad, `${def.id} gate ${i}`); }
-    const r = skate(R); assert.ok(r.done, def.id); assert.ok(r.hits >= r.n * 0.75 && r.best >= 5 && r.bails <= 2, `${def.id} ${JSON.stringify(r)}`);
+    if (def.of) continue; const r = skate(R); assert.ok(r.done, def.id); assert.ok(r.hits >= r.n * 0.75 && r.best >= 5 && r.bails <= 2, `${def.id} ${JSON.stringify(r)}`);
   }
 });
 test('two-way streets: gates keep to your own side, gold ones across it pay double and can be skipped without losing the chain', () => {

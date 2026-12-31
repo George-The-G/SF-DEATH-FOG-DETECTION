@@ -196,3 +196,29 @@ test('what only the simulated body needs (tipped, wound, cock) leaves the normal
   };
   assert.deepEqual(ride({ tipped: 5, wound: 1, cock: 60 }), ride({}));
 });
+
+test('shoulders in a carve: near level and never a jump, on the same ride', async () => {
+  const { STYLE } = await import('../../site/v3/game/render/pose.js'), { rideOf, shoot, joints } = await import('../../spikes/playgrounds/form/ride.js'), { J } = await import('../../site/v3/game/render/rig.js');
+  const tilt = (f) => { const j = joints(f), a = J.SHN * 3, b = J.SHT * 3; return Math.asin((j[a + 1] - j[b + 1]) / Math.hypot(j[a] - j[b], j[a + 1] - j[b + 1], j[a + 2] - j[b + 2])) * 180 / Math.PI; };
+  const hard = () => { const r = { ...rideOf('low'), mph: 9 }, p = []; for (let i = 0; i < r.seconds * 60; i++) { const t = i / 60; p.push([Math.round(i * 1000 / 60), i ? 1 : 0, Math.round(195 + 80 * Math.min(1, t / 0.3) * Math.cos(2 * Math.PI * t / 4)), 700 - 48]); } r.points = p; return r; }; // low and turning hard
+  const ride = (id, square) => { const was = STYLE.square; STYLE.square = square; try { const t = shoot(id === 'hard' ? hard() : rideOf(id)).frames.slice(30).map(tilt); return { most: Math.max(...t.map(Math.abs)), jump: Math.max(...t.slice(1).map((v, i) => Math.abs(v - t[i]))) }; } finally { STYLE.square = was; } };
+  assert.equal(STYLE.square, 1); const old = ride('carves', 0); assert.ok(old.most > 30, `the fault this is about ${JSON.stringify(old)}`);
+  for (const id of ['carves', 'fast', 'low']) { const now = ride(id, 1); assert.ok(now.most < 22 && now.jump < 2, `${id}: ${JSON.stringify(now)}`); }
+  const low = ride('hard', 1); assert.ok(low.most < 30 && low.jump < 8, `low and hard: ${JSON.stringify(low)}`);
+});
+
+test('riding switch, low: his shoulders never jump, not after a slow pivot nor in or out of a slide', async () => {
+  const { street } = await import('../../site/v3/animations/street.js'), { newThumb } = await import('../../site/v3/game/ui/hand.js'), { dress } = await import('../../site/v3/game/skater/player2.js'), { styleOf } = await import('../../site/v3/game/open/gear.js');
+  for (const [stance, v, px, low, from] of [[1, 7, 80, 22, 290], [-1, 15, 30, 65, 250], [1, 11, 80, 65, 30], [1, 15, 55, 39, 30]]) {
+    const b = createBody(street('good', 0.02 + v * 0.003), 'skater'), th = newThumb(), p = {}, m = { j: new Float32Array(51) }, style = styleOf(FRESH); let was = null, most = 0, at = 0;
+    b.s.skill = 0.8; b.place(0, 0, 0, v); b.sim.s.psi = Math.PI; b.s.stance = th.stance = stance; th.size(390, 844, 590, 1); th.down(1, 195, 700, 0);
+    for (let k = 1; k < 330; k++) {
+      const t = k / 60, u = t % 3, kick = u > 1.2 && u < 2, x = kick ? (Math.floor(t / 3) % 2 ? -1 : 1) * 85 : px * Math.min(1, t / 0.3) * Math.cos(Math.PI * t / 2), T = k * 16.667;
+      th.move(1, 195 + x, 700 - low, T); th.feel(b.s.air > 0, b.s.on); const r = th.read(T); b.step({ steer: r.steer, thr: r.thr, btn: r.btn, intent: th.intent(T, b.sim.s.speed) }, { tick: k }, () => {});
+      const { ownBody, ownStyle } = p; Object.assign(p, b.s, { ownBody, ownStyle }); dress(p, style); p.body(m, p, 1 / 60, p.slide || 0);
+      const a = J.SHN * 3, c = J.SHT * 3, j = m.j, tilt = Math.asin((j[a + 1] - j[c + 1]) / Math.hypot(j[a] - j[c], j[a + 1] - j[c + 1], j[a + 2] - j[c + 2])) * 180 / Math.PI;
+      if (was !== null && k > from && Math.abs(tilt - was) > most) { most = Math.abs(tilt - was); at = k; } was = tilt;
+    }
+    assert.ok(most < 9, `stance ${stance}, ${v} m/s: ${most.toFixed(1)} degrees in one frame, at ${at}`);
+  }
+});

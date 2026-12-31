@@ -1,0 +1,22 @@
+/* What the Compare tab of the animations playground offers ready made. Data only: put a line here to show George something, nothing else has to be written. The first one opens with the page.
+     id, name      for the list. One setting from low to high needs no entry: the list has every setting by itself
+     ask           the question he should answer, while it is open. Take it out when he has answered
+     look          what to look at, one or two sentences
+     ride, road    what he does and on what (RIDES and ROADS in compare.js); mph, lb, shape: how fast, his weight, the board everyone starts from
+     watch         the number that matters (MEASURES), if not the one the ride usually shows
+     wide, every, up, hold, steep   finer: the thumb, the slide and the hill (RIDES)
+     sides         up to four: { name, set, shape, lb, tune, old }, described in compare.js. `old` is beta's code, on the start board unless it has a `set` too
+   Try one first: node tools/play/compare.mjs run <id>. An entry whose settings or numbers this checkout doesn't have is left out, so one for a branch that isn't merged does no harm. */
+const OLD = { name: 'Old', old: true };
+export const COMPARISONS = [
+  { id: 'flex', name: 'Deck flex: stiff or flexy', look: 'Watch his hips as he comes out of each carve: on the flexy board he should rise more. On Straight and Bad pavement you see what flex costs.', ride: 'carves', watch: 'rise',
+    sides: [{ name: 'Stiff board', set: { 'deck.flex': 0 } }, { name: 'Flexy board', set: { 'deck.flex': 40 } }, OLD] },
+  { id: 'shoulders', name: 'Shoulders in a carve', ask: 'Should he hold his shoulders squarer to the road?', look: 'Look at the line from shoulder to shoulder: before, it tips over with the board.', ride: 'carves', watch: 'tilt', mph: 22, lb: 180, shape: 'none', wide: 70, every: 3.6, steep: 0.035,
+    sides: [{ name: 'Before', tune: { 'pose.STYLE.square': 0 } }, { name: 'Squarer', tune: { 'pose.STYLE.square': 1 } }] },
+  { id: 'bracing', name: 'Bracing before the wheels grip', look: 'As a slide ends he sinks and tenses his legs just before the wheels hold again. Easiest to see slowed down.', ride: 'slides', watch: 'legs', mph: 27, lb: 180, shape: 'none', hold: 550, steep: 0.09, pace: 0.5,
+    sides: [{ name: 'No bracing', tune: { 'slide_sense.BRACE.on': false } }, { name: 'Bracing' }] },
+  { id: 'wheels', name: 'Wheels on bad pavement', look: 'Watch his knees and the graph: hard, small wheels pass every bump on to him.', ride: 'straight', road: 'bad', lb: 180, shape: 'single',
+    sides: [{ name: 'Big and soft', set: { 'wheels.dia': 80, 'wheels.duro': 75 } }, { name: 'Small and hard', set: { 'wheels.dia': 60, 'wheels.duro': 90 } }, OLD] },
+  { id: 'wobble', name: 'Speed wobble by rear truck', look: 'Everyone gets the same small knock every four seconds. See whose board calms down.', ride: 'fast',
+    sides: [{ name: 'Rear 12\u00b0 less', set: { 'truck.angle.rear': '-12' } }, { name: 'Rear 8\u00b0 more', set: { 'truck.angle.rear': '+8' } }, OLD] },
+];

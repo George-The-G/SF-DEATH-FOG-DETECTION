@@ -1,9 +1,10 @@
 /* The map of a level: from the street up over its road, fly around as over San Francisco, and down again anywhere. It is the level itself, drawn by the same scene, camera and renderer; only the camera moves.
    Shared with San Francisco: the way up and down (../../city/arrive.js), the camera's handling (../../play/camera.js), bar, pins and cards (../../city/guide.js), what moves (../../city/above.js) and the way out to the
    Overworld (../../city/outward.js). This file joins them for a level. ../app.js loads it when it is first wanted.
-     const map = createAloft({...}); map.up({ x, z, h }): the camera leaves the street; every frame: map.frame(now, dt); map.close() at any time.
+     const map = createAloft({...}); map.up({ x, z, h }): the camera leaves the street, map.arrive(view, run): one comes to it from the Overworld; every frame: map.frame(now, dt); map.close() at any time.
    go = { city() -> the running city, name(q), words(q) of a place, top(q) -> the run that begins there or null, places(), dress(body) as your skater looks, standing(x, z, r), tune(chase), crew(), offer(), approach(),
-     start(route), leave() to the Overworld, draw(focus, dt, t, k): the picture, k = how much of the street's haze is left }. */
+     start(route), leave() to the Overworld, draw(focus, dt, t, k): the picture, k = how much of the street's haze is left,
+     frame: what mapframe.js needs beside the runs { name, now(), weather(), rows(), choose(kind, id) }, or null: only the bar and World, as before }. */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mapCamera } from '../../play/camera.js';
@@ -12,17 +13,30 @@ import { createAbove, onTap } from '../../city/above.js';
 import { createGuide } from '../../city/guide.js';
 import { onOutward } from '../../city/outward.js';
 import { spotRoute } from '../../city/levels.js';
+import { createFlyover, FLY, smooth as swing } from '../../city/flyover.js';
+import { createMapFrame, runsOf } from './mapframe.js';
+import { choices } from '../world/runs.js';
 import { ICON_WORLD } from '../../icons.js';
 import { shortName } from '../world/activities.js';
 import { createRoadLines } from '../render/lead.js';
 import { VIEW_EX } from '../render/scale.js';
 import { layWay } from './lead.js';
+import { away } from '../core/units.js';
 
 const UP = 620, BACK = 420;          // the first time up: this far above and behind the skater (m), as in San Francisco
 const MARGIN = 700;                  // how far beside the roads one may look (m)
 const DETAIL = 1500, STILL = 95;     // camera lower than this over the ground: the fine ground and the streets follow (m); far up and still, a picture is drawn this often (ms)
 const STAND = 160;                   // parked cars and waiting people are drawn this near to what one looks at (m)
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const SLANT = .85;                   // how steeply one looks down on a run that was picked (radians)
+
+/** Where the camera stands to have a run in the picture: { p, t }. The run lies up and down a tall picture and across a wide one, its top at the far or the left end. wide: width of the picture by its height, fov in degrees. */
+export function viewOfRun(route, wide, fov, heightAt) {
+  const { px, pz } = route, n = px.length, tall = wide < 1, a = [px[0], pz[0]], b = [px[n - 1], pz[n - 1]], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let ux = (b[0] - a[0]) / d, uz = (b[1] - a[1]) / d; if (!tall) [ux, uz] = [-uz, ux]; // from the middle of the run towards the camera
+  let l0 = Infinity, l1 = -Infinity, w0 = Infinity, w1 = -Infinity; for (let i = 0; i < n; i++) { const l = px[i] * ux + pz[i] * uz, w = -px[i] * uz + pz[i] * ux; l0 = Math.min(l0, l); l1 = Math.max(l1, l); w0 = Math.min(w0, w); w1 = Math.max(w1, w); }
+  const l = (l0 + l1) / 2, w = (w0 + w1) / 2, x = l * ux - w * uz, z = l * uz + w * ux, half = Math.max((l1 - l0) / 2 * Math.sin(SLANT) / .62, (w1 - w0) / 2 / wide / .8, 120), far = half / Math.tan(fov * Math.PI / 360) + (l1 - l0) / 2 * Math.cos(SLANT), y = heightAt(x, z);
+  return { p: [x + ux * Math.cos(SLANT) * far, y + Math.sin(SLANT) * far, z + uz * Math.cos(SLANT) * far], t: [x, y, z] };
+}
 
 /** Where one may look and how far away: the box round all roads, kept inside the level's own ground. */
 export function landOf(roads, box) {
@@ -30,13 +44,15 @@ export function landOf(roads, box) {
   const far = Math.min(7500, Math.max(3000, 1.55 * Math.max(x1 - x0, z1 - z0)));
   return { inside: { x0: Math.max(box.x0, x0 - MARGIN), z0: Math.max(box.z0, z0 - MARGIN), x1: Math.min(box.x1, x1 + MARGIN), z1: Math.min(box.z1, z1 + MARGIN) }, far };
 }
+/** Is the map still where one came to it? a, b = { x, z, d }: the spot in the middle and how far away the camera is. Turning around that spot does not count. */
+export const unmoved = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < 5 && Math.abs(a.d - b.d) < .05 * a.d;
 /** How much of the street's haze is left at a height over the ground (m): from high up it would hide the land. */
 export const hazeAt = (h) => 1 - 0.8 * smooth(200, 2600, h);
 /** A place on the level's roads in words. */
 export function whereabouts(roads, x, z) {
   let best = null, d = Infinity, s = 0; const o = {}; for (const r of roads) { r.project(x, z, 0, r.length, o); if (o.d < d) { best = r; d = o.d; s = o.s; } }
   if (!best) return { road: null, d, s, words: '' };
-  const name = shortName(best.name), m = Math.round(s / 100) * 100; return { road: best, d, s, words: d > 40 ? 'On a side road' : m < 100 ? `Top of ${name}` : `${name}, ${m < 950 ? `${m} m` : `${(m / 1000).toFixed(1)} km`} from the top` };
+  const name = shortName(best.name), m = Math.round(s / 100) * 100; return { road: best, d, s, words: d > 40 ? 'On a side road' : m < 100 ? `Top of ${name}` : `${name}, ${away(m)} from the top` };
 }
 
 export function createAloft({ canvas, camera, scene, renderer, world, routes, box, entities, groundAt, trips, createChaseCamera, go }) {
@@ -46,7 +62,8 @@ export function createAloft({ canvas, camera, scene, renderer, world, routes, bo
   const lines = createRoadLines({ THREE, scene, camera, pixels: () => innerHeight, ways: roads.map((r) => ({ way: layWay(world, r.px.map((x, i) => [x, r.pz[i]]), 0), color: r.color })) });
   const landing = createLanding({ THREE, create: createChaseCamera, groundAt, roofAt: world.roofAt ? (x, z) => world.roofAt(x, z) * VIEW_EX : undefined, tune: go.tune });
   const people = Object.assign(Object.create(entities), { dispose() {} }), covered = { covered: true, air: 0 }, focus = { x: 0, y: 0, z: 0 }, was = { p: V(), q: new THREE.Quaternion() };
-  let state = 'off', city = null, above = null, guide = null, trip = null, armed = false, me = null, body = null, home = null, told = 0, drawn = 0, undo = [];
+  const runs = go.frame ? runsOf(routes, choices, shortName) : []; let sel = -1, crowd = true, fly = null, led = null;
+  let state = 'off', city = null, above = null, guide = null, trip = null, armed = false, me = null, body = null, home = null, told = 0, drawn = 0, undo = [], first = null; // first: the run chosen on the Overworld, { route, name, at }, until one picks another or moves the map
 
   // @sec: what one reads and taps
   const spotNear = (x, z) => { // the street below, or the nearest place of a road where there is none
@@ -54,35 +71,68 @@ export function createAloft({ canvas, camera, scene, renderer, world, routes, bo
   };
   const dropIn = () => { const t = controls.target, route = spotNear(t.x, t.z); if (route) down(route); };
   const back = () => { const route = me && spotRoute(world, me.x, me.z, me.h); if (route) down(route); else dropIn(); };
+  const middle = () => ({ x: controls.target.x, z: controls.target.z, d: camera.position.distanceTo(controls.target) });
+  const chosen = () => { if (first && !led && !fly && !unmoved(first.at, middle())) first = null; /* while the Overworld holds the camera, or on a flight, nobody has moved it */ return first && { index: -1, name: first.name, route: first.route }; };
   const level = {
-    name: go.name, words: go.words, word: (q) => (q[0].kind === 'up' ? 'Cars' : go.name(q)), last: () => me, back,
+    name: go.name, words: go.words, picked: () => (sel < 0 ? chosen() : { index: sel, name: runs[sel].name, route: runs[sel].route }), word: (q) => (q[0].kind === 'up' ? 'Cars' : go.name(q)), last: () => me, back,
     land: (q) => { const run = go.top(q), route = run || spotRoute(world, q[0].x, q[0].z); if (route) down(route); },
     here() { const t = controls.target, r = spotNear(t.x, t.z); return r ? whereabouts(roads, r.start.x, r.start.z).words : ''; },
   };
-  const host = { THREE, camera, controls, heightAt, spotCards: true, selected: () => -1, select() {}, invalidate() {}, flyTo: (p, t, ms) => look.fly(p.toArray(), t.toArray(), ms) };
+  const host = { THREE, camera, controls, heightAt, spotCards: true, selected: () => sel, select() {}, invalidate() {}, flyTo: (p, t, ms) => look.fly(p.toArray(), t.toArray(), ms) };
   const out = document.createElement('button'); out.type = 'button'; out.className = 'cl-out'; out.innerHTML = `${ICON_WORLD}<span>World</span>`; out.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); out.onclick = () => go.leave(); out.hidden = true;
+  const wide = () => innerWidth / innerHeight, whole = () => viewOfRun(roads.reduce((a, b) => (b.length > a.length ? b : a)), wide(), fov(), heightAt);
+  const frame1 = go.frame ? createMapFrame({ name: go.frame.name, runs, go: { ...go.frame, world: () => go.leave(), fly: (on) => (on ? startFly() : endFly()),
+    pick(i) { sel = i; first = null; stopFly(); const v = i < 0 ? whole() : viewOfRun(runs[i].route, wide(), fov(), heightAt); look.fly(v.p, v.t, 1600); guide?.refresh(); }, skaters(v) { if (v !== undefined) crowd = v; return crowd; } } }) : null;
   function open() {
-    city = go.city(); document.body.classList.add('cl-level'); document.body.append(out);
+    city = go.city(); document.body.classList.add('cl-level'); if (!frame1) document.body.append(out);
     above = createAbove({ THREE, scene, entities: people, city, heightAt, covered, pixelRatio: () => renderer.getPixelRatio() });
     guide ||= createGuide({ host, world, levels: roads.map((r, index) => ({ id: r.id, index, name: shortName(r.name), zone: '', color: r.color, route: r })), places: go.places(), above, conditions: () => '', land: (route) => down(route), dropIn, play() {}, modes: [], goal: () => '', crew: go.crew, visit, offer: go.offer, level });
-    undo = [onTap(canvas, () => state === 'above', (x, y) => { const o = above.pick(x, y, innerWidth, innerHeight, camera); if (o) guide.thing({ ...o }); else guide.close(); }),
-      onOutward(canvas, () => state === 'above' && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, () => { if (state === 'above') go.leave(); })];
-    const key = (e) => { if (e.code !== 'Escape' || state !== 'above') return; e.preventDefault(); back(); }; addEventListener('keydown', key); undo.push(() => removeEventListener('keydown', key));
+    undo = [onTap(canvas, () => state === 'above' && !fly, (x, y) => { const o = above.pick(x, y, innerWidth, innerHeight, camera); if (o) guide.thing({ ...o }); else guide.close(); }),
+      onOutward(canvas, () => state === 'above' && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, () => { if (state === 'above' && !led) go.leave(); }, () => !!go.soon)];
+    const key = (e) => { if (e.code !== 'Escape' || state !== 'above') return; e.preventDefault(); if (frame1?.open) frame1.shut(); else if (fly) endFly(); else if (me) back(); }; addEventListener('keydown', key); undo.push(() => removeEventListener('keydown', key));
   }
-  const show = (on) => { guide.show(on); out.hidden = !on; if (on) guide.update(camera.position.distanceTo(controls.target)); };
+  const show = (on) => { frame1?.show(on); guide.show(on); out.hidden = !on; if (on) guide.update(camera.position.distanceTo(controls.target)); };
+
+  // @sec: flying down a run, as over San Francisco (../../app.js)
+  function startFly() {
+    const r = (runs[sel] || runs[0]).route, o = {}; r.air ||= createFlyover({ at: (m, q) => { r.at(Math.min(r.length, Math.max(0, m)), o); q.x = o.x; q.z = o.z; }, len: r.length, ground: heightAt, roof: world.roofAt ? (x, z) => world.roofAt(x, z) * VIEW_EX : undefined });
+    look.here(); controls.enabled = false; guide.close(); document.body.classList.add('lv-flying'); fly = { r, u: 0, in: 0, p: camera.position.clone(), t: controls.target.clone(), s: 0, v: 0, sec: 0, crew: [], o: {} };
+  }
+  function stopFly() { if (!fly) return; fly = null; look.here(); controls.enabled = state === 'above'; document.body.classList.remove('lv-flying'); frame1?.landed(); }
+  /// Up again to where the map can be read, over the same spot.
+  function endFly() { if (!fly) return; stopFly(); const t = controls.target, d = camera.position.clone().sub(t).setY(0).setLength(430), y = heightAt(t.x, t.z); look.fly([t.x + d.x, y + 420, t.z + d.z], [t.x, y, t.z], 1500); }
+  function flyStep(dt) {
+    const f = fly, a = f.r.air; if (f.in < 1) f.in = Math.min(1, f.in + dt / FLY.entry); else f.u = Math.min(1, f.u + dt / a.secs); if (f.u >= 1) { endFly(); return; }
+    const s = (.6 * f.u + .4 * f.u * f.u * (3 - 2 * f.u)) * f.r.length, q = a.pose(s, f.o), e = swing(0, 1, f.in), k = swing(0, .85, f.in); camera.position.set(q.x, q.y, q.z).lerpVectors(f.p, camera.position, e); controls.target.set(q.lx, q.ly, q.lz).lerpVectors(f.t, controls.target, k); camera.lookAt(controls.target);
+    f.v = dt ? Math.max(0, (s - f.s) / dt) : f.v; f.s = s; f.sec += dt; a.crew(s, f.v, f.sec, f.crew); for (const c of f.crew) c.y = groundAt(c.x, c.z);
+  }
 
   // @sec: up and down
   const fov = () => (innerWidth < innerHeight ? 62 : 50); // as San Francisco's map
   /// From the street, where the camera stands now. at = { x, z, h }: your skater.
-  function up(at) {
-    me = { x: at.x, z: at.z, h: at.h }; open(); state = 'leaving'; show(false); armed = false;
+  function up(at, then = null) {
+    me = { x: at.x, z: at.z, h: at.h }; sel = -1; first = null; frame1?.pick(-1, false); open(); state = 'leaving'; show(false); armed = false;
     const t = new THREE.Vector3(at.x, heightAt(at.x, at.z), at.z), from = home || new THREE.Vector3(-Math.cos(at.h) * BACK, UP, -Math.sin(at.h) * BACK), pos = t.clone().add(from); pos.y = Math.max(pos.y, heightAt(pos.x, pos.z) + 60);
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, t, new THREE.Vector3(0, 1, 0))); body = { ...at, y: groundAt(at.x, at.z) };
-    trip = trips.trip({ p: pos, q, fov: fov() }, poseOf(camera), false); trip.done = () => { state = 'above'; body = null; controls.target.copy(t); look.here(); controls.enabled = true; show(true); };
+    trip = trips.trip({ p: pos, q, fov: fov() }, poseOf(camera), false); trip.done = () => { state = 'above'; body = null; controls.target.copy(t); look.here(); controls.enabled = true; if (then) then(); else show(true); };
   }
+  /// The map without having been on the street: one comes from the Overworld. view = { p, t }: where the camera stands and what it looks at there; without it all of the level's road; run: where Start skating leads until one picks another or moves the map. -> the view it is in then, as the Overworld needs it.
+  function arrive(view = null, run = null) {
+    me = null; sel = -1; first = null; frame1?.pick(-1, false); open(); state = 'above'; armed = false; body = trip = null; camera.fov = fov(); camera.clearViewOffset(); camera.updateProjectionMatrix();
+    const v = view || whole(); camera.position.set(...v.p); controls.target.set(...v.t); look.here(); controls.enabled = true; camera.lookAt(controls.target); look.frame(performance.now());
+    if (run) first = { route: run, name: whereabouts(roads, run.start.x, run.start.z).words, at: middle() }; show(true); return seen();
+  }
+  const seen = () => ({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, t: (led?.t || controls.target).toArray() });
+  /// Somebody else holds the camera, as the Overworld on the way here: f(camera) on every picture; null: it goes on from its own place.
+  function lead(f) {
+    if (f && !led) { led = { f, was: { p: camera.position.clone(), t: controls.target.clone() } }; controls.enabled = false; frame1?.show(false); guide?.show(false); } else if (f) led.f = f;
+    else if (led) { const w = led.was; led = null; camera.position.copy(w.p); controls.target.copy(w.t); camera.fov = fov(); camera.clearViewOffset(); camera.lookAt(w.t); camera.updateProjectionMatrix(); look.here(); if (state === 'above') { controls.enabled = true; show(true); } }
+  }
+  /// On the way out to the Overworld, which gets ready meanwhile: the camera draws back slowly, and the buttons are gone.
+  function away() { const t = controls.target.clone(), d = camera.position.clone().sub(t); let k = 1, was1 = 0; stopFly(); lead((c) => { const now = performance.now(), dt = was1 ? Math.min(60, now - was1) : 0; was1 = now; k += k * dt * 6e-5 * Math.min(1, (k - 1) * 40 + .1); c.position.copy(t).addScaledVector(d, k); c.lookAt(t); }); led.t = t; }
   /// Down to the start of a route. then(): once the player stands there.
   function down(route, then = null) {
-    if (state !== 'above') return; state = 'going'; controls.enabled = false; look.here(); show(false);
+    if (state !== 'above' || led) return; stopFly(); state = 'going'; controls.enabled = false; look.here(); show(false);
     home = camera.position.clone().sub(controls.target); if (home.length() < REARM) home.setLength(700);
     const { x, z, h } = route.start; body = { x, z, h, y: groundAt(x, z), speed: 0, vx: 0, vz: 0, air: 0, kind: 'skater' }; go.dress(body);
     trip = trips.trip(poseOf(camera), landing(body), true); trip.done = () => { close(); trips.settle(); go.start(route); then?.(); };
@@ -91,26 +141,26 @@ export function createAloft({ canvas, camera, scene, renderer, world, routes, bo
   function visit(id) { const c = go.crew(), q = c && c.spot(id), route = q && spotRoute(world, q.x, q.z, q.h); if (route) down(route, () => c.goTo(id)); else guide.message('No sign of them on the street right now.'); }
   /// The map is gone, wherever the camera is.
   function close() {
-    if (state === 'off') return; state = 'off'; trip = body = null; controls.enabled = false; for (const f of undo) f(); undo = []; show(false); above.setVisible(false); above.dispose(); above = null; lines.show(0);
+    if (state === 'off') return; stopFly(); led = null; state = 'off'; trip = body = null; controls.enabled = false; for (const f of undo) f(); undo = []; show(false); above.setVisible(false); above.dispose(); above = null; lines.show(0);
     out.remove(); document.body.classList.remove('cl-level'); camera.near = near0; camera.updateProjectionMatrix();
   }
 
   // @sec: frame
   function frame(now, dt) {
     if (state === 'off') return;
-    if (state === 'above') { look.frame(now); if (camera.fov !== fov()) { camera.fov = fov(); camera.updateProjectionMatrix(); } } else { if (state === 'going') go.approach(); const t = trip; if (t.step(dt)) { t.done(); if (state === 'off') return; } } // landed: the game draws from here
+    if (led) led.f(camera); else if (state === 'above') { if (fly) flyStep(dt); else look.frame(now); if (camera.fov !== fov()) { camera.fov = fov(); camera.updateProjectionMatrix(); } } else { if (state === 'going') go.approach(); const t = trip; if (t.step(dt)) { t.done(); if (state === 'off') return; } } // landed: the game draws from here
     const free = state === 'above', c = camera.position, h = Math.max(0, c.y - heightAt(c.x, c.z)), t = free ? controls.target : body, dist = free ? c.distanceTo(t) : Math.hypot(c.x - t.x, c.y - heightAt(t.x, t.z), c.z - t.z);
     if (free) {
-      if (dist > REARM && controls.enabled) armed = true; else if (armed && !look.flying && dist < DROP) { dropIn(); return; }
-      if (now - told > 400) { told = now; guide.refresh(); guide.call(); } guide.update(dist);
+      if (led || fly) armed = false; else if (dist > REARM && controls.enabled) armed = true; else if (armed && !look.flying && dist < DROP) { dropIn(); return; }
+      if (now - told > 400) { told = now; guide.refresh(); guide.call(); frame1?.tick(); } if (!led) guide.update(dist);
       if (dist > 3500 && now - drawn < STILL && was.p.equals(c) && was.q.equals(camera.quaternion)) return; // nothing to see but dots: ten pictures a second do
     }
     const step = Math.min(.25, drawn ? (now - drawn) / 1000 : 0); drawn = now; was.p.copy(c); was.q.copy(camera.quaternion);
     const near = Math.min(8, Math.max(near0, h * .03)); if (Math.abs(near - camera.near) > .02 * near) { camera.near = near; camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
     if (h < DETAIL || !focus.set) { focus.x = t.x; focus.z = t.z; focus.y = heightAt(t.x, t.z); focus.set = true; } // from higher up nobody sees the difference, and nothing is built for where one only passes over
     city.advance(step, t); covered.air = 1 - smooth(18, 260, h);
-    above.update(t, dist, step, [...(dist < DETAIL ? go.standing(t.x, t.z, STAND) : []), ...(body ? [body] : [])]); lines.show(smooth(45, 260, h));
+    above.update(t, dist, step, [...(dist < DETAIL ? go.standing(t.x, t.z, STAND) : []), ...(body ? [body] : []), ...(fly ? fly.crew : [])], crowd); lines.show(smooth(45, 260, h));
     go.draw(focus, step, now / 1000, hazeAt(h));
   }
-  return { up, down, back, dropIn, close, frame, controls, look, inside, far, get state() { return state; }, get guide() { return guide; }, dispose() { close(); controls.dispose(); lines.dispose(); guide?.dispose(); } };
+  return { up, arrive, lead, away, seen, down, back, dropIn, close, frame, controls, look, inside, far, get state() { return state; }, get guide() { return guide; }, dispose() { close(); controls.dispose(); lines.dispose(); guide?.dispose(); frame1?.dispose(); } };
 }

@@ -1,11 +1,12 @@
 /* Streets as drawn: asphalt with lane paint, junctions, crosswalks, kerbs, sidewalks and the skirt down to the ground.
    Built in the browser from the same graph and surface the simulation uses (world/roads.js), so wheels and pavement agree.
    One mesh of asphalt and one of sidewalks per 500 m tile, made as the player gets near. Render only. */
+import { sample } from './sample.js';
 import { ENTITY_SCALE, VIEW_EX } from './scale.js';
 import { SIDEWALK_M, KERB_M } from '../world/roads.js';
 import { buildRails, buildStairs } from './stairs.js';
 import { buildHump } from './humps.js';
-import { buildTracks } from './rails.js';
+import { layTracks } from './rails.js';
 import { APRON, FLARE, PARAPET, WALL_W, isFree, rise as riseOf, walkWidth } from '../world/walks.js';
 import { createBarriers, nearBarrier } from './barriers.js';
 import { ROOT } from '../world/build.js';
@@ -13,6 +14,7 @@ import { createBrush, makeRoom, readBrush } from './brush.js';
 import { createStreetWeather, weatherGLSL } from './streetweather.js';
 
 const QUALITY = { low: { road: 1100, walk: 350, step: 9 }, med: { road: 2200, walk: 700, step: 6 }, high: { road: 3500, walk: 1100, step: 5 } };
+const AHEAD = 150, SLICE = 2, HURRY = 6, HURRY_AT = 75; // a tile is begun AHEAD metres before it is shown; ms of a picture its building may take, and in the last HURRY_AT metres. What is still missing when it should be seen is finished at once, one a picture
 const KERB = KERB_M, SKIRT = 2.2, DECK = 1.3, PAD_SEG = 28; // kerb height, skirt depth, bridge side depth (m), pad outline points
 
 // @sec: shading
@@ -119,11 +121,11 @@ function builder(at) {
   return {
     pos, idx,
     vert(x, y, z, gx, gz, A, B, P, e, s, c = at(e, s), rank = e & 3) { const l = Math.hypot(1, gx, gz); pos.push(x, y, z); nor.push(-gx / l, 1 / l, -gz / l); a.push(A[0], A[1], A[2], A[3]); b.push(B[0], B[1], B[2], B[3]); pad.push(P[0], P[1]); spot.push(c[0], c[1], c[2], rank); return spot.length / 4 - 1; },
-    mesh(THREE, mat) {
+    *mesh(THREE, mat) { // stops between its lists, as the builders do between streets
       const g = new THREE.BufferGeometry(), n = spot.length / 4, set = (k, v, w) => g.setAttribute(k, new THREE.BufferAttribute(v, w));
-      set('position', new Float32Array(pos), 3); set('normal', new Float32Array(nor), 3); set('aA', new Float32Array(a), 4); set('aB', new Uint8Array(b), 4); set('aPad', new Float32Array(pad), 2);
-      set('aSpot', new Float32Array(spot), 4);
-      g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1)); g.computeBoundingSphere();
+      set('position', new Float32Array(pos), 3); yield; set('normal', new Float32Array(nor), 3); yield; set('aA', new Float32Array(a), 4); yield; set('aB', new Uint8Array(b), 4); set('aPad', new Float32Array(pad), 2); yield;
+      set('aSpot', new Float32Array(spot), 4); yield;
+      g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1)); yield; g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; return m;
     },
   };
@@ -139,13 +141,13 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   const forestAmt = bStyle === 'redwood_forest' ? 1.0 : bStyle === 'coastal_moist' ? 0.5 : 0.0;
   let Q = QUALITY[quality] || QUALITY.med;
   const uniforms = { uNear: { value: world.rails ? 6 : 1 } /* m: nearer than this the shift between streets that lie over each other does not grow; with 1 a large triangle that begins at the camera is pulled over the rails that lie on it */, uPaint: { value: 1 }, uRural: { value: rural ? 1 : 0 }, uForest: { value: forestAmt }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, weather = far ? far.weather : createStreetWeather({ THREE, graph: g }), mat = makeMaterial(THREE, { ...uniforms, ...weather.uniforms }, map, !!world.humps); let file = null;
-  const P = {}, tiles = [];
+  const P = {}, tiles = []; if (map) group.add(sample(THREE, mat, { position: 3, normal: 3, aA: 4, aB: [4, '', Uint8Array], aPad: 2, aSpot: 4 }, { index: true })); // for its shaders, before anyone comes near
   const height = (x, z, tx, tz, hint) => { const r = road.at(x, z, tx, tz, hint); return Math.abs(r.y - hint) < 1.2 && r.found ? r : null; };
 
   // each junction belongs to the tile of its first street
   const nodeTile = new Int32Array(g.nNodes).fill(-1);
   g.tiles.forEach(([tx, tz, first, count], t) => {
-    const T = { x: (tx + 0.5) * 500, z: (tz + 0.5) * 500, w: 250, d: 250, i: t, first, count, nodes: [], road: null, walk: null }; tiles.push(T);
+    const T = { x: (tx + 0.5) * 500, z: (tz + 0.5) * 500, w: 250, d: 250, i: t, first, count, nodes: [], road: null, walk: null, making: {} }; tiles.push(T);
     for (let e = first; e < first + count; e++) for (const n of [g.edgeA[e], g.edgeB[e]]) if (nodeTile[n] < 0) { nodeTile[n] = t; T.nodes.push(n); }
     if (far) return; // on a level one street can be kilometres long and leave its square: the tile is then as large as its streets, or the road would go out under the skater
     let x0 = tx * 500, x1 = x0 + 500, z0 = tz * 500, z1 = z0 + 500; for (let p = g.polyOff[first]; p < g.polyOff[first + count]; p++) { x0 = Math.min(x0, g.px[p]); x1 = Math.max(x1, g.px[p]); z0 = Math.min(z0, g.pz[p]); z1 = Math.max(z1, g.pz[p]); }
@@ -161,10 +163,11 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   /// Outline radius of a junction in one direction.
   function rim(n, c, s) { let lo = 0, hi = g.nodeR[n]; if (pads.inside(n, c * hi * 0.999, s * hi * 0.999) >= 0) return hi; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (pads.inside(n, c * m, s * m) >= 0) lo = m; else hi = m; } return lo; }
 
-  function buildRoad(T) {
+  /* Both builders stop after every street and junction (yield), so that a tile can be made over many pictures: at once it takes 50 to 100 ms, which is seen as a jerk. */
+  function* buildRoad(T) {
     const M = builder(weather.at);
     for (let e = T.first; e < T.first + T.count; e++) {
-      const p0 = g.polyOff[e], p1 = g.polyOff[e + 1], hw = g.edgeHalfW[e], a = g.edgeA[e], b = g.edgeB[e], len = g.edgeLen[e];
+      yield; const p0 = g.polyOff[e], p1 = g.polyOff[e + 1], hw = g.edgeHalfW[e], a = g.edgeA[e], b = g.edgeB[e], len = g.edgeLen[e];
       const B = [g.edgeLanesF[e], g.edgeLanesB[e], g.edgeClass[e], armCode(a, e) + 4 * armCode(b, e)], R = [g.nodeR[a], g.nodeR[b]]; let prev = -1, last = 0, was = 0;
       const lines = world.paint && world.paint[e], marks = (s) => { if (!lines) return 0; let l = lines[0]; for (const m of lines) if (m[0] <= s) l = m; return 4 * (l[2] + 1) + 16 * (l[3] + 1); }, laid = (s) => (world.pave ? 16 * world.pave.kindAt(e, s) : 0); // what the laser saw painted here (tools/tracks/paint.py)
       last = marks(0); was = laid(0);
@@ -179,7 +182,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         prev = mark === last && kind === was ? first : row(last = mark, was = kind); // where the paint or the surface changes, the next stretch has corners of its own
       }
     }
-    for (let e = T.first; e < T.first + T.count; e++) for (const end of [0, 1]) { // a street wider than its junction ends round, as the surface has it
+    yield; for (let e = T.first; e < T.first + T.count; e++) for (const end of [0, 1]) { if (!end) yield; // a street wider than its junction ends round, as the surface has it
       const n = end ? g.edgeB[e] : g.edgeA[e], hw = g.edgeHalfW[e], s = end ? g.edgeLen[e] : 0, o = end ? g.polyOff[e + 1] - 1 : g.polyOff[e], i = end ? o - 1 : o, dx = g.px[i + 1] - g.px[i], dz = g.pz[i + 1] - g.pz[i], l = (Math.hypot(dx, dz) || 1) * (end ? 1 : -1), ux = dx / l, uz = dz / l;
       const F = []; let out = false; for (let k = 0; k <= 12; k++) { const t = (k / 12 - 0.5) * Math.PI, c = Math.cos(t) * ux - Math.sin(t) * uz, w = Math.cos(t) * uz + Math.sin(t) * ux; F.push([c * hw, w * hw]); if (rim(n, c, w) < hw - 0.1) out = true; }
       if (!out) continue; const bare = [0, 0, 0, world.pave ? 16 * world.pave.kindAt(e, end ? s - 0.01 : s) : 0];
@@ -187,7 +190,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       const c = put(0, 0), v = F.map((f) => put(...f)); for (let k = 0; k < 12; k++) M.idx.push(c, v[k + 1], v[k]);
     }
     for (const n of T.nodes) {
-      const x = g.nodeX[n], y = g.nodeY[n], z = g.nodeZ[n], gx = g.nodeGx[n], gz = g.nodeGz[n], e = g.nodeEdge[g.nodeOff[n]], s = g.edgeA[e] === n ? 0 : g.edgeLen[e], spot = (dx, dz) => weather.atNode(n, dx, dz);
+      yield; const x = g.nodeX[n], y = g.nodeY[n], z = g.nodeZ[n], gx = g.nodeGx[n], gz = g.nodeGz[n], e = g.nodeEdge[g.nodeOff[n]], s = g.edgeA[e] === n ? 0 : g.edgeLen[e], spot = (dx, dz) => weather.atNode(n, dx, dz);
       /* the junction itself: each slice shows the surface that is ridden there, that of the nearest street */
       const under = {}, kindOf = (i) => { if (!world.pave) return 0; const t = (i + 0.5) / PAD_SEG * Math.PI * 2, r = rim(n, Math.cos(t), Math.sin(t)) * 0.6; return world.surface(x + r * Math.cos(t), z + r * Math.sin(t), 0, 0, under, y).pave; }, kinds = Array.from({ length: PAD_SEG }, (_, i) => kindOf(i));
       for (const kind of new Set(kinds)) { const bare = [0, 0, 0, 16 * kind];
@@ -195,8 +198,8 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       for (let i = 0; i < PAD_SEG; i++) { const t = i / PAD_SEG * Math.PI * 2, r = rim(n, Math.cos(t), Math.sin(t)), dx = r * Math.cos(t), dz = r * Math.sin(t); M.vert(x + dx, (y + gx * dx + gz * dz) * VIEW_EX, z + dz, gx, gz, ZERO4, bare, ZERO2, e, s, spot(dx, dz), 4); }
       for (let i = 0; i < PAD_SEG; i++) if (kinds[i] === kind) M.idx.push(c, c + 1 + (i + 1) % PAD_SEG, c + 1 + i); }
     }
-    if (world.rails) buildTracks(M, world.rails.of(T.first, T.count), world, T.first, T.count, T.nodes);
-    return M.mesh(THREE, mat);
+    if (world.rails) yield* layTracks(M, world.rails.of(T.first, T.count), world, T.first, T.count, T.nodes);
+    return yield* M.mesh(THREE, mat);
   }
 
   let climbs = null; /// The stairways a tile draws: those whose middle is in it or, where that square has no street and so no tile, nearest to it.
@@ -205,7 +208,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     return (climbs.get(T) || []).flatMap(world.stairs.lay);
   };
 
-  function buildWalk(T) {
+  function* buildWalk(T) {
     const M = builder(weather.at), A = [0, 0, -1, 0], S = [0, 0, -2, 0], RAIL = [0, 0, -3, 0], POST = [0, 0, -4, 0], SHOULDER = Math.min(1.85, road.side); // no wider than the ground beside it leaves free
     let W, kerbH, dropOut, dirt = null; /// From here on a sidewalk with its kerb is laid or, where there is none, a dirt shoulder as on a mountain road.
     const lay = (bare) => { if (bare === dirt) return; dirt = bare; W = bare ? SHOULDER : SIDEWALK_M; kerbH = bare ? -0.02 : KERB; dropOut = bare ? -0.20 : 0; A[3] = S[3] = bare ? -1 : 0; };
@@ -242,6 +245,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         pts.push({ x: px, z: pz, y: py, ox, oz, s: ss[i], yBot: py + 0.45, yTop: py + 0.45 + beamH, flare: 0 });
       }
       if (pts.length < 2) return;
+      world.solids?.add(`rail${e}:${Math.round(pts[0].s)}:${Math.round(pts[0].ox * 9)}:${Math.round(pts[0].oz * 9)}`, pts.map((p) => [p.x, p.z, p.y / VIEW_EX]), 0.45 + beamH);
       // Prepend & append 2.4 m flared buried end-terminals sloping cleanly down into the dirt shoulder
       const addTerminal = (pA, pB, atStart) => {
         const dx = pA.x - pB.x, dz = pA.z - pB.z, L = Math.hypot(dx, dz) || 1, ext = 2.4;
@@ -314,7 +318,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       const a = q(c[0], yi - hem(c[0], c[1], c[2]) * VIEW_EX, c[1]), b = q(c[0], yi + up, c[1]), d = q(c[3], yo + up, c[4]), f = q(c[3], yo - hem(c[3], c[4], c[5]) * VIEW_EX, c[4]); M.idx.push(a, b, d, a, d, f);
     };
     for (let e = T.first; e < T.first + T.count; e++) {
-      const hw = g.edgeHalfW[e], len = g.edgeLen[e], bridge = g.edgeFlags[e] & 1, p0 = g.polyOff[e], p1 = g.polyOff[e + 1];
+      yield; const hw = g.edgeHalfW[e], len = g.edgeLen[e], bridge = g.edgeFlags[e] & 1, p0 = g.polyOff[e], p1 = g.polyOff[e + 1];
       if (g.edgeFlags[e] & 2) continue; deck = !!bridge;
       const stations = [0], bend = [true]; // the corners of the asphalt itself, long straights in steps: the kerb lies on the edge of the road in every bend
       for (let p = p0 + 1; p < p1; p++) {
@@ -326,7 +330,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       if (stations[stations.length - 1] < len - 1e-3) { stations.push(len); bend.push(true); }
       if (walks) for (const s of walks.bends(e)) { let i = stations.findIndex((q) => q > s - 0.01); if (i < 0) i = stations.length; if (Math.abs(stations[i] - s) < 0.01) bend[i] = true; else { stations.splice(i, 0, s); bend.splice(i, 0, true); } } // where the kerb goes down for a track
       for (const side of [-1, 1]) {
-        const bare = bareAt(e, side), rails = wantRails && (bare || !walks) && !(world.edge && world.edge.town(e)), full = bridge ? Math.min(W, 0.8) : fullAt(e, side); lay(bare);
+        yield; const bare = bareAt(e, side), rails = wantRails && (bare || !walks) && !(world.edge && world.edge.town(e)), full = bridge ? Math.min(W, 0.8) : fullAt(e, side); lay(bare);
         const line = []; for (let p = p0; p < p1; p++) { const q = Math.min(p, p1 - 2), L = g.ps[q + 1] - g.ps[q] || 1, lat = side * hw, y = g.py[p] + lat * g.pbank[p], r = height(g.px[p] + lat * road.mx[p], g.pz[p] + lat * road.mz[p], (g.px[q + 1] - g.px[q]) / L, (g.pz[q + 1] - g.pz[q]) / L, y); line.push(r ? r.y : y); } // the edge of the asphalt as buildRoad draws it
         const edgeY = (s) => { let i = 0; while (i < line.length - 2 && g.ps[p0 + i + 1] < s) i++; const a = g.ps[p0 + i], t = Math.min(1, Math.max(0, (s - a) / (g.ps[p0 + i + 1] - a || 1))); return line[i] + t * (line[i + 1] - line[i]); };
         const secs = [], ss = [], openSeg = [], drives = walks && !bare ? walks.cutsOf(e).filter((o) => o.side === side) : [];
@@ -399,7 +403,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     };
     const covered = (c, y) => [0.1, 0.5, 0.9].every((f) => laid(c[0] + (c[3] - c[0]) * f, c[1] + (c[4] - c[1]) * f, y));
     for (const n of T.nodes) { // corners: a ring along the outline of each junction, where no street and no sidewalk of one lies
-      const x = g.nodeX[n], z = g.nodeZ[n], y = g.nodeY[n], gx = g.nodeGx[n], gz = g.nodeGz[n], e = g.nodeEdge[g.nodeOff[n]], K = 48; let last = null, on = false, l = 0;
+      yield; const x = g.nodeX[n], z = g.nodeZ[n], y = g.nodeY[n], gx = g.nodeGx[n], gz = g.nodeGz[n], e = g.nodeEdge[g.nodeOff[n]], K = 48; let last = null, on = false, l = 0;
       if (g.edgeFlags[e] & 3) continue;
       const O = []; for (let i = 0; i < K; i++) { const t = i / K * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), r = edgeOf(n, c, s); O.push(r && [c * r, s * r, r < g.nodeR[n] - 0.05]); }
       for (let i = 0; i <= K; i++) {
@@ -417,26 +421,33 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         on = made; last = q;
       }
     }
-    return M.mesh(THREE, mat);
+    return yield* M.mesh(THREE, mat);
   }
 
   // @sec: tiles
   let started = false;
-  const drop = (T, k) => { const m = T[k]; if (m) { group.remove(m); m.geometry.dispose(); T[k] = null; } };
-  const lastAt = { x: 1e9, z: 1e9 };
-  /// patient: never build more than one piece in a call, however far the focus has jumped.
+  /// Goes on with the road or the sidewalks of a tile for at most ms. -> how much of that is left
+  function make(T, k, build, ms) {
+    const t0 = ms < 1e9 ? performance.now() : 0, it = T.making[k] ||= build(T);
+    for (;;) { const r = it.next(), used = ms < 1e9 ? performance.now() - t0 : 0; if (r.done) { group.add(T[k] = r.value); T.making[k] = null; return ms - used; } if (used >= ms) return 0; }
+  }
+  const drop = (T, k) => { T.making[k] = null; const m = T[k]; if (m) { group.remove(m); m.geometry.dispose(); T[k] = null; } };
+  const lastAt = { x: 1e9, z: 1e9 }, near = tiles.map((T) => ({ T, d: 0 })), todo = [], nearer = (a, b) => a.d - b.d || a.T.i - b.T.i;
+  /// patient: build one whole piece in a call, never more, however far the focus has jumped. Else, once the first view is there, a tile grows a little in every picture and is there before it is shown; where that was not enough, as on a slow phone at high speed, the rest is built at once.
   function update(focus, minute = world.minute || 0, patient = false) {
     if (patient) started = true; else if (Math.abs(focus.x - lastAt.x) + Math.abs(focus.z - lastAt.z) > 250) started = false; // first view, or a jump to another place: build it all at once
     lastAt.x = focus.x; lastAt.z = focus.z; 
     if (bushes) { brush = createBrush({ THREE, data: makeRoom(bushes, world), ground: world.farGround, quality, hue: world.leafHue, moist: forestAmt > 0 }); group.add(brush.group); bushes = null; } if (brush) brush.update(focus.eye || focus); // made here, once the ground is there (city.js)
     if (!far && world.wet) { const w = world.wet; if (file !== w) { file = w; weather.setFile(0, w.data, w.frames, w.cols); } weather.setFrame(minute / w.stepMin); } // else the map moves the clock
     let budget = started ? 1 : 1e9;
-    const near = tiles.map((T) => [away(T, focus.x, focus.z), T]).sort((a, b) => a[0] - b[0]);
+    for (const o of near) o.d = away(o.T, focus.x, focus.z); near.sort(nearer);
     const alone = !!far && far.mode > 0 && map.uniforms.uMap.value > 0.5; // sunshine and road temperature are colours only the far streets have
-    for (const [d, T] of near) {
+    todo.length = 0; // gap: m until it is shown, below 0 it should be there. Of the whole city only what is due soon: this runs in every picture, and what it throws away the phone has to clear up in one of them
+    for (const { d, T } of near) { if (!T.road && d - Q.road < AHEAD) todo.push({ T, k: 'road', build: buildRoad, gap: d - Q.road }); if (!T.walk && d - Q.walk < AHEAD) todo.push({ T, k: 'walk', build: buildWalk, gap: d - Q.walk }); }
+    for (const q of todo) if (q.gap < 0 && budget > 0) { make(q.T, q.k, q.build, 1e9); budget--; }
+    if (started && !patient && budget > 0) { let left = -1; for (const q of todo.sort((a, b) => a.gap - b.gap)) { if (left < 0) left = q.gap < HURRY_AT ? HURRY : SLICE; left = Math.max(0, make(q.T, q.k, q.build, left)); if (!left) break; } } // nothing is missing: the next ones, a little, the one that is shown first ahead of the others
+    for (const { d, T } of near) {
       const want = d < Q.road, walk = d < Q.walk;
-      if (want && !T.road && budget > 0) { T.road = buildRoad(T); group.add(T.road); budget--; }
-      if (walk && !T.walk && budget > 0) { T.walk = buildWalk(T); group.add(T.walk); budget--; }
       if (d > Q.road * 1.3 + 300) drop(T, 'road'); if (d > Q.walk * 1.4 + 300) drop(T, 'walk');
       if (T.road) T.road.visible = want && !alone; if (T.walk) T.walk.visible = walk && !alone;
       if (far) far.setTile(T.i, !!T.road && T.road.visible);

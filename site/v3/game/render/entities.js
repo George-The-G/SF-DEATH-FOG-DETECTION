@@ -11,6 +11,7 @@
       Looks, fixed per person: pants, hat, skin (colours) and tall (1 is the usual size; his board stays as it is, tall.js). Skaters far from the camera are drawn from a few boxes and moved less often.
       Optional from the caller: id, color, deck (board colour), aim (heading the blocking gesture faces). Without the sim's fields, push and tuck are guessed.
       kit (the player's own skater and the other players online, open/gear.js; at most KITS at once, the rest in the same colours without it): { helmet, hair, glasses, top, legs, gloves, pads, shoes, board, wheels, trucks }: what they wear and ride, in more detail. Not drawn far away.
+    fabric (createEntities): the clothes of those with a kit are real cloth, moved by the wind and by his speed (garments.js); setAir says what weather there is. { budget, level } as in garments.js. Without it they are part of the body as before.
     filming = { x, y, z, air } of somebody: the near hand holds a camera out toward them, and lensOf(id) says where its lens is.
     vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional yaw, pitch, air.
     cloth, kits (render/echoes.js): f(opts) -> the material of everything drawn here, and how many may wear a kit at once. With cloth only bodies are drawn, without shadows, smoke or marks, and every part
@@ -18,7 +19,7 @@
     morePoses: draw every key pose and key frame there is (frames.js), and lean the torso into every turn; without it, the first 29 poses. Skaters far from the camera always have the first ones.
     Poses blend between frames, keyed by p.id (or call order). Draw calls do not grow with the number of entities. */
 import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, KIND, drawY, drawnPitch } from './models.js';
-import { SKATER_SCALE } from './scale.js';
+import { SKATER_SCALE, VIEW_EX } from './scale.js';
 import { grow } from './tall.js';
 import { hoodOf } from './lens.js';
 import { tameLimbs } from './human.js';
@@ -30,8 +31,11 @@ import { HOLDS, MOVES } from './moves.js';
 import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
 import { STATE } from '../core/const.js';
 import { createKit } from './kit.js';
+import { sample } from './sample.js';
+import { createGarments, endsOf, formOf } from './garments.js';
+import { makeRoom } from './room.js';
 
-export const HOODIES = [0xff7a2f, 0x35c7b8, 0xe0527a, 0x8d6cf0, 0xf2c531, 0x55b347, 0x4a8fe8, 0xd8453a];
+export const SOCK = 0xe6e3da, HOODIES = [0xff7a2f, 0x35c7b8, 0xe0527a, 0x8d6cf0, 0xf2c531, 0x55b347, 0x4a8fe8, 0xd8453a];
 const PANTS = [0x2f5fb8, 0x3a3f4b, 0x6b5a45, 0x24303f];
 const WHITE = 0xf0f2f5, BUS_SILVER = 0xc9ced6, VAN_COLORS = [0xd9dde2, 0x2c4a7a, 0x9a3b2a];
 
@@ -78,13 +82,14 @@ function dotTexture(THREE) {
   return t;
 }
 
-export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxFar = 320, maxVehicles = 400, morePoses = false, cloth: ghost = null, under = null, kits: KITS = 12 }) {
+export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxFar = 320, maxVehicles = 400, morePoses = false, cloth: ghost = null, under = null, kits: KITS = 12, fabric = false }) {
   const LEGS = [[J.HIPN, J.KNEEN, J.ANKN, J.TOEN], [J.HIPT, J.KNEET, J.ANKT, J.TOET]], ARMS = [[J.ELBN, J.HANDN], [J.ELBT, J.HANDT]];
   const group = new THREE.Group(); group.name = 'entities'; scene.add(group);
   const meshes = [], owned = [], tmpC = new THREE.Color();
-  const lit = (opts = {}) => { if (ghost) return ghost; // Lambert that keeps some of its own colour at night
-    const m = new THREE.MeshLambertMaterial(opts);
-    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.32;'); };
+  /* behind: GLSL, metres that a layer of clothes, or the body in them, counts as further from the eye than it is. What is worn underneath then never shows through what is worn over it, however tight cloth lies; a knee that is really in front stays in front */
+  const lit = (opts = {}, behind = '', words = '') => { if (ghost) return ghost; // Lambert that keeps some of its own colour at night
+    const m = new THREE.MeshLambertMaterial(opts); if (behind) m.customProgramCacheKey = () => `lit ${behind}`;
+    m.onBeforeCompile = (sh) => { if (behind) sh.vertexShader = words + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n\tvec4 further = projectionMatrix * vec4(mvPosition.xyz * (1.0 + ${behind} / max(0.2, -mvPosition.z)), 1.0); gl_Position.z = further.z / further.w * gl_Position.w;`); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.32;'); };
     owned.push(m); return m;
   };
   const inst = (geo, mat, cap) => {
@@ -96,6 +101,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const own = (x) => { owned.push(x); return x; };
 
   /* ------------------------------------------------------------------ people */
+  const wear = fabric ? createGarments({ THREE, group, material: () => cut(), ...(fabric === true ? {} : fabric) }) : null; let clothes = null; const cut = () => (clothes ||= lit({ vertexColors: true, side: THREE.DoubleSide }, 'behind', 'attribute float behind;\n'));
   const cube = own(new THREE.BoxGeometry(1, 1, 1));
   const ball = own(new THREE.SphereGeometry(0.5, 10, 8));
   const shell = own(new THREE.SphereGeometry(0.5, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.6)); // helmet
@@ -134,7 +140,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const flat = own(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
   const shadowMat = own(new THREE.MeshBasicMaterial({ map: dot, color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   const beamMat = own(new THREE.MeshBasicMaterial({ map: dot, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }));
-  const shadows = inst(flat, shadowMat, maxSkaters + maxFar + maxVehicles * 4);
+  const shadows = inst(flat, shadowMat, maxSkaters * 2 + maxFar + maxVehicles * 4);
   const beams = inst(flat, beamMat, maxVehicles);
 
   /* ------------------------------------------------------------------ drift effects: a fixed pool of puffs and sparks */
@@ -316,7 +322,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // slope and lean belong to the direction of travel; the board and rider are then turned to s.yaw
     let facing = (p.yaw ?? p.h) + drawnExtra; if (wk) { const to = wk.h + (p.body && p.fakie ? Math.PI : 0) - facing; facing += Math.atan2(Math.sin(to), Math.cos(to)) * ow; }
     const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
-    q.setFromEuler(e.set((p.bank || 0) * (1 - ow), -p.h, drawnPitch(p.pitch || 0) * (1 - ow), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
+    const rise = drawnPitch(p.pitch || 0) * (1 - ow); // p.bank: the road rises to his right, and a turn about the way he goes that is above 0 lowers his right: hence the minus. Stretched like the ground is
+    q.setFromEuler(e.set(-Math.atan(Math.cos(rise) * Math.tan(drawnPitch(p.bank || 0))) * (1 - ow), -p.h, rise, 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
     root.compose(pos.set(p.x + (wk ? wk.sx : 0), yy, p.z + (wk ? wk.sz : 0)), q, scl.setScalar(SKATER_SCALE));
     // the wheels stay on the road and only the trucks give; the rider leans from the feet up, a little after the board (mem.rig.lean is a spring; without morePoses it first tips the other way for a moment), about the direction of travel
     const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.36 - 0.16 * sl, lean = bailing ? 0 : (1 - ow) * most * Math.tanh((mem.rig.lean + (mem.rig.rich ? 0 : (mem.rig.lean - (p.lean || 0)) * 0.5)) / most);
@@ -352,8 +359,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     }
     holdCamera(mem, p, world, K, !bailing && !wk, jumped);
     mem.lag = 0; mem.plain = plain; mem.name = name; mem.facing = facing; mem.py = yy; mem.sy = drawY(p.y, p.air || 0); mem.scale = K; mem.joints.set(world); mem.speed = p.speed; mem.seen = frame; mem.pushHold = pushHold; mem.state = p.state; mem.x = p.x; mem.z = p.z;
-    if (plain) simple(world, mem, p, name); else figure(world, mem, p, name, facing, hoodie, pants);
-    shade(p, facing, wk ? yy : gy);
+    if (plain) simple(world, mem, p, name); else figure(world, mem, p, name, facing, hoodie, pants, away, jumped);
+    shade(p, facing, wk ? yy : gy, !plain, plain || wk || p.bare || bailing || p.air > 0.45 || p.trick ? null : board);
     if (!ghost) drift(p, 0.3, 0.26, WHEELS);
     if (!ghost) mark(id, p, facing, BOARD_WHEELS, 0.07);
   }
@@ -377,11 +384,19 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     Z.crossVectors(way, up).normalize(); Y.crossVectors(Z, way); basis.makeBasis(way, Y, Z); q.setFromRotationMatrix(basis);
     local.compose(b.copy(spot).addScaledVector(way, 0.05 * K), q, scl.set(0.1 * K, 0.1 * K, 0.13 * K)); push(P.grip, null, local, 0x15171c); local.compose(b.addScaledVector(way, 0.06 * K), q, scl.set(0.05 * K, 0.06 * K, 0.06 * K)); push(P.grip, null, local, 0x8fa6bd);
   }
-  function shade(p, facing, gy) {
+  /* His shadow, flat on the road however that tilts: a wide soft one of him, and under a board on its wheels a narrow dark one as long as the deck, on the side it leans to; it shrinks away as he pops. near: seen well enough for it to tilt; under: the board, where there is one on the road */
+  const roadN = v(), lieQ = new THREE.Quaternion();
+  function shade(p, facing, gy, near = false, under = null) {
     if (ghost || eye.on && (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2 > (2 * FAR) ** 2) return;
     const fade = Math.max(0.35, 1 - (p.air || 0) / 4), sc = SKATER_SCALE / ENTITY_SCALE;
-    q.setFromEuler(e.set(0, -facing, 0, 'YZX'));
-    local.compose(pos.set(p.x, gy + 0.05, p.z), q, scl.set(1.5 * fade * sc, 1, 0.9 * fade * sc));
+    roadN.set(0, 1, 0); if (near && groundAt && groundAt.o) { const g = groundAt(p.x, p.z, p.y), o = groundAt.o; if (o.ny > 0.5 && Math.abs(g - p.y) < 2.5) roadN.set(o.nx * VIEW_EX, o.ny, o.nz * VIEW_EX).normalize(); } // drawn as steep as the ground is
+    lieQ.setFromUnitVectors(up, roadN); q.copy(lieQ).multiply(yawQ.setFromAxisAngle(up, -facing));
+    local.compose(pos.set(p.x, gy, p.z).addScaledVector(roadN, 0.05), q, scl.set(1.5 * fade * sc, 1, 0.9 * fade * sc));
+    push(shadows, null, local, 0xffffff);
+    if (!under) return;
+    const low = SKATER_SCALE * Math.max(0, 1 - (p.air || 0) / 0.45), o = under.elements, nose = Math.atan2(o[2], o[0]), side = a.set(o[4], o[5], o[6]).normalize().addScaledVector(roadN, -a.dot(roadN)); // the way its top leans, along the road
+    q.copy(lieQ).multiply(yawQ.setFromAxisAngle(up, -nose));
+    local.compose(pos.set(o[12], 0, o[14]).addScaledVector(side, 0.12), q, scl.set(1.2 * low, 1, 0.36 * low)); const n = local.elements; n[13] = gy - ((n[12] - p.x) * roadN.x + (n[14] - p.z) * roadN.z) / roadN.y + 0.03;
     push(shadows, null, local, 0xffffff);
   }
 
@@ -443,12 +458,18 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   }
 
   /* the figure, from its joints alone, so a pose and a fall are drawn the same way */
-  const at = Array.from({ length: JOINTS }, v), fwd = v(), out = v(), spine = v(), look = v(), mid = v(), low = v();
-  function figure(w, mem, p, name, facing, hoodie, pants) {
-    const K = mem.scale, SKIN = p.skin ?? 0xe2a77a, kit = mem.kit, suit = kit && kit.top === 'suit', shins = kit && !suit && kit.legs === 'shorts' ? SKIN : null, sleeves = kit && kit.top === 'tee' ? SKIN : null, gloves = (kit && kit.gloves) ?? SKIN, G = kit ? own1.shapes() : P; if (suit) pants = hoodie; for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
-    const L = (from, to, w0, hex) => bone(G.limbs, at[from], at[to], w0 * K, w0 * K, hex);
+  const at = Array.from({ length: JOINTS }, v), fwd = v(), out = v(), spine = v(), look = v(), mid = v(), low = v(), roomy = new Float64Array(3 * JOINTS), gripped = [0, 0], toBoard = new THREE.Matrix4(), palm = v();
+  /* how much each hand holds the board, 0..1, by how near to it it is while he grabs */
+  function holds(w, mem, p) { gripped[0] = gripped[1] = 0; if (!p.grab) return null; toBoard.copy(mem.boardAt).invert(); for (let i = 0; i < 2; i++) { jointAt(palm, w, J.HANDN + i); palm.applyMatrix4(toBoard); const d = Math.hypot(Math.max(0, Math.abs(palm.x) - 0.45), palm.y, Math.max(0, Math.abs(palm.z) - 0.12)); gripped[i] = 1 - ease01((d - 0.12) / 0.1); } return gripped; }
+  function figure(w, mem, p, name, facing, hoodie, pants, away = 0, jumped = false) {
+    const K = mem.scale, SKIN = p.skin ?? 0xe2a77a, kit = mem.kit, suit = kit && kit.top === 'suit', ends = kit && !suit ? (mem.endsOf === kit ? mem.ends : (mem.endsOf = kit, mem.ends = endsOf(kit.top, kit.legs, mem.form = formOf(kit)))) : null, shins = ends && ends.leglen < (fabric ? 1.7 : 1.3) ? SKIN : null, sleeves = ends && ends.sleeves < (fabric ? 1.75 : 1.2) ? SKIN : null, /* how long his clothes are says what of him is bare */ gloves = (kit && kit.gloves) ?? SKIN, G = kit ? own1.shapes() : P; if (suit) pants = hoodie; const cloth1 = !!(wear && kit && !suit) && wear.takes(p.id ?? 'me', kit, away); if (cloth1) { roomy.set(w); makeRoom(w = roomy, mem.fall ? null : mem.rig.bow, stanceOf(p), K, mem.sy, { by: mem.roomBy ||= new Float64Array(51), k: jumped ? 1 : 1 - Math.exp(-dtLast / 0.07), turn: facing }, holds(w, mem, p)); } for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
+    const worn = cloth1 && clothe(w, mem, p, away, hoodie, pants, jumped), shirt = worn && (kit.top === 'open' || ends.toplen > -0.3), bareNeck = worn && ends.neck.skin && kit.top !== 'open', T = worn ? (shirt ? (kit.legfit === 'fitted' && ends.rise > 0.5 ? 0.7 : 0.74) : 0.6) : 1, LOW = worn ? (shirt ? Math.max(-0.02, ends.rise * 0.24 - (kit.legfit === 'fitted' ? (ends.rise > 0.5 ? 0.012 : 0.02) : 0.058)) : 0.12) : 0.05, belly = shirt && kit.top !== 'open' ? (kit.fit === 'fitted' ? 0.82 : 0.92) : T, HIGH = worn ? (kit.top === 'open' ? (ends.neck.hood ? 0.015 : 0.045) : bareNeck ? 0.085 : sleeves ? 0.035 : 0) : 0.09, A = worn ? (sleeves === null ? 0.5 : 0.9) : 1; const midriff = shirt && kit.top !== 'open' && mem.form.hem === 'raw'; if (shirt) hoodie = midriff ? SKIN : 0xe4e2dc; /* nothing under a top somebody cut short, and he is narrowest where the halves of his back meet */ const chest = bareNeck ? SKIN : hoodie, wideUp = bareNeck ? 0.6 : T; // under cloth the body is slimmer; under an open jacket, a shirt
+    const L = (from, to, w0, hex, mesh = G.limbs) => bone(mesh, at[from], at[to], w0 * K, w0 * K, hex);
+    const part = (from, to, u, w0, hex) => bone(G.limbs, a.copy(at[from]).lerp(at[to], u), at[to], w0 * K, w0 * K, hex); // in clothes of cloth only what can be seen at the hem: what isn't there can't come through
     for (const [hip, knee, ank, toe] of LEGS) {
-      L(hip, knee, suit ? 0.17 : 0.185, pants); L(knee, ank, shins === null ? (suit ? 0.13 : 0.145) : 0.115, shins ?? pants); if (kit) own1.leg(kit, at[hip], at[knee], at[ank], K, pants, shins !== null);
+      if (!worn) { L(hip, knee, suit ? 0.17 : 0.185, pants); L(knee, ank, shins === null ? (suit ? 0.13 : 0.145) : 0.115, shins ?? pants); }
+      else if (shins === null) { const f = mem.form, sock = f.ankles !== 'open' || f.legfit === 'fitted' || ends.leglen < 1.9; part(knee, ank, sock ? 0.74 : 0.45, sock ? 0.088 : 0.075, sock ? SOCK : pants); } /* a leg that ends above the shoe shows a sock */ else { if (ends.leglen < 1.15) part(hip, knee, Math.max(0.1, ends.leglen - 0.4), 0.105, SKIN); part(knee, ank, Math.max(0, ends.leglen - 1.1), 0.115, SKIN); }
+      if (kit) own1.leg(kit, at[hip], at[knee], at[ank], K, pants, shins !== null && !worn, worn ? 0.045 : 0);
       a.copy(at[toe]).sub(at[ank]).normalize(); b.copy(at[ank]).addScaledVector(a, -0.05 * K); b.y -= 0.02 * K; c.copy(at[toe]).addScaledVector(a, 0.03 * K); // the shoe, heel to toe
       Z.copy(up); bone(G.shoes, b, c, 0.105 * K, 0.095 * K, (kit && kit.shoes) ?? 0xf2f2f2, up);
     }
@@ -457,12 +478,12 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const bow = mem.fall ? null : mem.rig.bow;
     if (bow) { // a back that bends in the middle: two halves that overlap there
       fwd.crossVectors(spine, out).multiplyScalar(stanceOf(p)).normalize(); mid.copy(at[J.HIPS]).add(at[J.CHEST]).multiplyScalar(0.5).addScaledVector(out, bow[0] * K).addScaledVector(fwd, bow[1] * K); Z.subVectors(mid, at[J.HIPS]).normalize(); spine.subVectors(at[J.CHEST], mid).normalize();
-      a.copy(at[J.HIPS]).addScaledVector(Z, 0.05 * K); b.copy(mid).addScaledVector(Z, 0.09 * K); low.copy(Z); bone(G.torso, a, b, 0.235 * K, 0.4 * K, hoodie, out);
-      a.copy(mid).addScaledVector(spine, -0.09 * K); b.copy(at[J.CHEST]).addScaledVector(spine, 0.09 * K); bone(G.torso, a, b, 0.25 * K, 0.45 * K, hoodie, out);
-    } else { low.copy(spine); a.copy(at[J.HIPS]).addScaledVector(spine, 0.10 * K); b.copy(at[J.CHEST]).addScaledVector(spine, 0.09 * K); bone(G.torso, a, b, 0.25 * K, 0.45 * K, hoodie, out); }
-    c.subVectors(at[J.HIPN], at[J.HIPT]).normalize(); a.copy(at[J.HIPS]).addScaledVector(low, -0.10 * K); b.copy(at[J.HIPS]).addScaledVector(low, 0.16 * K); bone(G.hips, a, b, 0.235 * K, 0.35 * K, pants, c);
-    const arm = sleeves === null ? 0.135 : 0.105, fore = sleeves === null ? 0.115 : 0.095, armC = sleeves ?? hoodie;
-    L(J.SHN, J.ELBN, arm, armC); L(J.ELBN, J.HANDN, fore, armC); L(J.SHT, J.ELBT, arm, armC); L(J.ELBT, J.HANDT, fore, armC);
+      a.copy(at[J.HIPS]).addScaledVector(Z, LOW * K); b.copy(mid).addScaledVector(Z, (midriff ? 0.025 : 0.09) * K); low.copy(Z); bone(G.torso, midriff ? b : a, midriff ? a : b, (midriff ? 0.188 : 0.235 * belly) * K, (midriff ? 0.3 : 0.4 * Math.min(belly, 0.84)) * K, hoodie, out);
+      a.copy(mid).addScaledVector(spine, (midriff ? -0.04 : -0.09) * K); b.copy(at[J.CHEST]).addScaledVector(spine, HIGH * K); bone(G.torso, a, b, (midriff ? 0.2 : 0.25 * wideUp) * K, (midriff ? 0.33 : 0.45 * wideUp) * K, chest, out);
+    } else { low.copy(spine); if (bareNeck) { a.copy(at[J.CHEST]).addScaledVector(spine, -0.12 * K); b.copy(at[J.CHEST]).addScaledVector(spine, HIGH * K); bone(G.torso, a, b, 0.25 * K * wideUp, 0.45 * K * wideUp, SKIN, out); } a.copy(at[J.HIPS]).addScaledVector(spine, (shirt ? LOW : 0.10) * K); b.copy(at[J.CHEST]).addScaledVector(spine, (bareNeck ? -0.1 : HIGH) * K); bone(G.torso, a, b, 0.25 * K * T, 0.45 * K * T, hoodie, out); }
+    c.subVectors(at[J.HIPN], at[J.HIPT]).normalize(); a.copy(at[J.HIPS]).addScaledVector(low, -0.10 * K); b.copy(at[J.HIPS]).addScaledVector(low, 0.16 * K); if (!worn) bone(G.hips, a, b, 0.235 * K, 0.35 * K, pants, c); // trousers of cloth have a seat of their own
+    const arm = (sleeves === null ? 0.135 : 0.105) * A, fore = sleeves === null ? 0.115 * (worn ? 0.72 : 1) : 0.095 * A, armC = sleeves ?? (worn ? p.color ?? hoodie : hoodie);
+    for (const [sh, elb, hand] of [[J.SHN, J.ELBN, J.HANDN], [J.SHT, J.ELBT, J.HANDT]]) if (!worn) { L(sh, elb, arm, armC); L(elb, hand, fore, armC); } else if (sleeves === null) part(elb, hand, 0.45, fore, armC); else { if (ends.sleeves < 1.1) part(sh, elb, Math.max(0, ends.sleeves - 0.44), arm, armC); bone(G.bare, a.copy(at[elb]).lerp(at[hand], Math.max(0, ends.sleeves - 1.2)), at[hand], fore * K, fore * K, armC); }
 
     // the raised hand of the blocking gesture is the front one
     const gesture = name === 'block' ? gestureOf(p) || 'palm' : null, front = p.fakie ? J.HANDT : J.HANDN;
@@ -476,11 +497,18 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const crown = mem.fall ? null : mem.rig.top, cf = Math.cos(facing), sf = Math.sin(facing); if (crown) Y.set(crown[0] * cf - crown[2] * sf, crown[1], crown[0] * sf + crown[2] * cf); else Y.subVectors(at[J.HEAD], at[J.CHEST]).normalize().lerp(up, 0.35 * (1 - limp)).normalize(); X.copy(look).addScaledVector(Y, -look.dot(Y)); if (X.lengthSq() < 1e-6) X.set(1, 0, 0); X.normalize(); Z.crossVectors(X, Y);
     basis.makeBasis(X, Y, Z); q.setFromRotationMatrix(basis);
     a.copy(at[J.HEAD]).addScaledVector(Y, 0.03 * K).addScaledVector(X, 0.015 * K); local.compose(a, q, scl.set(0.225 * K, 0.26 * K, 0.2 * K)); push(G.head, null, local, SKIN);
-    if (kit) { own1.head(kit, a, q, X, Y, K, p.hat ?? 0x1d2b52); own1.top(kit, at, spine, out, fwd, K, hoodie); /* after the head: it uses X, Y and q again */ } else {
+    if (kit) { own1.head(kit, a, q, X, Y, K, p.hat ?? 0x1d2b52); if (!worn) own1.top(kit, at, spine, out, fwd, K, hoodie); /* after the head: it uses X, Y and q again */ } else {
     a.addScaledVector(Y, 0.025 * K).addScaledVector(X, -0.02 * K); local.compose(a, q, scl.set(0.29 * K, 0.28 * K, 0.255 * K)); push(G.hat, null, local, p.hat ?? 0x1d2b52); }
     bone(G.limbs, at[J.CHEST], at[J.HEAD], 0.11 * K, 0.11 * K, SKIN);
   }
-  const own1 = createKit({ THREE, own, inst: (geo) => inst(geo, cloth, 14 * KITS), soft, limbOf, bone, box, push, local }); // what only a skater with a kit has, up to 13 of one shape each; its shapes are made when the first one is drawn
+  /* his clothes as cloth. The back bends where figure() bends it */
+  function clothe(w, mem, p, away, top, legs, jumped) {
+    const K = mem.scale, bow = mem.fall ? null : mem.rig.bow, side = stanceOf(p); mid.copy(at[J.HIPS]).add(at[J.CHEST]).multiplyScalar(0.5);
+    if (bow) { out.subVectors(at[J.SHN], at[J.SHT]).normalize(); spine.subVectors(at[J.CHEST], at[J.HIPS]).normalize(); fwd.crossVectors(spine, out).multiplyScalar(side).normalize(); mid.addScaledVector(out, bow[0] * K).addScaledVector(fwd, bow[1] * K); }
+    return wear.wear(p.id ?? 'me', mem.kit, w, mid, side, K, p, mem.sy, dtLast, away, top, legs, jumped);
+  }
+  let inside = null; if (fabric) group.add(sample(THREE, cut(), { position: 3, normal: 3, color: 3, behind: 1 }, { index: true }), sample(THREE, inside = lit({}, '0.045'), { position: 3, normal: 3, uv: 2 }, { index: true, many: true, tint: true })); // for their shaders, before anyone wears them
+  const own1 = createKit({ THREE, own, inst: (geo, body) => inst(geo, body && fabric ? (inside ||= lit({}, '0.045')) : cloth, 14 * KITS), soft, limbOf, bone, box, push, local }); // what only a skater with a kit has, up to 13 of one shape each; its shapes are made when the first one is drawn
   const hood = {};
   function vehicle(p) {
     const wanted = p.kind === 'bus' ? KIND.BUS : p.kind === 'car' ? KIND.CAR : p.kind; // a driven body names its kind, traffic numbers it
@@ -522,7 +550,9 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     moves: Object.keys(MOVES),
     /** The next picture is taken from about here, so who is near is drawn in full at once: for a cut. */
     from(x, z) { eye.x = x; eye.z = z; eye.on = true; },
-    begin() { nS = 0; nF = 0; nK = 0; nV = 0; for (const x of meshes) x.userData.n = 0; },
+    begin() { nS = 0; nF = 0; nK = 0; nV = 0; for (const x of meshes) x.userData.n = 0; wear?.begin(dtLast); },
+    /** The weather that moves the clothes (createEntities fabric), as fx.setWeather takes it: { wx, wz, rain }, read every picture; null for a light breeze. */
+    setAir(w) { wear?.setAir(w); }, clothesOf: (id) => wear?.of(id), clothesAt: (id) => wear?.at(id) || null, glow: (id, names, amount) => wear?.glow(id, names, amount), hit: (id, ray) => wear?.hit(id, ray) || null,
     skater, vehicle,
     /// The height of the middle of a skater as drawn last, between head and board: low in a slide. NaN when they were not drawn.
     middleOf: (id) => { const m1 = memory.get(id); return m1 ? (m1.joints[J.HEAD * 3 + 1] + 0.12 + Math.min(m1.joints[J.ANKN * 3 + 1], m1.joints[J.ANKT * 3 + 1])) / 2 : NaN; },
@@ -548,7 +578,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
           at.clearUpdateRanges(); at.addUpdateRange(0, x.count * at.itemSize); at.needsUpdate = x.count > 0;
         }
       }
-      if (frame % 120 === 0) {
+      if (frame % 120 === 0) { wear?.tidy();
         for (const [id, mem] of memory) if (frame - mem.seen > 120) memory.delete(id);
         for (const [key, t] of tracks) if (frame - t.frame > 120) tracks.delete(key);
       }
@@ -572,7 +602,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       for (const x of meshes) { x.userData.n = 0; x.count = 0; x.visible = false; if (x.userData.under) x.userData.under.visible = false; }
     },
     dispose() {
-      scene.remove(group); tracks.clear(); for (const x of meshes) x.dispose(); for (const x of owned) x.dispose(); cars1.dispose(); memory.clear();
+      scene.remove(group); tracks.clear(); for (const x of meshes) x.dispose(); for (const x of owned) x.dispose(); cars1.dispose(); memory.clear(); wear?.dispose();
     },
   };
 }

@@ -1,10 +1,10 @@
 /* Marks the places where something can be joined: a ring on the ground, a column of light to find it by, and a name once you are near and can see the spot: no building or hill in between.
    The place you are on your way to has a taller column, seen from across the city, and arrows on the road that lead there.
-   list = [{ x, y, z, color, text, big }], y in true metres; big: its name is readable from further away. world: its roofs and ground hide the names behind them. Drawn only while update() is given show = true. */
+   list = [{ x, y, z, color, text, big, quiet }], y in true metres; big: its name is readable from further away; quiet: nothing is drawn unless one is on the way there. world: its roofs and ground hide the names behind them. Drawn only while update() is given show = true. */
 import { drawY, VIEW_EX } from './scale.js';
 
-const FAR = 1100, NEAR = 150, NAME = 150, SMALL = 70, SIZE = 0.045, RING = 5, TALL = 60, AT = 14; // draw distance of the columns, of the rings, of big and of small names (m), height of a name against its distance, ring radius, column height, and the column is gone once you are this near
-const GOAL_TALL = 5, GOAL_WIDE = 1.8, ARROWS = 16, GOAL = 0x5ef2ff; // the goal's column against the others, and the most arrows on the road
+const FAR = 700, NEAR = 90, NAME = 110, SMALL = 60, SIZE = 0.038, RING = 4, TALL = 40, AT = 14; // draw distance of the columns, of the rings, of big and of small names (m), height of a name against its distance, ring radius, column height, and the column is gone once you are this near
+const GOAL_TALL = 7.5, GOAL_WIDE = 3, ARROWS = 16, GOAL = 0x5ef2ff; // the goal's column against the others, and the most arrows on the road
 
 /** Names that would cover each other as seen from the rider are set one above the other, the nearest lowest.
     list = [{ a, e, w }]: bearing, height above the horizon and half the width, all as angles, nearest first. SIZE is their height. Changes e. */
@@ -29,17 +29,18 @@ export function inSight(world, eye, to) {
 }
 
 export function createPlaceView({ THREE, scene, world }) {
-  const ringGeo = new THREE.RingGeometry(RING - 0.5, RING, 40).rotateX(-Math.PI / 2), beamGeo = new THREE.CylinderGeometry(0.5, 0.5, TALL, 8, 1, true).translate(0, TALL / 2, 0);
+  const ringGeo = new THREE.RingGeometry(RING - 0.25, RING, 40).rotateX(-Math.PI / 2), beamGeo = new THREE.CylinderGeometry(0.3, 0.3, TALL, 8, 1, true).translate(0, TALL / 2, 0);
   const fade = beamGeo.attributes.position, shade = new Float32Array(fade.count * 4).fill(1); for (let i = 0; i < fade.count; i++) if (fade.getY(i) > 1) shade[i * 4 + 3] = 0; // full at the foot, gone at the top
   beamGeo.setAttribute('color', new THREE.BufferAttribute(shade, 4));
   const look = { transparent: true, depthWrite: false, toneMapped: false, fog: false }; // blended, not added: against a daytime sky added light turns solid white
-  const ringMat = new THREE.MeshBasicMaterial({ ...look, opacity: 0.75, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), beamMat = new THREE.MeshBasicMaterial({ ...look, opacity: 0.6, side: THREE.DoubleSide, vertexColors: true });
+  const ringMat = new THREE.MeshBasicMaterial({ ...look, opacity: 0.4, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), beamMat = new THREE.MeshBasicMaterial({ ...look, opacity: 0.32, side: THREE.DoubleSide, vertexColors: true });
   const group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(); let rings = null, beams = null, labels = [], places = [], goal = -1, way = []; const named = []; // named: the names in sight
   /* an arrow head lying on the road, pointing along +x; long, because it is seen from low down */
   const arrowGeo = new THREE.BufferGeometry(); arrowGeo.setAttribute('position', new THREE.Float32BufferAttribute([2.4, 0, 0, -1.6, 0, -1.3, -0.5, 0, 0, 2.4, 0, 0, -0.5, 0, 0, -1.6, 0, 1.3], 3));
   const arrowMat = new THREE.MeshBasicMaterial({ color: 0x5ef2ff, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
   const arrows = new THREE.InstancedMesh(arrowGeo, arrowMat, ARROWS); arrows.frustumCulled = false; arrows.count = 0; group.add(arrows);
   group.visible = false; group.name = 'places'; scene.add(group);
+  for (const [g, m] of [[ringGeo, ringMat], [beamGeo, beamMat]]) { const q = new THREE.InstancedMesh(g, m, 1); q.setColorAt(0, c); q.visible = false; q.name = 'sample'; group.add(q); } // for their shaders, before there are any (sample.js)
 
   function label(text, color) {
     const cv = document.createElement('canvas'), g = cv.getContext('2d'), font = '600 48px "Barlow Semi Condensed", system-ui, sans-serif'; g.font = font;
@@ -79,9 +80,9 @@ export function createPlaceView({ THREE, scene, world }) {
       let count = 0;
       places.forEach((p, i) => {
         const d = Math.hypot(p.x - focus.x, p.z - focus.z), pulse = 1 + 0.06 * Math.sin(t * 3 + i);
-        o.position.set(p.x, drawY(p.y, 0.12), p.z); o.scale.setScalar(d < NEAR ? pulse : 0.0001); o.updateMatrix(); rings.setMatrixAt(i, o.matrix);
-        const on = i === goal, w = Math.max(1, d / 60) * (on ? GOAL_WIDE : 1); if ((d < FAR || on) && d > AT) o.scale.set(w, on ? GOAL_TALL : 1, w); else o.scale.setScalar(0.0001); o.updateMatrix(); beams.setMatrixAt(i, o.matrix); // wider with distance, so it stays a line on a phone
-        const s = labels[i]; s.visible = d > AT && (on || d < (p.big ? NAME : SMALL)) && (!eye || inSight(world, eye, { x: p.x, y: drawY(p.y, 4.4), z: p.z })); if (!s.visible) return; // once there, the button says where you are
+        o.position.set(p.x, drawY(p.y, 0.12), p.z); const on = i === goal, seen = on || !p.quiet; o.scale.setScalar(seen && d < NEAR ? pulse : 0.0001); o.updateMatrix(); rings.setMatrixAt(i, o.matrix);
+        const w = Math.max(1, d / 60) * (on ? GOAL_WIDE : 1); if (seen && (d < FAR || on) && d > AT) o.scale.set(w, on ? GOAL_TALL : 1, w); else o.scale.setScalar(0.0001); o.updateMatrix(); beams.setMatrixAt(i, o.matrix); // wider with distance, so it stays a line on a phone
+        const s = labels[i]; s.visible = seen && d > AT && (on || d < (p.big ? NAME : SMALL)) && (!eye || inSight(world, eye, { x: p.x, y: drawY(p.y, 4.4), z: p.z })); if (!s.visible) return; // once there, the button says where you are
         const h = Math.max(0.7, d * SIZE), k = named[count] || (named[count] = {}); count++; s.scale.set(h * s.userData.w, h, 1);
         k.s = s; k.d = d; k.a = Math.atan2(p.z - focus.z, p.x - focus.x); k.e = (drawY(p.y, 4.4) - focus.y) / d; k.w = h * s.userData.w / d / 2;
       });

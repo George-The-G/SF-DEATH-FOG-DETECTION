@@ -1,4 +1,4 @@
-# San Jose downhill calibration track from r4wrun activity 8630e531-171f-4da9-b79b-612a6bf655c6
+# Auto-generated Overworld track spec
 [track]
 online = true
 id = "san-jose-r4w"
@@ -13,3 +13,9 @@ waypoints = [
   "37.235247,-121.737162",
   "37.231302,-121.746642",
 ]
+
+[[checkpoint]]
+id = "pull-off-at-0-5-km"
+name = "Pull off at 0.5 km"
+at = "37.233939,-121.741231"
+found = true

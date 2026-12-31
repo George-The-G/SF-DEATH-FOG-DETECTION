@@ -1,6 +1,7 @@
 /* In-run display: speed and time top left, score and combo top centre, progress along the top edge. Every field is optional. */
 import { formatTime, wholeTime } from './menu.js';
 import { padHere, padInUse } from './pad.js';
+import { speedNum, speedUnit } from '../core/units.js';
 
 export const MPH = 2.236936;
 const DRIFT_IDS = new Set([30, 36, 37, 38, 40]); // drift trick ids in sim/tricks.js
@@ -11,7 +12,7 @@ export const passesLesson = (kind, type, id, points) => (kind || 'skater') === '
 export function createHud({ doc = document, root = doc.body, tidy = false } = {}) { // tidy: no score until there is one
   const el = doc.createElement('div'); el.className = 'df-hud'; el.hidden = true;
   el.innerHTML = '<div class="df-progress"><i></i></div>' +
-    '<div class="df-speed"><b>0</b><span>mph</span><div class="df-time"></div><div class="df-boost"><i></i></div></div>' +
+    '<div class="df-speed"><b>0</b><span></span><div class="df-time"></div><div class="df-boost"><i></i></div></div>' +
     // one column down the middle, so a goal that wraps pushes the rest down instead of covering it
     '<div class="df-mid"><div class="df-score"><b></b><div class="df-goal"></div><div class="df-combo"></div><div class="df-trick"></div><div class="df-cue"></div></div>' +
     '<div class="df-toast" role="status" aria-live="polite"></div>' +
@@ -20,7 +21,7 @@ export function createHud({ doc = document, root = doc.body, tidy = false } = {}
     '<div class="df-wrong" hidden>Wrong way</div></div>';
   root.appendChild(el);
   const q = (s) => el.querySelector(s);
-  const n = { prog: q('.df-progress i'), pbar: q('.df-progress'), speed: q('.df-speed b'), time: q('.df-time'), boost: q('.df-boost'), bfill: q('.df-boost i'),
+  const n = { prog: q('.df-progress i'), pbar: q('.df-progress'), speed: q('.df-speed b'), unit: q('.df-speed span'), time: q('.df-time'), boost: q('.df-boost'), bfill: q('.df-boost i'),
     score: q('.df-score b'), combo: q('.df-combo'), trick: q('.df-trick'), goal: q('.df-goal'), cue: q('.df-cue'), toast: q('.df-toast'), wrong: q('.df-wrong'), coach: q('.df-coach'), drift: q('.df-drift'), dpts: q('.df-drift b'), dang: q('.df-drift span'), charge: q('.df-charge i') };
   const cache = new Map();
   let toastTimer = 0, praiseTimer = 0, praising = false, learned = false, popped = false;
@@ -62,7 +63,7 @@ export function createHud({ doc = document, root = doc.body, tidy = false } = {}
     hints: true, // say how to push, drift and pop until it has been done; one thumb is shown instead (lessons.js)
     update(s = {}) {
       coach(s);
-      set(n.speed, String(Math.round((s.speed || 0) * MPH)));
+      set(n.speed, String(Math.round(speedNum(s.speed || 0)))); set(n.unit, speedUnit());
       const left = s.limitMs != null ? s.limitMs - (s.timeMs || 0) : null; // count down when the mode has a limit
       set(n.time, left != null ? wholeTime(left) : s.timeMs == null ? '' : doc.body.dataset.dfKind === 'bus' ? wholeTime(s.timeMs - 999) : formatTime(s.timeMs));
       n.time.classList.toggle('low', left != null && left < 10000);

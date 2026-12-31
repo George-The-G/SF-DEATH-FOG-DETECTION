@@ -13,6 +13,19 @@
    "decision": "Replaced by \"Weather haze and smooth motion\" on 2026-12-25. Stays as the fallback when a technique does not load.",
    "file": "docs/journal/fog/classic.md"
   },
+  "column-bright": {
+   "name": "Bright overcast",
+   "where": "Beta; the live page keeps column-glide",
+   "date": "2026-12-30",
+   "status": "keep",
+   "how": "The beta clouds, with the underside lit as bright next to the street as in real photos by day, and thicker and thinner parts showing from below. It also turns the brown afternoon overcast gray.",
+   "good": "The difference shows at a glance. On the street the sky is about 8 times as bright as the ground, 4 times before; most real photos have 5 to 10. From above the clouds look nearly the same.",
+   "bad": "Under very low cloud, as in rain, the sky is bright but still plain, with hardly any patches.",
+   "score": "Not timed. A few more sums for each step through the cloud, seen from below.",
+   "looks": "George saw before and after pictures beside real photos.",
+   "decision": "2026-12-30, by George after the pictures: put it on beta.",
+   "file": "docs/journal/fog/column-bright.md"
+  },
   "column-even": {
    "name": "Improved, fewer layers",
    "where": "Playground",

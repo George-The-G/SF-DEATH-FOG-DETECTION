@@ -31,7 +31,7 @@ SPOT_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 KEYS = {
     "track": ("online", "closed", "id", "name", "has_ocean"),
     "route": ("id", "name", "color", "start_label", "end_label", "ends_at", "waypoints"),  # ends_at: the checkpoint that is the bottom for most who ride it; the map offers the run from the top to there first
-    "checkpoint": ("id", "name", "at", "route"),
+    "checkpoint": ("id", "name", "at", "route", "found"),  # found: picked by stops.py, not by a person; the game sets no marker there
     "run": ("id", "name", "start", "end", "route"),
     "surface": ("kind", "from", "to"),  # where the road is bad pavement or dirt, from someone who knows it (surface.py)
 }  # all a level.toml may say, in the order it is written
@@ -162,7 +162,7 @@ def cut(poly: list, a: float, b: float, far: list[float] | None = None) -> list:
 
 def _label(text: str, fallback: str) -> str:
     """A name for the top or the bottom of a road; one that is only its coordinates is none."""
-    return fallback if not text or re.fullmatch(r"[-\d.,\s]+", text) else text
+    return fallback if not text or re.fullmatch(r"[-\d.,\s]+", text) else re.sub(r"^(Start|Finish|Bus stop): ", "", text)
 
 
 def ends_of(route: dict, total: float) -> dict[str, tuple[float, str]]:
@@ -216,7 +216,7 @@ def make_runs(spec: dict, route: dict, to_scene, prefix: str = "") -> tuple[list
             raise ValueError(f"{name or rid} is {off:.0f} m from the road. Put it on the road.")
         if min(at, total - at) < SAME_M:
             raise ValueError(f"{name or rid} is the {'top' if at < SAME_M else 'bottom'} of the road itself")
-        spots.append({"id": rid, "name": name or rid, "s": at})
+        spots.append({"id": rid, "name": name or rid, "s": at, **({"found": True} if r.get("found") is True else {})})
     spots.sort(key=lambda q: q["s"])
     road = next((r for r in spec.get("route") or [] if r["id"] == route["id"]), {})
     named = {}
@@ -249,7 +249,7 @@ def make_runs(spec: dict, route: dict, to_scene, prefix: str = "") -> tuple[list
             d = route_diagnostics(piece)
             runs.append({
                 "id": rid, "name": own.get("name") or f"{route['name']}: {title}", "of": route["id"],
-                "from": {"id": a["id"], "name": a["name"]}, "to": {"id": b["id"], "name": b["name"]},
+                "from": {k: v for k, v in a.items() if k != "s"}, "to": {k: v for k, v in b.items() if k != "s"},
                 **({"first": True} if a["id"] == TOP and b["id"] == road.get("ends_at") else {}),
                 "a": round(a["s"], 1), "b": round(b["s"], 1),
                 "length": d["length_m"], "drop": d["drop_m"], "drop_m": d["drop_m"], "climb_m": d["climb_m"], "pushed_m": d["pushed_m"],

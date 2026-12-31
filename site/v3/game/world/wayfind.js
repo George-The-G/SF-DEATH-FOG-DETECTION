@@ -5,13 +5,16 @@ const AGAINST = 1.3;                   // and a one-way street the wrong way as 
 const RIDE = 250, ACROSS = 1500;       // what a bus counts as (m): up its own hill, and to a hill in another part of town
 const KEEP = 6, SOON = 60;             // stay on the way while this near its kerb (m), looking this far along it: where streets lie almost on top of each other the nearest one flips
 const BACK = 25;                       // but look for a better way after rolling this far back along it (m)
+const WRONG = 12, SHUT = 30;            // at the wheel: a one-way street the wrong way, and a street closed to cars, count as so many times their length
+const NOCAR = 4;                       // graph.edgeFlags bit: no cars there
 const FLAT = 1.5;                      // rises smaller than this in one leg are not worth telling (m)
 
 const far = (dx, dz) => Math.sqrt(dx * dx + dz * dz);
 
 /** buses = [{ line, zone, stops: [{ x, z }], top: { x, z } }]: line can be boarded at any of stops, and gets off at top. Any stop leads to any top, a far one by changing buses.
+    car: at the wheel, where climbing costs nothing and one-way streets are kept to.
     Returns { aim(q), clear(), from(x, z), get goal() }. */
-export function createWayfinder({ world, buses = [] }) {
+export function createWayfinder({ world, buses = [], car = false }) {
   const g = world.graph, N = g.nNodes, cost = new Float64Array(N), via = new Int32Array(N), last = new Int16Array(N); // via = edge to take next, last = index in ends when that edge has the end of this leg on it, or -1
   /* the cost of an edge from distance a to distance b along it, either way round */
   function span(e, a, b) {
@@ -22,6 +25,7 @@ export function createWayfinder({ world, buses = [] }) {
       if (first) { y0 = y(p, Math.max(lo, g.ps[p])); first = false; }
       const y1 = y(p, Math.min(hi, g.ps[p + 1])), d = b >= a ? y1 - y0 : y0 - y1; if (d > 0) up += d; y0 = y1;
     }
+    if (car) return { len: hi - lo, up, cost: (hi - lo) * (b < a && g.edgeLanesB[e] === 0 ? WRONG : 1) * (g.edgeFlags[e] & NOCAR ? SHUT : 1) };
     return { len: hi - lo, up, cost: (hi - lo) * (b < a && g.edgeLanesB[e] === 0 ? AGAINST : 1) + up * CLIMB };
   }
   const nodeNear = (q) => { const r = world.nearestRoad(q.x, q.z, 200); return r ? (r.s < g.edgeLen[r.edge] / 2 ? g.edgeA[r.edge] : g.edgeB[r.edge]) : -1; };

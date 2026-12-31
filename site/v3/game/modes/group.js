@@ -7,6 +7,7 @@ import { TRICKS } from '../sim/tricks.js';
 import { createPack } from '../npc/pack.js';
 import { createHill, ms } from './hill.js';
 import { MODE, ranksOf } from '../sim/points.js';
+import { short } from '../core/units.js';
 
 export const meta = { id: 'group', name: 'Group run', blurb: 'Bomb the hill with a crew. Stay in the pocket, slide together, hold crossings for them.', kind: 'skater', needsRoute: true, order: 12, density: 1, camera: 'pack' };
 
@@ -52,7 +53,7 @@ export function create(ctx) {
     fill(st) {
       if (H.t < 0) return; if (H.block.gesture) { H.block.fill(st); return; }
       const gap = lead.s - SLOTS[0][0] - H.s;
-      st.goal = note > 0 ? `Pack drift +${notePts}` : near >= need ? `Pack ×${level()}` : gap > 0 ? `Crew ${Math.round(gap)} m ahead` : `Crew ${Math.round(-gap)} m behind`;
+      st.goal = note > 0 ? `Pack drift +${notePts}` : near >= need ? `Pack ×${level()}` : gap > 0 ? `Crew ${short(gap)} ahead` : `Crew ${short(-gap)} behind`;
     },
     finish() {
       const home = pack.riders.filter((r) => route.length - r.s < 60).length, bonus = home * HOME; H.p.score.add(bonus);

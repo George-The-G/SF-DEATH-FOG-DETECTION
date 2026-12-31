@@ -11,6 +11,7 @@ import { ICON_SKATER } from '../icons.js';
 import { shortName } from '../game/world/activities.js';
 import { createMe } from '../game/open/me.js';
 import { farWords } from '../game/open/crew.js';
+import { pinchOver } from './outward.js';
 
 const FAR = 25000, CLOSE = 1900, PICKED = 6000, NEAREST = 160; // camera distances (m): names of the runs from CLOSE to FAR, every place from NEAREST to CLOSE, and those of the picked run up to PICKED
 const FLY_OUT = 430, FLY_UP = 420;                              // where a flight to a place ends: this far back and above it (m), near enough to see it and too far to land
@@ -22,21 +23,23 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
     conditions(route) -> words. land(route, goal), dropIn(), play(modeId, route): the ways down. goal() -> the place being guided to, or ''.
     crew() -> the friends one is online with (game/open/crew.js) or null, visit(id): down to one of them.
     offer() -> the event one of them has offered, or null.
-    level = { name(q), word(q), words(q): what a place is called, on its pin and in its card; land(q): down to it; last(): where your skater is; here(): what lies in the middle of the map, in words; back(): down to your skater } or null in the city. */
+    level = { name(q), word(q), words(q): what a place is called, on its pin and in its card; land(q): down to it; last(): where your skater is; here(): what lies in the middle of the map, in words; back(): down to your skater; picked() -> { index, name, route }: the run picked at the top, or null } or null in the city. */
 export function createGuide({ host, world, levels, places, above, conditions, land, dropIn, play, modes, goal, crew = () => null, visit = () => {}, offer = () => null, level = null }) {
   const { THREE, camera, controls } = host, v = new THREE.Vector3();
   const bar = el('div', 'cl-bar', `<button type="button" class="cl-drop"><b>${ICON_SKATER}Start skating</b><small></small></button><button type="button" class="cl-all">${level ? 'Back' : 'All modes'}</button><button type="button" class="cl-x" aria-label="Hide skaters and traffic">×</button>`);
   const card = el('div', 'cl-card'), pins = el('div', 'cl-pins'), [drop, allBtn, off] = bar.children, sub = drop.lastElementChild;
   bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Street life'); document.body.append(pins, bar, card); card.hidden = true;
+  pins.addEventListener('wheel', (e) => { e.preventDefault(); host.controls?.domElement?.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false }); // a name under the mouse does not stop the zoom
+  const unhook = host.controls?.domElement ? pinchOver(pins, host.controls.domElement) : () => {};
   let acts = [], shown = true, me = null, sel = -2, timer = 0;
 
-  const picked = () => levels.find((L) => L.index === host.selected()) || null;
+  const picked = () => (level ? level.picked?.() : levels.find((L) => L.index === host.selected())) || null;
   const nearest = (x, z) => levels.reduce((b, L) => { const p = L.route.project(x, z); return p.d < b.d ? { d: p.d, L } : b; }, { d: Infinity, L: null });
   /* where your skater was left, as the open world saved it on this device */
   const lastSpot = () => { if (level) return level.last(); let s = null; try { s = localStorage; } catch { /* blocked */ } return createMe({ storage: s }).data.at; };
 
   // @sec: the bar
-  function refresh() { const L = picked(); sel = host.selected(); const t = level ? level.here() : L ? `Top of ${L.name}: ${conditions(L.route)}` : 'Middle of the map'; if (sub.textContent !== t) sub.textContent = t; measure(); }
+  function refresh() { const L = picked(); sel = host.selected(); const t = level ? (L ? L.name : level.here()) : L ? `Top of ${L.name}: ${conditions(L.route)}` : 'Middle of the map'; if (sub.textContent !== t) sub.textContent = t; measure(); }
   drop.onclick = () => { const L = picked(); if (L) land(L.route); else dropIn(); };
   off.onclick = () => document.getElementById('lifebtn').click();
   allBtn.onclick = () => {
@@ -56,19 +59,21 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   function message(t, stay = false) { clearTimeout(timer); acts = []; card.hidden = false; card.innerHTML = `<p class="cl-sub">${esc(t)}</p>`; if (!stay) timer = setTimeout(close, 4000); }
 
   const beside = (o, h = null, to) => { const route = spotRoute(world, o.x, o.z, h); if (route) land(route, to); else message('No street here.'); };
-  const WHAT = { hill: 'Hill run, race and group run start here.', ride: 'Ride the bus up, or take the wheel.', film: 'Drive the film car behind a skater coming down.', bumper: 'Push your way down the hill.' };
+  const WHAT = { up: 'Get in and drive back up.', hill: 'Hill run, race and group run start here.', ride: 'Ride the bus up, or take the wheel.', film: 'Drive the film car behind a skater coming down.', bumper: 'Push your way down the hill.' };
   /// The camera flies to a place and stays above it, coming from the side it is on now.
   function flyOver(a) {
     const t = new THREE.Vector3(a.x, host.heightAt(a.x, a.z), a.z), d = camera.position.clone().sub(controls.target).setY(0);
     host.flyTo((d.lengthSq() ? d.setLength(FLY_OUT) : d.set(0, 0, FLY_OUT)).setY(FLY_UP).add(t), t, 1800); host.invalidate(4);
   }
+  /* the run of the city that something belongs to, and the name of a place that is a checkpoint on one, or '' */
+  const runOf = (a) => a.route.of || a.level, stopOf = (q) => (!level && q[0].kind === 'hill' && q.every((a) => a.route.of) ? q[0].route.from.name : ''), carsAt = (q) => (q[0].kind === 'up' && q.find((a) => a.route.to)?.route.to.name) || '';
   function placeCard(q) {
     if (level) { open(esc(level.name(q)), esc(level.words(q)), [{ label: 'Take me there', go: () => level.land(q) }, { label: 'Fly there', go: () => flyOver(q[0]) }]); return; }
-    const a = q[0], runs = [...new Set(q.map((o) => o.level))].map((id) => levels.find((L) => L.id === id).name), at = lastSpot(), list = [{ label: 'Drop in here', go: () => beside(a) }];
-    const where = `${a.kind === 'ride' ? 'At the foot of' : 'On'} ${esc(runs.join(', ').replace(/, ([^,]*)$/, ' and $1'))}.`;
-    if (host.spotCards) { open(PLACE[a.kind][0], where, [{ label: 'Take me there', go: () => beside(a) }, { label: 'Fly there', go: () => flyOver(a) }]); return; }
+    const a = q[0], runs = [...new Set(q.map(runOf))].map((id) => levels.find((L) => L.id === id).name), at = lastSpot(), list = [{ label: 'Drop in here', go: () => beside(a) }];
+    const where = `${a.kind === 'ride' ? 'At the foot of' : carsAt(q) ? `${esc(carsAt(q))}, on` : 'On'} ${esc(runs.join(', ').replace(/, ([^,]*)$/, ' and $1'))}.`;
+    if (host.spotCards) { open(esc(stopOf(q)) || PLACE[a.kind][0], where, [{ label: 'Take me there', go: () => beside(a) }, { label: 'Fly there', go: () => flyOver(a) }]); return; }
     if (at) list.unshift({ label: 'Guide me there', go: () => beside(at, at.h, a.place) });
-    open(PLACE[a.kind][0], `${where} ${WHAT[a.kind]}`, list);
+    open(esc(stopOf(q)) || PLACE[a.kind][0], `${where} ${WHAT[a.kind]}`, list);
   }
   const where = (L, d) => (L && d < 120 ? `On ${esc(L.zone ? `${L.name}, ${L.zone}` : L.name)}.` : level ? 'On a side road.' : 'Out in the city.');
   /// The card for something that moves, tapped on the map.
@@ -92,7 +97,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   you.pin.onclick = () => { if (level) { level.back(); return; } const s = lastSpot(); if (s) beside(s, s.h); };
   const COLOR = { hill: '#ff8ad6', ride: '#5ef2ff', up: '#5ef2ff', film: '#c4adff', bumper: '#ff9d5c' };
   const named = (level ? [] : levels).map((L) => pin({ at: L.route.start, color: L.color, go: () => host.select(L.index) }, '', `<i style="background:${esc(L.color)}"></i>${esc(L.name)}`, L.name));
-  const spots = places.filter((q) => !(host.spotCards && (q[0].kind === 'film' || q[0].kind === 'bumper'))).map((q) => { const [name, word, order] = PLACE[q[0].kind], run = shortName(q[0].route.name); return pin({ at: q[0], q, order, color: COLOR[q[0].kind], go: () => placeCard(q) }, 'cl-place', level ? esc(level.word(q)) : word, level ? level.name(q) : q[0].kind === 'hill' ? `Top of ${run}` : `${name}, ${run}`); }).sort((a, b) => a.order - b.order);
+  const spots = places.filter((q) => !(host.spotCards && (q[0].kind === 'film' || q[0].kind === 'bumper'))).map((q) => { const [name, word, order] = PLACE[q[0].kind], run = shortName(q[0].route.name); return pin({ at: q[0], q, order, color: COLOR[q[0].kind], go: () => placeCard(q) }, 'cl-place', level ? esc(level.word(q)) : esc(stopOf(q)) || word, level ? level.name(q) : stopOf(q) ? `${stopOf(q)}, on ${shortName(levels.find((L) => L.id === q[0].route.of).name)}` : q[0].kind === 'up' && q[0].route.to && q[0].route.to.id !== 'bottom' ? `${name}, ${q[0].route.to.name}`: q[0].kind === 'hill' ? `Top of ${run}` : `${name}, ${run}`); }).sort((a, b) => a.order - b.order);
   const mates = new Map(), all = [you, ...named, ...spots], seen = []; let top = 76, low = 0;
   const listed = (o) => seen.filter((p) => p.lead === o);
   for (const o of all) { o.pin.style.setProperty('--c', o.color || '#fff'); if (o !== you) o.pin.onclick = () => { const q = listed(o); if (q.length > 1) open(`${q.length} ${o.order === undefined ? 'runs' : 'places'} close together`, '', q.map((p) => ({ label: p.title, go: p.go })), true); else o.go(); }; }
@@ -121,7 +126,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   function measure() { top = (parseFloat(getComputedStyle(document.body).getPropertyValue('--top-h')) || 64) + 12; low = bar.getBoundingClientRect().top || innerHeight - 190; low -= 8; }
   function update(dist) {
     if (host.selected() !== sel) { close(); refresh(); }
-    const w = innerWidth, h = innerHeight, to = goal(), L1 = picked(), here = (o) => dist > NEAREST && (level || dist < CLOSE || (dist < PICKED && !!L1 && o.q.some((a) => a.level === L1.id))), far = dist < FAR && dist > NEAREST; seen.length = 0;
+    const w = innerWidth, h = innerHeight, to = goal(), L1 = picked(), here = (o) => dist > NEAREST && (level || dist < CLOSE || (dist < PICKED && !!L1 && o.q.some((a) => runOf(a) === L1.id))), far = dist < FAR && dist > NEAREST; seen.length = 0;
     meet();
     const put = (o, up, on, keep = false) => {
       if (!on) return; v.set(o.at.x, host.heightAt(o.at.x, o.at.z) + up, o.at.z); if (keep) { edge(o, w, h); return; } v.project(camera); if (v.z >= 1 || Math.abs(v.x) >= 0.96) return;
@@ -139,8 +144,8 @@ export function createGuide({ host, world, levels, places, above, conditions, la
     /// About once a second while the map is up and nobody is on the way down.
     call, update, refresh, thing, message, close,
     /// Shown while the city is seen from above.
-    show(on) { shown = on; bar.hidden = pins.hidden = !on; document.body.classList.toggle('cl-live', on); close(); if (on) { me = lastSpot(); refresh(); } },
-    get shown() { return shown; },
-    dispose() { clearTimeout(timer); for (const e of [pins, bar, card]) e.remove(); document.body.classList.remove('cl-live'); },
+    show(on) { shown = on; bar.hidden = pins.hidden = !on; document.body.classList.toggle('cl-live', on); close(); if (on) { me = lastSpot(); if (level) allBtn.hidden = !me; refresh(); } },
+    get shown() { return shown; }, /** Has a skater of this device been on the street here? */ get been() { return !!lastSpot(); },
+    dispose() { unhook(); clearTimeout(timer); for (const e of [pins, bar, card]) e.remove(); document.body.classList.remove('cl-live'); },
   };
 }

@@ -1,8 +1,7 @@
-# Tuna Canyon Road (Malibu, CA) — legendary one-way Santa Monica Mountains downhill skate road to PCH & the Pacific Ocean.
-# Build: python tools/tracks/build_all.py tracks/tuna-canyon.toml
+# Auto-generated Overworld track spec
 [track]
+online = true
 id = "tuna-canyon"
-online = true # with friends (docs/game/NETWORK.md, Levels)
 name = "Tuna Canyon Road (Malibu)"
 has_ocean = true
 
@@ -28,3 +27,35 @@ waypoints = [
   "34.06060,-118.61032",
   "34.03950,-118.58940",
 ]
+
+[[checkpoint]]
+id = "pull-off-at-5-6-km"
+name = "Pull off at 5.6 km"
+at = "34.057083,-118.600985"
+route = "tuna-canyon-full"
+found = true
+
+[[checkpoint]]
+id = "pull-off-at-7-2-km"
+name = "Pull off at 7.2 km"
+at = "34.047694,-118.594200"
+route = "tuna-canyon-full"
+found = true
+
+[[checkpoint]]
+id = "pull-off-at-1-2-km"
+name = "Pull off at 1.2 km"
+at = "34.057075,-118.601002"
+found = true
+
+[[checkpoint]]
+id = "pull-off-at-2-8-km"
+name = "Pull off at 2.8 km"
+at = "34.047679,-118.594191"
+found = true
+
+[[checkpoint]]
+id = "pull-off-at-3-4-km"
+name = "Pull off at 3.4 km"
+at = "34.045818,-118.589508"
+found = true

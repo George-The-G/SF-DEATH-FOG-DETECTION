@@ -1,7 +1,7 @@
 # Auto-generated Overworld track spec
 [track]
+online = true
 id = "jamison-creek"
-online = true # with friends (docs/game/NETWORK.md, Levels)
 name = "Jamison Creek Road"
 has_ocean = false
 
@@ -13,3 +13,21 @@ waypoints = [
   "37.14245,-122.18651",
   "37.14902,-122.16369",
 ]
+
+[[checkpoint]]
+id = "pull-off-at-1-0-km"
+name = "Pull off at 1.0 km"
+at = "37.143962,-122.180071"
+found = true
+
+[[checkpoint]]
+id = "pull-off-at-2-2-km"
+name = "Pull off at 2.2 km"
+at = "37.148798,-122.174995"
+found = true
+
+[[checkpoint]]
+id = "pull-off-at-2-9-km"
+name = "Pull off at 2.9 km"
+at = "37.150737,-122.176476"
+found = true

@@ -3,6 +3,8 @@
    down to the street, where the game takes over the camera. It is one scene and one map all the way. */
 import { loadParts } from '../game/wire.js';
 import { createCitySession, WARM_TICKS } from '../game/net/city.js';
+import { watchRest } from './rest.js';
+const QUIET = 1500, LONG_QUIET = 12000; // ms nobody has touched anything before the street's shaders are made: for who looks like going down to skate, and for everybody else
 import { wetMinute } from '../game/core/clock.js';
 import { makeRoute } from '../game/core/routes.js';
 import { createActivities } from '../game/world/activities.js';
@@ -45,7 +47,7 @@ export async function createCityView(host, { show = true } = {}) {
 
   // @sec: weather from the app
   const readFog = createFogReader({ sheetFor: host.fogSheet, meta: host.meta() }), fogAt = (x, z) => (host.fogOn() ? readFog(x, z, host.frame()) : CLEAR);
-  const weather = createStreetAir({ host, fogAt });
+  const weather = createStreetAir({ host, fogAt, storm: !!host.cloth && new URLSearchParams(location.search).get('storm') === '1' });
 
   let on = show, life = null;
   const early = { x: 0, z: 0 };
@@ -59,7 +61,7 @@ export async function createCityView(host, { show = true } = {}) {
     get street() { return !!life && life.state === 'street'; },
     get world() { return world; },
     /// Once the page has drawn the picture: the blur of speed goes over it.
-    over() { if (life && life.state === 'street') life.app?.smear(); },
+    over() { if (life && life.state === 'street') life.app?.smear(); else if (life?.blur) { life.blur = false; life.app?.early(); } },
     get state() { return life ? life.state : 'above'; }, get app() { return life && life.app; },
     /// Camera height over the ground (m).
     get height() { return one.height; },
@@ -83,7 +85,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   const { THREE, scene, camera, controls, canvas, renderer } = host, quality = host.quality();
   const city = createCitySession({ F, data, world, minute: localMinute(host.startIso(), host.minutes()), density: 1, seed: host.seed ?? (Math.random() * 4294967296) >>> 0, crowd: CROWD[quality] || CROWD.med, crowds: !!host.crowds });
   const buses = await host.getJSON('data/bus_config.json').then((c) => c.districts || [], () => []);
-  const levels = makeLevels(host.runs(), data.routes, buses), all = createActivities({ world, routes: levels.map((L) => L.route), traffic: city.parts.traffic });
+  const levels = makeLevels(host.runs(), data.routes, buses), stops = data.routes.filter((r) => r.of && levels.some((L) => L.id === r.of)).map(makeRoute) /* between their checkpoints */, all = createActivities({ world, routes: [...levels.map((L) => L.route), ...stops], traffic: city.parts.traffic });
   const places = [...new Set(all.map((a) => a.place))].map((id) => all.filter((a) => a.place === id));
 
   let state = 'above', app = null;
@@ -96,7 +98,8 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   /* people and vehicles are drawn by one set of models, from above and on the street */
   const groundAt = (x, z, y) => world.surface(x, z, 0, 0, groundAt.o, y).y; groundAt.o = {};
-  const models = F.createEntities({ THREE, scene, groundAt, morePoses: !!host.morePoses }), entities = Object.assign(Object.create(models), { dispose() {} });
+  const models = F.createEntities({ THREE, scene, groundAt, morePoses: !!host.morePoses, fabric: !!host.cloth }), entities = Object.assign(Object.create(models), { dispose() {} });
+  models.setAir?.(weather.state); // the wind that is on the street right now moves the clothes
   const above = createAbove({ THREE, scene, entities, city, heightAt: host.heightAt, covered: one, pixelRatio: () => renderer.getPixelRatio() });
   const trips = createTrips({ THREE, camera, heightAt: host.heightAt });
 
@@ -128,7 +131,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   function ensureApp() {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
-      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { place: host.place || '', online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, rewind: host.rewind || false, fastCam: !!host.fastCam, pads: !!host.pads, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends, sim2: !!host.sim2 }, others,
+      F: { ...F, cloth: !!host.cloth, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { place: host.place || '', online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, spots: host.spots, rewind: host.rewind || false, fastCam: !!host.fastCam, pads: !!host.pads, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends, sim2: !!host.sim2 }, others,
       sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, graphics: host.graphics, sharp: (k) => { life.sharp = k; host.invalidate(4); },
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
@@ -190,7 +193,13 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   // @sec: detail
   const look = new THREE.Vector3();
   const refine = (f, onStreet = false) => one.update(f, wetMinute(world, running().session, running().tick), weather.update(f.x, f.z), onStreet);
-  above.setVisible(on()); guide.show(on()); host.invalidate(); setTimeout(() => ensureApp().catch((e) => console.warn(e)), 400); // the street is ready before you ask for it
+  above.setVisible(on()); guide.show(on()); host.invalidate(); setTimeout(() => ensureApp().then(getReady).catch((e) => console.warn(e)), 400); // the street is ready before you ask for it
+  /* The first time a phone comes down here it has some forty shaders to make, and the picture stood still for two seconds and more. They are made while the map is up and nobody touches anything, one at a time: each holds the picture up for a moment. Who only looks at the weather should not get those moments, so it begins soon only for who has skated here before, opens the list of runs or comes near the street. Whoever goes down earlier gets the rest as before */
+  async function getReady() {
+    const A = renderer.gpu?.ahead?.(scene), nap = (ms) => new Promise((r) => setTimeout(r, ms)); if (!A) return;
+    let keen = guide.been; const rest = watchRest(window, (o) => { keen ||= !!o?.closest?.('#rbtn, #rpop'); });
+    try { while (state === 'above' && A.found !== 0) { keen ||= camera.position.distanceTo(controls.target) < NEAR_BY; if (host.flying()) rest.touch(); if (!on() || document.hidden || !rest.for(keen ? QUIET : LONG_QUIET)) { await nap(250); continue; } A.step(); for (let n = 0; n < 40 && (A.found < 0 || A.left); n++) { host.invalidate(1); await nap(25); } } if (state === 'above') { life.blur = true; host.invalidate(1); } } finally { A.end(); rest.dispose(); }
+  }
   const life = {
     city, above, levels, guide, join, back, leave, dropIn, sharp: 0 /* pixels for one of the page while a clip is made into a video */,
     /// Where the player is, for city/trail.js: also while still on the way down. null on the map.

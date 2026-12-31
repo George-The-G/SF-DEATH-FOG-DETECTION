@@ -17,7 +17,7 @@ export const shortName = (name) => (String(name).startsWith('Potrero Hill') ? 'P
 /** routes = loadWorld().routes or the results of makeRoute. traffic may be left out: then there are no bus stops.
     level: a generated level (tracks/): no bus lines, and the two cars are offered at the top with everything else, as a mountain road has no kerb to park them at.
     Returns [{ id, modeId, name, kind, x, y, z, h, reach, near, route, level, place, line }].
-      kind: 'hill' | 'bus' | 'film' | 'bumper' | 'ride' | 'up'. up = the car at the bottom of a level that you drive back to the top. ride = take the bus up as a passenger, with line = index in traffic.lines and modeId ''.
+      kind: 'hill' | 'bus' | 'film' | 'bumper' | 'ride' | 'up'. up = the car at the end of a run or at a checkpoint that you drive back up. ride = take the bus up as a passenger, with line = index in traffic.lines and modeId ''.
       place: activities with the same place stand on the same spot, so draw one marker for them. near: more spots that count as being there.
       level: the run's id. route: ready for the game's start(). */
 export function createActivities({ world, routes, traffic = null, level = false }) {
@@ -29,6 +29,7 @@ export function createActivities({ world, routes, traffic = null, level = false 
     let top = tops.find((q) => d2(q, r.start) < HERE * HERE); if (!top) tops.push(top = { ...r.start, place: `top:${r.id}` });
     for (const [modeId, name] of HILL) add({ id: `${modeId}:${r.id}`, modeId, name, kind: 'hill', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 });
     if (level) add({ id: `film_friend:${r.id}`, modeId: 'film_friend', name: 'Film a friend', kind: 'film', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 });
+    if (!level && r.of) continue; // the two cars wait at the top of a whole road
     for (const [modeId, name, at] of [['film', 'Film car', FILM_AT], ['car', 'Bumper car', BUMPER_AT]]) {
       if (modeId === 'car' && traffic?.closed) continue; // nothing to hit on a road closed to traffic
       if (level) { add({ id: `${modeId}:${r.id}`, modeId, name, kind: modeId === 'film' ? 'film' : 'bumper', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 }); continue; }
@@ -39,7 +40,7 @@ export function createActivities({ world, routes, traffic = null, level = false 
       cars.push(c); add(c);
     }
   }
-  for (const q of world.endZones || []) for (const r of runs) if (q.runs.includes(r.id)) add({ id: `drive_up:${r.id}`, modeId: 'drive_up', name: 'Drive back up', kind: 'up', x: q.x, z: q.z, h: q.h, reach: CAR_REACH, near: q.cars, route: r, level: r.id, place: `up:${q.route}`, line: -1 }); // a level's parked cars (endzone.js)
+  for (const q of world.endZones || []) for (const r of runs) if (q.runs.includes(r.id)) add({ id: `drive_up:${r.id}`, modeId: 'drive_up', name: 'Drive back up', kind: 'up', x: q.x, z: q.z, h: q.h, reach: CAR_REACH, near: q.cars, route: r, level: r.id, place: `up:${q.route}`, line: -1 }); // the parked cars (endzone.js)
   lines.forEach((l, i) => {
     const r = runs.find((q) => q.id === l.id), low = l.stops.find((q) => q.end === 'low'); if (!r || !low) return;
     // runs that end at the same corner share one bus place, so the bottom is where you choose the next hill
@@ -58,3 +59,13 @@ export function activitiesAt(list, x, z) {
   for (const a of list) { let q = Math.sqrt((a.x - x) * (a.x - x) + (a.z - z) * (a.z - z)); for (const n of a.near) q = Math.min(q, Math.sqrt((n.x - x) * (n.x - x) + (n.z - z) * (n.z - z))); if (q <= a.reach && q / a.reach < bd) { bd = q / a.reach; best = a.place; } }
   return best ? list.filter((a) => a.place === best) : [];
 }
+
+/** Checkpoints where the parked cars stand: the place one rides on from and the place one drives up from are one, and the cars are what one sees of it. -> Map from either `place` to { hill, up }, the activities of both. */
+export function pairs(list) {
+  const out = new Map(), of = (kind) => [...new Set(list.filter((a) => a.kind === kind).map((a) => a.place))].map((id) => list.filter((a) => a.place === id));
+  const hills = of('hill').map((q) => list.filter((a) => a.place === q[0].place)); // with what else is offered there
+  for (const up of of('up')) { const e = up[0].route.end, hill = hills.find((q) => (q[0].x - e.x) * (q[0].x - e.x) + (q[0].z - e.z) * (q[0].z - e.z) < HERE * HERE); if (hill) { const both = { hill, up }; out.set(hill[0].place, both); out.set(up[0].place, both); } }
+  return out;
+}
+/** Does a place go without a ring and a column? The cars of a checkpoint that nobody chose by hand (`found`, tools/tracks/stops.py), and all of San Francisco's: there the bus stop is the mark at the bottom. */
+export const quiet = (q, level) => (q[0].kind === 'up' ? !level || q.every((a) => a.route.to?.found) : q[0].kind === 'hill' && q.every((a) => a.route.from?.found));

@@ -1,5 +1,6 @@
 /* Draws the way down a run (open/lead.js): one line lying on the street ahead of the rider, which breaks into arrow heads before a corner, and arrow heads
    standing across the street that would be the wrong one. In the run's own colour, like its line on the map. Render only. */
+import { sample } from './sample.js';
 import { drawY, VIEW_EX, ENTITY_SCALE } from './scale.js';
 
 const NEAR = 3, SECS = 6, LEAST = 70, MOST = 170;    // the line starts this far ahead of the rider (m) and reaches this many seconds on, within these limits (m)
@@ -47,7 +48,7 @@ export function createLeadView({ THREE, scene, camera, pixels = () => 800 }) {
   const head = (k) => { const g = new THREE.BufferGeometry(), t = 0.5 + k, a = 0.62, h = 0.95 + k; g.setAttribute('position', new THREE.Float32BufferAttribute([a + k, 0, 0, a - t, 0, 0, -a - k, h, 0, -a + t - k, h, 0, -a - k, -h, 0, -a + t - k, -h, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3, 0, 4, 1, 0, 5, 4]); return g; };
   const glow = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }), dark = new THREE.MeshBasicMaterial({ color: 0x080f1c, transparent: true, toneMapped: false, fog: false, side: THREE.DoubleSide });
   const heads = [[head(0.14), dark, 12], [head(0), glow, 13]].map(([g, m, order]) => { const q = new THREE.InstancedMesh(g, m, HEADS); q.frustumCulled = false; q.renderOrder = order; return q; });
-  const group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(); group.name = 'lead'; group.visible = false; group.add(line, ...heads); scene.add(group);
+  const group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(); group.name = 'lead'; group.visible = false; group.add(line, ...heads, sample(THREE, mat, { position: 3, aOff: 2, aInfo: 2 }, { index: true })); scene.add(group);
   let drawn = null, show = 0;
 
   function build(way) { line.geometry.dispose(); line.geometry = ribbon(THREE, way); drawn = way; }
