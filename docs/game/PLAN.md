@@ -2,7 +2,7 @@
 
 Purpose: where the game stands, what is being built and what comes next.
 Status: current
-Last verified: 2026-12-28, at cbb0f45
+Last verified: 2026-12-31, at 02fad8a5
 
 What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRACTS.md). Testing: [PLAYTEST.md](PLAYTEST.md). Multiplayer: [NETWORK.md](NETWORK.md).
 
@@ -72,19 +72,27 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Overworld with four generated roads, end zone, hilltop options and events | live (PR 273) | George on beta |
 | Online with friends: names, outfits, crews, shared events | live (PR 273) | George with one other person on beta; not two people on live |
 | Tool to build new roads in batches | on George's PC (PR 270) | tests |
-| Realistic skater: simulated board and body, with pushes, flips, walking and falls | beta (PRs 277, 280, 295) | tests; George on beta |
-| Swipes that move his body, held checks, calmer wobble | beta (PRs 287, 288, 291, 294) | tests; George on the second |
-| Arms in tricks; top push speed, 20 mph by default | beta (PRs 299, 300) | tests; not judged by George |
-| Seven generated levels from one generator, on measured asphalt | beta (PRs 289, 293) | tests; George on HWY 35 |
-| Ground, color, walls, brush and poles beside generated roads | beta (PR 306) | pictures; George on Tuna Canyon |
-| Round buildings on generated levels | beta (PR 296) | tests, pictures |
-| Several drop-ins and ends per road; the level tool; the map glides to a road | beta (PR 298) | tests; George: the tool looks a lot better |
-| Get out of vehicles, short menus, one message, one scores page | beta (PR 303) | tests, pictures; not judged by George |
+| Realistic skater: simulated board and body, with pushes, flips, walking and falls | live (PR 480) | tests; George on beta |
+| Swipes that move his body, held checks, calmer wobble | live (PR 480) | tests; George on the second |
+| Arms in tricks; top push speed, 20 mph by default | live (PR 480) | tests; not judged by George |
+| Seven generated levels from one generator, on measured asphalt | live (PR 480) | tests; George on HWY 35 |
+| Ground, color, walls, brush and poles beside generated roads | live (PR 480) | pictures; George on Tuna Canyon |
+| Round buildings on generated levels | live (PR 480) | tests, pictures |
+| Several drop-ins and ends per road; the level tool; the map glides to a road | live (PR 480) | tests; George: the tool looks a lot better |
+| Get out of vehicles, short menus, one message, one scores page | live (PR 480) | tests, pictures; not judged by George |
+| One connected body, a real board page, rewind, a camera to try | live (PR 480) | tests; not judged by George on live |
+| San Francisco's sidewalks, signs, rails and wires; online on every level and the new city | live (PR 480) | tests; not two people on live |
+| Own boards: trucks, bushings, deck, weights, rough road and wheel shape change the ride; WebGPU by default | live (PR 480) | tests; frame rate on a phone |
+| Clothes that flap and a clothes editor; storm on levels; night sky; brighter overcast | live (PR 521) | tests; not judged by George on live |
+| One trip from the Overworld to the street; one route system with parked-car checkpoints | live (PR 521) | tests, desktop browser |
+| Gear decides speed wobble, deck flex, level shoulders, near-miss hand, road tilt | live (PR 521) | tests |
+| Save spot, imperial or metric units, steadier loading | live (PR 521) | tests; frame rate on a phone |
+| Split screen for four players | beta (PR 455) | George's PC with made-up controllers |
 | Bare view: one look for the app and the game | landed | screenshots at four sizes; not read outdoors |
 
-Everything above marked live is on the [live site](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/), version 3d03727011 since 2026-12-27 about 06:10 UTC (PR 273). New work goes first to [beta](https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/), a site of its own.
+Everything above marked live is on the [live site](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/), version 0d5c1419a1 since 2026-12-31 about 07:15 UTC (PR 521). New work goes first to [beta](https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/), a site of its own.
 
-Checked for the release of 27 December: of 899 tests (game and viewer), 854 pass, none fail and 45 are skipped in a cloud container.
+Known costs of that release: a road's first loading takes longer (Tuna Canyon on an iPhone: 12 s, was 9), and the wide Bay cloud view above 30 km is gone from the San Francisco map.
 
 ### What became of the road problems
 
@@ -98,18 +106,18 @@ Checked for the release of 27 December: of 899 tests (game and viewer), 854 pass
 
 ## 2. Work now
 
-- **The realistic skater's body:** one body for physics and drawing, trained again, "Move the body" the only way to swipe. On beta since 2026-12-29. A pre-carve that loosens the board follows.
-- **Computer rider:** George agreed that the latest ride's pre-carve looks right. Next, the new body is tested on a second rider's three roads, then a rider fast enough to ride live.
-- **Generated roads that match real places:** painted lane lines, power lines and build rules for objects, curbs and marker posts on Tuna Canyon (to be switched on for George to judge), and plants that neither float nor pop in.
-- **Feeling of speed:** a faster follow camera with sliders.
+- **Friends ask for new roads:** they mark a road on a map and send it to George, who builds the batch (PR 520).
+- **Wheels on your own board:** new skin and warmth change the grip (PR 518). Wear, with flat spots, coring and wheel swaps, follows.
 
-**Parked by George:** falls from slides, two sticks and building fronts.
+**Waiting for the next release:** the Overworld loading ahead (PR 525) and crowd skaters standing on the slope (PR 517).
+
+**Parked by George:** falls from slides, two sticks, building fronts and fog that runs over hill crests.
 
 ## 3. Next
 
-1. **One release to the normal page** of what George likes on beta, only on his yes. It also carries fixes waiting for live: the thumb after linked slides, missing asphalt far along long streets, and the skater looking up the road when sliding switch.
-2. **Motion capture** from skating video, once the new body is on beta.
-3. **Later:** online play in the new city, activities beyond the six runs, filming and riding with real players, a traffic setting in the city, and room for more than 20 online.
+1. **Fix what George and his friends find** on the live page.
+2. **Motion capture** from skating video, once there are clips that may be used.
+3. **Later:** activities beyond the six runs, filming and riding with real players, a traffic setting in the city, and room for more than 20 online.
 
 ## 4. How work runs
 
@@ -123,11 +131,11 @@ Checked for the release of 27 December: of 899 tests (game and viewer), 854 pass
 
 | What | For |
 |---|---|
-| The follow camera slider values he likes, from the test page | The camera's defaults |
+| The follow camera slider values he likes | The camera's defaults |
 | A skating clip of 20 to 30 seconds that he filmed or may use | Trying motion capture |
 | Ride videos of Metcalf, Montevina and lower Tuna Canyon that he filmed or may use | Roads with few or no street photos |
 | Allow `imagery.nationalmap.gov` in the cloud network settings | Sharper aerial photos for road colors |
-| How the city feels with real street widths and real speeds, on his phone | Tuning |
+| How the live page feels on his phone, with the clothes, the flight to the street and the new graphics | Tuning |
 | Two people riding together on the live page | It has only been tried on beta |
 | Approval of each release that changes the normal page | Merging into `v3-dev` publishes live |
 
