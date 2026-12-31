@@ -3,6 +3,7 @@
      mostLean(build, lb, { lean, v, front }) -> the most of that lean (rad) at which it still holds
    It is not a second formula: the ride's own board (board_sim.js) is put on level ground, its deck is held at the lean, and what comes of it is read off. So it can't tell anything else than the ride does with the same lean and load.
    What the weight does there: it loads the trucks unevenly, so their wheels slip unevenly, and each foot twists the deck where it presses, so the truck under more weight leans a little further.
+   The wheels stay cold and their skin, if new, whole.
    What he does himself while riding (moving his weight, letting go when it gets too much) is not in it: here the lean and the weight stay as they are set. */
 import { createBoardSim } from './board_sim.js';
 import { specOf, feetOf, STOCK_LB } from './workshop.js';
@@ -17,6 +18,9 @@ export function loadOf(build, hw, front = 0.5) {
   const { half, mid } = feetOf(build); return (mid + (2 * front - 1) * half + hw.lr) / hw.wheelbaseAxle; // m along the deck, from the middle between the closest bolts, where the ride counts from
 }
 
+/** The turn is told for cold wheels: held for seconds, a hard one warms them and would never come to rest. */
+function cold({ s, used }) { used.fill(0, 0, 8); s.tFL = s.tFR = s.tRL = s.tRR = s.cFL = s.cFR = s.cRL = s.cRR = 0; }
+
 /** lean: rad of the deck, to the right. v: m/s; slower than walking is as good as standing. front: the share of his weight on the front foot. */
 function rolled(build, lb = STOCK_LB, { lean, v = 0, front = 0.5 }) {
   const sim = createBoardSim(FLAT, specOf(build, lb)), { hw, s } = sim, m = lb * LB, load = loadOf(build, hw, front), V = Math.max(ROLLS.still, v), seen = [];
@@ -24,7 +28,7 @@ function rolled(build, lb = STOCK_LB, { lean, v = 0, front = 0.5 }) {
   sim.place(0, 0, 0, V); let push = 0, holds = true;
   for (let k = 0, n = ROLLS.secs * 60; k < n; k++) {
     const ease = Math.min(1, k / 60), off = lean * ease - s.tilt, now = Math.sqrt(s.vx * s.vx + s.vz * s.vz); push += off * HOLD.stiff * HOLD.learn; const T = push + off * HOLD.stiff;
-    w.footRollTorqueF = T * load; w.footRollTorqueR = T * (1 - load); w.pushAx = (V - now) * 20; sim.step(w);
+    w.footRollTorqueF = T * load; w.footRollTorqueR = T * (1 - load); w.pushAx = (V - now) * 20; sim.step(w); cold(sim);
     if (Math.abs(s.slide) > ROLLS.slid && V > 1.5) { holds = false; break; } if (k >= n - ROLLS.look) seen.push(s.r / Math.max(0.1, now));
   }
   const bend = seen.reduce((a, q) => a + q, 0) / Math.max(1, seen.length), uF = (s.uFL + s.uFR) / 2, uR = (s.uRL + s.uRR) / 2; const most = Math.max(uF, uR); if (most > 1) holds = false; // past what its wheels can hold: it drifts

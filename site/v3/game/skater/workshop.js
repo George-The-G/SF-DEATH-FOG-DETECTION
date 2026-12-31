@@ -53,7 +53,7 @@ export const BUSHING = [
 export const WHEELS = [
   num('dia', 'Diameter', 58, 85, 0.5, 'mm', 'How tall the wheel is'), num('patch', 'Contact patch', 28, 75, 1, 'mm', 'How wide the part is that touches the road'), num('duro', 'Hardness', 72, 92, 1, 'A', 'Of the urethane. A higher number is harder'),
   late(1, num('width', 'Width', 30, 75, 1, 'mm', 'The whole wheel, lip to lip')), pick('lip', 'Lips', [['square', 'Square'], ['thin_square', 'Thin square'], ['beveled', 'Beveled'], ['round', 'Round']], 'The edge of the running surface, from sharp to rounded off'), late(1, num('lipR', 'Edge radius', 0, 12, 0.5, 'mm', 'How round the edge is: 0 is sharp')), num('core', 'Set', -100, 100, 5, 'set', 'Where the core sits. Offset is nearer the inner lip, inset nearer the outer one'), num('reb', 'Rebound', 40, 95, 1, '%', 'How much of a squeeze the urethane gives back'),
-  late(1, num('coreDia', 'Core size', 28, 50, 1, 'mm', 'Across the core, where the urethane begins')), late(1, num('coreW', 'Core width', 18, 45, 1, 'mm', 'How much of the wheel\'s width stands on the core')), soon(pick('skin', 'Surface', [['stone', 'Stone ground'], ['mold', 'Mold release']], 'Cut to size, or with the skin of the mold still on')),
+  late(1, num('coreDia', 'Core size', 28, 50, 1, 'mm', 'Across the core, where the urethane begins')), late(1, num('coreW', 'Core width', 18, 45, 1, 'mm', 'How much of the wheel\'s width stands on the core')), late(5, pick('skin', 'Surface', [['stone', 'Stone ground'], ['mold', 'Mold release']], 'Cut to size, or with the shiny skin of the mold still on. Every run starts with fresh wheels')),
 ];
 /** Weights bolted under the deck, up to MOST_WEIGHTS: build.weights = [{ lb, behind, below }], as tools/gear-lab/mass.mjs reads them. Packed as MOST_WEIGHTS places, each empty one 0, 0, 0. */
 export const WEIGHT = [late(3, num('lb', 'How heavy', 0.25, 6, 0.25, ' lb', 'This one weight alone')), late(3, num('behind', 'Behind the front truck', -10, 40, 0.25, 'in', 'From the front truck\'s closest bolts back to the middle of the weight. Below 0 it sits ahead of them')), late(3, num('below', 'Below the deck', 1, 70, 1, 'mm', 'From the underside of the deck to the middle of the weight. The dashed line is the one the deck leans about: riders like to hang the weight under it'))], MOST_WEIGHTS = 4;
@@ -189,7 +189,7 @@ export function specOf(b, lb = STOCK_LB) {
     id: 'own', name: b.name || 'My board', riderMass: lb * LB, gripMass: STOCK_LB * LB,
     deck: { length: b.length * IN, widthFront: wide, widthMid: wide, widthRear: wide, wheelbaseInner: b.wb * IN, mountBias: 0, dropHeight: -(ride.high[0] + ride.high[1]) / 2, ride, mass: 0.00581 * b.length * b.width, torsionStiff: twistOf(b), concaveDepth: b.concave * MM, kickTail: b.shape === 'none' ? 0 : 0.13 },
     front: truck(b.front), rear: truck(b.rear),
-    wheels: { name: '', diameter: d, contactPatch: w.patch * MM, duroA: w.duro, coreOffsetPct: w.core, lipProfile: w.lip, rebound: w.reb / 100, massEach: 0.045 + 575 * 0.785 * d * d * w.patch * MM * heavy, ...shape, urethane: null },
+    wheels: { name: '', diameter: d, contactPatch: w.patch * MM, duroA: w.duro, coreOffsetPct: w.core, lipProfile: w.lip, rebound: w.reb / 100, massEach: 0.045 + 575 * 0.785 * d * d * w.patch * MM * heavy, ...shape, urethane: null, used: true, skin: w.skin === 'mold' },
     bearings: { crrBase: 0.0011, spacerAlignment: 1.0 }, feet,
   };
 }

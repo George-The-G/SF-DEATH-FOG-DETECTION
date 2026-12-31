@@ -5,7 +5,7 @@
      - 4-wheel 3D ground contact (FL, FR, RL, RR sampled at exact world contact positions -> real 3D plane + uneven-pavement load warp)
      - Dynamic urethane tire model per wheel:
          * 1st-order carcass relaxation length (L_relax ~ 0.055 m) — eliminates unphysical instant force spikes
-         * Per-wheel thin hot skin over a slow core, starting at the day's air temperature
+         * Per-wheel thin hot skin over a slow core, starting at the day's air temperature; a workshop board's wheels warm in three layers (warm_wheels.js)
          * Load spread over three strips of each wheel (inner edge, middle, outer edge), which only push, never pull
          * Breakaway-to-hookup stick-slip hysteresis memory (sheared urethane boundary layer)
          * Load sensitivity (N / N_ref)^(-loadExp) + speed-dependent viscoelastic softening
@@ -16,6 +16,7 @@ import { PI, sin, cos, atan, atan2, exp, clamp, wrap } from '../core/dmath.js';
 import { wallOn } from './groove.js';
 import { persistence } from '../sim/body.js';
 import { gritUnder } from './grit.js';
+import { useWheel, skinGrip, freshUsed } from './warm_wheels.js';
 import { mountBoard, bushingTorque, bushingSlope, bushingDamp, truckSteer, PRESETS } from './hardware.js';
 
 // @sec: constants & deterministic scalar state
@@ -118,9 +119,9 @@ export function spreadLoad(wheel, track, N, M, refLoad, out) {
 }
 
 /** Dynamic urethane lateral friction coefficient mu(alphaEff, speed, normalN, refLoad, tempRiseC, slipMem) for one wheel.
-    `tempRiseC` is counted from GRIP_AIR_C; `spreadMult` is the load factor from spreadLoad, 0 to take the wheel as one piece.
+    `tempRiseC` is counted from GRIP_AIR_C; `spreadMult` is the load factor from spreadLoad, 0 to take the wheel as one piece. `fade`: what warmth costs an own board's wheel (warm_wheels.js).
     Includes load sensitivity, viscoelastic speed softening, mid-run thermal softening, and breakaway/hookup hysteresis. */
-export function urethaneMu(wheel, alpha, speed, normalN, refLoad, tempRiseC = 0, slipMem = 0, spreadMult = 0) {
+export function urethaneMu(wheel, alpha, speed, normalN, refLoad, tempRiseC = 0, slipMem = 0, spreadMult = 0, fade = null) {
   const aAbs = Math.abs(alpha);
   if (aAbs < 1e-6 || normalN <= 0.5) return 0;
 
@@ -130,8 +131,8 @@ export function urethaneMu(wheel, alpha, speed, normalN, refLoad, tempRiseC = 0,
 
   // Mid-run urethane thermal softening (warm wheels slide noticeably smoother/easier than cold corner-1 wheels!)
   const tempFrac = clamp(tempRiseC / 40.0, -0.75, 2.5);
-  const thermPeak = 1 - (wheel.thermalSoft ?? 0.16) * 0.45 * tempFrac;
-  const thermSlide = 1 - (wheel.thermalSoft ?? 0.16) * tempFrac;
+  const thermPeak = fade ? 1 - fade.limit * 40 * tempFrac : 1 - (wheel.thermalSoft ?? 0.16) * 0.45 * tempFrac;
+  const thermSlide = fade ? 1 - fade.slide * 40 * tempFrac : 1 - (wheel.thermalSoft ?? 0.16) * tempFrac;
 
   // Breakaway-to-hookup stick-slip hysteresis: active sheared boundary layer lowers static re-grip peak until slip subsides
   const hystMult = 1 - (wheel.hystDrop ?? 0.14) * clamp(slipMem, 0, 1);
@@ -194,7 +195,7 @@ export const CALM = { from: 6, full: 18, ankles: 1000, own: 600, ownFull: 11, sl
 export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
   let hw = mountBoard(spec0);
   const s = fresh(), KEYS = Object.keys(s);
-  const persist = persistence(s, KEYS), wall = [0, 0]; let held = 0;
+  const persist = persistence(s, KEYS), wall = [0, 0], used = freshUsed(); let held = 0;
 
   function setHardware(newSpec) {
     hw = mountBoard(newSpec);
@@ -202,7 +203,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
   }
 
   function place(x, z, h, speed = 0) {
-    Object.assign(s, fresh());
+    Object.assign(s, fresh()); used.fill(0);
     s.x = x; s.z = z; s.h = wrap(h); s.psi = wrap(h);
     s.vx = cos(s.h) * speed; s.vz = sin(s.h) * speed; s.speed = speed;
     s.y = course.y(x, z);
@@ -253,6 +254,8 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     const casterArmR = hw.rear.leverArm + (own ? own.armR : 0);
     const relaxLen = hw.wheel.relaxLen ?? 0.055;
     const airC = clamp(wrench.airC ?? GRIP_AIR_C, -20, 50);
+    const wear = hw.wheel.layers ?? null; // a workshop board's wheels (warm_wheels.js)
+    if (wear) used[8] = (used[8] + s.speed * cos(s.slide) / 60 / hw.wheel.radius) % (2 * PI);
     const patchLen = 0.022, around = PI * hw.wheel.diameter; // m, contact length and tread length
 
     let lastLatA = 0, lastLonA = 0;
@@ -374,10 +377,12 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
           mHyst[idx] = Math.max(0, mHyst[idx] * exp(-9 * H));
         }
 
-        const muLat = urethaneMu(hw.wheel, alphaEff, vWheel, Nw, hw.refWheelLoad, tWheel[idx] + airC - GRIP_AIR_C, mHyst[idx], spreadMult) * wetMult;
+        const muLat = urethaneMu(hw.wheel, alphaEff, vWheel, Nw, hw.refWheelLoad, tWheel[idx] + airC - GRIP_AIR_C, mHyst[idx], spreadMult, wear) * wetMult * (wear && hw.wheel.skin ? skinGrip(used, idx, aAbs / peakA) : 1);
         const fLat = -muLat * Nw;
         const fRoll = vWheel > 0.02 ? -crr * Nw * clamp(vRoll / 0.3, -1, 1) : 0;
 
+        if (wear) useWheel(wear, used, tWheel, tCore, idx, { power: Math.abs(fLat * vLat), util: aAbs / peakA, roll: vRoll, v: vWheel, n: Nw, h: H, fine, skin: hw.wheel.skin });
+        else {
         // Sliding heats a thin skin. A rolling wheel spreads that around its tread; one held square to its path burns a single spot.
         const pSlide = aAbs > peakA * 0.65 ? Math.abs(fLat * vLat) : 0;
         const heated = hw.wheel.patch * (patchLen + Math.min(around - patchLen, Math.abs(vRoll) * 0.25));
@@ -385,6 +390,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
         const cool = (0.08 + 0.032 * vWheel) * tWheel[idx];
         tWheel[idx] = clamp(tWheel[idx] + (SKIN_SHARE * pSlide / (heated * SKIN_J) - soak - cool) * H, 0, 130);
         tCore[idx] = clamp(tCore[idx] + (0.1 * soak - 0.004 * tCore[idx]) * H, 0, 80);
+        }
 
         let fx = fRoll * cw - fLat * sw;
         let fy = fRoll * sw + fLat * cw;
@@ -545,6 +551,8 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     get hw() { return hw; },
     /** How hard the walls of rail grooves pushed the wheels to the right of the nose in the last tick, of what they carry. */
     get held() { return held; },
+    /** What the ride has done to an own board's wheels (warm_wheels.js). player2.js saves it. */
+    used,
     setHardware,
     place,
     step,
