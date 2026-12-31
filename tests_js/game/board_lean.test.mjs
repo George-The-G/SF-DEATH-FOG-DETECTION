@@ -72,3 +72,38 @@ test('on a road that tilts to the side the wheels and the shadows lie on it, bot
     }
   } finally { setViewEx(was); }
 });
+
+test('a crowd skater, whose row says nothing of the road, stands on it as it is', { skip }, () => {
+  const was = VIEW_EX, m = new THREE.Matrix4(), size = new THREE.Vector3();
+  try {
+    for (const ex of [1, 1.5]) for (const h of [0, 1, 2.5, -2]) for (const slide of [0, 1.1]) {
+      setViewEx(ex); const gx = -0.12, gz = 0.09, w = tilted(gx, gz), say = `heading ${h}, slide ${slide}, drawn x${ex}`, n = new THREE.Vector3(-gx * ex, 1, -gz * ex).normalize(); let asked = 0;
+      const at = (x, z, y) => { asked++; return w.surface(x, z, 0, 0, at.o, y).y; }; at.o = {}; const ents = createEntities({ THREE, scene: new THREE.Scene(), groundAt: at });
+      ents.begin(); ents.skater({ id: 8200, npc: 1, x: 3, y: 3 * gx, z: 0, h, yaw: h + slide, slide, rawSlide: true, speed: 6, vx: 6, vz: 0, air: 0, lean: 0, pitch: 0, state: 0, kick: 0, tuck: 0 }); ents.end(1 / 60); let wheels = 0; assert.ok(asked <= 1 || slide, `the ground is asked once a skater, not ${asked} times`);
+      for (const q of ents.group.children) if (q.isInstancedMesh && !q.material.transparent) for (let i = 0; i < q.count; i++) {
+        q.getMatrixAt(i, m); q.geometry.computeBoundingBox(); q.geometry.boundingBox.getSize(size); const e = m.elements, l = [0, 4, 8].map((c, a) => Math.hypot(e[c], e[c + 1], e[c + 2]) * size.getComponent(a));
+        if (!(Math.abs(l[0] - l[1]) < 1e-3 && l[0] > 0.08 && l[0] < 0.11 && l[2] > 0.03 && l[2] < 0.12)) continue; wheels++; const up = new THREE.Vector3(e[4], e[5], e[6]).normalize();
+        assert.ok(up.angleTo(n) * DEG < 0.5, `${up.angleTo(n) * DEG} degrees off the road. ${say}`);
+      }
+      assert.equal(wheels, 4, say);
+    }
+  } finally { setViewEx(was); }
+});
+
+test('a crowd skater stepping on or off on a slope never turns his board over in one picture', { skip }, () => {
+  const was = VIEW_EX, m = new THREE.Matrix4(), size = new THREE.Vector3(), at0 = new THREE.Vector3(), scale = new THREE.Vector3(), q = new THREE.Quaternion(); setViewEx(1);
+  try {
+    for (const on of [true, false]) for (let h = 0; h < 36; h += 3) for (const stance of [1, -1]) for (let id = 8200; id < 8206; id++) { // who he is decides how he holds it
+      const w = tilted(-0.2, 0), at = (x, z, y) => w.surface(x, z, 0, 0, at.o, y).y; at.o = {}; const ents = createEntities({ THREE, scene: new THREE.Scene(), groundAt: at, morePoses: true }), H = h * Math.PI / 18; let last = null, x = 0;
+      for (let f = 0; f < 150; f++) {
+        const foot = on === f < 60, speed = foot || !on ? 0 : Math.min(4, Math.max(0, f - 110) / 15);
+        ents.begin(); ents.skater({ id, npc: 1, x, y: -0.2 * x, z: 0, h: H, yaw: H, slide: 0, speed, vx: 0, vz: 0, air: 0, lean: 0, pitch: 0, state: speed > 0.1 ? 0 : 3, kick: 0, tuck: 0, low: 0.2, stance, move: foot ? 'wait' : undefined }); ents.end(1 / 60); let decks = 0;
+        for (const o of ents.group.children) if (o.isInstancedMesh && !o.material.transparent) for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m); o.geometry.computeBoundingBox(); o.geometry.boundingBox.getSize(size); m.decompose(at0, q, scale); size.multiply(scale); if (!(size.x > 0.69 && size.x < 0.72 && size.z > 0.23 && size.z < 0.26 && size.y < 0.05)) continue; decks++;
+          if (last && f > 5) assert.ok(q.angleTo(last) * DEG < 25, `the board turned ${q.angleTo(last) * DEG} degrees in picture ${f}, stepping ${on ? 'on' : 'off'}, heading ${h * 10}, stance ${stance}`); last = q.clone();
+        }
+        assert.equal(decks, 1);
+      }
+    }
+  } finally { setViewEx(was); }
+});

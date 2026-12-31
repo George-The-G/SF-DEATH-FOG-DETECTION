@@ -6,7 +6,7 @@ Last verified: 2026-12-28
 
 **George's rules (2026-12-28).** One generator makes every level: no hand edits and nothing written for one road. A new kind of object must work on any road, and wires start and end where they could really be fixed. Nothing should pop in or float. Get as much of the real place as we lawfully can; Google's maps and Street View are not used, because their terms forbid taking such things from them. A video is used only as an original file with the filmer's agreement, never downloaded from YouTube. If a road needs more sources, tell George which.
 
-Players cannot order roads themselves. George takes requests and builds them in batches (his decision, 2026-12-26).
+Players cannot build roads themselves. They can ask for them ("Roads that others ask for" below); George builds them in batches (his decision, 2026-12-26).
 
 ## Build
 
@@ -26,6 +26,28 @@ Open http://localhost:8147/overworld.html. "New road" and "Manage" are there onl
 A build ends with a check that everything stands in the ground, on every side ([BUILD_RULES.md](../BUILD_RULES.md)). Curbs come from street photos: they need `pip install mapbox-vector-tile` and a `MAPILLARY_TOKEN`; without them a road gets marker posts and turnouts but no curbs, and the build says so.
 
 A road is refused when it is no descent (it climbs more than 4 m above its start, or ends more than 4 m above its lowest point) or when USGS has no aerial photo of it, which leaves out everything beyond the United States.
+
+## Roads that others ask for
+
+**The page to give away** is `request.html` (on beta: https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/request.html). Anybody marks the top and the bottom of a road on the map, taps the road for checkpoints, adds more roads, and sends the list back: a link that holds the whole list after its `#`, or a file. There is no server, account or storage; a list that is not sent yet is kept in the visitor's own browser. It opens on beta and on one's own computer only: for the live page, George's yes, then the check of the host in `request.html` and at `ASK` in `overworld.js` goes.
+
+**Street View** is a plain link that opens Google Maps at the spot ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started), no key). Nothing of it is shown, loaded or kept here, and the page says so. Keep it that way: never embed it or read anything from it.
+
+**Requests** in George's tool: paste the messages as they are, many at once, or open the files. Each road is compared with every road of every level as built, and with the other requests, within 30 m. Orange on the map is what is there already. The suggestion can be changed for each:
+
+| What it is | Suggested |
+|---|---|
+| New, or only next to a level | Build it as a new level |
+| The same road | Only add its checkpoints; without any, leave it out |
+| A piece of a road | Its top, bottom and checkpoints become checkpoints there, no build |
+| A road, but longer | Make that road longer; today's run stays. Once per road and build: for the next request, another road in that level |
+| Shares a stretch | Another road in that level, so that the stretch is not there twice |
+| Shares a stretch with another request | Both in one level |
+| The other way round, in San Francisco, or outside the United States | Leave it out |
+
+"Do this for .. roads" adds checkpoints at once and puts the rest on the list; **Build all** builds it. Checkpoints that were asked for go on the road after its build, in place of those the build chooses by itself. One that does not fit is named in the list and never fails a build. Roads typed in under "New road" that still wait are not compared.
+
+Files: `site/v3/overworld_ask.js` (the page), `overworld_inbox.js` (George's list), `overworld_asked.js` (what is sent, and how alike two roads are), `put_spots()` in `tools/tracks/level_api.py`. Strangers write these lists: `read()` and `asked_for()` let through plain numbers and short plain text only. Tests: `tests_js/game/asked.test.mjs`, `tests/test_level_tool.py`.
 
 ## Manage a level
 
@@ -135,6 +157,7 @@ Overworld, the map of a place and its street are one flight in both directions, 
 - Down: Explore on a card, or zooming in on a road, goes to the map of that place at the view one has (`overlook()` and `dive()` in `overworld_flyover.js`, `above()` in `game/app.js`, `arrive()` in `aloft.js`). Start skating goes on to the street. `above=1` in the address of a level opens its map first, so a reload stays there.
 - Up: World, zooming out or the browser's Back. The game rises to its map if it was on the street and draws back slowly (`away()`), while the Overworld loads the ground; that ground stands where the game's camera is, fades in, and both rise together (`rise()`). After 12 s without it, it cuts.
 - Zooming out is the same as World (`city/outward.js`): a map ends where all of the place is in the picture (`reachOf()` for San Francisco, `landOf()` for a level), and two more notches of the wheel or a slightly smaller pinch start the way up, with the fingers still down. Without the one trip San Francisco's map goes out to 150 km and it takes a longer pull there, because a new page opens.
+- The Overworld is loaded ahead under San Francisco's map, unseen, so that the way up begins at once: `warm()` and `cool()` in `overworld_lift.js`, when in `app.js`, `prime()` in `overworld_flyover.js` builds its ground in slices. It starts when one has begun to zoom out or points at World, and on a computer with 8 GB or more also after 12 s without a touch (`EARLY` in `app.js`), never while a finger, button or key is down (`city/rest.js`). Coming closer lets go of it, and so does the street. Until it is asked for it draws nothing, gives nothing to the graphics card and touches no address, but it does load: about 2.5 MB of our files (unpacked) and 110 to 140 map pictures (0.9 MB). Off: `&feat=-early`.
 - From San Francisco's own page the Overworld opens in a frame over it (`overworld_lift.js`), and the city rests below. The outermost page owns the addresses. On touch devices and with less than 8 GB, going from there to another place gives the city's graphics memory back; San Francisco then opens like any other place.
 - The map screen is `game/open/mapframe.js`: runs at the top (every place to drop in, with the longest way down), Skaters, World and Map at the right, weather and hour below. Map opens weather, time of day and how many skaters there are. Weather now and the time zone come from Open-Meteo.
 - Map at the upper right of the street is `.cl-back` in both places.

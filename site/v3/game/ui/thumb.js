@@ -221,7 +221,8 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
   /* api.steady: a slide thrown over to the other side counts as full out at once, so its middle jumps along with the thumb (p.ox in move). From there the thumb brings the middle
      home: at full lean as long as it goes on out, and later by half of what it moves. Left where it was, a thumb far out to one side would go straight on until it lifts */
   function homeward(p) {
-    const off = p.base - p.ox; if (!off) return;
+    const off = p.base - p.ox; if (slide) p.out = null; if (!off) return;
+    if (p.out != null) { const way = sgn(p.base - p.out); p.inner = way * Math.max(way * p.inner, way * p.x); p.ox = p.out + way * Math.min(Math.abs(p.base - p.out), Math.abs(p.inner - p.out) / 2); return; } // after a push in switch (ridesOn): only by how far in the thumb has come, or one that merely trembles out there would steer
     const n = p.trail[p.trail.length - 2], out = slide ? (p.x - slide * R - p.ox) * slide : 0; // px it is past a full lean
     p.ox += sgn(off) * Math.min(Math.abs(off), slide ? (off * slide > 0 ? Math.max(0, out) : 0) : Math.hypot(p.x - n[1], p.y - n[2]) / 2);
   }
@@ -229,15 +230,19 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
   /* only with rise: a hand for the board. Any finger but the steering one that is resting while he slides, whether it came down before or after the slide began. When the slide has been over for a while it is an ordinary touch again */
   const wayOf = (p) => { const dx = p.x - p.ox, dy = p.y - p.oy; return Math.hypot(dx, dy) < THUMB.grabPx ? p.way || 0 : Math.abs(dy) > Math.abs(dx) ? (dy < 0 ? 1 : 2) : dx > 0 ? 3 : 4; }; // as GRAB_AT in sim/tricks.js
   const other = (t) => { for (const p of touches.values()) if (p !== deck && p !== air && deck && !p.popped && p.gx !== null && (p.zone === 'grab' || t - p.t0 > THUMB.grabMs)) return { ox: p.zone === 'grab' ? p.ox : p.gx, oy: p.zone === 'grab' ? p.oy : p.gy, x: p.x, y: p.y, on: p.zone === 'grab', way: p.zone === 'grab' ? p.way : wayOf({ x: p.x, y: p.y, ox: p.gx, oy: p.gy }) }; return null; }; // for the drawing
-  const sliding = () => !!deck && (!!slide || !!deck.hang || loose);
+  /* He rolls on in switch with the thumb still held out there. That is riding, not sliding: the other thumb pushes, it is no hand on the board. */
+  const backwards = () => !!deck && deck.bent != null && !loose && past90();
+  /* A push stands him up on one leg, and with that the slide is over: the thumb that held it steers from where it is now, as if it had just come down there. Otherwise it would throw him into a new slide as soon as the foot is back. */
+  const ridesOn = (p) => { slide = pace = 0; p.out = p.inner = p.ox = p.lx = p.x; p.r = 0; p.set = false; p.hold = 0; p.from = p.path = p.want = p.bent = null; };
+  const sliding = () => !!deck && !backwards() && (!!slide || !!deck.hang || loose);
   const reach = (p) => { p.zone = 'grab'; p.way = 0; p.ox = p.gx; p.oy = p.gy; p.way = wayOf(p); }; // moved before the slide, it has already chosen
   function hands(t) {
-    if (sliding()) slidT = t; const over = t - slidT > THUMB.grabFor;
+    if (sliding()) slidT = t; const back = backwards(), over = !back && t - slidT > THUMB.grabFor; // in switch a hand that holds the board keeps it
     for (const p of touches.values()) {
       if (p === deck || p === air) continue;
       if (p.zone === 'grab') { if (over) { p.zone = 'zone'; p.kicked = p.pushed = false; p.kx = p.gx = p.x; p.ky = p.gy = p.y; p.kt = t; p.trail = [[t, p.x, p.y]]; } continue; }
       if (p.gx === null && Math.abs(p.y - past(p, t, THUMB.grabMs)[2]) < 4) { p.gx = p.x; p.gy = p.y; } // rests after a push
-      if (slidT !== t || t - p.t0 < THUMB.grabMs || p.gx === null) continue; const o = past(p, t, THUMB.grabMs); if (Math.hypot(p.x - o[1], p.y - o[2]) < THUMB.grabPx / 2) { reach(p); p.t0 = t - THUMB.grabMs - 1; }
+      if ((back ? p.kicked : slidT !== t) || t - p.t0 < THUMB.grabMs * (back ? 3 : 1) || p.gx === null) continue; const o = past(p, t, THUMB.grabMs); if (Math.hypot(p.x - o[1], p.y - o[2]) < THUMB.grabPx / 2) { reach(p); p.t0 = t - THUMB.grabMs - 1; }
     }
   }
   function breakLoose(p, t, v, way) { // the slide lets go of the tuck
@@ -276,7 +281,7 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
       p.trail.push([t, x, y]); while (p.trail.length > 2 && t - p.trail[1][0] > 200) p.trail.shift();
       if (p.zone === 'grab') { p.way = wayOf(p); return; }
       if (p === deck && past90()) return;
-      if (p.zone === 'zone' || (right && p.zone === 'deck')) { const v = flying ? 0 : flicked(p, t) || flat(p, t); if (v) { pop(p, t, v); return; } }
+      if (p.zone === 'zone' || (right && p.zone === 'deck')) { const v = flying || backwards() ? 0 : flicked(p, t) || flat(p, t); if (v) { pop(p, t, v); return; } }
       if (p.zone === 'zone' && !flying) { kicked(p, t); if (p.y >= top + 24 && quickest(p, t, 2, 60) < 0.25) settle(p, p.y); else rested(p, t); }
       if (p === air && p.popped) { p.hi = Math.min(p.hi, y); if (t - popAt < THUMB.spinMs) p.hx = x; }
       if (p !== deck) return;
@@ -363,7 +368,7 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
         const q = deck?.want; if (q && t - q.t > THUMB.wantMs) { const s = (deck.x - deck.ox) / G(); if (q.slide && Math.abs(s) >= THUMB.swipeOut && sgn(s) === sgn(q.v) && !slide) breakLoose(deck, t, q.v, sgn(s)); deck.want = null; }
       }
       if (queue.length) return queue.shift();
-      if (push && (flying || air || slide)) push = null;
+      if (push && (flying || air || slide)) { if (slide && backwards() && !flying && !air) ridesOn(deck); else push = null; }
       if (push) { const { f, foot } = push; if (--push.n <= 0) push = null; return { steer: deck ? Math.round(lean(deck) * 127) : 0, thr: Math.max(1, Math.round(f * 100)), btn: B.GRAB | foot }; }
       if (flying || air) {
         let s = twirl;

@@ -1,14 +1,16 @@
 """What the level tool (site/v3/overworld_level.js, served by `python tools/preview.py --serve`) asks this computer to do with one level.
 
 view: everything about a level on one page, with one of its roads. roads: every road around it that the map knows. save: its name, checkpoints and named runs, at once, without building. build: another road, or the same one
-anew, put on the list of batch.py. source, file, folder: what goes into it (sources.py)."""
+anew, put on the list of batch.py. lines: every road of every level, to compare with one that somebody asks for. spots: the checkpoints of such a road (site/v3/overworld_inbox.js). source, file, folder: what goes into it (sources.py)."""
 from __future__ import annotations
 
 import json
 import math
 import os
+import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "game")]
@@ -16,8 +18,8 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "game")]
 import features  # noqa: E402
 import sources  # noqa: E402
 from batch import ID, REPO_ROOT, _raw, not_building, only_builder, write_catalog  # noqa: E402
-from catalog import validate_waypoints  # noqa: E402
-from levels import KEYS, MOST, SAME_M, TRACKS_DIR, all_runs, distances, local_dir, of_road, read_spec, save_spots, scene_of, spec_path, spec_text  # noqa: E402
+from catalog import dynamic_spec, validate_waypoints  # noqa: E402
+from levels import BOTTOM, KEYS, MOST, ON_ROAD_M, SAME_M, TOP, TRACKS_DIR, all_runs, distances, local_dir, of_road, place, read_spec, save_spots, scene_of, spec_path, spec_text  # noqa: E402
 
 LINE_M = 15.0  # metres between the points of the road that the page draws
 
@@ -46,6 +48,11 @@ def _json(p: Path) -> dict:
     return json.loads(p.read_text(encoding="utf-8"))
 
 
+def _laser(d: Path) -> bool:
+    """Whether a level was built from a laser scan."""
+    return (d / "laser.json").exists() and bool(_json(d / "laser.json").get("url"))
+
+
 def published(tid: str) -> bool:
     """Whether the level is in git, so that taking it away is a matter for a pull request."""
     done = subprocess.run(["git", "ls-files", "--", f"site/v3/game/tracks/{tid}/meta.json"], cwd=REPO_ROOT, capture_output=True, text=True)
@@ -62,6 +69,16 @@ def _line(meta: dict, poly: list) -> list[list[float]]:
             lo, la = tr.transform(meta["x0"] + p[0], meta["y0"] - p[2])
             out.append([round(la, 6), round(lo, 6), round(p[1], 1), round(s, 1)])
             last = s
+    return out
+
+
+def lines(tracks_dir: Path = TRACKS_DIR) -> list[dict]:
+    """Every road of every level as it is built: [{id, name, roads: [{id, name, line: [[lat, lon], ...]}]}]."""
+    out = []
+    for p in sorted(tracks_dir.glob("*/routes.json")):
+        if (p.parent / "meta.json").exists():
+            meta = _json(p.parent / "meta.json")
+            out.append({"id": p.parent.name, "name": meta.get("name") or p.parent.name, "roads": [{"id": r["id"], "name": r["name"], "line": [q[:2] for q in _line(meta, r["poly"])]} for r in _json(p)["routes"]]})
     return out
 
 
@@ -112,7 +129,7 @@ def view(tid: str, tracks_dir: Path = TRACKS_DIR, local: Path | None = None, roa
         "id": tid, "name": spec["track"]["name"], "online": meta.get("online") is True, "waypoints": own["waypoints"], "line": _line(meta, road["poly"]),
         "road": _fields(road), "top": own.get("start_label", ""), "bottom": own.get("end_label", ""), "roads": [_fields(r) for r in doc["routes"]], "lines": [{"id": r["id"], "line": _line(meta, r["poly"])} for r in doc["routes"]], "runs": [_fields(r) for r in doc.get("runs", [])], "without": without,
         "checkpoint": spec.get("checkpoint", []), "run": spec.get("run", []),
-        "sources": [{**s, "usable": sources.usable(s)} for s in sources.read(d)["sources"]], "built": sources.read(d)["built"], "report": features.read_report(d), "lidar": bool(_json(d / "laser.json").get("url")) if (d / "laser.json").exists() else False,
+        "sources": [{**s, "usable": sources.usable(s)} for s in sources.read(d)["sources"]], "built": sources.read(d)["built"], "report": features.read_report(d), "lidar": _laser(d),
         "found": sources.found(d, local or local_dir(tid)), "folder": str(local or local_dir(tid)), "bytes": size, "published": published(tid),
     }
 
@@ -202,11 +219,92 @@ def another_road(spec: dict, route_id: str, ways: list[str], keep: bool) -> dict
     return spec
 
 
+# @sec: what others asked for (site/v3/overworld_ask.js). Strangers wrote it, so all of it is cleaned here
+MOST_TOGETHER = 20  # roads beside the first in a new level
+APART_M = 120.0  # two checkpoints nearer to each other than this are one
+
+
+def _words(v, most: int) -> str:
+    return " ".join("".join(c if c.isprintable() else " " for c in str(v or "")).split())[:most].strip()
+
+
+def asked_for(body: dict, ways: list[str], instead: bool) -> dict:
+    """The names and checkpoints that were asked for on the road through `ways`, to be put on it once it is built. instead: they replace those the first build chose by itself."""
+    spots = []
+    for q in (body.get("spots") or [])[: MOST + 2]:
+        la, lo = (float(v) for v in str(q["at"]).split(","))
+        if not (abs(la) <= 85 and abs(lo) <= 180):
+            raise ValueError("A checkpoint is nowhere on earth")
+        spots.append({"name": _words(q.get("name"), 60) or "Checkpoint", "at": f"{la:.5f},{lo:.5f}"})
+    return {"waypoints": ways, "top": _words(body.get("top"), 60), "bottom": _words(body.get("bottom"), 60), "spots": spots, "instead": instead}
+
+
+def put_spots(tid: str, asked: dict, tracks_dir: Path = TRACKS_DIR, road_id: str = "") -> str:
+    """Put checkpoints that were asked for on a road that is built: those that fit, down the road. -> in words, which did not. road_id: which road, else the one through the waypoints."""
+    d = folder(tid, tracks_dir)
+    spec, meta, doc = _spec(tid, tracks_dir), _json(d / "meta.json"), _json(d / "routes.json")
+    own = next((r for r in reversed(spec["route"]) if (r["id"] == road_id if road_id else r["waypoints"] == asked["waypoints"])), None)
+    if not own:
+        raise ValueError("The road that was asked for is not in this level")
+    poly = next(r["poly"] for r in doc["routes"] if r["id"] == own["id"])
+    far, to_scene, first = distances(poly), scene_of(meta), spec["route"][0]["id"]
+    rows, mine = spec.get("checkpoint") or [], of_road(spec, own["id"])["checkpoint"]
+    others = [r for r in rows if r not in mine]
+    fit, no = [], []
+    for q in asked["spots"]:
+        s, off = place(poly, *to_scene(*(float(v) for v in q["at"].split(","))), far)
+        if off > ON_ROAD_M:
+            no.append(f"{q['name']} is {off:.0f} m from the road")
+        elif min(s, far[-1] - s) < SAME_M:
+            no.append(f"{q['name']} is the {'top' if s < SAME_M else 'bottom'} itself")
+        else:
+            fit.append((s, q))
+    if asked["instead"] and fit:
+        mine = []
+    taken = [place(poly, *to_scene(*(float(v) for v in r["at"].split(","))), far)[0] for r in mine]
+    ids, new = {r["id"] for r in rows} | {TOP, BOTTOM}, []
+    for s, q in sorted(fit, key=lambda p: p[0]):
+        if any(abs(s - t) < APART_M for t in taken):
+            no.append(f"{q['name']} is where a checkpoint is already")
+        elif len(mine) + len(new) >= MOST:
+            no.append(f"no room for {q['name']}, a road has at most {MOST}")
+        else:
+            base = re.sub(r"[^a-z0-9]+", "-", q["name"].lower()).strip("-")[:32].strip("-") or "stop"
+            sid = next(i for i in (base, *(f"{base}-{n}" for n in range(2, 999))) if i not in ids)
+            ids.add(sid)
+            taken.append(s)
+            new.append({"id": sid, "name": q["name"], "at": q["at"], **({} if own["id"] == first else {"route": own["id"]})})
+    change = {"road": own["id"], "checkpoint": [*others, *mine, *new], "top": own.get("start_label", ""), "bottom": own.get("end_label", "")}
+    if len(mine) < len(of_road(spec, own["id"])["checkpoint"]):  # a named run between places that went goes too
+        left = {TOP, BOTTOM, *(r["id"] for r in change["checkpoint"])}
+        change["run"] = [r for r in spec.get("run") or [] if {r.get("start", TOP), r.get("end", BOTTOM)} <= left]
+    if not road_id:
+        change.update({k: asked[k] for k in ("top", "bottom") if asked[k]})
+    if new or not road_id:
+        save(tid, change, tracks_dir)
+    return f"{len(new)} of {len(asked['spots'])} checkpoints added{': ' + '; '.join(no) if no else ''}" if asked["spots"] else ""
+
+
 def with_road(spec: dict, name: str, ways: list[str]) -> dict:
     """The spec with one more road."""
     used = {q["id"] for q in [*spec["route"], *spec.get("run", [])]}
     rid = next(i for i in (f"{spec['track']['id']}-road{n}" for n in range(2, 999)) if i not in used)
     return {**spec, "route": [*spec["route"], {"id": rid, "name": name, "color": spec["route"][0].get("color", "#5ef2ff"), "waypoints": ways}]}
+
+
+def new_level(tid: str, name: str, pts: list, body: dict) -> tuple[str, list[dict]]:
+    """The level.toml of a road that is not there yet, and of more roads in the same level (`more`), with the checkpoints asked for on them."""
+    text, asked = dynamic_spec(track_id=tid, name=name, waypoints=pts), []
+    spec = tomllib.loads(text)
+    if "spots" in body:
+        asked.append(asked_for(body, spec["route"][0]["waypoints"], True))
+    if len(body.get("more") or []) > MOST_TOGETHER:
+        raise ValueError(f"A level takes at most {MOST_TOGETHER + 1} roads at once. Make some of them a level of their own.")
+    for m in body.get("more") or []:
+        ways = [f"{la:.5f},{lo:.5f}" for la, lo in validate_waypoints(m["waypoints"])]
+        spec = with_road(spec, _words(m.get("name"), 80) or "Another road", ways)
+        asked.append(asked_for(m, ways, True))
+    return spec_text(spec) if body.get("more") else text, asked
 
 
 def without_road(spec: dict, rid: str) -> dict:
@@ -247,11 +345,16 @@ def build(tid: str, body: dict, batch, tracks_dir: Path = TRACKS_DIR) -> dict:
             change = {"road": str(body.get("road") or spec["route"][0]["id"]), "waypoints": ways, "keep": body.get("keep") is not False}
     elif body.get("drop"):
         change = {"road": str(body["drop"]), "drop": True}
+    if change and "waypoints" in change and "spots" in body:
+        change["asked"] = asked_for(body, change["waypoints"], "add" in change)
     if change and "road" in change and change["road"] not in {r["id"] for r in spec["route"]}:
         raise ValueError("This road is not there")
+    if change and "road" in change and body.get("wait") is True and any(j["id"] == tid and j["state"] in ("waiting", "building") and any(c.get("road") == change["road"] for c in j.get("changes", [])) for j in batch.view()["jobs"]):
+        raise ValueError("Another change of this road is on the list already. Build that first, or make this one another road in the level.")
     changed(tid, [change] if change else [], tracks_dir)  # refuses what can't be done before it is on the list
-    batch.add_again(tid, spec["track"]["name"], change, body.get("lidar") is not False)
-    batch.start()
+    batch.add_again(tid, spec["track"]["name"], change, body["lidar"] is not False if "lidar" in body else _laser(folder(tid, tracks_dir)))
+    if body.get("wait") is not True:
+        batch.start()
     return batch.view()
 
 

@@ -305,15 +305,15 @@ class Batch:
         with self.lock:
             return {"ok": True, "running": self.running, "testing": self.testing, "problem": self.problem, "jobs": [dict(j) for j in self.jobs]}
 
-    def add(self, tid: str, name: str, spec: str, lidar: bool) -> None:
-        """Put a road at the end of the list; the same road again takes the place of its earlier try. spec: its level.toml."""
+    def add(self, tid: str, name: str, spec: str, lidar: bool, asked: list[dict] | None = None) -> None:
+        """Put a road at the end of the list; the same road again takes the place of its earlier try. spec: its level.toml. asked: the checkpoints somebody wants on its roads (level_api.asked_for)."""
         with self.lock:
             was = next((j for j in self.jobs if j["id"] == tid), None)
             if was and was["state"] == "building":
                 raise ValueError(f"{name} is being built")
             if (self.tracks_dir / tid / "meta.json").exists():
                 raise ValueError(f"{name} is already a level. Choose Manage on it to build it anew.")
-            self.jobs = [j for j in self.jobs if j["id"] != tid] + [{"id": tid, "name": name, "spec": spec, "again": False, "lidar": bool(lidar), "state": "waiting", "say": ""}]
+            self.jobs = [j for j in self.jobs if j["id"] != tid] + [{"id": tid, "name": name, "spec": spec, "again": False, "lidar": bool(lidar), "state": "waiting", "say": "", **({"asked": asked} if asked else {})}]
             self._save()
 
     def add_again(self, tid: str, name: str, change: dict | None, lidar: bool) -> None:
@@ -414,7 +414,19 @@ class Batch:
 
 
 def build_job(j: dict) -> str:
-    """Build one road of the list."""
+    """Build one road of the list, then put the checkpoints on it that were asked for. The level is as good without them, so they never fail a build."""
+    notes = _build_job(j)
+    for a in [*j.get("asked", []), *(c["asked"] for c in j.get("changes", []) if "asked" in c)]:
+        from level_api import put_spots
+        try:
+            say = put_spots(j["id"], a)
+        except (OSError, ValueError, KeyError, RuntimeError) as ex:
+            say = f"the checkpoints that were asked for are not on it: {ex}"
+        notes += f"; {say}" if say else ""
+    return notes
+
+
+def _build_job(j: dict) -> str:
     if "changes" in j:
         from level_api import changed
         return build_level(lambda: changed(j["id"], j["changes"]), j["id"], lidar=j["lidar"], force=True, wait=True, keep=True)
