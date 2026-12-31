@@ -4,12 +4,14 @@
      look          what to look at, one or two sentences
      ride, road    what he does and on what (RIDES and ROADS in compare.js); mph, lb, shape: how fast, his weight, the board everyone starts from
      watch         the number that matters (MEASURES), if not the one the ride usually shows
-     wide, every, up, hold, steep   finer: the thumb, the slide and the hill (RIDES)
+     wide, every, up, hold, swipe, steep   finer: the thumb, the slide and the hill (RIDES); swipe: ms the swipe into a slide takes, 90 unless said
      keep          every slide begins at the same speed, so that slides in a row can be compared
      sides         up to four: { name, set, worn, shape, lb, tune, old }; worn: what is gone of all four wheels in mm, { in, out, flat }, described in compare.js. `old` is beta's code, on the start board unless it has a `set` too
    Try one first: node tools/play/compare.mjs run <id>. An entry whose settings or numbers this checkout doesn't have is left out, so one for a branch that isn't merged does no harm. */
 const OLD = { name: 'Old', old: true };
 export const COMPARISONS = [
+  { id: 'lips', name: 'Wheel lips: kicking out with a slow swipe', ask: 'Are square lips hard enough to kick out now?', look: 'Everyone gets the same slow swipe, just enough for round lips. Square ones dig in and hold. Before, they kicked out as easily as round ones.', ride: 'slides', watch: 'slide', lb: 200, shape: 'single', steep: 0.08, keep: true, swipe: 185,
+    sides: [{ name: 'Round', set: { 'wheels.lip': 'round' } }, { name: 'Beveled', set: { 'wheels.lip': 'beveled' } }, { name: 'Square', set: { 'wheels.lip': 'square' } }, { name: 'Square, before', set: { 'wheels.lip': 'square' }, old: true }] },
   { id: 'core', name: 'Wheels: close to the core', ask: 'Do the last few mm of urethane feel icy enough?', look: 'The same slides from 25 mph. The less urethane is left, the less a slide slows him and the wider he goes. With 5 mm left they still grab.', ride: 'slides', watch: 'brake', lb: 200, shape: 'single', steep: 0.08, keep: true,
     sides: [{ name: 'New', set: { 'wheels.lip': 'round' } }, ...[[5, '5 mm left'], [2, '2 mm left'], [-3, 'Cored']].map(([mm, name]) => ({ name, set: { 'wheels.lip': 'round' }, worn: { in: 19 - mm, out: 19 - mm, grit: 0.22 } }))] },
   { id: 'worn', name: 'Wheels: new, lippy, flat spotted, cored', ask: 'Do lippy, flat spotted and cored wheels ride the way they should?', look: 'Slides from 25 mph. Lippy wheels grab and slow him most. Flat spotted ones stop turning and get flatter. Cored ones hardly slow him.', ride: 'slides', watch: 'brake', lb: 200, shape: 'single', steep: 0.08, keep: true,

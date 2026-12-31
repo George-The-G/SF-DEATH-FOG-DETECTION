@@ -65,12 +65,15 @@ test('the bench\'s word, as the ride now has it: harder wheels and livelier uret
   assert.ok(limit(dead) > limit(snakes), 'the 82A of low rebound holds more than the lively 75A'); assert.ok(drop(dead) > drop(snakes) + 0.1, `and drops further into the slide: ${drop(dead).toFixed(2)} against ${drop(snakes).toFixed(2)}`);
 });
 
-test('ready-made and built boards follow one rule: the same wheel rides the same on both', () => {
+test('ready-made and built boards follow one rule: the same beveled wheel rides the same on both, and other lips hold on longer the more they grip only on a built one', () => {
   const p = PRESETS.freeride, build = freshBuild('single'), own = specOf(build, 180);
   assert.deepEqual(compileWheel(own.wheels, own.bearings), compileWheel({ ...own.wheels }, own.bearings));
-  const same = { diameter: 0.072, contactPatch: 0.044, duroA: 82, rebound: 0.6, lipProfile: 'round', massEach: 0.17 };
+  const same = { diameter: 0.072, contactPatch: 0.044, duroA: 82, rebound: 0.6, lipProfile: 'beveled', lipR: 5, massEach: 0.17 };
   const { layers, skin, left, ...built } = mountBoard({ ...own, wheels: { ...own.wheels, ...same }, bearings: p.bearings }).wheel; assert.ok(layers && left); assert.equal(skin, false); // how it warms and wears is a workshop board's alone (warm_wheels.js, wheel_wear.js)
   assert.deepEqual(mountBoard({ ...p, wheels: { ...p.wheels, ...same } }).wheel, built);
+  const lets = (from, lipProfile, lipR) => mountBoard({ ...from, wheels: { ...from.wheels, ...same, lipProfile, lipR } }).wheel, [sq, rd] = [['square', 1.5], ['round', 9]].map((l) => lets(own, ...l)), [psq, prd] = [['square', 1.5], ['round', 9]].map((l) => lets(p, ...l));
+  assert.ok(sq.alphaPeakRad > rd.alphaPeakRad * 1.15 && sq.muPeak > rd.muPeak, 'a built board\'s square lip holds more, and to a larger angle'); assert.ok(psq.alphaPeakRad < prd.alphaPeakRad, 'a ready-made one keeps the old table until the next training');
+  for (const [a, b] of [[sq, psq], [rd, prd]]) assert.ok(Math.abs(a.cornerStiff / b.cornerStiff - 1) < 0.05, 'the grip builds up as steeply as before');
   assert.notDeepEqual(mountBoard(PRESETS.ryan_zm1).wheel, withShare(0, () => mountBoard(PRESETS.ryan_zm1).wheel), 'the race board\'s lively 76A wheels follow the bench too');
   const sent = packOwn({ lb: 180, build }); assert.deepEqual(mountBoard(specOf(unpack(sent.slice(2)), sent[0])).wheel, mountBoard(own).wheel, 'a board handed to the online server as numbers mounts the same wheel there');
 });

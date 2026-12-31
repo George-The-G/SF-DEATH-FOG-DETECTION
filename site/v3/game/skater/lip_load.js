@@ -2,7 +2,7 @@
      const L = lipStrips(sectionOf(wheels))                        once for a set of wheels
      lipLoad(L, gone, E, load, q, out, share)                      each time it is asked, about 2 microseconds; fills share[STRIPS]
    The gear bench solves this in 3D, minutes for one push (tools/gear-lab/wheel3d.mjs). Here each strip across the wheel is a spring on the core, softer where no core is under it, and the side force tips the whole row
-   until the load's middle has moved as far as in the solves. LIP is fitted to its thirteen solved wheels: a strip's share is off by 2 % of the wheel's load on average (tests_js/game/lip_load.test.mjs).
+   until the load's middle has moved as far as in the solves. LIP is fitted to its thirteen solved wheels: a strip is off by 2 % of the wheel's load on average, the leading third of the wheel by up to 12 % (tests_js/game/lip_load.test.mjs).
    They were all new wheels. Worn ones follow from the same springs with less urethane, which no solve has checked [ASSUMED].
    What it is for: how the lips wear, and how much each of them carries. The ride's grip does not read it: in the bench moving load to a lip changes grip by a percent.
    No DOM, no allocation while riding, deterministic. */

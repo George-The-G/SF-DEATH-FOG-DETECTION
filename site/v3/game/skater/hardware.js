@@ -52,7 +52,7 @@ const LIP_AT = [['square', 1.5], ['beveled', 5], ['round', 9]], LIP_MM = { squar
     let go at 7.2 degrees and round ones at 9.5, so what a square lip held more it lost by letting go sooner, and both kicked out alike (George, 2026-12-31: wheels with lips are harder to kick out). In the gear bench, too, a wheel that
     holds more and is no stiffer lets go later. How steeply the grip builds up stays the table's: `builds`, that angle over the one here [ASSUMED: the bench finds no difference between lips there].
     Ready-made boards keep the table until the next training of the body, which learned on it. */
-const letsGo = (lip) => LIP_PROFILES.beveled[1] * lip[0] / LIP_PROFILES.beveled[0];
+const letsGo = (lip) => LIP_PROFILES.beveled[1] * (lip[0] / LIP_PROFILES.beveled[0]);
 function lipOf(table, name, mm, thin = 0) {
   const lip = lipBy(table, name, mm); return thin ? lip.map((v, k) => v + thin * (table.thin_square[k] - table.square[k])) : lip; // a worn wheel's edge, undercut by its side wall (wheel_wear.js), is a square one on its way to a thin one
 }
