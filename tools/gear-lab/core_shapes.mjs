@@ -30,3 +30,6 @@ export const SPOKED = {
   eight: { says: 'eight spokes', n: 8, w: drawn({ fill: 0.35, beams: undefined }) }, five: { says: 'five spokes', n: 5, w: drawn({ fill: 0.35, beams: undefined }) }, three: { says: 'three spokes', n: 3, w: drawn({ fill: 0.35, beams: undefined }) },
   fiveBig: { says: 'five spokes, 52 mm core, rim 2 mm', n: 5, w: drawn({ dia: 52, rim: 2, edge: 2, fill: 0.3, beams: undefined }) }, threeBig: { says: 'three spokes, 52 mm core, rim 2 mm', n: 3, w: drawn({ dia: 52, rim: 2, edge: 2, fill: 0.3, beams: undefined }) },
 };
+/** The forms the board page offers (`face` and `disc` in site/v3/game/skater/workshop.js), one change at a time from a flat face over a closed disc with eight ribs. Spokes are smeared round: what a wheel gives on average, not how it hums. */
+const OPEN = { rim: 2.5, edge: 2.5, beams: undefined };
+export const FORMS = { plain: {}, valley: { profile: saddle(3) }, grooves: { profile: SHAPES.grooves.w.core.profile }, spokes8: { ...OPEN, fill: 0.4 }, spokes5: { ...OPEN, fill: 0.3 }, spokes3: { ...OPEN, fill: 0.2 } };

@@ -45,7 +45,7 @@ test('skin: more grip while it is there, uneven while it goes, none when it is g
 test('a ride kept half way goes on the same with its warm, half worn wheels; one kept before starts them cold; no two lengths of kept rides are alike', () => {
   const at = () => mount({ build: made('double', { skin: 'mold' }), lb: 200 }, 0.06, 14), go = (b, a, z) => { for (let k = a; k < z; k++) b.step({ steer: Math.round(127 * Math.sin(k / 25)), thr: 0, btn: 0 }, {}, () => {}); return b.hash(); };
   const one = at(); one.sim.board.used.set([5, 6, 7, 8, 0.2, 0.3, 0.4, 0.5, 1]); go(one, 0, 90); const kept = one.save(), on = at(); on.load(kept); assert.deepEqual([...on.sim.board.used], [...one.sim.board.used]); assert.equal(go(on, 90, 200), go(one, 90, 200));
-  const before = kept.slice(0, kept.length - USED - 3 - 71); before[before.length - 2] = 0.001; before[before.length - 1] = 0; const two = at(); two.load(before); assert.equal(two.sim.bio.flex.z, 0.001); assert.deepEqual([...two.sim.board.used], Array(USED).fill(0)); // its board had no surface yet
+  const before = kept.slice(0, kept.length - USED - 3 - 73); before[before.length - 2] = 0.001; before[before.length - 1] = 0; const two = at(); two.load(before); assert.equal(two.sim.bio.flex.z, 0.001); assert.deepEqual([...two.sim.board.used], Array(USED).fill(0)); // its board had no surface yet
   const ends = W.KEPT.flatMap((n, i) => [n + 2 + USED + 3, ...(i < 7 ? [n + 2 + 33 + 3] : []), ...(i < 6 ? [n + 2 + 9] : []), ...(i < 5 ? [n + 2] : []), ...(i < 4 ? [n] : [])]); assert.equal(new Set(ends).size, ends.length); assert.throws(() => at().load(kept.slice(0, kept.length - 4)));
 });
 

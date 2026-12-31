@@ -7,7 +7,7 @@ import { turnAt, mostLean } from '../skater/turning.js';
 import { createTryout } from './tryout.js';
 import { turnDrawing, leanDrawing, slideDrawing, wobbleDrawing } from './drawings.js';
 import { PART_ICONS } from '../../icons.js';
-import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, LIGHTEST, NAME_MAX, facts, setDeck, setAngle, deckFields, lineOf, footFields, footIn, feetOf, heightOf, withHeight, bushingsFor, fit, cleanBuild, lipped, HIGH, weightFields, weightsOf, plateOf, wornOf, MOST_WEIGHTS } from '../skater/workshop.js';
+import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, LIGHTEST, NAME_MAX, facts, setDeck, setAngle, deckFields, lineOf, footFields, footIn, feetOf, heightOf, withHeight, bushingsFor, fit, cleanBuild, lipped, HIGH, weightFields, weightsOf, plateOf, wornOf, MOST_WEIGHTS, CORES, LEAST_RING } from '../skater/workshop.js';
 import { isMetric, mph, mphNum, short, prose, weightNum, weightToLb, weightUnit } from '../core/units.js';
 
 const RISER = TRUCK.find((f) => f.key === 'riser'); // sits between deck and truck, so it is set with the deck
@@ -23,8 +23,10 @@ const of = (list, ...keys) => keys.map((k) => list.find((f) => f.key === k)), mm
   pivot: ['Pivot cup', of(MEASURES, 'piv', 'cupDepth', 'cupDia', 'cupDuro'), (b, e) => `${b[e].cupDuro}A`],
   bs: ['Boardside bushing', BUSHING, (b, e) => rubber(b[e].bs)], rs: ['Roadside bushing', BUSHING, (b, e) => rubber(b[e].rs)],
   urethane: ['Urethane', of(WHEELS, 'duro', 'reb', 'skin'), (b) => `${b.wheels.duro}A · ${n1(b.wheels.reb)}%`],
-  core: ['Core', of(WHEELS, 'core', 'coreDia', 'coreW'), (b) => said(WHEELS.find((f) => f.key === 'core'), b.wheels.core)],
+  core: ['Core', of(WHEELS, 'coreDia', 'coreW', 'core', 'face', 'disc'), (b) => `${coreIn(b.wheels) ? `${coreIn(b.wheels)[1]} · ` : ''}${n1(b.wheels.coreDia)} x ${n1(b.wheels.coreW)} mm`],
 };
+/* which of the ready made cores a wheel has */
+const coreIn = (w) => CORES.find(([, , dia, wide, face, disc]) => w.coreDia === dia && w.coreW === wide && w.face === face && w.disc === disc);
 const nameIn = (list, key, v) => list.find((f) => f.key === key).list.find((q) => q[0] === v)[1], rubber = (q) => `${q.duro}A ${nameIn(BUSHING, 'shape', q.shape).toLowerCase()}`;
 const PARTS = [['deck', 'Deck'], ['trucks', 'Trucks'], ['bushings', 'Bushings'], ['wheels', 'Wheels'], ['ride', 'Ride']], END = { front: 'Front', rear: 'Back' };
 const SHAPES = [['double', 'Double kick', 'Cruising and tricks'], ['single', 'Single kick', 'Freeride'], ['none', 'No kick', 'Downhill and race']];
@@ -158,7 +160,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
   const start = () => `<div class="df-bench"><div class="df-ward-row"><h3>Pick a shape</h3>${garage.dirty ? '<p>This takes the place of the board you have not saved.</p>' : ''}<div class="df-bench-shapes">${SHAPES.map(([v, name, say]) => `<button type="button" data-do="shape" data-v="${v}"><strong>${name}</strong><small>${say}</small></button>`).join('')}</div></div></div>`;
   function bench() {
     const q = garage.bench, b = q.build, about1 = { deck: () => rows('', of(deckFields(b), 'wb', 'length', 'width', 'shape')) + more('flex', '')+ more('contour', '') + more('rocker', '') + group('micro', rows('', of(deckFields(b), 'micro', 'dropLen', 'dropAt'))) + group('mount', rows('', MORE.mount[1]) + ['front', 'rear'].map((e) => range(e, { ...RISER, name: `${END[e]} riser`, quiet: e === 'rear', say: e === 'front' ? RISER.say : '' })).join('')) + group('weights', weights()),
-      wheels: () => `<div class="df-ward-row"><h3>Wear</h3><div data-wear>${wearTold(b)}</div>${act('reshoe', 'Put on new wheels', wornOf(b).worn ? '' : ' disabled')}</div>` + rows('wheels', of(WHEELS, 'dia', 'patch', 'width', 'lip', 'lipR')) + more('urethane', 'wheels') + more('core', 'wheels'),
+      wheels: () => `<div class="df-ward-row"><h3>Wear</h3><div data-wear>${wearTold(b)}</div>${act('reshoe', 'Put on new wheels', wornOf(b).worn ? '' : ' disabled')}</div>` + rows('wheels', of(WHEELS, 'dia', 'patch', 'width', 'lip', 'lipR')) + more('urethane', 'wheels') + group('core', cores() + rows('wheels', MORE.core[1])),
       trucks: () => `${ends()}${rows(end, TRUCK.filter((f) => f !== RISER))}${group('base', `<p>How the truck is built up. They add up to the ride height. Riot measures its numbers of similar names along other lines, so one truck's numbers can't be copied in here.</p>${rows(end, MORE.base[1])}`)}${more('pivot', end)}${CREDIT}`,
       bushings: () => `${act('fit', `Set bushings for ${weightNum(garage.lb)} ${weightUnit()}`)}${ends()}${rows(end, STACK)}${more('bs', `${end}.bs`)}${more('rs', `${end}.rs`)}`,
       ride: () => `<div class="df-does" data-does="turn">${large('turn')}</div>${TRIAL.map((f) => range('trial', f)).join('')}<h4>Where you stand</h4><div class="df-ward-row"><p>Counts in the turn above, and when you skate</p></div>${footFields(B()).map((f) => range('', f)).join('')}<h4>Slides and speed</h4>${['lean', 'slide', 'wobble'].map((k) => `<div class="df-does" data-does="${k}">${large(k)}</div>`).join('')}` };
@@ -166,6 +168,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
     return `<div class="df-bench on"><div class="df-bench-sums" data-sums>${sums()}</div><div data-notes>${warned()}</div>${about1[part]()}${to ? act('part', `Next: ${to[1]}`, ` data-v="${to[0]}"`) : ''}`
       + `<h4>This board</h4><label class="df-nick"><span>Name</span><input type="text" data-b="name" maxlength="${NAME_MAX}" value="${esc(b.name)}" autocomplete="off" spellcheck="false" enterkeyhint="done"></label><div class="df-bench-acts">${act('undo', 'Undo changes')}${q.of ? act('copy', 'Save as new', garage.full ? ' disabled' : '') : ''}${act('delete', doubt === 'delete' ? 'Tap again to delete' : q.of ? 'Delete' : 'Throw away')}</div></div>`;
   }
+  const cores = () => { const w = B().wheels, on = coreIn(w); return `<div class="df-ward-row pick"><h3>Start from</h3><div class="df-ward-picks" role="group" aria-label="Core to start from">${CORES.map((c) => `<button type="button" data-do="core" data-v="${c[0]}" aria-pressed="${c === on}"${w.dia - c[2] < 2 * LEAST_RING ? ' disabled' : ''}>${c[1]}</button>`).join('')}</div>${tell(`A big core makes the wheel firmer, a wide one holds up its lips. Each needs ${mm(LEAST_RING)} of urethane on top`)}</div>`; };
   /* what is said of each number stands under the first weight only */
   const weights = () => `<div class="df-ward-row">${tell(isMetric() ? 'Usually 0.5 to 2 kg, bolted on from below' : 'Usually 1 to 4 lb, bolted on from below')}</div>${B().weights.map((w, i) => `<h4>Weight ${i + 1}<button type="button" class="quiet" data-do="unload" data-v="${i}" aria-label="Take off weight ${i + 1}">Take off</button></h4>${weightFields(B(), w).map((f) => range(`weights.${i}`, { ...f, quiet: i > 0, say: i ? '' : f.say })).join('')}`).join('')}${act('load', 'Add a weight', B().weights.length >= MOST_WEIGHTS ? ' disabled' : '')}`;
   const touch = (o) => { const { b, at } = o.dataset; held = b === 'name' || (b === 'lb' && !at) ? null : { key: b, path: at }; };
@@ -175,7 +178,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
     same() { const b = cleanBuild(B()), to = end === 'front' ? 'rear' : 'front'; for (const f of part === 'trucks' ? [...TRUCK.filter((q) => q.key !== 'height' && q !== RISER), ...MEASURES] : STACK) b[to][f.key] = b[end][f.key]; if (part === 'bushings') for (const s of ['bs', 'rs']) b[to][s] = { ...b[end][s] }; garage.put(b); end = to; },
     load() { const b = cleanBuild(B()), n = b.weights.length; if (n >= MOST_WEIGHTS) return; b.weights.push({ lb: 2, behind: [4, 9, 14, 19, 24].find((x) => x === 4 || x < b.wb - 2.4 ? weightsOf(b).every((w) => Math.abs(w.behind - x) >= 4) : false) ?? 4, below: 30 }); garage.put(b); held = { key: 'behind', path: `weights.${n}` }; },
     unload(v) { const b = cleanBuild(B()); b.weights.splice(+v, 1); garage.put(b); },
-    reshoe() { garage.reshoe(); }, fit() { garage.put(bushingsFor(B(), garage.lb)); }, undo() { garage.back(); }, save() { if (garage.save()) view = 'boards'; }, copy() { if (garage.save(true)) view = 'boards'; },
+    reshoe() { garage.reshoe(); }, core(v) { const b = cleanBuild(B()), [, , coreDia, coreW, face, disc] = CORES.find((c) => c[0] === v); Object.assign(b.wheels, { coreDia, coreW, face, disc }); garage.put(b); held = { key: 'face', path: 'wheels' }; }, fit() { garage.put(bushingsFor(B(), garage.lb)); }, undo() { garage.back(); }, save() { if (garage.save()) view = 'boards'; }, copy() { if (garage.save(true)) view = 'boards'; },
     delete() { if (doubt !== 'delete') { doubt = 'delete'; return true; } if (garage.bench.of) garage.remove(garage.bench.of); else garage.drop(); view = 'boards'; return false; },
   };
   return {

@@ -57,6 +57,8 @@ export const SHOWS = {
   'wheels.reb': ['slides', 'good', 'ahead', 30.8],
   'wheels.coreDia': ['straight', 'bad', 'shake', 1.3],
   'wheels.coreW': ['straight', 'bad', 'shake', 0.2],
+  'wheels.face': ['straight', 'bad', 'shake', 0.2],
+  'wheels.disc': ['straight', 'bad', 'shake', 0.2],
   'wheels.skin': ['slides', 'good', 'rise', 16.4],
   'weight': ['fast', 'good', 'ahead', 62.6],
 };
