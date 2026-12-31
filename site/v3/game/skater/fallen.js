@@ -2,7 +2,7 @@
    the road and the walls he meets, and the player's say in it. rider.js keeps the rest: the board that rolls on, getting up, stepping back on. Deterministic; save() holds all of it. No DOM. */
 import { cos, sin, atan2, clamp, wrap, PI } from '../core/dmath.js';
 import { DT, BTN } from '../core/const.js';
-import { createTumble, PARTS, PELVIS, CHEST, THIGH, SIZE } from './tumble.js';
+import { createTumble, quat, PARTS, PELVIS, CHEST, THIGH, SIZE } from './tumble.js';
 import { createReflex, standing, SAYS, SEES } from './reflex.js';
 import { mindOf } from './fall_net.js';
 import { OUT } from './harm.js';
@@ -19,7 +19,7 @@ export const FALLEN = {
 export const JOINT_NUMBERS = 51;
 
 export function createFallen(course) {
-  let body = null, reflex = null, mind = null; const see = new Float64Array(SEES), say = new Float64Array(SAYS), st = { on: 0, t: 0, still: 0, wall: 0, wx: 0, wz: 0, nx: 0, nz: 0, stance: 1, k: 0, h: 0, held: 1, x: 0, y: 0, z: 0, up: 0 }, KEYS = Object.keys(st), hit = {}, mid = [0, 0, 0];
+  let body = null, reflex = null, mind = null; const see = new Float64Array(SEES), say = new Float64Array(SAYS), st = { on: 0, t: 0, still: 0, wall: 0, wx: 0, wz: 0, nx: 0, nz: 0, stance: 1, k: 0, h: 0, held: 1, x: 0, y: 0, z: 0, up: 0 }, KEYS = Object.keys(st), hit = {}, mid = [0, 0, 0], face = [0, 0, 0];
   const make = () => { if (body) return; body = createTumble(); reflex = createReflex(body); mind = mindOf(WEIGHTS); };
   /** The road under him as a flat piece, and the wall he is at. */
   function ground() {
@@ -56,7 +56,7 @@ export function createFallen(course) {
       const c = cos(st.h), n = sin(st.h); reflex.steer(c * thr - n * steer, n * thr + c * steer); const ox = P[0], oz = P[2]; body.step(); keepOut(ox, oz);
       const v = Math.sqrt(V[0] * V[0] + V[2] * V[2]); if (v > 1.2) st.h = wrap(st.h + wrap(atan2(V[2], V[0]) - st.h) * 0.15); st.x = P[0]; st.z = P[2]; s.x = P[0]; s.z = P[2]; s.vx = V[0]; s.vz = V[2]; s.speed = v; s.h = st.h; s.y = st.y = course.at(P[0], P[2]).y; st.up = P[1] - s.y;
       st.still = v < F.slow ? st.still + 1 : 0; const cold = reflex.m.hurt >= OUT; if (st.still < (cold ? F.cold : F.still) && st.t < F.longest) return -1;
-      return st.up > 0.68 ? 0 : reflex.see.front > -0.1 ? 1 : 2;
+      return st.up > 0.68 ? 0 : (quat.turn(face, 0, body.Q, CHEST * 4, 1, 0, 0), face[1] < 0.1) ? 1 : 2; // which way his chest faces
     },
     /** While he gets up: how much of the fall is still in the picture. */
     rise() { if (st.k > 0) { st.k = Math.max(0, st.k - 1 / FALLEN.over); if (st.k <= 0) st.on = 0; } },

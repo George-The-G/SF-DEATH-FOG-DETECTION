@@ -150,7 +150,7 @@ export function createTumble({ mass = 75, strength = 1 } = {}) {
     P, Q, V, W, want, firm, hit, rub, spots: C, planes, posts, mass: kg * PART.reduce((n, p) => n + p[0], 0), JOINT,
     /** Put him down: q every part's turn (PARTS x 4), hips at x, y, z, all of him going vx, vy, vz and turning wx, wy, wz about his middle. */
     place(turns, x, y, z, vx = 0, vy = 0, vz = 0, wx = 0, wy = 0, wz = 0) {
-      Q.set(turns); V.fill(0); W.fill(0); jl.fill(0); al.fill(0); on.fill(0); nc = 0; old.clear(); hit.fill(0); rub.fill(0);
+      Q.set(turns); V.fill(0); W.fill(0); jl.fill(0); al.fill(0); on.fill(0); nc = 0; old.clear(); hit.fill(0); rub.fill(0); ck.fill(0); cl.fill(0); firm.fill(1); want.fill(0); for (let j = 0; j < JOINTS; j++) want[j * 4] = 1; // nothing of an earlier fall: save() holds all of it
       quat.turn(t, 0, Q, 0, ...MID[0]); P[0] = x + t[0]; P[1] = y + t[1]; P[2] = z + t[2]; for (let j = 0; j < JOINTS; j++) { const a = A[j], b = B[j], k = j * 3; quat.turn(ra, k, Q, a * 4, la[k], la[k + 1], la[k + 2]); quat.turn(rb, k, Q, b * 4, lb[k], lb[k + 1], lb[k + 2]); for (let n = 0; n < 3; n++) P[b * 3 + n] = P[a * 3 + n] + ra[k + n] - rb[k + n]; }
       const c = api.middle([0, 0, 0]); for (let i = 0; i < PARTS; i++) { const k = i * 3, dx = P[k] - c[0], dy = P[k + 1] - c[1], dz = P[k + 2] - c[2]; V[k] = vx + wy * dz - wz * dy; V[k + 1] = vy + wz * dx - wx * dz; V[k + 2] = vz + wx * dy - wy * dx; W[k] = wx; W[k + 1] = wy; W[k + 2] = wz; } touches(1 / 360); nc = 0;
     },

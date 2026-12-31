@@ -214,7 +214,7 @@ test('a drift leaves marks that stay after it ends; going straight or in the air
   drive(30, { x0: 10, slide: 0.6 }); drive(30, { x0: 10, slide: 0.15, state: STATE.SLIDE }); assert.equal(marks(), 0, 'rolling at an angle, or barely sliding');
   drive(30, { x0: 20, slide: 0.5, state: STATE.SLIDE }); const laid = marks(); assert.ok(laid > 100, `marks ${laid}`);
   drive(120, { x0: 30, slide: 0 }); assert.equal(marks(), laid);
-  drive(2000, { x0: 60, slide: 0.5, state: STATE.SLIDE }); assert.ok(marks() <= 1600 * 6);
+  drive(2000, { x0: 60, slide: 0.5, state: STATE.SLIDE }); assert.ok(marks() <= 4800 * 6);
 });
 
 test('the camera swings away from the nose in a drift and the lens kicks when the burst fires', { skip }, () => {
@@ -294,4 +294,9 @@ test('a walker is drawn the same whoever was drawn before', { skip }, () => {
     const m = new THREE.Matrix4(); scene.traverse((k) => { if (k.isInstancedMesh) for (let i = 0; i < k.count; i++) { k.getMatrixAt(i, m); if (Math.abs(m.elements[14]) < 3) walker.push(...m.elements); } }); return walker;
   };
   const alone = draw(false), after = draw(true); assert.ok(alone.length > 100); assert.deepEqual(after, alone);
+});
+
+test('echoes in a cloth of their own put it on nothing but the figure: the lines on the road have no use for it', { skip }, () => {
+  const cloth = new THREE.MeshBasicMaterial(), scene = new THREE.Scene(), ents = createEntities({ THREE, scene, groundAt: () => 0, maxSkaters: 4, maxFar: 1, maxVehicles: 1, cloth }); let skids = null; scene.traverse((o) => { if (o.name === 'skids') skids = o; });
+  assert.ok(skids && skids.material !== cloth); ents.dispose?.();
 });

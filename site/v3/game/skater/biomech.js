@@ -575,7 +575,7 @@ export function createBiomech(opts = {}) {
     // (you cannot lean 45 deg before the trucks actually build lateral G, or gravity instantly drops you!).
     // The hand lets him lean further and ask for more in a slide. In a carve the wheels must carry the turn: leaning past that only tips him in.
     const carving = intent.wish ? 0 : 1 - drift, hand = gloveWanted * (1 - carving);
-    const maxLatG = (1.05 + 0.35 * hand) * clamp(hw.wheel.muPeak / 1.25, 0.72, 1.25);
+    const maxLatG = (1.05 + 0.35 * hand) * clamp((hw.holds ? hw.holds() : hw.wheel.muPeak) / 1.25, 0.72, 1.25);
     const maxTurnLatG = clamp((sp * sp * hw.turnGain * 0.30) / G, 0.14, maxLatG);
     const targetLatA = leanIn * Math.min(maxLatG, maxTurnLatG) * G;
     s.latDes = targetLatA;

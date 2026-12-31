@@ -84,5 +84,5 @@ test('flex: it settles where the spring says, sinks deeper in a turn, lifts him 
 test('flex: a ride kept in the middle of a turn goes on to the last digit, one kept before decks could flex still loads', () => {
   const b = made('double', { flex: 45 }), steer = (k) => Math.sin(k / 20), go = (p, from, to) => { for (let k = from; k < to; k++) p.step({ steer: Math.round(100 * steer(k)), thr: 0, btn: 0 }, {}, () => {}); }, start = () => { const p = createBody(hill(-0.05)); p.setPreset(null, { build: b, lb: 180 }); p.place(0, 0, 0, 6); return p; };
   const one = start(); go(one, 0, 90); const kept = one.save(); go(one, 90, 200); const on = createBody(hill(-0.05)); on.load(kept); go(on, 90, 200); assert.equal(on.hash(), one.hash());
-  const old = kept.slice(0, kept.length - 2 - USED - (W.PACKED - W.KEPT[3])), two = createBody(hill(-0.05)); two.load(old); assert.equal(two.sim.bio.flex.z, 0); go(two, 0, 30); assert.ok(Number.isFinite(two.s.x));
+  const old = kept.slice(0, kept.length - 2 - USED - 3 - (W.PACKED - W.KEPT[3])), two = createBody(hill(-0.05)); two.load(old); assert.equal(two.sim.bio.flex.z, 0); go(two, 0, 30); assert.ok(Number.isFinite(two.s.x));
 });

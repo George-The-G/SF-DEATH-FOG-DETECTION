@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createBody, createFaller, dress } from '../../site/v3/game/skater/player2.js';
 import { FALL_AT, MORE } from '../../site/v3/game/skater/player.js';
+import { createTumble, PARTS } from '../../site/v3/game/skater/tumble.js';
 import { FALLEN } from '../../site/v3/game/skater/fallen.js';
 import { MOVE } from '../../site/v3/game/skater/rider.js';
 import { FIGURE, LYING } from '../../site/v3/game/net/protocol.js';
@@ -39,6 +40,10 @@ test('the older falls are as they were without the switch, and the numbers sent 
 });
 test('a fall taken up in the middle goes on exactly the same', () => {
   for (const at of [3, 25, 90, 260]) { const a = thrown(4), b = createFaller(street()); step(a, at); b.load(a.save()); const i = { steer: 80, thr: -40, btn: 0 }; for (let k = 0; k < 40; k++) { step(a, 7, i); step(b, 7, i); assert.equal(a.hash(), b.hash(), `${at} + ${k * 7}`); } assert.deepEqual([...a.s.figure], [...b.s.figure]); }
+});
+test('a second fall carries nothing over from the first, and one gone through limp ends the same after a load', () => {
+const a = thrown(4); down(a); const used = a.rider.opt.fallen.body, other = createTumble(), q = Array.from({ length: PARTS * 4 }, (_, i) => (i % 4 ? 0 : 1)); for (const t of [used, other]) t.place(q, 0, 1, 0, 3); assert.deepEqual([...used.save()], [...other.save()]);
+  for (let k = 0; k < 14; k++) { const x = thrown(1 + (k % 7), 3 + k), y = createFaller(street()), limp = { steer: 0, thr: 0, btn: BTN.GRAB }; step(x, 20 + 3 * k); step(x, 10, limp); y.load(x.save()); down(x, limp); down(y, limp); assert.equal(x.rider.m.how, y.rider.m.how); assert.equal(x.hash(), y.hash()); }
 });
 test('the thumb steers him, and a second finger lets him go limp, but not one that was held when he fell', () => {
   const to = [-127, 127].map((steer) => { const b = thrown(1, 11); down(b, { steer, thr: 0, btn: 0 }); return b.s.z; }); assert.ok(to[1] - to[0] > 2, `${to}`);
