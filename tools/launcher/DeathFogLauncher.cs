@@ -33,7 +33,7 @@ sealed class Launcher : Form
     const int HoldToLeaveMs = 1500;
 
     readonly List<Choice> choices = new List<Choice>();
-    readonly Rectangle[] tiles = new Rectangle[3];
+    readonly Rectangle[] tiles = new Rectangle[4];
     readonly Timer timer = new Timer();
     int selected;
     Point? pointer;
@@ -47,6 +47,8 @@ sealed class Launcher : Form
         // links.txt next to the exe can change the addresses without rebuilding.
         choices.Add(new Choice { Title = "LIVE", Note = "The public game", Url = "https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/" });
         choices.Add(new Choice { Title = "BETA", Note = "Newest work, tried here first", Url = "https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/" });
+        // Split screen is its own page, which the game itself has no way to yet.
+        choices.Add(new Choice { Title = "SPLIT SCREEN", Note = "2 to 4 players, a controller each (beta)", Url = "https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/party.html" });
         ReadLinks();
         choices.Add(new Choice { Title = "QUIT", Note = "", Url = null });
 
@@ -99,7 +101,7 @@ sealed class Launcher : Form
         ushort pressed = (ushort)(pad & ~lastPad);
         lastPad = pad;
 
-        if (session != null) { WatchGame(pad); return; }
+        if (session != null) { WatchGame(); return; }
 
         if ((pressed & Native.Left) != 0) Choose(-1);
         if ((pressed & Native.Right) != 0) Choose(1);
@@ -161,9 +163,9 @@ sealed class Launcher : Form
         Invalidate();
     }
 
-    void WatchGame(ushort pad)
+    void WatchGame()
     {
-        bool chord = (pad & Native.Back) != 0 && (pad & Native.Start) != 0;
+        bool chord = Native.OnePadHolds(Native.Back | Native.Start);
         if (!chord) chordSince = null;
         else if (chordSince == null) chordSince = DateTime.UtcNow;
         else if ((DateTime.UtcNow - chordSince.Value).TotalMilliseconds >= HoldToLeaveMs)
@@ -200,10 +202,11 @@ sealed class Launcher : Form
         {
             g.DrawString("DEATH FOG", title, ink, new RectangleF(0, h * 0.10f, w, h * 0.16f), centre);
 
-            int tw = (int)(w * 0.26), th = (int)(h * 0.28), gap = (int)(w * 0.04);
-            tiles[0] = new Rectangle(w / 2 - gap / 2 - tw, (int)(h * 0.36), tw, th);
-            tiles[1] = new Rectangle(w / 2 + gap / 2, (int)(h * 0.36), tw, th);
-            tiles[2] = new Rectangle(w / 2 - tw / 3, (int)(h * 0.70), tw * 2 / 3, (int)(h * 0.09));
+            int tw = (int)(w * 0.25), th = (int)(h * 0.28), gap = (int)(w * 0.03);
+            int left = (w - 3 * tw - 2 * gap) / 2;
+            for (int i = 0; i < 3; i++)
+                tiles[i] = new Rectangle(left + i * (tw + gap), (int)(h * 0.36), tw, th);
+            tiles[3] = new Rectangle(w / 2 - tw / 3, (int)(h * 0.70), tw * 2 / 3, (int)(h * 0.09));
 
             for (int i = 0; i < choices.Count; i++)
             {
@@ -344,6 +347,17 @@ static class Native
             if (s.LY < -16000) all |= Down;
         }
         return all;
+    }
+
+    // True if any single pad holds all of these: two players pressing one each do not count.
+    public static bool OnePadHolds(int buttons)
+    {
+        for (uint i = 0; i < 4; i++)
+        {
+            XInputState s;
+            if (XInputGetState(i, out s) == 0 && (s.Buttons & buttons) == buttons) return true;
+        }
+        return false;
     }
 
     [StructLayout(LayoutKind.Sequential)]
