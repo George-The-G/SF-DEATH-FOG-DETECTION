@@ -24,6 +24,7 @@ import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
 import { createGraze } from './graze.js';
 import { createFallen } from './fallen.js';
+import { woodOf, drawnSag } from '../render/bent.js';
 import { MORE, FALL_AT, dress as putOn, blend, packPhysics, packStand, packGraze } from './player.js';
 
 export { MORE, blend };
@@ -94,7 +95,7 @@ export function createBody(world, kind = 'skater', { falls = false } = {}) {
     check: { n: 0, hand: 0, up: 0, wide: 0, round: false }, // the slide he is in or was in last (noteSlide)
     body: createPose(),
     free: null,
-    deckAt: null,
+    deckAt: null, wood: null, bent: 0,
     bio: null,
     figure: new Float32Array(MORE),
   };
@@ -123,9 +124,9 @@ export function createBody(world, kind = 'skater', { falls = false } = {}) {
     if (rideIdx !== d.hwRide || s.trucks !== d.hwTrucks || s.rebound !== d.hwReb || s.slick !== d.hwSlick || presetIdx !== d.hwPreset) {
       d.hwRide = rideIdx; d.hwTrucks = s.trucks; d.hwReb = s.rebound; d.hwSlick = s.slick; d.hwPreset = presetIdx;
       const presetKey = PRESET_LIST[presetIdx];
-      let spec;
+      let spec, build = null;
       if (own && own[1]) {
-        spec = specOf(unpack(own.slice(2)), own[0] || undefined);
+        build = unpack(own.slice(2)); spec = specOf(build, own[0] || undefined);
       } else if (presetKey && PRESETS[presetKey]) {
         spec = PRESETS[presetKey];
       } else {
@@ -134,7 +135,7 @@ export function createBody(world, kind = 'skater', { falls = false } = {}) {
           ? base
           : applySliders(base, { trucks: s.trucks, rebound: s.rebound, slick: s.slick });
       }
-      const on = shod ? null : sim.board.used.slice(), hw = sim.setHardware(spec); if (on) sim.board.used.set(on); shod = false; // setHardware puts on the wheels as the board's numbers have them
+      const on = shod ? null : sim.board.used.slice(), hw = sim.setHardware(spec); if (on) sim.board.used.set(on); shod = false; s.wood = build ? woodOf(build, spec.deck.ride, hw) : null; // setHardware puts on the wheels as the board's numbers have them
       sim.bio.cfg.mass = (own && !own[1] && own[0] * 0.45359237) || hw.riderMassRef || 75;
     }
   }
@@ -244,6 +245,7 @@ export function createBody(world, kind = 'skater', { falls = false } = {}) {
     s.wobble = riding ? clamp((tip - 0.6) * 1.2, 0, 1) : 0;
     s.rail = riding ? clamp(ride.s.caught / CAUGHT.ticks, 0, 1) : 0; if (riding && ride.s.rub) { s.wobble = Math.max(s.wobble, s.rail); s.load = Math.max(s.load, 0.8 + 0.2 * Math.max(ride.s.rub, s.rail)); } // caught in a groove he feels it before it throws him: the picture shakes, the wheels scrape
     s.harsh = sim.hw.wheel.onRough; // how hard these wheels ride where the road is rough, 1 for usual ones: for the camera's shake and the sound
+    { const to = s.wood && riding ? drawnSag(s.wood, sim.bio.flex.z) : 0; s.bent = still || riding ? to : s.bent * 0.7; } // the deck he sees give: m under his feet. Off his feet it springs back. Drawing only, no save holds it
     if (own && own[1]) wheelsNow(); else { s.rolls = null; s.flats = 0; }
     s.tuck = riding ? clamp((0.58 - b.hCom) / 0.14, 0, 1) : 0;
     s.airbrake = riding && !m.foot ? clamp((b.hCom - 0.84) / 0.12, 0, 1) : 0;
