@@ -8,7 +8,7 @@ export const SHOWS = {
   'deck.flex': ['turns', 'good', 'rise', 6.5],
   'deck.concave': ['straight', 'bad', 'shake', 1],
   'deck.contour': ['straight', 'bad', 'lean', 0],
-  'deck.rocker': ['slides', 'good', 'lean', 0.4],
+  'deck.rocker': ['turns', 'good', 'rise', 7.9],
   'deck.rockAt': ['slides', 'good', 'legs', 0.7],
   'deck.rockF': ['turns', 'good', 'ahead', 0.8],
   'deck.rockR': ['slides', 'good', 'rise', 0.1],
@@ -57,6 +57,8 @@ export const SHOWS = {
   'wheels.reb': ['slides', 'good', 'ahead', 30.8],
   'wheels.coreDia': ['straight', 'bad', 'shake', 1.3],
   'wheels.coreW': ['straight', 'bad', 'shake', 0.2],
+  'wheels.face': ['straight', 'bad', 'shake', 0.2],
+  'wheels.disc': ['straight', 'bad', 'shake', 0.2],
   'wheels.skin': ['slides', 'good', 'rise', 16.4],
   'weight': ['fast', 'good', 'ahead', 62.6],
 };

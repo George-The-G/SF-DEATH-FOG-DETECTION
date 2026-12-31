@@ -240,6 +240,10 @@ const GRIP_PER_LOSS = 0.8;     // sliding friction per unit of loss on rough pav
 /** What the rules allow a wheel on pavement: the most side force over load, the same sliding at walking pace, and the slip angle at the limit. The bench's word stays inside it too. */
 export const WHEEL_RANGE = { muPeak: [0.65, 1.48], muSlideBase: [0.35, 0.98], alphaPeakRad: [5.5 * DEG, 12.5 * DEG] };
 
+/** How much a wheel gives, but for a factor: straight `down` and to the `side`, for a ring of urethane r mm deep on a core w mm wide, (r - from)^a / w^b. Fitted to 44 whole wheels solved in 3D with rings of 7.5 to 23 mm (workshop.js wheelShape). Under THIN mm nothing was solved: from there it goes straight to nothing [ASSUMED]. */
+export const GIVES = { down: { from: 5.68, a: 0.457, b: 0.469 }, side: { from: 1.9, a: 0.617, b: 0.27 } }, THIN = 7.5;
+export const gives = (g, r, w) => pow(Math.max(r, THIN) - g.from, g.a) * Math.min(1, r / THIN) / pow(w, g.b);
+
 /** The wheel the game rides on: the rules of wheelByRule, with the gear bench's word on what hardness, rebound, contact width and size do mixed in at its share (bench_wheels.js).
     A wheel that brings its own `urethane` numbers keeps them. Ready-made boards, built boards and the simple sliders all come through here, so the same wheel rides the same on any of them. */
 export function compileWheel(wheel, bearings) {
@@ -255,8 +259,8 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
   const duroA = clamp(wheel.duroA ?? 78, 65, 101);
   const reb = clamp(wheel.rebound ?? 0.72, 0.2, 0.98);
   const lip = lipOf(wheel.section ? OWN_LIPS : LIP_PROFILES, wheel.lipProfile, wheel.lipR, wheel.thin);
-  // How much the urethane between core and road gives sideways, and how deep it is there, times what is usual for a wheel of this size and contact (workshop.js wheelShape)
-  const flex = wheel.flex ?? 1, deep = wheel.deep ?? 1;
+  // How much the urethane between core and road gives sideways, and how deep it is there, and how far a load presses it down (`down`), times what is usual for a wheel of this size and contact (workshop.js wheelShape)
+  const flex = wheel.flex ?? 1, deep = wheel.deep ?? 1, down = wheel.down ?? 1;
   const ov = wheel.urethane || {};
 
   // Softer durometer + wider contact patch + square lip increase peak lateral grip (realistic asphalt urethane ~0.95..1.45g at reference load)
@@ -288,7 +292,7 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
   const thermalSoft = ov.thermalSoft ?? clamp((0.14 + (82 - duroA) * 0.004) * (0.6 + 0.4 * loss / LOSS_REF), 0.08, 0.34);
   // Rolling resistance coefficient: inversely proportional to wheel diameter + hysteresis loss (1 - rebound)
   const hyst = (1 - reb) * (0.0045 + Math.max(0, 82 - duroA) * 0.00025);
-  const crr = ov.crr ?? (bearings.crrBase ?? 0.0012) + hyst * (0.072 / D) * (0.85 + 0.15 * (patch / 0.06)) * pow(deep, 1 / 3); // a thinner layer sinks in less, so it loses less on each turn (contact of a roller on a thin layer)
+  const crr = ov.crr ?? (bearings.crrBase ?? 0.0012) + hyst * (0.072 / D) * (0.85 + 0.15 * (patch / 0.06)) * pow(down, 1 / 2); // one that sinks in less touches a shorter piece of road, about as the root of it, and loses less on each turn
 
   return {
     muPeak,
@@ -310,16 +314,17 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
     loss,
     spread: lipOf(wheel.section ? OWN_SPREAD : LIP_SPREAD, wheel.lipProfile, wheel.lipR, wheel.thin),
     deep,
+    down,
     lipProfile: wheel.lipProfile || 'beveled',
     massEach: wheel.massEach ?? 0.18,
-    onRough: costOf({ radius: D * 0.5, patch, duroA, deep }), // what a rough road takes from it, times what it takes from the usual wheel
+    onRough: costOf({ radius: D * 0.5, patch, duroA, down }), // what a rough road takes from it, times what it takes from the usual wheel
   };
 }
 
 /** What a workshop board's wheel has become with din and dout m gone at its inner and outer edge and `strips` off each strip from `at` on (goneOf in wheel_wear.js): a wheel of the measures that are left, compiled by the same rules as any other, with as much of the plastic core's grip in it as the core carries. `left` tells what those measures are. */
 export function wornWheel(spec, din = 0, dout = 0, strips = null, at = 0) {
-  const w = spec.wheels, S = w.section, p = profileOf(S, din, dout, strips, at), was = profileOf(S, 0, 0), thin = p.ring / was.ring, gone = p.gone > 1e-6 || p.round < 1 && din + dout > 0 || !!strips;
-  const now = compileWheel(gone ? { ...w, diameter: 2 * p.radius, contactPatch: p.wide, lipR: p.lipR, thin: p.thin, deep: Math.max(0.03, w.deep * thin), flex: Math.max(0.03, w.flex * thin), massEach: Math.max(0.06, w.massEach * p.radius * p.radius * p.wide / (was.radius * was.radius * was.wide)) } : w, spec.bearings);
+  const w = spec.wheels, S = w.section, p = profileOf(S, din, dout, strips, at), was = profileOf(S, 0, 0), thin = p.ring / was.ring, less = (g) => Math.max(0.03, gives(g, (w.ring ?? was.ring) * thin / MM, 1) / gives(g, (w.ring ?? was.ring) / MM, 1)), gone = p.gone > 1e-6 || p.round < 1 && din + dout > 0 || !!strips;
+  const now = compileWheel(gone ? { ...w, diameter: 2 * p.radius, contactPatch: p.wide, lipR: p.lipR, thin: p.thin, deep: Math.max(0.03, w.deep * thin), flex: w.flex * less(GIVES.side), down: (w.down ?? 1) * less(GIVES.down), massEach: Math.max(0.06, w.massEach * p.radius * p.radius * p.wide / (was.radius * was.radius * was.wide)) } : w, spec.bearings);
   if (p.icy > 0) { const c = p.core + (1 - p.core) * WEAR.ice * p.icy, mix = (k) => { now[k] += (CORE[k] - now[k]) * c; }; for (const k of ['muPeak', 'muSlideBase', 'alphaPeakRad', 'loadExp', 'hystDrop', 'thermalSoft']) mix(k); now.cornerStiff = now.muPeak / now.alphaPeakRad * 1.42; now.crr += CORE.crr * c; now.spread = now.spread.map((v, k) => v + (CORE.spread[k] - v) * c); }
   now.layers = layersOf(now, lossOf(0.72)); now.skin = !!w.skin; now.left = p; return now;
 }

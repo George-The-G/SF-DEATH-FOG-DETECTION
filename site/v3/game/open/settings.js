@@ -6,9 +6,9 @@ import { DECK, WEIGHT, TRUCK, MEASURES, STACK, BUSHING, WHEELS, freshBuild, lipp
 import { TABS } from './gear.js';
 
 /* ridden since 2026-12-30 [GUESS: the range makers sell] */
-const UNRIDDEN = { 'deck.concave': [6, 20], 'deck.rocker': [-6, 12], 'deck.rockAt': [-6, 6], 'deck.rockF': [6, 18], 'deck.rockR': [6, 18], 'deck.dropLen': [14, 24], 'deck.dropAt': [-4, 4], 'measure.seatDepth': [0, 4], 'measure.piv': [30, 52], 'measure.cupDepth': [8, 14], 'measure.cupDia': [16, 20], 'measure.cupDuro': [78, 96], 'bushing.high': [12, 18], 'bushing.cupH': [2, 6], 'bushing.wall': [0, 30], 'wheels.width': [40, 70], 'wheels.lipR': [1, 10], 'wheels.coreDia': [32, 46], 'wheels.coreW': [22, 38] };
+const UNRIDDEN = { 'deck.concave': [6, 20], 'deck.rocker': [-12, 12], 'deck.rockAt': [-6, 6], 'deck.rockF': [6, 18], 'deck.rockR': [6, 18], 'deck.dropLen': [14, 24], 'deck.dropAt': [-4, 4], 'measure.seatDepth': [0, 4], 'measure.piv': [30, 52], 'measure.cupDepth': [8, 14], 'measure.cupDia': [16, 20], 'measure.cupDuro': [78, 96], 'bushing.high': [12, 18], 'bushing.cupH': [2, 6], 'bushing.wall': [0, 30], 'wheels.width': [40, 70], 'wheels.lipR': [1, 10], 'wheels.coreDia': [34, 54], 'wheels.coreW': [28, 46] };
 /* these say where or how something is that a board may not have, so it gets a usual one first */
-const HAS = { 'deck.rockAt': { rocker: 10 }, 'deck.rockF': { rocker: 10 }, 'deck.rockR': { rocker: 10 }, 'deck.dropLen': { micro: 8 }, 'deck.dropAt': { micro: 8, dropLen: 12 }, 'deck.contour': { concave: 16 } }, HUNG = { lb: 3, behind: 4, below: 30 };
+const HAS = { 'deck.rocker': { flex: 35 }, 'deck.rockAt': { rocker: 10 }, 'deck.rockF': { rocker: 10 }, 'deck.rockR': { rocker: 10 }, 'deck.dropLen': { micro: 8 }, 'deck.dropAt': { micro: 8, dropLen: 12 }, 'deck.contour': { concave: 16 }, 'wheels.disc': { coreDia: 46, coreW: 44 }, 'wheels.face': { coreDia: 46, coreW: 44 } }, HUNG = { lb: 3, behind: 4, below: 30 };
 const USUAL = {
   'weights.lb': [1, 4], 'weights.behind': [4, 14], 'weights.below': [10, 50],
   ...UNRIDDEN,
@@ -20,7 +20,7 @@ const USUAL = {
 /* these are moved by so much from where the board has them, so that front and back keep their difference */
 const BY = new Set(['truck.angle', 'truck.height', 'bushing.duro']);
 const REAL = {
-  'deck.width': { slowLeanDeg: 1, midLeanDeg: 1 }, 'deck.wb': { slowRadiusM: 1, midRadiusM: 1, wobbleMph: 1 }, 'deck.stiff': { midInMs: -1 }, 'deck.flex': { midRadiusM: -1, shimmyDeg: 1, wobbleMph: -1 },
+  'deck.width': { slowLeanDeg: 1, midLeanDeg: 1 }, 'deck.wb': { slowRadiusM: 1, midRadiusM: 1, wobbleMph: 1 }, 'deck.stiff': { midInMs: -1 }, 'deck.rocker': { popCm: -1 }, 'deck.flex': { popCm: 1, midRadiusM: -1, shimmyDeg: 1, wobbleMph: -1 },
   'truck.angle': { slowRadiusM: -1, midRadiusM: -1, wobbleMph: -1 }, 'truck.height': { slowRadiusM: -1, midRadiusM: -1, wobbleMph: -1 }, 'truck.rake': { slowRadiusM: -1 }, 'truck.hanger': { midInMs: 1, gripG: -1, wobbleMph: 1 }, 'truck.riser': { slowRadiusM: -1, wobbleMph: -1 },
   'stack.nut': { slowLeanDeg: -1 }, 'bushing.duro': { slowLeanDeg: -1, wobbleMph: 1 }, 'bushing.dia': { slowLeanDeg: -1 }, 'bushing.reb': { midUprightMs: -1 },
   'bushing.shape': ['barrel', 'cone', { slowLeanDeg: -1 }], 'bushing.washer': ['cup', 'small_flat', { slowLeanDeg: -1 }], 'measure.seat': ['flat', 'cb', { slowLeanDeg: 1 }],
@@ -44,7 +44,7 @@ export function settings({ fine = 0, all = false } = {}) { // fine: so many even
   const truck = (group, list) => { for (const f of live(list)) { const put = (ends) => (b, q) => { for (const e of ends) if (f.key === 'height') b[e].bpa = withHeight(b[e], cut(q.by ? heightOf(b[e]) + q.v : q.v, f)); else if (f.key === 'angle') setAngle(b[e], val(b[e], f, q)); else { b[e][f.key] = val(b[e], f, q); if (f.key === 'seatDepth') b[e].seat = 'cb'; /* a flat seat has no depth */ if (f.key === 'tall' /* as the page does it */) b[e].bs.high = b[e].rs.high = HIGH[q.v]; } }; add(`${group}.${f.key}`, f, { both: put(ENDS), front: put(['front']), rear: put(['rear']) }); } };
   truck('truck', TRUCK); truck('measure', MEASURES); truck('stack', STACK);
   for (const f of live(BUSHING)) { const put = (ends, sides) => (b, q) => { for (const e of ends) for (const s of sides) { if (f.key === 'cupH' || f.key === 'wall') b[e][s].washer = 'large_cup'; /* a flat washer has no wall to change */ b[e][s][f.key] = val(b[e][s], f, q); } }; add(`bushing.${f.key}`, f, { both: put(ENDS, SIDES), front: put(['front'], SIDES), rear: put(['rear'], SIDES), bs: put(ENDS, ['bs']), rs: put(ENDS, ['rs']) }); }
-  for (const f of live(WHEELS)) add(`wheels.${f.key}`, f, { '': (b, q) => { const w = b.wheels, rim = w.width - w.patch; w[f.key] = q.v; if (f.key === 'lip') Object.assign(w, lipped(w)); if (f.key === 'patch') w.width = Math.min(WHEELS.find((o) => o.key === 'width').max, w.patch + rim); if (f.key === 'width') w.width = Math.max(w.width, w.patch); } }); // as the page does it (open/bench.js `along`): other lips are another edge, a wider patch a wider wheel
+  for (const f of live(WHEELS)) add(`wheels.${f.key}`, f, { '': (b, q) => { const w = b.wheels, rim = w.width - w.patch; Object.assign(w, HAS[`wheels.${f.key}`]); w[f.key] = q.v; if (f.key === 'lip') Object.assign(w, lipped(w)); if (f.key === 'patch') w.width = Math.min(WHEELS.find((o) => o.key === 'width').max, w.patch + rim); if (f.key === 'width') w.width = Math.max(w.width, w.patch); } }); // as the page does it (open/bench.js `along`): other lips are another edge, a wider patch a wider wheel
   out.push({ key: 'weight', name: 'Your weight', unit: 'lb', ways: [{ way: '', at: [90, 140, 200, 260, 350].map((v) => ({ v, usual: v >= 140 && v <= 260, setup: (base) => ({ ...copy(base), lb: v }) })) }] });
   /* the skater page. Rows that belong to a board of the sliders are tried on one */
   for (const r of TABS.flatMap((t) => t.rows)) {

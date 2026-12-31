@@ -406,7 +406,8 @@ export function createBiomech(opts = {}) {
     const hDesBase = RIDER_BODY.hMin + heightIn * (RIDER_BODY.hMax - RIDER_BODY.hMin);
     const unweightDip = clamp(kickIn * 0.20 + kickRise * 0.22, 0, 0.28) * (1 - 0.65 * sliding);
     const spring = hw.ride ? hw.ride.spring : null, firm = spring ? clamp(m * G / spring.k / FLEX.full, 0, 1) * (1 - kickIn) * (1 - sliding * clamp((absSlide - 0.17) / 0.2, 0, 1)) : 0; // on a deck that gives he lets the deck work, not his knees
-    const play = firm * FLEX.work * clamp(Math.abs(bs.latA || 0) / FLEX.hard, 0, 1) * clamp((FLEX.until[1] - sp) / (FLEX.until[1] - FLEX.until[0]), 0, 1);
+    const arched = spring ? 1 + FLEX.arch * clamp(spring.arch / (m * G), -1, 1) : 1; // camber: a deck that doesn't hang through under him he works further
+    const play = firm * FLEX.work * arched * clamp(Math.abs(bs.latA || 0) / FLEX.hard, 0, 1) * clamp((FLEX.until[1] - sp) / (FLEX.until[1] - FLEX.until[0]), 0, 1);
     const hDes = clamp(hDesBase - unweightDip - play, RIDER_BODY.hMin, RIDER_BODY.hMax);
     const loose = env.loose || 0, wnV = (8.0 + 7.0 * kickIn) * (1 - 0.5 * loose) * (1 + (FLEX.legs - 1) * firm); // loose: 0..1, over a bump he lets his knees go: they take it up, and he comes down behind it instead of being pushed off
     let kLegs = 1, cLegs = 1, kWaist = 1, cWaist = 1, kArms = 1, cArms = 1;
@@ -461,8 +462,10 @@ export function createBiomech(opts = {}) {
     s.legF0 = Math.min(both * s.share, oneMost); s.legF1 = Math.min(both * (1 - s.share), oneMost);
     if (spring) { // The deck sinks by what his legs press it with along his lean, and his legs give way as it comes back. Solved for the end of the tick, or so light a thing between his feet and the road would shake.
       const F = s.legF0 + s.legF1, a = (m * (bs.latA || 0)) / Math.max(50, F), slant = Math.sqrt(1 + clamp(a * a, 0, 1.5)), D = m * 2 * 0.88 * wnV * (1 - (1 - FLEX.calm) * firm) * cLegs * slant, c = 2 * FLEX.loss * Math.sqrt(spring.k * m);
-      const v = clamp((F * slant + D * flex.v - spring.k * flex.z) / (c + D + spring.k * DT), -1.5, 1.5), z = Math.max(0, flex.z + v * DT), by = z > 0 ? clamp((spring.k * z + c * v) / slant / Math.max(1, F), 0, 2.5) : 0;
-      s.hComV += v - flex.v; flex.v = v; flex.z = z; hw.ride.bent = z; s.legF0 *= by; s.legF1 *= by;
+      const room = hw.ride.room(0.5 * (bs.phiF + bs.phiR)), hit = spring.stop * spring.over, moved = (k, up) => clamp((F * slant + D * flex.v + up - k * flex.z) / (c + D + k * DT), -1.5, 1.5);
+      let v = moved(spring.k, 0), road = 0; if (spring.over * (flex.z + v * DT) > room) { v = moved(spring.k + hit * spring.over, hit * room); road = Math.max(0, spring.stop * (spring.over * (flex.z + v * DT) - room)); } // bottomed out: the road holds the middle of the deck up
+      const z = Math.max(0, flex.z + v * DT), by = z > 0 ? clamp((spring.k * z + spring.over * road + c * v) / slant / Math.max(1, F), 0, 2.5) : 0;
+      s.hComV += v - flex.v; flex.v = v; flex.z = z; hw.ride.bent = z; s.legF0 *= by; s.legF1 *= by; hw.ride.road = Math.min(road, s.legF0 + s.legF1);
     } else flex.z = flex.v = 0;
     const fLeg = s.legF0 + s.legF1;
     s.legForceN = fLeg;
@@ -854,7 +857,8 @@ export function createBiomech(opts = {}) {
     wrenchOut.yOutVel = s.yOutV * fSign;
     wrenchOut.xCop = s.xCop * fSign + footMid;
     wrenchOut.yCop = clamp((footRollTot * fSign) / Math.max(120, fLeg), -deckHalfW, deckHalfW);
-    wrenchOut.legForceN = canBrake ? fLeg * (1 - 0.35 * footBrakeIn) : fLeg;
+    const road = hw.ride ? hw.ride.road : 0; // N of him that a bottomed out deck puts on the road, not on the wheels
+    wrenchOut.legForceN = (canBrake ? fLeg * (1 - 0.35 * footBrakeIn) : fLeg) - road;
     wrenchOut.gloveLoadN = s.gloveLoad;
     wrenchOut.gloveX = s.gloveX * fSign + footMid;
     wrenchOut.gloveY = s.gloveY * fSign;
@@ -870,7 +874,7 @@ export function createBiomech(opts = {}) {
     wrenchOut.uneven = !!env.uneven;
     wrenchOut.fine = env.fine ?? 0;
     wrenchOut.offRoad = !!env.offRoad;
-    wrenchOut.pushAx = pushAx + brakeAx;
+    wrenchOut.pushAx = pushAx + brakeAx - (road > 0 ? FLEX.scrape * road / (m + hw.mass) * clamp(sp / 0.8, 0, 1) : 0);
     wrenchOut.grooves = env.grooves || null;
     return wrenchOut;
   }
