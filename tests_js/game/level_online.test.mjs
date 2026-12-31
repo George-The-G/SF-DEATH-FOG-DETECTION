@@ -37,6 +37,13 @@ test('the uphill traffic is everybody’s: whoever changes it changes it for all
   b.online.cars(0); await L.run(2); assert.equal(cars(a).per5, 0); const few = cars(a).debug.row.length; assert.ok(few < 5, `${few} left, those in sight`); const n = L.room.stats.events; b.online.net.send('CARS', { cars: 99, floor: 0, at: [] }); b.online.cars(1000); b.online.cars('x'); await L.run(1); assert.equal(L.room.stats.events, n); assert.equal(cars(a).per5, 0);
   a.begin(modeOf('car')); await L.run(1); assert.ok(cars(b).debug.row.length > 0, 'the bumper car needs some'); assert.equal(cars(b).per5, 0); const many = cars(b).debug.row.length; a.begin(modeOf('roam')); await L.run(1); assert.ok(cars(b).debug.row.length < many); assert.ok(await same(L, [a, b, c])); assert.equal(L.room.stats.resyncs, 0);
 });
+test('at the top of the highest level friends see each other where they are, on a board and in a car', async () => {
+  let best = { y: -1e9 }; for (const id of ids) { const c = await open({ level: id }), g = c.data.graph; for (let i = 0; i < g.py.length; i++) if (g.py[i] > best.y) best = { y: g.py[i], x: g.px[i], z: g.pz[i], id, c }; } assert.ok(best.y > 1200, `${best.id} ${best.y}`);
+  const top = [...best.c.routes.values()][0], high = labOn({ city: best.c, load: (o) => loadCity({ level: best.id, walls: false, ...o }), mode: modeOf('roam'), route: top }), L = high({ more: { todStartMin: LEVEL_ROOM.todStartMin }, limit: LEVEL_ROOM.limit });
+  const [a, b] = await crew(L, ['Ann', 'Bo'], { newSkater: true }), seen = (d) => d.online.net.peers(d.game.tick, [])[0], put = () => [a, b].forEach((d, k) => d.game.mode.put(best.x + 2 * k, best.z, 0, 0)), right = (what, figure) => {
+    for (const [d, o] of [[a, b], [b, a]]) { const p = seen(d), s = o.game.mode.body.s; assert.ok(s.y > best.y - 20, `${what}: up there, ${s.y}`); assert.ok(p, what); assert.equal(!!p.figure, figure, what); assert.ok(Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) < 3, `${what}: seen at ${p.y}, is at ${s.y}`); } };
+  put(); await L.run(2); right('on a board', true); for (const d of [a, b]) d.online.net.kind = 'car'; await L.run(2); right('in a car', false);
+});
 test('no car comes or goes in sight of anybody', async () => {
   const L = room(), [a, b] = await crew(L, ['Ann', 'Bo']); b.game.mode.put(route.at(route.length / 2, {}).x, route.at(route.length / 2, {}).z, 0, 0); await L.run(1); a.online.cars(100); for (let i = 0; i < 90 && cars(a).per5 !== 100; i++) await L.run(1 / 60); const t = cars(a), near = (d) => t.near(d.game.mode.body.s.x, d.game.mode.body.s.z, 200, []).length; assert.ok(t.debug.row.length > 10); assert.equal(near(a), 0); assert.equal(near(b), 0);
 });
