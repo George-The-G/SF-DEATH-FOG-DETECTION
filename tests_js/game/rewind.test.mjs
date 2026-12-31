@@ -33,6 +33,22 @@ test('with others: only the player goes back, on the grid, and in an event the c
   assert.equal(g.tick, tick); assert.equal(g.parts.traffic.hash(), city); assert.ok(Math.abs(g.mode.status.timeMs - q.timeMs - (undone + 90) * 1000 / 60) <= 1); assert.deepEqual(g.mode.save().block.own.slice(4), told, 'what the cars were told last still counts'); ride(100); assert.equal(past.last, row + 100);
 });
 
+test('a spot: back to the very same moment, as often as you like, also long after it is too far back to be chosen or the past was cleared', async () => {
+  for (const about of [RUN, { modeId: 'roam', route: { x: 0, z: 0, h: 0 }, city: true }]) {
+    const g = await fresh(about), past = createPast(5); let t = 0; const ride = (n) => { for (; n > 0; n--, t++) { const i = thumb(t); g.step(i); g.takeEvents(); past.tick(g, i, true); } };
+    ride(700); const row = past.last - 130; past.back(g, row, { keep: true }); const hash = g.hash(), at = { ...past.body(row, {}) }, m = past.mark(g, row), first = past.first; past.cut(row); assert.equal(g.hash(), hash, 'marking changes nothing');
+    for (const n of [40, 900, 3]) { ride(n); if (n === 900) { assert.ok(past.first > row); past.tick(g, thumb(0), false); } assert.ok(past.recall(g, m)); past.back(g, m.row); assert.equal(g.hash(), hash, about.modeId); assert.deepEqual([past.first, past.last], [first, row]); assert.equal(past.body(row, {}).x, at.x); }
+    ride(60); const h = g.hash(), last = past.last; ride(50); past.back(g, last); assert.equal(g.hash(), h, 'and from there one goes back as ever'); past.back(g, row - 90); assert.equal(past.last, row - 90);
+    past.recall(g, m); past.back(g, m.row); assert.equal(g.hash(), hash); assert.equal(past.recall(await fresh(about), m), false);
+  }
+});
+
+test('a spot with others: only the player goes back, and in an event the clock has run on', async () => {
+  const g = await fresh(RUN), past = createPast(5); g.parts.net.online = true; let t = 0; const ride = (n) => { for (; n > 0; n--, t++) { const i = thumb(t); g.step(i); g.takeEvents(); past.tick(g, i, true); } };
+  ride(700); const row = past.snap(past.last - 100), ago = past.last - row, q = past.body(row, {}), m = past.mark(g, row), from = g.tick - ago; past.back(g, row); const ms = g.mode.status.timeMs;
+  for (const n of [500, 80]) { ride(n); const city = g.parts.traffic.hash(), tick = g.tick; past.recall(g, m); past.back(g, m.row, { late: tick - from }); assert.equal(g.tick, tick); assert.equal(g.parts.traffic.hash(), city); assert.ok(Math.abs(g.mode.body.s.x - q.x) < 1e-3); assert.ok(Math.abs(g.mode.status.timeMs - ms - (tick - from) * 1000 / 60) <= 1); }
+});
+
 test('in a car or a menu nothing is kept, and what is drawn is what was there', async () => {
   const g = await fresh(RUN), past = createPast(), at = []; for (let t = 0; t < 900; t++) { const i = thumb(t); g.step(i); g.takeEvents(); past.tick(g, i, true); at.push(g.mode.body.s.x); }
   const o = past.body(700.5, {}); assert.ok(Math.abs(o.x - (at[700] + at[701]) / 2) < 1e-3); assert.equal(o.figure.length, g.mode.body.s.figure.length); assert.equal(o.kind, 'skater');
@@ -60,6 +76,13 @@ test('a saved ride has the best take, and every try with the way back between th
   const every = openRide(clip, true); assert.ok(every.n > 1900 && every.n < 2100); assert.equal(every.tries[0], 1); assert.equal(every.tries[every.n - 1], 3); assert.ok(every.fast.reduce((a, b) => a + b, 0) > 50); createFilm(every).at(720.5);
   let last = every.me[1]; for (let r = 1; r < every.n; r++) { const x = every.me[r * w + 1]; assert.ok(Math.abs(x - last) < 2.2, `jump at ${r}`); last = x; }
   every.a = 10; every.b = 500; const kept = closeRide(every); assert.equal(kept.n, 1450); assert.deepEqual([kept.a, kept.b], [0, 1449]); assert.deepEqual([openRide(kept, true).a, openRide(kept, true).b], [10, 500]); assert.equal(openRide(kept).b, 1449); assert.equal(kept.me, undefined);
+});
+test('a saved ride with a spot: the best take is the one up to it, whatever was tried since', () => {
+  const { s, g } = pretend(), reel = createRideReel(), go = (n, z = 0) => { for (; n > 0; n--) { g.tick++; s.x += 0.1; s.z = z; reel.tick(g, true); } }, to = (x) => { s.x = x; s.z = 0; }; const smooth = (c, n) => { const o = openRide(c), w = c.keys.me.length; assert.equal(o.n, n); for (let r = 1; r < n; r++) assert.ok(Math.abs(o.me[r * w + 1] - o.me[(r - 1) * w + 1] - 0.1) < 0.01, `row ${r}`); };
+  go(700); const spot = reel.mark(100); to(60); reel.undo(100); go(800, 1); to(60); reel.back(spot); go(50, 2); to(30); reel.undo(350); go(20, 3); to(60); reel.back(spot); go(300, 4); const clip = structuredClone(reel.take()); smooth(clip, 900); assert.equal(clip.back.length, 4); assert.ok(openRide(clip, true).n > 1870);
+  reel.undo(300); to(60); const again = reel.mark(); go(10); to(60); reel.back(again); go(5); smooth(reel.take(), 605); // marked right after going back
+  s.x = 500; go(400); to(60); reel.back(spot); go(10); const c = reel.take(); assert.equal(c.n, 610); openRide(c); openRide(c, true); // from another ride
+  const short = createRideReel({ keep: 1200 }); s.x = 0; g.tick += 9; for (let k = 0; k < 400; k++) { g.tick++; s.x += 0.1; short.tick(g, true); } const old = short.mark(); for (let k = 0; k < 3000; k++) { g.tick++; s.x += 0.01; short.tick(g, true); } short.back(old); for (let k = 0; k < 400; k++) { g.tick++; s.x += 0.1; short.tick(g, true); } assert.equal(openRide(short.take()).n, 400, 'too long ago');
 });
 test('a ride without going back is stored as before', () => { const { s, g } = pretend(), reel = createRideReel(); for (let k = 0; k < 900; k++) { g.tick++; s.x += 0.1; reel.tick(g, true); } const c = reel.take(); assert.equal(c.back, undefined); assert.equal(openRide(c).n, 900); assert.equal(closeRide(openRide(c)).cuts, undefined); });
 

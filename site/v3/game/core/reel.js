@@ -1,7 +1,7 @@
 /* Your own ride as a clip (core/clip.js), kept all the time you are on your board, so that it can be saved after the fact and watched from any side. What was drawn is kept, not the inputs, so it does not
    matter which physics it was ridden with, or whether others were there. The input for input copy is core/ride.js.
      reel = createRideReel(); after every tick: reel.tick(game, skating, info); reel.take(info) -> a clip, or null. Reads the game, never changes it. No DOM, no clock.
-   Going back in time (core/rewind.js) throws nothing away: undo(n) notes that the last n rows were ridden again. The clip then has two cuts, the best take and every try, and openRide() gives either.
+   Going back in time (core/rewind.js) throws nothing away: undo(n) notes that the last n rows were ridden again, back(mark) that everything since a mark was. The clip then has two cuts, the best take and every try, and openRide() gives either.
    A ride begins where you were put on the street: at the top, off the bus, dropped in. Standing up again after a fall, or a while in a car, is only a cut in it. */
 import { TICK_HZ, SLOW_EVERY } from './const.js';
 import { packTable, openTable } from './table.js';
@@ -29,6 +29,11 @@ export function createRideReel({ keep = RIDE_KEEP } = {}) {
   const all = () => (now && now.n ? [...parts, pack(now)] : parts), rows = (id) => [...parts, now].reduce((n, p) => n + (p && p.n && p.ride === id ? keeps(p.first, p.first + p.n) : 0), 0);
   /* kept: the rows, counted from the start of the page, that are part of the best take, as stretches [from, to); turns: [row, to] where time was turned back to */
   const keeps = (a, b) => kept.reduce((n, [c, d]) => n + Math.max(0, Math.min(b, d) - Math.max(a, c)), 0);
+  /* from here on what is ridden follows the last row that is kept. end: rows so far; whole: is that row where he went back to */
+  function turned(end, whole) {
+    const to = kept.length ? kept[kept.length - 1][1] : end; kept.push([end, end]); turns.push([end, to]); if (kept.length > 400) kept.shift(); if (turns.length > 400) turns.shift(); mended = whole; off = false; t++;
+    const p = parts.find((q) => to - 1 >= q.first && to - 1 < q.first + q.n); if (p) { ride = p.ride; place = p.place; const o = openTable(p.me), i = (to - 1 - p.first) * M; x = o[i + 1]; z = o[i + 3]; } // on in the ride he went back to
+  }
   return {
     /// Once, right after every tick. skating: on your own board, not in or on something that drives. where() names the street, asked when a ride begins.
     tick(g, skating, where = () => '') {
@@ -43,8 +48,14 @@ export function createRideReel({ keep = RIDE_KEEP } = {}) {
     /// Time was turned back by the last n rows: they were one more try, and what is ridden from here on takes their place.
     undo(n) {
       close(); const end = count; let left = n; while (left > 0 && kept.length) { const q = kept[kept.length - 1], k = Math.min(left, q[1] - q[0]); q[1] -= k; left -= k; if (q[1] === q[0]) kept.pop(); }
-      const to = kept.length ? kept[kept.length - 1][1] : end; kept.push([end, end]); turns.push([end, to]); if (kept.length > 400) kept.shift(); if (turns.length > 400) turns.shift(); mended = !left && n > 0; off = false; t++;
-      const p = parts.find((q) => to - 1 >= q.first && to - 1 < q.first + q.n); if (p) { ride = p.ride; place = p.place; const o = openTable(p.me), i = (to - 1 - p.first) * M; x = o[i + 1]; z = o[i + 3]; } // on in the ride he went back to
+      turned(end, !left && n > 0);
+    },
+    /// The best take as it was n rows ago, for back().
+    mark(n = 0) { const q = kept.map((k) => [...k]); let left = n; while (q.length && (left > 0 || q[q.length - 1][1] === q[q.length - 1][0])) { const l = q[q.length - 1], k = Math.min(left, l[1] - l[0]); l[1] -= k; left -= k; if (l[1] === l[0]) q.pop(); } return q; },
+    /// Time was turned back to a mark, however long ago that was and whatever has been undone since. One that is no longer kept, or that has nothing before it, begins a new ride.
+    back(mark) {
+      close(); const to = mark.length ? mark[mark.length - 1][1] : 0; if (!parts.some((q) => to - 1 >= q.first && to - 1 < q.first + q.n)) { any = false; return; }
+      kept = mark.map((k) => [...k]); turned(count, true);
     },
     /// Changes when there is something new to save.
     get at() { return t; },
@@ -52,7 +63,7 @@ export function createRideReel({ keep = RIDE_KEEP } = {}) {
     take(info = {}) {
       let id = ride; while (id > 0 && rows(id) < RIDE_LEAST) id--; const mine = all().filter((p) => p.ride === id), n = rows(id); if (n < RIDE_LEAST) return null;
       let raw = 0; const best = [], back = []; for (const p of mine) { const a = p.first, b = a + p.n, by = raw - a; for (const [c, d] of kept) if (d > a && c < b) { const from = Math.max(a, c) + by, to = Math.min(b, d) + by, q = best[best.length - 1]; if (q && q[1] === from) q[1] = to; else best.push([from, to]); } for (const [c, d] of turns) if (c > a && c <= b) { const w = mine.find((o) => d - 1 >= o.first && d - 1 < o.first + o.n); if (w) back.push([c + by, d - w.first + mine.slice(0, mine.indexOf(w)).reduce((k, o) => k + o.n, 0)]); } raw += p.n; }
-      return { v: CLIP_V, own: true, kind: 'skater', place: mine[0].place, ...info, looks: { ...looks }, n, a: 0, b: n - 1, ...(back.length ? { raw, best, back } : {}), keys: { me: SELF, it: OTHERS, car: CAR }, parts: mine };
+      return { v: CLIP_V, own: true, kind: 'skater', place: mine[0].place, ...info, looks: { ...looks }, n, a: 0, b: n - 1, ...(back.length || raw > n ? { raw, best, back } : {}), keys: { me: SELF, it: OTHERS, car: CAR }, parts: mine };
     },
   };
 }

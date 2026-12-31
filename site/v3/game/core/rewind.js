@@ -55,6 +55,16 @@ export function createPast(seconds = PAST.seconds) {
     },
     /// Forget everything after a row. Returns how many rows that were.
     cut(row) { const undone = next - 1 - row; if (row < first || undone < 0) return 0; next = row + 1; while (states.length > 1 && states[states.length - 1].row > row) states.pop(); return undone; },
+    /// A moment to keep for as long as you like (one that snap() gave), with what led up to it: also once it is too long ago to be chosen. Alone the game has to be at that very moment now, so that coming back costs nothing.
+    mark(g, row) {
+      if (g !== game || row < first || row >= next) return null; const q = states.filter((o) => o.row <= row); if (q[0].whole && q[q.length - 1].row < row) q.push({ row, whole: true, o: g.save() });
+      return { game: g, row, first, wide, me: me.slice(), figure: figure && figure.slice(), inputs: inputs.slice(), along: along.slice(), states: q };
+    },
+    /// The past as it was at a mark. The game itself comes back with back(g, mark.row). False for a mark of another game.
+    recall(g, m) {
+      if (!m || g !== m.game) return false; clear(); if (m.wide !== wide || !figure) { wide = m.wide; figure = new Float32Array(ROOM * wide); } me.set(m.me); if (m.figure) figure.set(m.figure); along.set(m.along); m.inputs.forEach((v, i) => { inputs[i] = v; });
+      game = g; tick = g.tick; first = m.first; next = m.row + 1; states = [...m.states]; fresh = false; return true;
+    },
   };
   return api;
 }
