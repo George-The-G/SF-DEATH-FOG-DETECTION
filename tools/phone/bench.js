@@ -54,13 +54,13 @@ async function loop() {
     let j; try { j = await next(); } catch (e) { note(`No answer from the store (${error(e)}). Trying again.`); await wait(20000); continue; }
     note(document.hidden ? 'The page is in the background.' : '');
     if (!j) { head('Waiting for the next test'); say(`${done} done so far. Leave this page open.`); if (quiet++ % 12 === 0 && PHONE) await state({ doing: 'waiting' }); await wait(10000); shift(); continue; }
-    quiet = 0; const spec = j.spec, was = asked, before = { left: await wait(1000).then(() => asked - was), heat: heat(), screen: await rhythm(), hidden, at: now() };
+    quiet = 0; if (document.hidden) { await wait(3000); continue; } const spec = j.spec, was = asked, before = { left: await wait(1000).then(() => asked - was), heat: heat(), screen: await rhythm(), hidden, at: now() };
     await db.doc(`jobs/${j.id}`).update({ state: 'running', tries: (j.tries || 0) + 1, started: now() });
     try {
       const code = {}; for (const c of spec.code || []) { const d = await db.doc(`code/${c}`).get(); if (!d.exists) throw new Error(`no code ${c}`); const { path, text } = d.data(); code[path] = text; }
       $('panel').hidden = true; const R = await run(j.id, spec, code); $('panel').hidden = false;
       await file(j.id, spec, { ...R, before, after: { heat: heat(), hidden, at: now() } }); await db.doc(`jobs/${j.id}`).update({ state: 'done', ended: now() }); done++;
-    } catch (e) { await db.doc(`jobs/${j.id}`).update({ state: 'failed', why: error(e), ended: now() }).catch(() => {}); }
+    } catch (e) { await db.doc(`jobs/${j.id}`).update(hidden > before.hidden ? { state: 'new', tries: j.tries || 0, why: 'the page was in the background; once more' } : { state: 'failed', why: error(e), ended: now() }).catch(() => {}); }
     $('panel').hidden = false; head('Resting'); await state({ doing: 'resting', after: j.id });
     for (let s = spec.rest ?? REST; s > 0; s -= 5) { say(`${done} tests done. The phone cools down for ${s} seconds.`); await wait(5000); } shift();
   }
