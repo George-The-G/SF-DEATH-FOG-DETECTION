@@ -7,7 +7,7 @@ import { loadCity } from '../../server/relay/world.mjs';
 import { makeParts } from '../../server/relay/city.mjs';
 import { DEFAULT } from '../../site/v3/city/cities.js';
 import { RUNS } from '../../site/v3/game/data/runs.js';
-import { createActivities, activitiesAt } from '../../site/v3/game/world/activities.js';
+import { createActivities, activitiesAt, pairs, quiet } from '../../site/v3/game/world/activities.js';
 import { createWayfinder } from '../../site/v3/game/world/wayfind.js';
 import { MEASURED } from '../../site/v3/game/world/parking.js';
 import { choices } from '../../site/v3/game/world/runs.js';
@@ -60,4 +60,14 @@ for (const id of ['ggh-green', 'ggh-purple', 'ggh-yellow', 'potrero-top-kansas-m
     if (m.status.goal === goal) most = Math.max(most, same += b.speed / TICK_HZ); else { goal = m.status.goal; same = 0; }
   }
   assert.ok(m.done, `still ${m.status.goal} after ${t / TICK_HZ} s`); assert.ok(dist(b, route.start) < 15, `it ends ${dist(b, route.start)} m from the start`); assert.ok(most < 500, `the way that is left said the same for ${most} m`); // up another street than the run it can't fall evenly
+});
+test('the cars of a checkpoint are one place with the start that is there, and only a checkpoint that a person made has a mark on the street', async () => {
+  const marks = (acts, level) => { const both = pairs(acts), all = [...new Set(acts.map((a) => a.place))].map((id) => acts.filter((a) => a.place === id)); return all.filter((q) => !(both.has(q[0].place) && q[0].kind !== 'up') && !quiet(q, level)); };
+  const both = pairs(list), starts = list.filter((a) => a.modeId === 'run' && a.route.of && a.route.from.id !== 'top'); assert.ok(starts.length > 5);
+  for (const a of starts) assert.equal(both.get(a.place)?.up[0].kind, 'up', a.level); for (const r of roads) assert.ok(!both.has(list.find((a) => a.id === `run:${r.id}`).place), r.id);
+  assert.ok(marks(list, false).every((q) => q[0].kind !== 'up' && !(q[0].kind === 'hill' && q.every((a) => a.route.of && a.route.from.id !== 'top'))), 'San Francisco keeps the marks it had');
+  for (const [id, n] of [['tuna-canyon', 0], ['old-san-marcos', 0], ['montevina-road', 2], ['cowtown-024520', 1]]) {
+    const L = await loadCity({ level: id }), acts = createActivities({ world: L.world, routes: [...L.routes.values()], level: true }), shown = marks(acts, true), mid = shown.filter((q) => q[0].kind === 'up' && q.every((a) => a.route.to && a.route.to.id !== 'bottom'));
+    assert.equal(mid.length, n, id); assert.ok(shown.some((q) => q[0].kind === 'hill') && shown.some((q) => q[0].kind === 'up' && !mid.includes(q)), `${id}: top and bottom`);
+  }
 });
