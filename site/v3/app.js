@@ -357,8 +357,7 @@ function layGround(ground, graph) {
   for (let k = 0; k < p.count; k++) { const y = p.getY(k) / EX; c.copy(lo).lerp(hi, clamp(y / 260, 0, 1)); if (y < 0.6) c.set('#10263f'); col.set([c.r, c.g, c.b], k * 3); }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   terrainH = heightGrid(g, step, ni, nj);
-  terrainH = heightGrid(g, step, ni, nj);
-  if (terrainMesh) { terrainMesh.geometry.dispose(); terrainMesh.geometry = g; invalidate(3); return; }
+  if (terrainMesh) { terrainMesh.geometry.dispose(); terrainMesh.geometry = g; MACRO?.relay(); invalidate(3); return; }
   terrainMesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); terrainMesh.name = 'terrain-map'; scene.add(terrainMesh);
 }
 let EARLY_GROUND = null, running = false; const run = () => { if (!running) { running = true; requestAnimationFrame(frame); } };
@@ -815,7 +814,7 @@ else { ({ cloud: CLOUD, fog } = await startCloud(CLOUD, BETA, fogCtx)); SOFT = C
 let macroAsked = false;
 function wideView() { // the land and clouds around the city: on beta always, on the public page when its build has the wide clouds
   if (macroAsked || !FOGV || !fog.params) return; macroAsked = true;
-  import('./macro.js').then((m) => { MACRO = m.createMacro({ reach: REACH, THREE, scene, camera, controls, EX, getMeta: () => meta, getFogGrid: () => fogGrid, getTerrainH: () => terrainH, fog, invalidate }); if (MACROSRC) MACRO.setSource(MACROSRC); if (SKY && SKY.light) MACRO.setLight(SKY.light); invalidate(); }).catch((e) => console.warn('macro view unavailable', e));
+  import('./macro.js').then((m) => { MACRO = m.createMacro({ reach: REACH, soon: () => RISE && LIVE && UP.open && !!terrainH, THREE, scene, camera, controls, EX, getMeta: () => meta, getFogGrid: () => fogGrid, getTerrainH: () => terrainH, fog, invalidate }); if (MACROSRC) MACRO.setSource(MACROSRC); if (SKY && SKY.light) MACRO.setLight(SKY.light); invalidate(); }).catch((e) => console.warn('macro view unavailable', e));
 }
 if (BETA) wideView();
 if (LAB) window.__fogLab = { fog, renderer, scene, camera, get macro() { return MACRO; } }; // benchmark handle (tools/fogbench.cjs)
@@ -882,7 +881,7 @@ let G = { n: 0, x: null, y: null, z: null, mask: null, cls: null, st: null, side
 let ribs = null; const ensureStreets = () => (ribs ||= layStreets().catch((e) => { ribs = null; throw e; }));
 async function layStreets() { // every street of the city, once: the graph the skater rides on (city/streets.js)
   const { graph, routes } = await withTimeout(loadStreets(streetFiles()), 60000, 'streets');
-  rib = createStreets({ THREE, scene, camera, graph, routes, EX, glslRamp }); if (UP.on) { rib.setIn(0); rib.setVisible(true); UP.streets((k) => rib.setIn(k)); }
+  rib = createStreets({ THREE, scene, camera, graph, routes, EX, glslRamp }); if (UP.on) { rib.uniforms.uOut.value = 1; rib.setIn(0); rib.setVisible(true); UP.streets((k) => rib.setIn(k)); }
   rib.setRouteColors(ROUTES.map((R) => R.def.color)); showStreets(); showStreetWeather(wetPref()); if (UP.open) rib.setPlain(true); if (selRoute >= 0) setRouteHighlight(selRoute); // plain until their weather is in and set to the hour
 }
 /* "Street weather" in Layers: off = plain grey roads, no weather colours and no legend for them. Kept for the next visit. */
@@ -909,7 +908,10 @@ function setMode(r) {
 }
 function ensureWet() { if (useRib && wetDirty) { rib.fillWet(wetNow, curF); wetDirty = false; } }
 
-async function selectNight(i) {
+let picks = 0;
+/// Another night may be picked while this one still loads: then this one is dropped, also if it fails.
+async function selectNight(i) { const mine = ++picks, late = () => mine !== picks; try { await loadNight(i, late); } catch (e) { if (!late()) throw e; } }
+async function loadNight(i, late) {
   const n = index.nights[i]; setStatus(`Loading ${nightLabel(n)}…`); if (RISE) $('clock-sub').textContent = 'Loading…'; else overlay.classList.remove('hide');
   const flag = new URLSearchParams(location.search).get('ribbons');
   let useR = flag !== '0' && !!(n.streets_r && n.ribbons);
@@ -917,21 +919,22 @@ async function selectNight(i) {
   let sb = null, wx = null, ru8 = null;
   if (useR) { // continuous ribbons: ribbons.bin/meta once, streets_r.u8 per night
     try {
-      setStatus('Loading street geometry…'); await ensureStreets(); setStatus(`Loading ${nightLabel(n)}: street wetness…`);
+      setStatus('Loading street geometry…'); await ensureStreets(); if (late()) return; setStatus(`Loading ${nightLabel(n)}: street wetness…`);
       const [rb, w2] = await Promise.all([withTimeout(getBuf(base + n.streets_r), 60000, 'ribbon street data'), getJSON(base + n.weather).catch(() => null)]);
       if (rb.byteLength % n.n_frames) throw new Error(`streets_r.u8 has ${rb.byteLength} bytes for ${n.n_frames} frames`);
       ru8 = new Uint8Array(rb); wx = w2;
     } catch (e) {
-      console.warn(e); if (!n.streets) throw e;
+      if (late()) return; console.warn(e); if (!n.streets) throw e;
       toast('Ribbons unavailable (' + e.message + '): using the old street quads'); useR = false;
     }
   }
+  if (late()) return;
   if (!useR) {
     const want = n.n_frames * pts.N;
     let w2;
     [sb, w2] = await Promise.all([withTimeout(getBuf(base + n.streets), 60000, 'street data'), getJSON(base + n.weather).catch(() => null)]);
     if (sb.byteLength !== want) throw new Error(`streets.u8 has ${sb.byteLength} bytes, expected ${want}`);
-    wx = w2;
+    wx = w2; if (late()) return;
   }
   setMode(useR);
   night = n; streets = sb ? new Uint8Array(sb) : null; weather = wx; fogGrid = n.fog_grid;
@@ -939,10 +942,10 @@ async function selectNight(i) {
   wetDirty = true;
   $('slider').max = n.n_frames - 1; $('wx-note').hidden = !n.approx_direction;
   setStatus('Loading fog…');
-  const ok = n.fog && fogGrid ? await fog.build(base + n.fog, fogGrid) : false;
+  UP.veil(); const ok = n.fog && fogGrid ? await fog.build(base + n.fog, fogGrid) : false; if (late()) return;
   $('fogtoggle').disabled = !ok; $('fogdens').disabled = !ok; if (!ok) $('fogtoggle').checked = false;
   fog.setVisible($('fogtoggle').checked);
-  tNow = clamp(tNow, 0, n.n_frames - 1); applyTime(true); if (ok) UP.fog();
+  tNow = clamp(tNow, 0, n.n_frames - 1); applyTime(true); UP.fog();
   if (RISE && rib) rib.setPlain(!wetPref()); UP.done(); overlay.classList.add('hide'); $('status').textContent = ''; // hidden overlay must not keep a stale 'Loading' text
 }
 
@@ -1287,7 +1290,7 @@ function draw(ts) {
   const dist = riding ? Math.max(60, CL.height) : camera.position.distanceTo(controls.target);
   fog.update(camera, dist, ts / 1000);
   if (pointMat && !useRib) pointMat.uniforms.uScale.value = clamp(dist / 450, 1, 12);
-  if (useRib) rib.setLod(dist, innerHeight);
+  if (useRib || (rib && UP.open)) rib.setLod(dist, innerHeight);
   const bs = clamp(dist / 450, 1, 80); beacons.forEach((b) => { b.scale.set(bs * 1.5, 1, bs * 1.5); b.material.opacity = marks ? .22 : 0; });
   const showLbl = dist < 3500 && marks;
   const edge = innerWidth < innerHeight ? 0.9 : 1.1;
@@ -1426,7 +1429,7 @@ async function bootLive() {
   if (fog.setTravel) fog.setTravel(UIX && idx.fog5 && idx.fog5.index ? { url: base + idx.fog5.index, t0ms: Date.parse(idx.start_iso) } : null); // beta only (guide 08 B): 5-minute fog frames, used when the fog lab switch travel is on
   if (fog.setSky) fog.setSky(UIX && idx.sky && idx.sky.index ? { url: base + idx.sky.index, t0ms: Date.parse(idx.start_iso) } : null); // the wide clouds and the city's fog as one sky (skydeck.js)
   MACROSRC = UIX && idx.goes5 && idx.goes5.macro ? base + idx.goes5.macro : null; if (MACRO) MACRO.setSource(MACROSRC); if (UIX && (idx.sky || MACROSRC)) wideView(); // guide 09: macro cloud frames (live_beta/macro/index.json)
-  const ok = await fog.build(base + idx.fog_files[0] + V, fogGrid);
+  UP.veil(); const ok = await fog.build(base + idx.fog_files[0] + V, fogGrid);
   $('fogtoggle').disabled = !ok; $('fogdens').disabled = !ok; if (!ok) $('fogtoggle').checked = false;
   fog.setVisible($('fogtoggle').checked);
   $('wx-note').hidden = true;
@@ -1437,7 +1440,7 @@ async function bootLive() {
   await initBeta(); buildPerfUI(); await tidyMenus();
   applyRange();
   if (NEWPB && !BENCH) { LV.rtPending = true; LV.rtT0 = t0; liveRealTime(); } // beta opens at the real current time and plays at real time (x1) ...
-  applyTime(true); ui2Track(); if (ok) UP.fog();
+  applyTime(true); ui2Track(); UP.fog();
   if (RISE && rib) rib.setPlain(!wetPref()); UP.done(); overlay.classList.add('hide'); $('status').textContent = '';
   liveRest(idx, d0, f0, nF, ST); // background: days 1-2 (not awaited)
 }

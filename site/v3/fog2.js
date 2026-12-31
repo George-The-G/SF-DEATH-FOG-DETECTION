@@ -879,6 +879,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     last = { png, g }; ready = false; dts.length = 0;
     return new Promise((resolve) => {
       new THREE.TextureLoader().load(png, (t) => {
+        if (last.png !== png) { t.dispose(); resolve(false); return; } // another night was asked for meanwhile
         t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
         if (tex) tex.dispose(); tex = t; readSprite(t.image);
         const meta = getMeta(), terrainH = getTerrainH(), wm = g.w * g.cell_m, hm = g.h * g.cell_m, ox = g.x0 - meta.x0, oz = -(g.y0 - meta.y0);

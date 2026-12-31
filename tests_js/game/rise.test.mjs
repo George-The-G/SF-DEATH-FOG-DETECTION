@@ -35,3 +35,13 @@ test('switched off, everything stands at once', async () => {
   await up.show(); up.streets((k) => seen.push(k)); up.houses((k) => seen.push(k)); up.fog(); up.mix(1); up.done();
   assert.deepEqual([seen, log, css.size, up.open], [[1, 1], [1], 0, false]);
 });
+
+test('a tab in the background draws nothing, and the page loads on all the same', { timeout: 2000 }, async () => {
+  const root = { classList: { add() {}, remove() {}, replace() {} }, ownerDocument: { getElementById: () => null, createElement: () => ({}), head: { appendChild() {} } } }; let open = false;
+  await createRise({ on: true, fog() {}, draw() {}, uncover: () => { open = true; }, root, next: () => {}, wait: 20 }).show();
+  assert.ok(open);
+});
+
+test('fog on its way is not drawn before it is set to the hour', async () => {
+  const { up, log, frames } = page(true); up.veil(); up.mix(1); assert.equal(log.at(-1), 0); up.fog(); await frames(40); assert.equal(log.at(-1), 1);
+});

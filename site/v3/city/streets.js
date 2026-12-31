@@ -38,11 +38,11 @@ const RAMPS = `
     if (t < .28) return mix(a, b, t / .28); if (t < .52) return mix(b, c, (t - .28) / .24); if (t < .76) return mix(c, d, (t - .52) / .24); return mix(d, e, (t - .76) / .24); }`;
 const frag = (ramp) => `
   precision highp float;
-  uniform float uMode, uLook, uPlain; varying float vAcross; varying vec2 vWet;
+  uniform float uMode, uLook, uPlain, uOut; varying float vAcross; varying vec2 vWet;
   ${ramp}${RAMPS}
   void main(){
     vec3 c = vWet.y < .5 || uPlain > .5 ? vec3(.25, .28, .34) : uMode > 1.5 ? tempramp(vWet.x) : uMode > .5 ? sunramp(vWet.x) : ramp(vWet.x);
-    gl_FragColor = vec4(c * (.93 - .2 * smoothstep(.7, 1., abs(vAcross))), uLook);
+    gl_FragColor = vec4(c * (.93 - .2 * smoothstep(.7, 1., abs(vAcross))), uLook); if (uOut > .5) gl_FragColor = linearToOutputTexel(gl_FragColor);
   }`;
 const LINE_VERT = `
   attribute vec2 aOff; attribute vec4 aRun;                          // sideways (half units); half width, bits of the runs, arc length, -
@@ -149,7 +149,7 @@ export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRam
   const red = (d, w, h) => { const t = new THREE.DataTexture(d, w, h, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
   const tiles = red(tileState, nT, 1);
   const uniforms = { ...weather.uniforms, uPx: { value: 0.001 }, uTiles: { value: tiles },
-    uShow: { value: new THREE.Vector2(1, 1) }, uLook: { value: 1 }, uPlain: { value: 0 }, uLines: { value: 1 }, uRun: { value: -1 }, uDash: { value: 30 }, uCols: { value: Array.from({ length: 16 }, () => new THREE.Color(0x5ef2ff)) } };
+    uShow: { value: new THREE.Vector2(1, 1) }, uLook: { value: 1 }, uPlain: { value: 0 }, uOut: { value: 0 }, /* 1: as bright without the fog's pass as with it, so nothing jumps when the fog comes in */ uLines: { value: 1 }, uRun: { value: -1 }, uDash: { value: 30 }, uCols: { value: Array.from({ length: 16 }, () => new THREE.Color(0x5ef2ff)) } };
   const opts = { uniforms, transparent: true, side: THREE.DoubleSide };
   const mat = new THREE.ShaderMaterial({ ...opts, vertexShader: VERT, fragmentShader: frag(glslRamp), depthFunc: THREE.LessDepth }), lineMat = new THREE.ShaderMaterial({ ...opts, vertexShader: LINE_VERT, fragmentShader: LINE_FRAG, depthWrite: false });
   const group = new THREE.Group(); group.name = 'streets'; scene.add(group); const geoms = [];

@@ -135,7 +135,7 @@ const FRAG = `
     vec4 cp = projectionMatrix * viewMatrix * vec4(ro + rd * a, 1.); gl_FragDepth = clamp(cp.z / cp.w * .5 + .5, 0., 1.); // depth of the nearest point of the layer, so terrain and buildings in front hide it
   }`;
 
-export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFogGrid, getTerrainH, fog, invalidate, reach = null }) {
+export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFogGrid, getTerrainH, fog, invalidate, reach = null, soon = null }) {
   const st = { src: null, base: '', srcGen: 0, idx: null, idxAt: 0, fetching: false, wide: null, wideBuild: false, wideMesh: null, apron: null, slab: null, on: false, edgeBackup: null, tMs: 0, lim: null, near: 8, light: null, prevDist: -1, settleTimer: null };
   const texCache = new Map(); // file -> { tex, bmp, used } | 'loading' | 'failed'
   const sample = new THREE.Vector3();
@@ -306,7 +306,7 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
 
   /* called every frame before the fog pass; dist = camera to target */
   function update(dist) {
-    const one = !!fog.oneSky, want = !!(fog.params && fog.params.macro) && (!!st.src || one); // one: fog2.js draws the wide clouds itself (skydeck.js); this module then gives the terrain and the camera range
+    const one = !!fog.oneSky, want = !!(fog.params && fog.params.macro) && (!!st.src || one || !!soon?.()); // soon: the page still builds itself up and the live clouds are on their way, so the land may lie there already; one: fog2.js draws the wide clouds itself (skydeck.js); this module then gives the terrain and the camera range
     if (!want) {
       if (st.on) {
         st.on = false; clearSettle(); st.prevDist = -1; U.uMoving.value = 0;
@@ -368,6 +368,8 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
   return {
     update, setLight,
     /* the macro folder index (macro/index.json) of the live output, or null */
+    /// The city's ground was laid anew: the strip that joins it to the wide land is made again.
+    relay() { if (st.apron) { scene.remove(st.apron); st.apron.geometry.dispose(); st.apron.material.dispose(); st.apron = null; } },
     setSource(url) { st.srcGen++; st.src = url || null; st.base = url ? url.replace(/[^/]*$/, '') : ''; st.idx = null; st.idxAt = 0; for (const v of texCache.values()) disposeEntry(v); texCache.clear(); },
     setTime(ms) { st.tMs = ms; },
     get active() { return st.on; },
