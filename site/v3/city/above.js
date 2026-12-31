@@ -70,6 +70,8 @@ export function createAbove({ THREE, scene, entities: people, city, heightAt, co
   return api;
 }
 
+/// How near to a skater a tap must be to mean them (px). From far away they are dots on a road, and it is the road one taps.
+export const reachAt = (dist) => (dist > 1200 ? 12 : 30);
 /** A tap on the picture, not a drag: may() -> does one count now, f(x, y). -> stops listening. */
 export function onTap(canvas, may, f) {
   let down = null;

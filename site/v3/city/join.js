@@ -8,7 +8,7 @@ const QUIET = 1500, LONG_QUIET = 12000; // ms nobody has touched anything before
 import { wetMinute } from '../game/core/clock.js';
 import { makeRoute } from '../game/core/routes.js';
 import { createActivities } from '../game/world/activities.js';
-import { createAbove, onTap } from './above.js';
+import { createAbove, onTap, reachAt } from './above.js';
 import { CROWD } from '../game/npc/crowd.js';
 import { createFogReader, createStreetAir, wetWindow, localMinute, CLEAR } from './weather.js';
 import { createTrips, createLanding, poseOf, DROP, REARM } from './arrive.js';
@@ -110,8 +110,8 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   document.body.append(root);
   let trip = null, landing = null, audio = null, making = null, home = null, armed = true, last = 0, tidy = 0;
 
-  /* you always land as your own skater in the open world. goal: a place to be guided to from there */
-  const land = (route, goal) => join({ modeId: 'roam', route, goal, at: route.start });
+  /* you always land as your own skater in the open world. */
+  const land = (route) => join({ modeId: 'roam', route, at: route.start });
   const guide = createGuide({ host, world, levels, places, above, conditions, land, dropIn: () => dropIn(), play: (modeId, route) => join({ modeId, route, street: true, at: route.start }), modes: F.modes.map((m) => m.meta), goal: () => (app ? app.goal : ''), crew: () => (app && app.crew) || null, visit, offer: () => (app && app.offer) || null });
 
   /* a short line at a spot, facing the way they do who stand there */
@@ -120,7 +120,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   async function visit(id) { const q = app && app.crew && app.crew.spot(id); if (!q) { guide.message('No sign of them on the street right now.'); return; } const route = hereRoute(q); await join({ modeId: 'roam', route, at: route.start }); if (state === 'street') app.crew.goTo(id); } // they rode on meanwhile
 
   // @sec: taps on the map
-  onTap(canvas, () => state === 'above' && on(), (x, y) => { const o = above.pick(x, y, innerWidth, innerHeight, camera); if (o) guide.thing({ ...o }); else guide.close(); });
+  onTap(canvas, () => state === 'above' && on(), (x, y) => { const o = above.pick(x, y, innerWidth, innerHeight, camera, reachAt(camera.position.distanceTo(controls.target))); if (o) guide.thing({ ...o }); else guide.tap(x, y); });
 
   /* phones start sound only inside a touch, and the tap that led here was over before the game had loaded */
   const sound = () => { if (audio && app && app.phase === 'play') audio.unlock(); };
@@ -174,7 +174,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   }
   function leave() {
     if (state !== 'street') return; const f = app.focus;
-    /* the map comes back over the place you skated to, from as high as you left it: 'Drop in here' then takes you back to that street */
+    /* the map comes back over the place you skated to, from as high as you left it: "Keep skating" then takes you back to that street */
     home.pos.sub(home.target); home.target.set(f.x, host.heightAt(f.x, f.z), f.z); home.pos.add(home.target);
     backBtn.remove(); app.stop(true); city.leave(); rise();
   }
@@ -185,7 +185,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
     trip = trips.trip({ p: home.pos, q: new THREE.Quaternion().setFromRotationMatrix(m), fov: w }, poseOf(camera), false);
     trip.done = () => {
       trip = null; landing = null; state = 'above'; last = 0; document.body.classList.remove('cl-going'); camera.position.copy(home.pos); host.give(home.target);
-      guide.show(on()); if (note) guide.message(note);
+      guide.show(on()); if (note) guide.message(note); else guide.came();
     };
   }
   backBtn.onclick = leave;
