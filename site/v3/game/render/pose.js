@@ -304,7 +304,7 @@ export function createPose(style = {}) {
   }
   function liftArms(o, lead, still, dt) {
     for (let s = 0; s < 2; s++) {
-      const own = lead > 0 ? s : 1 - s, loose = 1 - ease(0.05, 0.35, Math.max(want.grab[own], want.road[own])); let to = 0;
+      const own = lead > 0 ? s : 1 - s, loose = (1 - ease(0.05, 0.35, Math.max(want.grab[own], want.road[own]))) * (1 - ease(0.1, 0.5, want.flat)); let to = 0; // in a tuck his hands go to the small of his back, close over his seat, and that is no reaching under it: lifted out from there the hand shot down and forward and back again (George, 2026-12-31)
       if (loose > 0 && free.off < 0.02) for (; to < 1; to += 0.125) { lift(o, s, to); if (!crosses(o, 0, 3) && !crosses(o, 3, 9)) break; }
       to = Math.min(1, to && to + 0.4) * loose; if (still) { lifted[s] = to; liftedV[s] = 0; } else { const r = to > lifted[s] ? OUT : HOME + 11 * (1 - loose), d = lifted[s] - to, n = (liftedV[s] + r * d) * dt, q = Math.exp(-r * dt); lifted[s] = clamp(to + (d + n) * q, 0, 1); liftedV[s] = (liftedV[s] - r * n) * q; }
       if (lifted[s] < 1e-3) continue; lift(o, s, lifted[s]); for (let i = 0; i < 3; i++) { o[(J.ELBN + s) * 3 + i] = bent2[3 + i]; o[(J.HANDN + s) * 3 + i] = bent2[6 + i]; }

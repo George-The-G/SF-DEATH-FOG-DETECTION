@@ -67,3 +67,18 @@ test('a loose arm does not reach under his own leg: he lifts it clear, in every 
   }
   assert.deepEqual(list, []); assert.ok(bad < ticks * 0.005, `${bad} of ${ticks}`); // a hand that has just let go of the road, or the board swinging round under him, may cross for a moment
 });
+test('in a tuck his hands stay quiet: neither shoots down and back unless it goes to the road to hold him (George, 2026-12-31)', () => {
+  const hill = street('good', 0.05), list = []; let low = 0;
+  for (let seed = 1; seed <= 12; seed++) { // the thumb wanders, low and a little to the sides
+    let r = seed * 7919; const rnd = () => (r = (r * 1664525 + 1013904223) >>> 0) / 4294967296; const b = createBody(hill, 'skater'), th = newThumb(), p = createPose(), mem = { j: new Float32Array(51) }, was = [], last = [-99, -99];
+    b.setPreset('ryan_zm1'); b.s.stance = th.stance = seed & 1 ? 1 : -1; b.s.skill = 0.7; b.place(0, 0, 0, seed % 3 ? 16 : 9); th.size(390, 844, 590, 1); th.down(1, 195, 700, 0); let x = 0, u = 110, tx = 0, tu = 110, rate = 60;
+    for (let k = 1; k < 900; k++) {
+      const ms = (k * 1000) / 60; if (rnd() < 1 / 70) { tx = (rnd() * 2 - 1) * 110 * rnd(); tu = 60 + 90 * rnd(); rate = 60 + 500 * rnd() * rnd(); } x += Math.max(-rate / 60, Math.min(rate / 60, tx - x)); u += Math.max(-rate / 60, Math.min(rate / 60, tu - u));
+      th.move(1, 195 + x, 700 - u * Math.min(1, k / 24), ms); th.feel(false, b.s.on); const i = th.read(ms); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(ms, b.s.speed) }, {}); p(mem, b.s, 1 / 60, b.s.slide);
+      was.push({ y: [mem.j[J.HANDN * 3 + 1], mem.j[J.HANDT * 3 + 1]], road: Math.max(...p.want.road), flat: p.want.flat, slide: Math.abs(b.s.slide) }); if (k < 90) continue;
+      const now = was.at(-1), then = was.at(-21); if (then.flat < 0.8 || now.flat < 0.8 || now.slide > 0.15 || Math.max(...was.slice(-21).map((q) => q.road)) > 0.02) continue; low++;
+      for (const h of [0, 1]) if (then.y[h] - now.y[h] > 0.15 && k - last[h] > 45) { last[h] = k; list.push(`ride ${seed} tick ${k} hand ${h}: ${then.y[h].toFixed(2)} to ${now.y[h].toFixed(2)} m`); }
+    }
+  }
+  assert.ok(low > 2000, `${low} ticks in a tuck`); assert.deepEqual(list, []);
+});
