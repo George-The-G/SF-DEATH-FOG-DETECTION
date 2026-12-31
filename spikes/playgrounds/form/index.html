@@ -35,6 +35,7 @@ body.marking #more{height:clamp(116px,19dvh,220px)}body.marking.words #more{heig
 #pad{position:fixed;right:var(--ui-edge);width:54px;height:92px;pointer-events:none}
 body.riding #rides{display:none}body.riding #panel{background:none;pointer-events:none}body.riding #panel button{pointer-events:auto}
 @media (min-width:900px){#panel{right:auto;top:0;width:420px;max-height:none;padding-top:16px}#top{left:420px}}
+#names button{position:fixed;transform:translate(-50%,-100%);min-height:0;padding:4px 8px;box-shadow:none;border-bottom:3px solid var(--tint);border-radius:0;text-shadow:var(--ui-halo);text-align:center;white-space:normal;line-height:1.25}#names b{font-weight:600}#names small{display:block;font-size:var(--ui-t1,13px);font-variant-numeric:tabular-nums}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -42,6 +43,7 @@ body.riding #rides{display:none}body.riding #panel{background:none;pointer-event
 <canvas id="gl" aria-label="The skater. Tap a part of his body to point at it, then drag the dots to move him. Drag beside him to look around, pinch or scroll to come closer"></canvas>
 <div id="top"><div class="row" id="rides" role="group" aria-label="Which ride"></div><p id="say" role="status"></p></div>
 <svg id="pad" viewBox="0 0 54 92" aria-hidden="true"><rect x="1" y="1" width="52" height="90" rx="8" fill="rgba(9,15,30,.45)" stroke="rgba(255,255,255,.5)"/><path id="padline" d="M2 64H52" stroke="rgba(255,255,255,.5)"/><path id="trail" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".6"/><circle id="dot" r="6" fill="#fff"/></svg>
+<div id="names" hidden></div>
 <div id="panel">
   <div class="row" id="play" role="group" aria-label="Playing"></div>
   <canvas id="line" tabindex="0" role="slider" aria-label="Time in the ride" aria-valuemin="0"></canvas>
