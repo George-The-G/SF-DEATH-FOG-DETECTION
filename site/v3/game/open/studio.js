@@ -4,12 +4,13 @@
      studio = createStudio({ THREE, renderer, me, F, still }); studio.show(id of a tab in gear.js); studio.demo(key of a row, or null); studio.bench = bench.at of bench.js, what the workbench has in hand;
      every frame studio.frame(dt, free); studio.turn(dx, dy) by a finger, studio.zoom(times) by two, studio.pick(x, y) what is under a tap; studio.marks: lines and words to lay over the picture, in CSS pixels; studio.doing: what he shows just now, in words, or ''
    free = { x, y, w, h }: the part of the window nothing lies over, in CSS pixels. still: the device asks for little movement, so what moves only for looks does not. */
-import { BTN } from '../core/const.js';
+import { BTN, KIND } from '../core/const.js';
 import { createEntities } from '../render/entities.js'; // its own: inside the city, F.createEntities gives the ones that stand in the street
 import { createBoard } from '../render/board.js';
 import { SHAPE_OF, pictureOf, freshBuild, facts } from '../skater/workshop.js';
 import { PRESETS } from '../skater/hardware.js';
 import { DRAWN_AS, hardwareForGear } from './gear.js';
+import { ENTITY_SCALE } from '../render/scale.js';
 import { makeRoom } from './room.js';
 import { speed } from '../core/units.js';
 
@@ -26,12 +27,24 @@ export const MOVES = {
   fast: { say: 'going fast', v: 18, steps: [[170, 0, 40, 0]] },
   roll: { say: 'rolling', v: 6, steps: [[150, 0, 0, 0]] },
   ollie: { say: 'ollie', v: 7, steps: [[30, 0, 0, 0], [20, 0, 90, POP], [90, 0, 0, 0]] },
+  pass: { say: 'passing close', v: 9, near: true, steps: [[240, 0, 10, 0], [240, 0, 60, 0]] },
   push: { say: 'pushing', v: 0, free: true, steps: [[12, 0, 0, 0], [6, 0, 100, PUSH], [52, 0, 0, 0]] },
 };
+/** Somebody to pass closely, on his left, where the camera is not: a bus, then a car, slower than he is. cars: as env.cars, for the ride; shown: for the drawing, or null; step(s): one tick; clear(): the next one comes from the start. */
+export function createPassed() {
+  const cars = { n: 0, id: [0], x: [0], z: [0], h: [0], speed: [4], halfL: [0], halfW: [0] }, view = { y: 0 }; let nth = 0;
+  return {
+    cars, get shown() { return cars.n ? view : null; }, clear() { cars.n = 0; },
+    step(s) {
+      const c = Math.cos(s.h), n = Math.sin(s.h); if (!cars.n || (s.x - cars.x[0]) * c + (s.z - cars.z[0]) * n > cars.halfL[0] + 6) { const bus = nth % 2 === 0, far = 20, aside = (bus ? 1.31 : 0.93) * ENTITY_SCALE + 0.9; nth++; Object.assign(view, { id: nth, kind: bus ? KIND.BUS : KIND.CAR }); cars.n = 1; cars.id[0] = nth; cars.halfL[0] = bus ? 6 : 2.3; cars.halfW[0] = bus ? 1.3 : 0.95; cars.h[0] = s.h; cars.x[0] = s.x + c * far + n * aside; cars.z[0] = s.z + n * far - c * aside; }
+      cars.x[0] += (Math.cos(cars.h[0]) * cars.speed[0]) / 60; cars.z[0] += (Math.sin(cars.h[0]) * cars.speed[0]) / 60; view.x = cars.x[0]; view.z = cars.z[0]; view.h = cars.h[0]; view.speed = cars.speed[0];
+    },
+  };
+}
 /* which moves show a setting, and from where. Chosen by measuring how far apart the joints are with the slider at its two ends (tests_js/game/studio.test.mjs). */
 export const SHOWS = {
   stance: { moves: ['roll', 'carve'] }, strength: { moves: ['carve', 'heelUp'] }, push: { moves: ['push'], view: 'whole' }, skill: { moves: ['toe', 'link'] }, arms: { moves: ['carve', 'toe'] }, tension: { moves: ['link', 'toe'] },
-  height: { moves: ['roll', 'carve', 'heel'], view: 'whole' }, wind: { moves: ['fast', 'toeUp'] }, kick: { moves: ['heelUp', 'toe'] }, width: { moves: ['roll', 'carve'], view: 'feet' }, front: { moves: ['roll', 'heel'], view: 'feet' }, back: { moves: ['heelUp', 'toe'], view: 'feet' },
+  height: { moves: ['roll', 'carve', 'heel'], view: 'whole' }, wind: { moves: ['fast', 'toeUp'] }, graze: { moves: ['pass'], view: 'whole' }, kick: { moves: ['heelUp', 'toe'] }, width: { moves: ['roll', 'carve'], view: 'feet' }, front: { moves: ['roll', 'heel'], view: 'feet' }, back: { moves: ['heelUp', 'toe'], view: 'feet' },
 };
 /* where the camera stands: how much of the window's free height the picture is (m), the height looked at, the first turn round him (rad, 0 = ahead of him) and up, and how wide it has to be beside that height */
 const VIEWS = {
@@ -59,22 +72,23 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
   /* flat, and it goes on for ever; along x there is a street to line up with */
   const world = { minute: 0, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, onRoad: true, edge: 0, s: x, lat: 0, halfW: 500, tx: hx < 0 ? -1 : 1, tz: 0, grade: 0, node: -1, wet: 0 }), collide: (x, z, r, o = {}) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x, z) => ({ x, z, tx: 1, tz: 0, edge: 0, s: x }) };
   let tab = 'look', key = null, view = VIEWS.look, body = null, owed = 0, clock = 0, yaw = view.yaw, up = view.up, facing = 0, tall = view.tall, mid = view.at, ahead = 0, wide = view.wide, calm = 0, cut = true;
-  const pose = {}, input = { steer: 0, thr: 0, btn: 0 }, env = { tick: 0, wetMinute: 0, cars: null }, size = new THREE.Vector2(), here = { x: 0, z: 0 };
+  const passed = createPassed(), pose = {}, input = { steer: 0, thr: 0, btn: 0 }, env = { tick: 0, wetMinute: 0, cars: null }, size = new THREE.Vector2(), here = { x: 0, z: 0 };
 
   // @sec: riding
   let riding = null; const onBoard = () => { const { preset, own } = me.setup, k = JSON.stringify([preset, own]); if (k !== riding) { riding = k; body.setPreset?.(preset, own); } }; // the board he has on the page, under him at once
   let list = ['mix'], nth = 0, step = 0, left = 0; const move = () => MOVES[list[nth]], start = () => { nth = step = 0; left = move().steps[0][0]; };
-  function fresh() { body = F.createPlayerBody(world, 'skater'); riding = null; onBoard(); Object.assign(body.s, me.ride); body.place(0, 0, 0, move().v); start(); facing = 0; calm = 0; cut = true; ents.clear(); }
+  function fresh() { body = F.createPlayerBody(world, 'skater'); riding = null; onBoard(); Object.assign(body.s, me.ride); body.place(0, 0, 0, move().v); start(); facing = 0; calm = 0; cut = true; passed.clear(); ents.clear(); }
   function tick() {
     onBoard(); const s = body.s; Object.assign(s, me.ride); if (left <= 0) { if (++step >= move().steps.length) { step = 0; nth = (nth + 1) % list.length; } left = move().steps[step][0]; }
     const m = move(), q = m.steps[step], way = s.stance; input.steer = q[1] * way; input.thr = q[2]; input.btn = q[3]; left--; env.tick++;
     if (!m.free && s.speed > 0.3 && !(input.btn & S)) { const k = 1 + Math.max(-0.02, Math.min(0.03, (m.v - s.speed) * 0.02)); s.vx *= k; s.vz *= k; } // no hill here: between slides something has to keep him going
     else if (m.free && s.speed > s.pushTop + 0.5) { s.vx *= 0.985; s.vz *= 0.985; } // the slider came down: he is soon back where his legs matter
+    if (m.near) passed.step(s); else passed.clear(); env.cars = m.near ? passed.cars : null;
     body.step(input, env); if (s.afoot || (!m.free && s.speed < 1.2 && !(input.btn & S)) || s.safeT > 0) { s.safeT = 0; if (++calm > 50) fresh(); } else calm = 0; // off, or stopped: once it has been seen, from the start
   }
   function ride(dt) {
     if (!body) fresh(); owed = Math.min(0.1, owed + dt); while (owed >= TICK) { owed -= TICK; tick(); }
-    const own = pose.ownBody, ownStyle = pose.ownStyle; Object.assign(pose, body.s); pose.ownBody = own; pose.ownStyle = ownStyle; pose.id = 'me'; if (pose.figure) F.dress(pose, me.style); me.dressUp(pose); ents.skater(pose);
+    const own = pose.ownBody, ownStyle = pose.ownStyle; Object.assign(pose, body.s); pose.ownBody = own; pose.ownStyle = ownStyle; pose.id = 'me'; if (pose.figure) F.dress(pose, me.style); me.dressUp(pose); ents.skater(pose); if (passed.shown) ents.vehicle(passed.shown);
     here.x = pose.x; here.z = pose.z; const d = Math.atan2(Math.sin(pose.h - facing), Math.cos(pose.h - facing)); facing += d * (cut ? 1 : 1 - Math.exp(-dt * 2.5));
   }
 
