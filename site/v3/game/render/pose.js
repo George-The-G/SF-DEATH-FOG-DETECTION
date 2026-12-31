@@ -308,14 +308,15 @@ export function createPose(style = {}) {
 
   /* A near miss he plays with (skater/graze.js, p.graze): the hand nearer to it goes out and glides along it, his fingertips a few inches off. The place on the thing that is nearest to his hand is what counts, whatever it
      is: the side of a bus, or the top of a wall that is lower than his hand. Too far for his arm he only points at it. The other arm, his back and his way stay as they are; and it is let go of for anything that needs the hand. */
-  const GLIDE = { gap: 0.11, sway: 0.025, tip: 0.13, drop: 0.2, ahead: 0.08, out: 0.96, on: 4.4, off: 3.6, glance: 0.45 }; // m: between fingertips and thing, how much that breathes; fingertips past the wrist; how far under the shoulder the hand likes to be, and ahead of it; share of his arm he stretches; 1/s out and back; share of the way his head turns to it
+  const GLIDE = { gap: 0.11, sway: 0.025, tip: 0.13, drop: 0.2, ahead: 0.08, out: 0.96, on: 4.4, off: 3.6, swap: 7, glance: 0.45 }; // m: between fingertips and thing, how much that breathes; fingertips past the wrist; how far under the shoulder the hand likes to be, and ahead of it; share of his arm he stretches; 1/s out, back, and back when the other hand has to go; share of the way his head turns to it
   const glide = { w: 0, v: 0, s: 0, t: 0, at: [0, 0, 0], n: [0, 0], known: false };
-  function graze(o, p, lead, dt, still) {
+  function graze(o, p, lead, dt, still, bio) {
     const G = p.graze, g = glide, size = p.tall || 1; if (!G) { g.w = g.v = 0; return; } g.t += dt;
-    let go = G[0] > 0.5 && G[4] < S.graze && !free.down && p.state !== STATE.BAIL && p.state !== STATE.AIR ? 1 - free.off : 0; const X = G[1] / size - shift * lead, Z = G[2] / size, d = hyp(X, Z), top1 = G[3] / size;
-    if (go > 0 && d > 0.05) { const f = g.known && g.w > 0.02 && !still ? 1 - Math.exp(-dt * 14) : 1, nx = X / d, nz = Z / d; g.n[0] += (nx - g.n[0]) * f; g.n[1] += (nz - g.n[1]) * f; const l = hyp(g.n[0], g.n[1]) || 1; g.n[0] /= l; g.n[1] /= l; g.d = f === 1 ? d : Math.min(d, g.d + (d - g.d) * f); g.top = f === 1 ? top1 : g.top + (top1 - g.top) * f; g.known = true; } else go = 0; // the thing comes closer: at once
-    const [nx, nz] = g.n, near1 = (s) => { const a = (J.SHN + s) * 3; return o[a] * nx + o[a + 2] * nz; }; if (g.w < 0.03 && go) g.s = near1(0) > near1(1) ? 0 : 1;
-    const s = g.s, own = lead > 0 ? s : 1 - s, busy = Math.max(want.road[own], want.grab[own]); go *= 1 - ease(0, 0.2, busy); const w0 = go > g.w ? GLIDE.on : GLIDE.off, n = Math.max(1, Math.ceil(dt * 120)); if (still) { g.w = 0; g.v = 0; } else for (let i = 0; i < n; i++) { g.v += ((go - g.w) * w0 * w0 - 2 * w0 * g.v) * dt / n; g.w = clamp(g.w + g.v * dt / n, 0, 1); }
+    let go = bio && G[0] > 0.5 && G[4] < S.graze && !free.down && p.state !== STATE.BAIL && p.state !== STATE.AIR ? 1 - free.off : 0; const X = G[1] / size - shift * lead, Z = G[2] / size, d = hyp(X, Z), top1 = G[3] / size;
+    let other = false; if (go > 0 && d > 0.05 && g.w > 0.03) { const a = (J.SHN + g.s) * 3, b = (J.SHT - g.s) * 3; if ((o[b] - o[a]) * X / d + (o[b + 2] - o[a + 2]) * Z / d > 0.1) { go = 0; other = true; } } // the next thing is on his other side: this arm goes back first, then the nearer one goes out
+    if (go > 0 && d > 0.05) { const f = g.known && g.w > 0.03 && !still ? 1 - Math.exp(-dt * 14) : 1, nx = X / d, nz = Z / d; g.n[0] += (nx - g.n[0]) * f; g.n[1] += (nz - g.n[1]) * f; const l = hyp(g.n[0], g.n[1]) || 1; g.n[0] /= l; g.n[1] /= l; g.d = f === 1 ? d : Math.min(d, g.d + (d - g.d) * f); g.top = f === 1 ? top1 : g.top + (top1 - g.top) * f; g.known = true; } else go = 0; // the thing comes closer: at once
+    const [nx, nz] = g.n, near1 = (s) => { const a = (J.SHN + s) * 3; return o[a] * nx + o[a + 2] * nz; }; if (g.w <= 0.03 && go) g.s = near1(0) > near1(1) ? 0 : 1;
+    const s = g.s, own = lead > 0 ? s : 1 - s, busy = Math.max(want.road[own], want.grab[own]); go *= 1 - ease(0, 0.2, busy); const w0 = other ? GLIDE.swap : go > g.w ? GLIDE.on : GLIDE.off, n = Math.max(1, Math.ceil(dt * 120)); if (still) { g.w = 0; g.v = 0; } else for (let i = 0; i < n; i++) { g.v += ((go - g.w) * w0 * w0 - 2 * w0 * g.v) * dt / n; g.w = clamp(g.w + g.v * dt / n, 0, 1); }
     if (g.w < 0.002 || !g.known) return;
     const a = (J.SHN + s) * 3, e = (J.ELBN + s) * 3, h = (J.HANDN + s) * 3, off = GLIDE.gap + GLIDE.sway * Math.sin(g.t * 2.6), D = g.d - near1(s), ax = o[a] + GLIDE.ahead * (1 - Math.abs(nx)) * lead, ay = o[a + 1] - GLIDE.drop, most = (BONE.upper + BONE.fore) * GLIDE.out;
     // from the shoulder to the nearest place on the thing: level with the hand, or its upper edge. The hand stops before it, on the line from there to where the arm hangs from
@@ -491,7 +492,7 @@ export function createPose(style = {}) {
     const o = mem.j, put = (to, from) => { o[to * 3] = j[from * 3] * lead; o[to * 3 + 1] = j[from * 3 + 1]; o[to * 3 + 2] = j[from * 3 + 2] * zs; };
     put(J.HIPS, J.HIPS); put(J.CHEST, J.CHEST); put(J.HEAD, J.HEAD); for (const a of [J.HIPN, J.SHN, J.KNEEN, J.ANKN, J.TOEN, J.ELBN, J.HANDN]) { put(a, lead > 0 ? a : a + 1); put(a + 1, lead > 0 ? a + 1 : a); }
     mem.bow = want.sim > 0 ? arch(o, st, lead) : null;
-    tameWaist(o); if (bio) graze(o, p, lead, dt, still); for (let i = 0; i < 12; i++) raw[i] = o[ARM[i]];
+    tameWaist(o); if (bio || glide.w > 0) graze(o, p, lead, dt, still, bio); /* off the board too, until the arm is back: else it would come back from there at once later */ for (let i = 0; i < 12; i++) raw[i] = o[ARM[i]];
     tameArms(o, st); { const f = still ? 1 : 1 - Math.exp(-dt * 14); for (let i = 0; i < 12; i++) { eased[i] += (o[ARM[i]] - raw[i] - eased[i]) * f; o[ARM[i]] = raw[i] + eased[i]; } } // a shoulder at its limit lets go gradually, not from one frame to the next
     if (bio) { clearLegs(o, lead, still, dt); keepArms(o, lead); } else { aside.fill(0); asideV.fill(0); } // before swingJoints, so that an elbow pushed over to the other side swings there and doesn't jump
     if (bio) swingJoints(o, still, dt); else { jointWay.fill(0); armSeen = false; }

@@ -5,6 +5,7 @@ import { createBody, dress, MORE, blend } from '../../site/v3/game/skater/player
 import { createGraze, GRAZE } from '../../site/v3/game/skater/graze.js';
 import { createSolids } from '../../site/v3/game/world/solids.js';
 import { styleOf, gearOf } from '../../site/v3/game/open/gear.js';
+import { BTN, STATE } from '../../site/v3/game/core/const.js';
 import { J, BONE } from '../../site/v3/game/render/rig.js';
 import { strain } from '../../site/v3/game/render/human.js';
 import { SKATER_SCALE, ENTITY_SCALE } from '../../site/v3/game/render/scale.js';
@@ -12,15 +13,16 @@ import { SKATER_SCALE, ENTITY_SCALE } from '../../site/v3/game/render/scale.js';
 const flat = (solids = null) => ({ minute: 0, solids, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, onRoad: true, edge: 0, s: x, lat: 0, halfW: 500, tx: hx < 0 ? -1 : 1, tz: 0, grade: 0, node: -1, wet: 0 }), collide: (x, z, r, o = {}) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x, z) => ({ x, z, tx: 1, tz: 0, edge: 0, s: x }) });
 const TIP = 0.12; // from the wrist to the fingertips, as the hand is drawn (render/entities.js)
 /** He rolls along x past a thing whose face runs along x at z = side * away (m, drawn). Every tick: how far wrist, fingertips and elbow of both arms are from it, m. */
-function pass({ kind = 'bus', side = 1, away = 0.95, thr = 0, stance = 1, graze = 1, v = 12, ticks = 240, high = 0.5, keep = 0, speed = 0, steer = 0 }) {
+function pass({ kind = 'bus', side = 1, away = 0.95, thr = 0, stance = 1, graze = 1, v = 12, ticks = 240, high = 0.5, keep = 0, speed = 0, steer = 0, jump = 0, flip = 0 }) {
   const solids = createSolids(); if (kind === 'wall') solids.add('w', [[-50, side * away, 0], [500, side * away, 0]], high); const world = flat(solids), b = createBody(world), st = styleOf({ ...gearOf(null), graze }), p = {}, m = { j: new Float32Array(51) }, rows = [];
   b.setPreset('ryan_zm1', null); b.s.stance = stance; b.place(0, 0, 0, v); const [hl, hw, HL, HW] = kind === 'bus' ? [6, 1.3, 6.1, 1.31] : [2.3, 0.95, 2.25, 0.93], cars = { n: kind === 'wall' ? 0 : 1, id: [7], x: [25], z: [side * (away + HW * ENTITY_SCALE)], h: [0], speed: [speed], halfL: [hl], halfW: [hw] };
   for (let t = 0; t < ticks; t++) {
     cars.x[0] += speed / 60; b.s.stance = stance; const s = b.s; if (s.speed > 0.3) { const k = 1 + Math.max(-0.02, Math.min(0.03, (v - s.speed) * 0.02)); s.vx *= k; s.vz *= k; }
-    b.step({ steer, thr, btn: 0 }, { tick: t, wetMinute: 0, cars }); const { ownBody, ownFree, ownDeck, ownStyle, ownBio, graze: g } = p; Object.assign(p, s, { ownBody, ownFree, ownDeck, ownStyle, ownBio, graze: g }); dress(p, st); p.body(m, p, 1 / 60, p.slide || 0);
+    if (flip && t % flip === 0 && t) { const k = t / flip % 2 ? -1 : 1; solids.add('w', [[s.x + 1, k * side * away, 0], [s.x + 500, k * side * away, 0]], high); }
+    const up = jump && t >= jump && t < jump + 12; b.step({ steer, thr: up ? 100 : thr, btn: up ? BTN.JUMP : 0 }, { tick: t, wetMinute: 0, cars }); const { ownBody, ownFree, ownDeck, ownStyle, ownBio, graze: g } = p; Object.assign(p, s, { ownBody, ownFree, ownDeck, ownStyle, ownBio, graze: g }); dress(p, st); p.body(m, p, 1 / 60, p.slide || 0);
     const c = Math.cos(p.yaw ?? p.h), n = Math.sin(p.yaw ?? p.h), at = (x, y, z) => { const X = s.x + (x * c - z * n) * SKATER_SCALE, Z = s.z + (x * n + z * c) * SKATER_SCALE, Y = y * SKATER_SCALE; if (kind === 'wall') return Y > high ? Math.hypot(Math.max(0, side * (side * away - Z)), Y - high) : side * (side * away - Z); const dx = Math.max(0, Math.abs(X - cars.x[0]) - HL * ENTITY_SCALE), dz = Math.abs(Z - cars.z[0]) - HW * ENTITY_SCALE; return dx > 0 ? Math.hypot(dx, Math.max(0, dz)) : dz; };
     const q = m.j, arm = [0, 1].map((i) => { const h = (J.HANDN + i) * 3, e = (J.ELBN + i) * 3, d = [0, 1, 2].map((k) => (q[h + k] - q[e + k]) / BONE.fore); return { tip: at(q[h] + d[0] * TIP, q[h + 1] + d[1] * TIP, q[h + 2] + d[2] * TIP), wrist: at(q[h], q[h + 1], q[h + 2]), elbow: at(q[e], q[e + 1], q[e + 2]), hand: [q[h], q[h + 1], q[h + 2]] }; });
-    rows.push({ t, x: s.x, z: s.z, state: s.state, on: s.figure[MORE - 5], dice: s.figure[MORE - 1], arm, w: p.body.glide.w, s: p.body.glide.s, strain: strain(q, stance), beside: kind === 'wall' || Math.abs(s.x - cars.x[0]) < HL * ENTITY_SCALE - 0.5 });
+    rows.push({ t, reach: [...p.graze], sh: [q[J.SHN * 3], q[J.SHN * 3 + 2], q[J.SHT * 3], q[J.SHT * 3 + 2]], x: s.x, z: s.z, state: s.state, on: s.figure[MORE - 5], dice: s.figure[MORE - 1], arm, w: p.body.glide.w, s: p.body.glide.s, strain: strain(q, stance), beside: kind === 'wall' || Math.abs(s.x - cars.x[0]) < HL * ENTITY_SCALE - 0.5 });
   } return rows;
 }
 
@@ -32,6 +34,17 @@ test('the hand nearer to a bus, a car or a wall glides a few inches off it, on e
     const s = on[0].s; assert.ok(on.every((r) => r.s === s), `${name}: one hand`); assert.ok(least(on, s) > 0.08 && least(on, s) < 0.24, `${name}: ${least(on, s)} m`); assert.ok(least(on, s) < least(on, 1 - s), `${name}: the nearer one`);
     assert.ok(least(on, s) < least(near(rows).map((r) => other[r.t]), s) - 0.03, `${name}: nearer than without`); for (const r of rows) for (const a of r.arm) assert.ok(Math.min(a.tip, a.wrist, a.elbow) > 0.03 || !r.beside, name);
   }
+});
+
+/** The fastest a hand moves against his body, m in a frame. */
+const quick = (rows) => { let most = 0; for (let t = 1; t < rows.length; t++) for (const s of [0, 1]) most = Math.max(most, Math.hypot(...[0, 1, 2].map((i) => rows[t].arm[s].hand[i] - rows[t - 1].arm[s].hand[i]))); return most; };
+test('an ollie in the middle of it does not make a hand jump', () => {
+  for (const side of [1, -1]) { const o = { kind: 'wall', side, high: 1, jump: 100, v: 10 }, a = pass(o), b = pass({ ...o, graze: 0 }); assert.ok(a[99].w > 0.9 && a.some((r) => r.state === STATE.AIR)); assert.ok(quick(a) < quick(b) + 0.06, `${quick(a)} m in a frame, ${quick(b)} without`); }
+});
+
+test('when the next thing is on his other side the nearer hand takes over, and the other never reaches across', () => {
+  for (const stance of [1, -1]) { const rows = pass({ kind: 'wall', high: 1, flip: 90, stance, thr: 40 }); let used = new Set(); for (const r of rows) { if (r.t < 40 || r.w < 0.3 || !r.on) continue; used.add(r.s); }
+    assert.equal(used.size, 2, 'both hands'); let wrong = 0, last = 0; for (const r of rows) { const [ax, az, bx, bz] = r.sh, d = Math.hypot(r.reach[1], r.reach[2]) || 1, near = ((ax - bx) * r.reach[1] + (az - bz) * r.reach[2]) / d, bad = r.on && Math.abs(near) > 0.12 && r.s !== (near > 0 ? 0 : 1) && r.w > last + 1e-3 && r.w > 0.1; if (bad) wrong++; last = r.w; } assert.ok(wrong <= 20, `${wrong} frames`); }
 });
 
 test('his way is the same with it or without', () => {
