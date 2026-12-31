@@ -1,0 +1,23 @@
+/* The night sky (site/v3/nightsky.js): its file, the planets, and how the towns' light and the hour decide what one sees. */
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
+import { planets, readSky, seeing, toward, townGlow } from '../site/v3/nightsky.js'; import { ephemeris } from '../site/v3/sky.js';
+const raw = readFileSync(new URL('../site/v3/nightsky.bin', import.meta.url)), sky = readSky(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), RAD = 180 / Math.PI;
+const off = (a, b) => 2 * Math.asin(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2) * RAD;
+const KNOWN = [['Venus', [-0.6107, -0.74796, -0.26002], -4.6], ['Jupiter', [-0.82997, 0.50514, 0.23659], -2.4], ['Mars', [-0.93449, 0.29994, 0.19173], -0.12], ['Saturn', [0.98955, 0.14335, 0.01538], 0.72], ['Mercury', [0.14244, -0.89622, -0.42012], -1.3]];
+
+test('the file holds the brightest star first, where Sirius is, and lengths of one', () => {
+  assert.ok(off(sky.pos.subarray(0, 3), toward(101.287, -16.716)) < 0.02); assert.ok(Math.abs(sky.mag[0] + 1.45) < 0.05); assert.ok(sky.mag.at(-1) > 6.5);
+  for (let i = 0; i < sky.pos.length; i += 3) assert.ok(Math.abs(Math.hypot(sky.pos[i], sky.pos[i + 1], sky.pos[i + 2]) - 1) < 1e-5);
+  assert.equal(sky.milky.data.length, sky.milky.w * sky.milky.h);
+});
+test('the planets stand where a full ephemeris (astronomy-engine 2.1.19) has them', () => {
+  const at = Date.parse('2026-12-31T04:00Z'), all = Object.fromEntries(planets(at).map((p) => [p.name, p])); for (const [name, dir, mag] of KNOWN) { assert.ok(off(all[name].dir, dir) < 0.15, name); assert.ok(Math.abs(all[name].mag - mag) < 0.5, name); }
+});
+test('the pole star stands over the north as high as the place lies north', () => {
+  const e = ephemeris(Date.parse('2026-12-31T06:00Z'), { lat: 37.33, lon: -121.65 }), s = toward(37.95, 89.264), m = e.eq2w, up = m[3] * s[0] + m[4] * s[1] + m[5] * s[2], south = m[6] * s[0] + m[7] * s[1] + m[8] * s[2];
+  assert.ok(Math.abs(Math.asin(up) * RAD - 37.33) < 1); assert.ok(south < -0.7);
+});
+test('fewer stars in the city than on a mountain, by day and beside a full moon', () => {
+  const limit = (lat, lon) => townGlow(sky.towns, { lat, lon }).limit, sf = limit(37.7749, -122.4194), hamilton = limit(37.33263, -121.65541), desert = limit(36.5, -117);
+  assert.ok(sf < 4.2 && hamilton > 5.6 && desert > 6.5, [sf, hamilton, desert].join()); assert.ok(seeing(hamilton, 30, -20, 0) < -4.6); assert.ok(seeing(hamilton, -40, 60, 1) < seeing(hamilton, -40, -10, 1) - 1);
+});

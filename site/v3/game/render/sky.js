@@ -43,8 +43,8 @@ export function localMinute(ms) { const p = CLOCK.formatToParts(ms), n = (t) => 
 
 /** shared: the weather app's own sky object (../../sky.js), which then draws the sun, moon and stars and keeps its own lights. setMix(k) says how much of
     the street's haze and fog is on, 0 from above to 1 on the street.
-    place: { lat, lon } of a level; San Francisco without it. Returns at once; `ready` resolves when the sun, moon and stars are in. setTime takes the game clock in epoch ms. */
-export function createSky({ THREE, scene, camera, renderer, starsUrl = 'stars.bin', quality = 'med', shared = null, place }) {
+    night: nightsky.js, see ../../sky.js. place: { lat, lon } of a level; San Francisco without it. Returns at once; `ready` resolves when the sun, moon and stars are in. setTime takes the game clock in epoch ms. */
+export function createSky({ THREE, scene, camera, renderer, starsUrl = 'stars.bin', quality = 'med', shared = null, place, night = false }) {
   let clear = false, bright = false, mix = 1, base = null, gone = false, when = NaN, applied = NaN;
   const fog = new THREE.FogExp2(0x202028, 0.001); scene.fog = fog;
   const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 2.2), key = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -87,7 +87,7 @@ export function createSky({ THREE, scene, camera, renderer, starsUrl = 'stars.bi
     minute = localMinute(epochMs);
     apply();
   }
-  const ready = (shared ? Promise.resolve(shared) : createViewerSky({ THREE, scene, camera, renderer, starsUrl, place })).then((b) => {
+  const ready = (shared ? Promise.resolve(shared) : createViewerSky({ THREE, scene, camera, renderer, starsUrl, place, night })).then((b) => {
     if (gone) { if (!shared) b.dispose(); return; }
     base = b;
     // the viewer draws its stars over everything; at street level buildings must hide them

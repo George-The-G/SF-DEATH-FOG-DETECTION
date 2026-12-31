@@ -148,24 +148,26 @@ function makeHud(THREE, renderer) {
 }
 
 /* ------------------------------------------------------------------ the sky */
-export async function createSky({ THREE, scene, camera, renderer, starsUrl, sky = true, hud = false, place }) {
+export async function createSky({ THREE, scene, camera, renderer, starsUrl, sky = true, hud = false, place, night = false }) { // night: the larger sun and moon, the constellations and the Milky Way of nightsky.js
   const hudApi = hud ? makeHud(THREE, renderer) : null;
   if (!sky) { let ex = null; return { enabled: false, light: null, setTime() {}, setExtra(fn) { ex = fn; }, update(now) { hudApi.tick(now, ex ? ex() : ''); }, dispose() {} }; }
+  let N = null;
+  if (night) try { const [m, r] = await Promise.all([import('./nightsky.js'), fetch(new URL('nightsky.bin', new URL(starsUrl, document.baseURI)))]); if (!r.ok) throw new Error(`nightsky.bin ${r.status}`); N = { ...m.createNight({ THREE, scene, renderer, d: m.readSky(await r.arrayBuffer()), place: place || SF }), fs: m.DOME_FS }; } catch (e) { console.warn('sky: the plain one instead,', e); }
   const uni = {
     uInvProj: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix3() },
     uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Vector3(1, 1, 1) }, uMoon: { value: new THREE.Vector3(0, 1, 0) },
     uZen: { value: new THREE.Vector3() }, uHor: { value: new THREE.Vector3() },
-    uGamma: { value: 1 / 2.2 }, uMoonE: { value: 0 }, uSunEl: { value: 30 }, uIllum: { value: 0.5 }, uSize: { value: 1 }, uExpo: { value: 1 },
+    uGamma: { value: 1 / 2.2 }, uMoonE: { value: 0 }, uSunEl: { value: 30 }, uIllum: { value: 0.5 }, uSize: { value: 1 }, uExpo: { value: 1 }, ...(N && N.dome),
   };
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-  const mat = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: SKY_VS, fragmentShader: SKY_FS, depthTest: false, depthWrite: false });
+  const mat = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: SKY_VS, fragmentShader: N ? N.fs : SKY_FS, depthTest: false, depthWrite: false });
   const dome = new THREE.Mesh(geo, mat); dome.frustumCulled = false; dome.renderOrder = -1000; scene.add(dome);
-  dome.onBeforeRender = (r) => { uni.uGamma.value = r.getRenderTarget() ? 1 : 1 / 2.2; su.uLin.value = r.getRenderTarget() ? 1 : 0; }; // linear when drawing into fog2's render target
+  dome.onBeforeRender = (r) => { uni.uGamma.value = r.getRenderTarget() ? 1 : 1 / 2.2; su.uLin.value = r.getRenderTarget() ? 1 : 0; if (N) N.lin.value = su.uLin.value; }; // linear when drawing into fog2's render target
 
   // stars: 5044 points from stars.bin (see tools/pack_stars.py); sky still works if the file is missing
   const su = { uLin: { value: 0 }, uM: { value: new THREE.Matrix3() }, uVis: { value: 0 }, uDpr: { value: renderer.getPixelRatio() }, uSize: { value: 1 } };
   let stars = null;
-  try {
+  if (!N) try {
     const buf = await (await fetch(starsUrl)).arrayBuffer(), dv = new DataView(buf), n = dv.getUint32(4, true);
     const pos = new Float32Array(n * 3), mag = new Float32Array(n), bv = new Float32Array(n);
     for (let k = 0; k < n; k++) {
@@ -183,7 +185,8 @@ export async function createSky({ THREE, scene, camera, renderer, starsUrl, sky 
   function setTime(ms) {
     if (!isFinite(ms) || Math.abs(ms - lastMs) < 30000) return;
     lastMs = ms; E = ephemeris(ms, place);
-    const [zen, hor] = skyKeys(E.sun.alt), sc = sunColour(E.sun.alt), el = E.sun.alt;
+    let [zen, hor] = skyKeys(E.sun.alt); if (N) { const k = 1 - (0.45 * N.dark) * N.setTime(ms, E); zen = zen.map((v) => v * k); hor = hor.map((v) => v * k); } // away from the towns the night itself is darker
+    const sc = sunColour(E.sun.alt), el = E.sun.alt;
     uni.uSun.value.set(...E.sunDir); uni.uMoon.value.set(...E.moonDir); uni.uSunCol.value.set(...sc); uni.uZen.value.set(...zen); uni.uHor.value.set(...hor);
     uni.uMoonE.value = E.elong; uni.uSunEl.value = el; uni.uIllum.value = E.illum;
     uni.uExpo.value = el > 4 ? 1 : el < -16 ? 1.5 : Math.exp(Math.log(1.5) * (4 - el) / 20);
@@ -199,8 +202,9 @@ export async function createSky({ THREE, scene, camera, renderer, starsUrl, sky 
     update(now) {
       uni.uInvProj.value.copy(camera.projectionMatrixInverse); uni.uCamRot.value.setFromMatrix4(camera.matrixWorld);
       su.uDpr.value = renderer.getPixelRatio();
+      if (N) N.update(now, camera);
       if (hudApi) hudApi.tick(now, textra + (extraFn ? '\n' + extraFn() : ''));
     },
-    dispose() { scene.remove(dome); geo.dispose(); mat.dispose(); if (stars) { scene.remove(stars); stars.geometry.dispose(); stars.material.dispose(); } },
+    dispose() { if (N) N.dispose(); scene.remove(dome); geo.dispose(); mat.dispose(); if (stars) { scene.remove(stars); stars.geometry.dispose(); stars.material.dispose(); } },
   };
 }

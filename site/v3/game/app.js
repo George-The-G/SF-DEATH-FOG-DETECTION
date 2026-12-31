@@ -160,7 +160,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   if (data.signs) try { createSigns(world, data.signs); } catch (e) { console.warn('signs left out:', e); } // stop signs and traffic lights of a level, only for the eye; render/city.js draws them as in the city
   const groundAt = (x, z, y) => world.surface(x, z, 0, 0, groundAt.o, y).y; groundAt.o = {}; groundAt.rough = !!world.pave; // a road with dirt or bad pavement on it
   const roofAt = world.roofAt ? (x, z) => world.roofAt(x, z) * VIEW_EX : undefined;
-  const sky = own(F.createSky({ THREE, scene, camera, renderer, starsUrl: new URL('stars.bin', base).href, quality, place: trackDir && meta && Number.isFinite(meta.lat) ? { lat: meta.lat, lon: meta.lon } : undefined }));
+  const sky = own(F.createSky({ THREE, scene, camera, renderer, starsUrl: new URL('stars.bin', base).href, quality, place: trackDir && meta && Number.isFinite(meta.lat) ? { lat: meta.lat, lon: meta.lon } : undefined, night: !!setup.night }));
   const clearAir = !!trackDir && !(meta && meta.dressing && meta.dressing.fog === 'sf');
   const isRedwoodTrack = !!(meta && meta.biome && meta.biome.under && meta.biome.under.style === 'redwood_forest');
   const trackFog = Number.isFinite(setup.fog) ? setup.fog : (meta && Number.isFinite(meta.fog) ? meta.fog : (clearAir ? (isRedwoodTrack ? 0.19 : 0.14) : undefined));
