@@ -108,7 +108,7 @@ export function createReflex(body) {
       limb(sh, hand, fr, S.upper, S.fore, 1, q1, 0, q1, 4); // the elbow points back and out
       const j = SHOULDER + s, e = ELBOW + s, f = clamp(mix(R.brace[0], R.brace[1], carries) * (1 + 0.8 * A[6 + s]) * ready, 0, 2); toward(j, Q, CHEST * 4, q1, 0, f); toward(e, q1, 0, q1, 4, f);
       // tucked they come in to the chest; running they swing against the legs
-      const swing = step * sin(m.phase * 6.2832) * (s === m.foot ? -1 : 1), wT = tuck, wS = step; const blend = (jj, x, y, zz, k) => { if (k <= 0) return; quat.exp(q1, 0, x, y, zz); let sg = 0; for (let i = 0; i < 4; i++) sg += want[jj * 4 + i] * q1[i]; sg = sg < 0 ? -1 : 1; let l2 = 0; for (let i = 0; i < 4; i++) { want[jj * 4 + i] = want[jj * 4 + i] * (1 - k) + q1[i] * sg * k; l2 += want[jj * 4 + i] ** 2; } l2 = Math.sqrt(l2); for (let i = 0; i < 4; i++) want[jj * 4 + i] /= l2; };
+      const swing = step * sin(m.phase * 6.2832) * (s === m.foot ? -1 : 1), wT = tuck, wS = step; const blend = (jj, x, y, zz, k) => { if (k <= 0) return; quat.exp(q1, 0, x, y, zz); let sg = 0; for (let i = 0; i < 4; i++) sg += want[jj * 4 + i] * q1[i]; sg = sg < 0 ? -1 : 1; let l2 = 0; for (let i = 0; i < 4; i++) { want[jj * 4 + i] = want[jj * 4 + i] * (1 - k) + q1[i] * sg * k; l2 += want[jj * 4 + i] * want[jj * 4 + i]; } l2 = Math.sqrt(l2); for (let i = 0; i < 4; i++) want[jj * 4 + i] /= l2; };
       blend(j, -z * (R.arm[0] + 0.3 * A[a + 2]), z * 0.5, R.arm[1] + 0.5 * A[a], wT); blend(e, 0, 0, R.arm[2] + 0.5 * A[a + 1], wT); blend(j, -z * 0.45, 0, 0.35 + 0.7 * swing, wS * 0.8); blend(e, 0, 0, 1.15, wS * 0.8);
     }
 

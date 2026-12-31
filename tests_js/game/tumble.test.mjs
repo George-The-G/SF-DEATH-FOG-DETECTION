@@ -1,7 +1,7 @@
 /* The body with weight and the reflexes of a fall (skater/tumble.js, skater/reflex.js), on the made-up falls of the falls playground. */
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { createTumble, PARTS } from '../../site/v3/game/skater/tumble.js'; import { createReflex, SAYS, SEES } from '../../site/v3/game/skater/reflex.js';
-import { KIND, makeFall, ride } from '../../spikes/playgrounds/falls/falls.js'; import { mindOf } from '../../spikes/playgrounds/falls/net.js'; import TRAINED from '../../spikes/playgrounds/falls/trained.js';
+import { KIND, makeFall, ride } from '../../spikes/playgrounds/falls/falls.js'; import { mindOf } from '../../site/v3/game/skater/fall_net.js'; import TRAINED from '../../site/v3/game/skater/fall_weights.js';
 
 const body = createTumble(), reflex = createReflex(body);
 test('he stays in one piece in every kind of fall, and ends on the road', () => {

@@ -2,7 +2,7 @@
    Proximal policy optimization on made-up falls (falls.js). Each round every core rides its own falls with some noise on what the network says; what hurt less than expected is said more often.
    Nothing is copied from recordings: what he is told is only what hurts (HURT, and the damage that knocks him out), that standing is better than lying, and that small calm answers are better than wild ones. */
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'; import { readFileSync, writeFileSync } from 'node:fs'; import { availableParallelism } from 'node:os';
-import { createTumble, createReflex, makeFall, throwOff, hurts, rng } from './falls.js'; import { SAYS, SEES, SAY } from '../../../site/v3/game/skater/reflex.js'; import { SHAPE, sizeOf } from './net.js';
+import { createTumble, createReflex, makeFall, throwOff, hurts, rng } from './falls.js'; import { SAYS, SEES, SAY } from '../../../site/v3/game/skater/reflex.js'; import { SHAPE, sizeOf } from '../../../site/v3/game/skater/fall_net.js';
 const SHAPE_V = [SEES, 48, 32, 1], NP = sizeOf(SHAPE), NV = sizeOf(SHAPE_V), T = 90, FALLS = 72, GAMMA = 0.985, LAM = 0.95, CLIP = 0.2, EPOCHS = 5, MINI = 6;
 const layers = (shape) => { let k = 0; return shape.slice(1).map((n, l) => { const o = { k, n, m: shape[l] }; k += n * (shape[l] + 1); return o; }); }, LP = layers(SHAPE), LV = layers(SHAPE_V);
 const forward = (w, L, x, xo, acts, last) => { let a = x, ao = xo; for (let l = 0; l < L.length; l++) { const { k, n, m } = L[l], o = acts[l]; let i0 = k; for (let i = 0; i < n; i++) { let s = w[i0]; for (let j = 0; j < m; j++) s += w[i0 + 1 + j] * a[ao + j]; i0 += m + 1; o[i] = l < L.length - 1 || last ? Math.tanh(s) : s; } a = o; ao = 0; } return a; };

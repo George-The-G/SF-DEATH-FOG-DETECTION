@@ -22,7 +22,8 @@ import { freshWish, goRound } from './slide_sense.js';
 import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
 import { createGraze } from './graze.js';
-import { MORE, dress as putOn, blend, packPhysics, packStand, packGraze } from './player.js';
+import { createFallen } from './fallen.js';
+import { MORE, FALL_AT, dress as putOn, blend, packPhysics, packStand, packGraze } from './player.js';
 
 export { MORE, blend };
 
@@ -53,7 +54,7 @@ function packFigure(p, o) {
 }
 
 /** createBody(world, 'skater' | 'bus' | 'car') backed by sim2 (4-wheel board_sim + 10-DOF biomech). */
-export function createBody(world, kind = 'skater') {
+export function createBody(world, kind = 'skater', { falls = false } = {}) {
   if (kind !== 'skater') return createVehicle(world, kind);
 
   const course = createStreet(world);
@@ -75,6 +76,7 @@ export function createBody(world, kind = 'skater') {
   const wish = freshWish(); // the slide he is asked for
   const ride = createRide(course, sim, wish), r = createRider(course, {}, () => ride), input1 = { steer: 0, thr: 0, btn: 0 };
   ride.bind(r.m); r.opt.falls = 0; // he is never thrown off for being off balance in a slide: parked by George
+  const fallen = r.opt.fallen = falls ? createFallen(course) : null; // his falls: a body with weight that tries to save itself
   const graze = createGraze(world);
   const PRESET_LIST = [null, 'ryan_zm1', 'adrien_ap1', 'freeride', 'cruiser'];
 
@@ -247,6 +249,7 @@ export function createBody(world, kind = 'skater') {
     s.popped = air && m.popped; s.letGo = false; s.boosting = s.burst > 0; s.safeT = m.safe; s.downT = 0; s.next = null; s.btn = m.btn; s.mongo = m.foot ? m.mongo : 0;
     s.peak = d.on ? d.peak : 0;
     d.vx = s.vx = ride.s.vx; d.vz = s.vz = ride.s.vz;
+    if (fallen) { fallen.pack(s.figure, FALL_AT, s.x, s.z); s.hurt = fallen.hurt; }
     feet(still); packFigure(s, s.figure); packPhysics(phys, !!s.bio, s.figure); packStand(sim.hw.feet, s.figure);
   }
 
@@ -283,7 +286,7 @@ export function createBody(world, kind = 'skater') {
     input1.steer = input.steer || 0; input1.thr = input.thr || 0; input1.btn = btn;
     if (d.gesture && (Math.abs(input1.steer) > 2 || btn & BTN.GRAB)) d.gesture = 0;
     const cars = env && env.cars, manual = was === MOVE.MANUAL ? m.t : 0, grab = m.grab, grabT = m.grabT;
-    ride.asked(input); r.step(input1, null, cars, hear);
+    if (fallen) fallen.low = clamp(sim.bio.s.hCom - 0.08, 0.42, 0.86); ride.asked(input); r.step(input1, null, cars, hear);
     const rolls = m.move === MOVE.RIDE || m.move === MOVE.MANUAL || m.move === MOVE.POP || m.move === MOVE.PIVOT;
     if (!rolls || m.foot === FOOT.REST) ride.loosen();
     q.own = was !== MOVE.RIDE || m.move !== MOVE.RIDE || m.foot === FOOT.REST; // rider.js had his body, so the simulation takes it over from there
@@ -314,7 +317,9 @@ export function createBody(world, kind = 'skater') {
 
   /* A ride on an own board ends with that board's numbers and how far his feet have pressed its deck down (`flex` in biomech.js), then what the ride has done to its wheels (warm_wheels.js). Rides kept before 2026-12-31 lack both, those of that day the second; no two of these lengths are alike. */
   const DOWN = 2, MORE_OWN = DOWN + USED, KEPT_ENDS = new Map(KEPT.flatMap((n, i) => [[n + MORE_OWN, MORE_OWN], ...(i < 5 ? [[n + DOWN, DOWN]] : []), ...(i < 4 ? [[n, 0]] : [])]));
-  function save(out = new Float64Array(own ? LEN + own.length + MORE_OWN : LEN)) {
+  const DOWNED = fallen ? fallen.SIZE : Infinity; // while he is down in a fall of fallen.js that comes last of all; it is longer than everything of a board together
+  function save(out = new Float64Array((own ? LEN + own.length + MORE_OWN : LEN) + (fallen && fallen.on ? DOWNED : 0))) {
+    if (fallen && fallen.on) fallen.save(out, out.length - DOWNED);
     const [a, b] = r.save(); out.set(a, 0); out.set(b, n1); let k = n1 + n2;
     for (const f of D_KEYS) out[k++] = +d[f];
     for (const f of OWN) out[k++] = s[f];
@@ -323,6 +328,7 @@ export function createBody(world, kind = 'skater') {
   }
 
   function load(a) {
+    const lies = a.length >= LEN + DOWNED; if (lies) { fallen.load(a, a.length - DOWNED); a = a.subarray(0, a.length - DOWNED); } else if (fallen) fallen.stop();
     const end = KEPT_ENDS.get(a.length - LEN - 2); if (a.length !== LEN && end === undefined) throw new Error(`player2.load: expected ${LEN}, got ${a.length}`);
     r.load([a.subarray(0, n1), a.subarray(n1, n1 + n2)]); let k = n1 + n2;
     D_KEYS.forEach((f, i) => { d[f] = bools[i] ? a[k++] !== 0 : a[k++]; });
@@ -349,5 +355,9 @@ export function createBody(world, kind = 'skater') {
     show();
   }
 
-  return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, rider: r, setPreset, /** his own board and weight as numbers (packOwn), or null */ get own() { return own; }, get boardKey() { return `${s.preset}|${own ? own.join() : ''}`; } };
+  return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, rider: r, /** he falls now (rider.js WHY): for trials and tests */ fall(why) { r.fall(why); show(); }, setPreset, /** his own board and weight as numbers (packOwn), or null */ get own() { return own; }, get boardKey() { return `${s.preset}|${own ? own.join() : ''}`; } };
 }
+
+/** The same skater with falls that are worked out (fallen.js) instead of drawn beforehand. A run or ride with him can only be repeated with him: `falls` tells the two apart. */
+export const createFaller = (world, kind) => createBody(world, kind, { falls: true });
+createFaller.falls = true;

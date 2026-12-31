@@ -8,7 +8,7 @@ const DRAWING = ['city', 'roads', 'sky', 'fx', 'entities', 'trafficView', 'camer
 const read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 
 /// The city of city.mjs, from disk. town = the small made-up map, for tests. newSkater, sim2: for a player who rides as him; the relay and the checker need no telling.
-export async function loadCity({ town = false, newSkater = false, sim2 = false, level = '', city = '', walls = true } = {}) { return buildCity({ F: await loadParts({ newSkater, sim2, stub: town ? ['world', ...DRAWING] : DRAWING }), base: SITE.href, read, town, level, city, walls }); }
+export async function loadCity({ town = false, newSkater = false, sim2 = false, falls = false, level = '', city = '', walls = true } = {}) { return buildCity({ F: await loadParts({ newSkater, sim2, falls, stub: town ? ['world', ...DRAWING] : DRAWING }), base: SITE.href, read, town, level, city, walls }); }
 export { cityIds };
 /// The ids of the levels that can be ridden with others; all: of every level.
 export const levels = (all = false) => levelIds({ base: SITE.href, read, all });

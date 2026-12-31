@@ -272,10 +272,11 @@ test('the Online switch is off at first, is remembered, and keeps one session at
 // @sec: the new skater
 const newRider = (pops = true) => { const r = onNewSkater(createRider('drifter', createPath(Array.from(route.px, (x, i) => ({ x, z: route.pz[i] }))), 3), { pops }); return (g) => r.next(g.mode.body.s); };
 test('the whole body of the new skater survives the trip, next to a pose of today’s', async () => {
-  const L = lab(), a = await L.join('Ann', { drive: newRider(), newSkater: true }); await L.run(9); const s = a.game.mode.body.s, d = new DataView(new ArrayBuffer(P.BODY_BYTES)), e = new DataView(new ArrayBuffer(P.POSE_BYTES));
-  assert.equal(s.figure.length, P.FIGURE, 'the figure has grown: raise FIGURE and PROTO'); s.stance = -1; P.packBody(d, 0, 600, s, 'skater'); P.packPose(e, 0, 600, s, 'bus'); const got = [];
+  const L = lab(), a = await L.join('Ann', { drive: newRider(), newSkater: true }); await L.run(9); const s = a.game.mode.body.s, d = new DataView(new ArrayBuffer(P.UP_BYTES)), e = new DataView(new ArrayBuffer(P.POSE_BYTES));
+  assert.equal(s.figure.length, P.FIGURE, 'the figure has grown: raise FIGURE and PROTO'); s.stance = -1; assert.equal(P.packBody(d, 0, 600, s, 'skater'), P.UP_BYTES); P.packPose(e, 0, 600, s, 'bus'); const got = [];
   P.readPoses(P.packPoses([{ id: 300, raw: new Uint8Array(d.buffer) }, { id: 2, raw: new Uint8Array(e.buffer) }]), 600, (id, p) => got.push([id, p])); assert.deepEqual(got.map((g) => g[0]), [300, 2]); const [[, p], [, q]] = got;
   for (let i = 0; i < P.FIGURE; i++) assert.ok(Math.abs(p.figure[i] - s.figure[i]) < 4e-4, `${i}: ${p.figure[i]} for ${s.figure[i]}`); assert.equal(p.stance, -1); assert.equal(p.fakie, !!s.fakie); assert.ok(Math.abs(p.slide - s.slide) < 1e-3 && Math.abs(p.low - s.low) < 0.01); assert.equal(q.figure, undefined); assert.equal(q.kind, 'bus');
+  s.figure[P.LYING] = 0.5; for (let i = P.LYING + 1; i < P.FIGURE; i++) s.figure[i] = 4 + Math.sin(i); const f = new DataView(new ArrayBuffer(P.BODY_BYTES)); assert.equal(P.packBody(f, 0, 600, s, 'skater'), P.BODY_BYTES); got.length = 0; P.readPoses(P.packPoses([{ id: 4, raw: new Uint8Array(f.buffer) }, { id: 2, raw: new Uint8Array(e.buffer) }]), 600, (id, p) => got.push([id, p])); assert.deepEqual(got.map((g) => g[0]), [4, 2], 'a fall, longer than a byte can say'); for (let i = 0; i < P.FIGURE; i++) assert.ok(Math.abs(got[0][1].figure[i] - s.figure[i]) < 4e-4);
   for (const n of [0, 24, 26, 184, P.BODY_BYTES - 1]) assert.equal(P.isPose(n), false); let n = 0; P.readPoses(new Uint8Array([1, 0, 0, 200, 1, 2]), 5, () => n++); assert.equal(n, 0, 'cut short');
 });
 test('between two poses a board turns the short way round, also over a landing, and hips known to one only are his', () => {

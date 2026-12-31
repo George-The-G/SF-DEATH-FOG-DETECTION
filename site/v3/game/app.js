@@ -111,7 +111,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const fetchData = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
 
   // @sec: loading
-  if (!F) F = await loadParts({ real: setup.real, stub: setup.stub, newSkater: setup.newSkater, sim2: !!setup.sim2 });
+  if (!F) F = await loadParts({ real: setup.real, stub: setup.stub, newSkater: setup.newSkater, sim2: !!setup.sim2, falls: !!setup.falls });
   say('Loading the streets');
   const ownWorld = !world, realCity = F.from.city === 'real';
   const trackDir = isSafeTrackId(setup.track) ? `game/tracks/${setup.track}/` : null;

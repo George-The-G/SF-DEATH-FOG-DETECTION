@@ -12,7 +12,7 @@ const FREE = SPOT.map((s) => TAKES[s.name][0]), MOST = SPOT.map((s) => TAKES[s.n
 export function harm(body, dt = 1 / 60, by = null) {
   let all = 0; for (let s = 0; s < SPOTS; s++) {
     let d = 0; const f = body.hit[s] - FREE[s]; if (f > 0) { const x = f / (MOST[s] - FREE[s]); d = OUT * x * Math.sqrt(x); }
-    if (SKIN[s] && body.rub[s] > 20) { const p = SPOT[s].part * 3; d += body.rub[s] * Math.sqrt(body.V[p] ** 2 + body.V[p + 2] ** 2) * SKIN[s] * dt; }
+    if (SKIN[s] && body.rub[s] > 20) { const p = SPOT[s].part * 3; d += body.rub[s] * Math.sqrt(body.V[p] * body.V[p] + body.V[p + 2] * body.V[p + 2]) * SKIN[s] * dt; }
     all += d; if (by) by[s] += d;
   } return all;
 }

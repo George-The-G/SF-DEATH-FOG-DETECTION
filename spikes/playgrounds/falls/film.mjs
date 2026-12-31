@@ -1,7 +1,7 @@
 /* Pictures of falls: node spikes/playgrounds/falls/film.mjs out.png [kind:seed ...] [--net file] . A row a fall, side view, him drawn as capsules every so many ticks. */
 import { createRequire } from 'node:module'; import { writeFileSync, readFileSync } from 'node:fs';
 import { createTumble, createReflex, makeFall, ride } from './falls.js'; import { SPOT, SPOTS } from '../../../site/v3/game/skater/tumble.js';
-const require = createRequire(import.meta.url), args = process.argv.slice(2), out = args.shift(), at = args.indexOf('--net'), net = at >= 0 ? args.splice(at, 2)[1] : null; let mind = null; if (net) { const { mindOf } = await import('./net.js'); mind = mindOf(JSON.parse(readFileSync(net))); }
+const require = createRequire(import.meta.url), args = process.argv.slice(2), out = args.shift(), at = args.indexOf('--net'), net = at >= 0 ? args.splice(at, 2)[1] : null; let mind = null; if (net) { const { mindOf } = await import('../../../site/v3/game/skater/fall_net.js'); mind = mindOf(JSON.parse(readFileSync(net))); }
 const L = [[0, 0, 0, 0, 0.12, 0.13], [0, 0, 0.1, 0, 0.4, 0.13]], S = 0.44, rows = [];
 for (const a of args) {
   const [kind, seed] = a.split(':'), body = createTumble(), reflex = createReflex(body), f = makeFall(+seed, kind.replace(/_/g, ' ')), frames = []; const p = (part, x, y, z) => { const o = [0, 0, 0]; body.at(o, 0, part, x, y, z); const g = body.planes[0]; return [o[0], o[1], o[2]]; };

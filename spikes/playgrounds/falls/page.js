@@ -10,8 +10,8 @@ import { createTumble, SPOT, SPOTS } from '../../../site/v3/game/skater/tumble.j
 import { OUT } from '../../../site/v3/game/skater/harm.js';
 import { createReflex, SAYS, SEES } from '../../../site/v3/game/skater/reflex.js';
 import { KIND, makeFall, throwOff, hurts } from './falls.js';
-import { mindOf } from './net.js';
-import TRAINED from './trained.js';
+import { mindOf } from '../../../site/v3/game/skater/fall_net.js';
+import TRAINED from '../../../site/v3/game/skater/fall_weights.js';
 
 const MPH = 0.44704, $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), calm = matchMedia('(prefers-reduced-motion: reduce)').matches; setViewEx(1);
 const WHO = { fights: ['Fights back', 'He fights until the damage knocks him out. Steer him with the stick to save him, or to make it worse.'], limp: ['Limp', 'The same body and the same fall, with no muscles. You can still nudge him.'], today: ['Today', 'The fall in the game now: always the same one.'] };

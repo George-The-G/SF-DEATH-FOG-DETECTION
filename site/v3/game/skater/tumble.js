@@ -165,7 +165,7 @@ export function createTumble({ mass = 75, strength = 1 } = {}) {
       const h = dt / BODY.steps; hit.fill(0); rub.fill(0);
       for (let n = 0; n < BODY.steps; n++) {
         inertia(); for (let i = 0; i < PARTS; i++) V[i * 3 + 1] -= G * h; joints(h); touches(h); for (let r = 0; r < BODY.rounds; r++) solve();
-        for (let c = 0; c < nc; c++) { const s = cs[c]; if (ct[c] >= 0) continue; hit[s] += cl[c * 3] / dt; rub[s] += Math.sqrt(cl[c * 3 + 1] ** 2 + cl[c * 3 + 2] ** 2) / dt; }
+        for (let c = 0; c < nc; c++) { const s = cs[c]; if (ct[c] >= 0) continue; hit[s] += cl[c * 3] / dt; rub[s] += Math.sqrt(cl[c * 3 + 1] * cl[c * 3 + 1] + cl[c * 3 + 2] * cl[c * 3 + 2]) / dt; }
         for (let i = 0; i < PARTS; i++) { const k = i * 3, q = i * 4; P[k] += V[k] * h; P[k + 1] += V[k + 1] * h; P[k + 2] += V[k + 2] * h; let x = W[k], y = W[k + 1], z = W[k + 2]; const l = x * x + y * y + z * z; if (l > 1600) { const f = 40 / Math.sqrt(l); W[k] = x *= f; W[k + 1] = y *= f; W[k + 2] = z *= f; } x *= h / 2; y *= h / 2; z *= h / 2; const w = Q[q], a = Q[q + 1], b = Q[q + 2], c = Q[q + 3]; let e = w - x * a - y * b - z * c, f = a + x * w + y * c - z * b, g = b + y * w + z * a - x * c, d = c + z * w + x * b - y * a; const s = 1 / Math.sqrt(e * e + f * f + g * g + d * d); Q[q] = e * s; Q[q + 1] = f * s; Q[q + 2] = g * s; Q[q + 3] = d * s; }
       }
     },
@@ -180,7 +180,7 @@ export function createTumble({ mass = 75, strength = 1 } = {}) {
       return o;
     },
     /** Worst gap in his joints, m: for the tests. */
-    gap() { let w = 0; for (let j = 0; j < JOINTS; j++) { const k = j * 3; quat.turn(t, 0, Q, A[j] * 4, la[k], la[k + 1], la[k + 2]); quat.turn(t, 3, Q, B[j] * 4, lb[k], lb[k + 1], lb[k + 2]); let d = 0; for (let n = 0; n < 3; n++) d += (P[B[j] * 3 + n] + t[3 + n] - P[A[j] * 3 + n] - t[n]) ** 2; w = Math.max(w, Math.sqrt(d)); } return w; },
+    gap() { let w = 0; for (let j = 0; j < JOINTS; j++) { const k = j * 3; quat.turn(t, 0, Q, A[j] * 4, la[k], la[k + 1], la[k + 2]); quat.turn(t, 3, Q, B[j] * 4, lb[k], lb[k + 1], lb[k + 2]); let d = 0; for (let n = 0; n < 3; n++) { const o = P[B[j] * 3 + n] + t[3 + n] - P[A[j] * 3 + n] - t[n]; d += o * o; }; w = Math.max(w, Math.sqrt(d)); } return w; },
     /** All of him as flat numbers (KEPT of them), also what his joints and the road pushed with: gone on from there he falls exactly as he would have. */
     save(o = new Float64Array(KEPT), k = 0) { o[k++] = nc; for (const a of kept) { o.set(a, k); k += a.length; } return o; },
     load(o, k = 0) { nc = o[k++]; for (const a of kept) { a.set(o.subarray(k, k + a.length)); k += a.length; } old.clear(); },
