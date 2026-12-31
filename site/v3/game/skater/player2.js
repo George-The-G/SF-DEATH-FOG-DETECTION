@@ -308,22 +308,24 @@ export function createBody(world, kind = 'skater') {
   const [n1, n2] = r.save().map((a) => a.length);
   const LEN = n1 + n2 + D_KEYS.length + OWN.length;
 
-  function save(out = new Float64Array(own ? LEN + own.length : LEN)) {
+  /* A ride on an own board ends with that board's numbers and how far his feet have pressed its deck down (`flex` in biomech.js): two numbers that rides kept before 2026-12-31 lack. */
+  const DOWN = 2;
+  function save(out = new Float64Array(own ? LEN + own.length + DOWN : LEN)) {
     const [a, b] = r.save(); out.set(a, 0); out.set(b, n1); let k = n1 + n2;
     for (const f of D_KEYS) out[k++] = +d[f];
     for (const f of OWN) out[k++] = s[f];
-    if (own) out.set(own, k);
+    if (own) { out.set(own, k); k += own.length; out[k++] = sim.bio.flex.z; out[k++] = sim.bio.flex.v; }
     return out;
   }
 
   function load(a) {
-    if (a.length !== LEN && !KEPT.includes(a.length - LEN - 2)) throw new Error(`player2.load: expected ${LEN}, got ${a.length}`);
+    if (a.length !== LEN && !KEPT.includes(a.length - LEN - 2) && !KEPT.includes(a.length - LEN - 2 - DOWN)) throw new Error(`player2.load: expected ${LEN}, got ${a.length}`);
     r.load([a.subarray(0, n1), a.subarray(n1, n1 + n2)]); let k = n1 + n2;
     D_KEYS.forEach((f, i) => { d[f] = bools[i] ? a[k++] !== 0 : a[k++]; });
     const put = () => OWN.forEach((f, i) => { s[f] = a[k + i]; });
-    own = a.length > LEN ? Array.from(a.subarray(LEN)) : null; s.preset = PRESET_LIST[d.hwPreset] || null;
+    const pressed = KEPT.includes(a.length - LEN - 2 - DOWN) ? DOWN : 0; own = a.length > LEN ? Array.from(a.subarray(LEN, a.length - pressed)) : null; s.preset = PRESET_LIST[d.hwPreset] || null;
     put(); d.hwRide = -1; tune(); // force hardware re-sync on load
-    course.tell(ride.s.y, r.m.lift); show(true); put();
+    course.tell(ride.s.y, r.m.lift); show(true); put(); sim.bio.flex.z = pressed ? a[a.length - 2] : 0; sim.bio.flex.v = pressed ? a[a.length - 1] : 0;
   }
 
   function hash() {

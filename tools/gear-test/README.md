@@ -69,7 +69,7 @@ Found 2026-12-30 (made-up rides, nothing measured on a real board; over what peo
 
 - **Felt only once the road is not smooth:** hanger width (a stone at 27 mph knocks a 105 mm board round 40 % harder than a 180 mm one, 9 to 43 % between 16 and 35 mph), wheel diameter (+16 % shimmy from 65 to 80 mm), bushing rebound (+19 % from 35 to 85 %), foot places (13 to 14 %). The descriptions on the page come from smooth roads.
 - **The road was too smooth in the small, and wheel set the wrong way round.** Both put right the same day for own boards (`skater/grit.js`, `wheelShape` in `skater/workshop.js`); see "Rough road and wheel shape" below. Until then speed lost on rough road did not depend on the wheels at all.
-- **Deck twist does little.** From 60 to 1825 Nm per rad (plain maple is at about 130, DECK.md; the page's softest deck at 400) nothing changes by more than 12 %, gradually, without a threshold.
+- **Deck twist does little, but what it does is there now.** Until 2026-12-30 the page's softest deck (400 Nm per rad) was three to four times as firm as plain maple. Own boards now twist as the deck model says (`twistOf` in `skater/deck_ride.js`): 104 at 0 %, 560 at 25 %, 2,450 at 100 % on a 21 in wheelbase, softer the longer and narrower it is. The start boards ride as before within what a rider notices. What a stiffer deck (0 to 95 %) does: a single kick wobbles from 80 mph instead of 75, with a steep rear truck from 68 instead of 60; a race board of plain maple lets 1 in 5 swipes pass without a slide, a carbon one none. A guess like the cloth in it: nothing measured on a real deck.
 - **Firm ankles hide part of the wobble.** `CALM` in `board_sim.js` calms every board. As it is, 35 to 85 % of bushing rebound leaves 38 to 45 % of each swing at 35 mph on the double kick, 28 to 31 on the single, 19 to 21 without a kick. With `CALM` off in a scratch copy: 84 to 101, 58 to 67, 30 to 32. Weight counts either way (at 55 mph, 140 to 260 lb: 25 more points on average).
 - **Not even.** Softer bushings let a slide hook up more suddenly, and faster the softer they are: +19 % at 5A under the start board's own, +45 % at 8A; harder than that changes little on average. Most other settings act evenly over what people use.
 - **Little in both the game and the detailed models:** space between bushings, bolts to kingpin, bushing seat, seat depth, the pivot cup's sizes, contour.
@@ -94,6 +94,10 @@ Rough road, wheels, trucks, bushings, deck and weights in one ride (2026-12-30),
 - **The double kick** wobbles sooner, most with the front foot back (4 in: from 73 mph, was 80).
 - **Got worse:** a light rider (140 lb) riding switch on the no kick board loses his balance for 0.2 s in about 6 % of hard slides, 2.4 % before (500 slides, two seeds; found in the review of PR 472). It comes from the truck table; at 200 and 350 lb nothing clear changes.
 - **Added weights** need nothing more against rough road. The 15 % less shaking of `tools/gear-lab/MASS.md` is for a stutter above about 60 Hz; the short bumps here come at 22 to 58 Hz at 22 mph, where a heavier board moves the same.
+
+### Flex along the length
+
+`deck.flex`, own boards, since 2026-12-31: mm that 200 lb in the middle press the deck down. The softest deck of the bench (plain maple, seven plies) gives about 2 mm under his feet, so a carving deck of thin bamboo and glass could not be set at all. From 0 to 45 mm, mean of three boards: a slow turn 2.43 to 2.07 m, one begun at 18 mph 10.3 to 9.2 m, shimmy on bad pavement 9.4 to 12.3 degrees per second, wobble 78 to 75 mph (double kick 60 to 55). On the double kick at 13 mph his middle rises 0.8 cm in linked carves on a stiff deck, 4.2 on one of 40 mm. How far real decks give, how firm riders hold their knees on them and how much they play along are guesses.
 
 ### Speed wobble
 

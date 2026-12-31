@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import * as W from '../../site/v3/game/skater/workshop.js';
 import { mountBoard, PRESETS } from '../../site/v3/game/skater/hardware.js';
 import { createBody } from '../../site/v3/game/skater/player2.js';
-import { sagOf, holdOf, TAKEN } from '../../site/v3/game/skater/deck_ride.js';
+import { sagOf, holdOf, twistOf, springOf, TAKEN } from '../../site/v3/game/skater/deck_ride.js';
 import { partsOf, whole } from '../../tools/gear-lab/mass.mjs';
+import { stance } from '../../tools/gear-lab/stance.mjs';
 
 const near = (a, b, tol, say) => assert.ok(Math.abs(a - b) <= tol, `${say}: ${a} against ${b}`), LB = 0.45359237, G = 9.81, SHAPES = ['none', 'single', 'double'];
 const hill = (grade) => ({ minute: 0,
@@ -19,7 +20,7 @@ test('weights are kept in the packed numbers, none to all of them, and boards pa
     assert.ok(W.soundOwn(own)); const back = W.unpack(own.slice(2)); assert.deepEqual(back.weights, b.weights); assert.deepEqual({ ...W.specOf(back), name: '' }, { ...W.specOf(b), name: '' });
   }
   const full = W.pack(made('double', { rocker: 12, ...hung(3, 4) })); assert.equal(W.KEPT.at(-1), W.PACKED);
-  for (const n of W.KEPT.slice(0, -1)) { const own = [180, 1, ...full.slice(0, n)]; assert.equal(W.soundOwn(own), false, `${n} numbers: loads from a saved ride, but nobody sends it any more`); const b = W.unpack(own.slice(2)); assert.deepEqual(b.weights, []); assert.equal(b.rocker, W.cleanBuild({}).rocker); assert.deepEqual(W.cleanBuild(b), b); }
+  for (const n of W.KEPT.slice(0, -1)) { const own = [180, 1, ...full.slice(0, n)]; assert.equal(W.soundOwn(own), false, `${n} numbers: loads from a saved ride, but nobody sends it any more`); const b = W.unpack(own.slice(2)); assert.equal(b.flex, 0); if (n < W.KEPT[3]) { assert.deepEqual(b.weights, []); assert.equal(b.rocker, W.cleanBuild({}).rocker); } else assert.deepEqual(b.weights, W.unpack(full).weights); assert.deepEqual(W.cleanBuild(b), b); }
   assert.equal(W.soundOwn([180, 1, ...full.slice(0, W.PACKED - 1)]), false);
 });
 
@@ -63,4 +64,24 @@ test('a ride on such a board is the same twice, and goes on the same from where 
   const start = () => { const b = createBody(hill(-0.12)); b.setPreset(null, { build, lb: 210 }); b.place(0, 0, 0, 11); return b; }, go = (b, from, to) => { for (let k = from; k < to; k++) b.step({ steer: Math.round(120 * Math.sin(k / 17)), thr: k % 90 < 40 ? 100 : -40, btn: 0 }, {}, () => {}); return [b.s.x, b.s.y, b.s.z, b.s.speed, b.sim.s.h, b.sim.s.r]; };
   const one = start(), a = go(one, 0, 300), two = start(); assert.deepEqual(go(two, 0, 300), a); assert.ok(a.every(Number.isFinite));
   const half = start(); go(half, 0, 150); const kept = half.save(), on = createBody(hill(-0.12)); on.load(kept); assert.deepEqual(go(on, 150, 300), go(half, 150, 300)); assert.equal(on.hash(), half.hash());
+});
+
+test('twist: as the deck model says, softer when plain, long or narrow, and a ready-made board keeps its own', () => {
+  for (const [stiff, wb, width] of [[0, 17, 9.25], [0, 26, 10.5], [10, 21, 8], [25, 26, 9.25], [50, 21, 10.5], [100, 17, 8]]) { const m = stance({ shape: 'none', length: wb + 13, width, wb, stiff, concave: 12 }, { feet: false }).torsion; near(twistOf({ stiff, wb, width }), m, 0.07 * m, `${stiff} %, ${wb} in, ${width} in wide`); }
+  const b = made('double'); assert.equal(mounted(b).deck.torsionStiff, twistOf(b)); assert.equal(mountBoard(PRESETS.cruiser).deck.torsionStiff, PRESETS.cruiser.deck.torsionStiff);
+});
+
+const ride = (b, v, grade, steer, ticks, each) => { const p = createBody(hill(-grade)); p.setPreset(null, { build: b, lb: 200 }); p.place(0, 0, 0, v); for (let k = 0; k < ticks; k++) { p.step({ steer: Math.round(127 * steer(k)), thr: 0, btn: 0 }, {}, () => {}); each(p, k); } return p; };
+test('flex: 200 lb in the middle press the deck down by what it says, less with his feet by the trucks', () => {
+  const at = (half) => (200 * LB * G) / springOf({ flex: 40, wb: 26 }, half).k; assert.equal(springOf({ flex: 0, wb: 26 }, 0.2), null); near(at(0), 0.04, 1e-6, 'both feet in the middle'); assert.ok(at(0.26) < 0.4 * at(0.1), 'wide stance'); assert.ok(springOf({ flex: 40, wb: 26 }, 0.2).k > 1.9 * springOf({ flex: 80, wb: 26 }, 0.2).k);
+});
+test('flex: it settles where the spring says, sinks deeper in a turn, lifts him as the turn ends, and a stiff deck does nothing of it', () => {
+  const b = made('double', { flex: 40 }), k = springOf(b, W.feetOf(b).half).k; const p = ride(b, 5, 0.03, () => 0, 240, () => {}); near(p.sim.bio.flex.z, (200 * LB * G) / k, 0.05 * (200 * LB * G) / k, 'standing');
+  const swing = (flex) => { let low = 9, high = 0, most = 0; ride(made('double', { flex }), 5.5, 0.05, (k) => (Math.floor(k / 66) % 2 ? -0.75 : 0.75), 528, (p, k) => { if (k < 132) return; const h = p.sim.bio.s.hCom - p.sim.bio.flex.z; low = Math.min(low, h); high = Math.max(high, h); most = Math.max(most, p.sim.bio.flex.z); }); return [high - low, most]; };
+  const soft = swing(40), stiff = swing(0); assert.ok(soft[0] > stiff[0] + 0.015, `${soft} ${stiff}`); assert.ok(soft[1] > 1.1 * (200 * LB * G) / k); assert.equal(stiff[1], 0);
+});
+test('flex: a ride kept in the middle of a turn goes on to the last digit, one kept before decks could flex still loads', () => {
+  const b = made('double', { flex: 45 }), steer = (k) => Math.sin(k / 20), go = (p, from, to) => { for (let k = from; k < to; k++) p.step({ steer: Math.round(100 * steer(k)), thr: 0, btn: 0 }, {}, () => {}); }, start = () => { const p = createBody(hill(-0.05)); p.setPreset(null, { build: b, lb: 180 }); p.place(0, 0, 0, 6); return p; };
+  const one = start(); go(one, 0, 90); const kept = one.save(); go(one, 90, 200); const on = createBody(hill(-0.05)); on.load(kept); go(on, 90, 200); assert.equal(on.hash(), one.hash());
+  const old = kept.slice(0, kept.length - 2 - (W.PACKED - W.KEPT[3])), two = createBody(hill(-0.05)); two.load(old); assert.equal(two.sim.bio.flex.z, 0); go(two, 0, 30); assert.ok(Number.isFinite(two.s.x));
 });
