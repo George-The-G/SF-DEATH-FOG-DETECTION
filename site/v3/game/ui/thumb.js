@@ -221,7 +221,8 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
   /* api.steady: a slide thrown over to the other side counts as full out at once, so its middle jumps along with the thumb (p.ox in move). From there the thumb brings the middle
      home: at full lean as long as it goes on out, and later by half of what it moves. Left where it was, a thumb far out to one side would go straight on until it lifts */
   function homeward(p) {
-    const off = p.base - p.ox; if (!off) return;
+    const off = p.base - p.ox; if (slide) p.out = null; if (!off) return;
+    if (p.out != null) { const way = sgn(p.base - p.out); p.inner = way * Math.max(way * p.inner, way * p.x); p.ox = p.out + way * Math.min(Math.abs(p.base - p.out), Math.abs(p.inner - p.out) / 2); return; } // after a push in switch (ridesOn): only by how far in the thumb has come, or one that merely trembles out there would steer
     const n = p.trail[p.trail.length - 2], out = slide ? (p.x - slide * R - p.ox) * slide : 0; // px it is past a full lean
     p.ox += sgn(off) * Math.min(Math.abs(off), slide ? (off * slide > 0 ? Math.max(0, out) : 0) : Math.hypot(p.x - n[1], p.y - n[2]) / 2);
   }
@@ -232,16 +233,16 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
   /* He rolls on in switch with the thumb still held out there. That is riding, not sliding: the other thumb pushes, it is no hand on the board. */
   const backwards = () => !!deck && deck.bent != null && !loose && past90();
   /* A push stands him up on one leg, and with that the slide is over: the thumb that held it steers from where it is now, as if it had just come down there. Otherwise it would throw him into a new slide as soon as the foot is back. */
-  const ridesOn = (p) => { slide = pace = 0; p.ox = p.lx = p.x; p.r = 0; p.set = false; p.hold = 0; p.from = p.path = p.want = p.bent = null; };
+  const ridesOn = (p) => { slide = pace = 0; p.out = p.inner = p.ox = p.lx = p.x; p.r = 0; p.set = false; p.hold = 0; p.from = p.path = p.want = p.bent = null; };
   const sliding = () => !!deck && !backwards() && (!!slide || !!deck.hang || loose);
   const reach = (p) => { p.zone = 'grab'; p.way = 0; p.ox = p.gx; p.oy = p.gy; p.way = wayOf(p); }; // moved before the slide, it has already chosen
   function hands(t) {
-    if (sliding()) slidT = t; const over = t - slidT > THUMB.grabFor;
+    if (sliding()) slidT = t; const back = backwards(), over = !back && t - slidT > THUMB.grabFor; // in switch a hand that holds the board keeps it
     for (const p of touches.values()) {
       if (p === deck || p === air) continue;
       if (p.zone === 'grab') { if (over) { p.zone = 'zone'; p.kicked = p.pushed = false; p.kx = p.gx = p.x; p.ky = p.gy = p.y; p.kt = t; p.trail = [[t, p.x, p.y]]; } continue; }
       if (p.gx === null && Math.abs(p.y - past(p, t, THUMB.grabMs)[2]) < 4) { p.gx = p.x; p.gy = p.y; } // rests after a push
-      if (slidT !== t || t - p.t0 < THUMB.grabMs || p.gx === null) continue; const o = past(p, t, THUMB.grabMs); if (Math.hypot(p.x - o[1], p.y - o[2]) < THUMB.grabPx / 2) { reach(p); p.t0 = t - THUMB.grabMs - 1; }
+      if ((back ? p.kicked : slidT !== t) || t - p.t0 < THUMB.grabMs * (back ? 3 : 1) || p.gx === null) continue; const o = past(p, t, THUMB.grabMs); if (Math.hypot(p.x - o[1], p.y - o[2]) < THUMB.grabPx / 2) { reach(p); p.t0 = t - THUMB.grabMs - 1; }
     }
   }
   function breakLoose(p, t, v, way) { // the slide lets go of the tuck
