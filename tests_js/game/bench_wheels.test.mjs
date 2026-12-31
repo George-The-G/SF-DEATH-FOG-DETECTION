@@ -69,7 +69,7 @@ test('ready-made and built boards follow one rule: the same wheel rides the same
   const p = PRESETS.freeride, build = freshBuild('single'), own = specOf(build, 180);
   assert.deepEqual(compileWheel(own.wheels, own.bearings), compileWheel({ ...own.wheels }, own.bearings));
   const same = { diameter: 0.072, contactPatch: 0.044, duroA: 82, rebound: 0.6, lipProfile: 'round', massEach: 0.17 };
-  const { layers, skin, ...built } = mountBoard({ ...own, wheels: { ...own.wheels, ...same }, bearings: p.bearings }).wheel; assert.ok(layers); assert.equal(skin, false); // how it warms and wears is a workshop board's alone (warm_wheels.js)
+  const { layers, skin, left, ...built } = mountBoard({ ...own, wheels: { ...own.wheels, ...same }, bearings: p.bearings }).wheel; assert.ok(layers && left); assert.equal(skin, false); // how it warms and wears is a workshop board's alone (warm_wheels.js, wheel_wear.js)
   assert.deepEqual(mountBoard({ ...p, wheels: { ...p.wheels, ...same } }).wheel, built);
   assert.notDeepEqual(mountBoard(PRESETS.ryan_zm1).wheel, withShare(0, () => mountBoard(PRESETS.ryan_zm1).wheel), 'the race board\'s lively 76A wheels follow the bench too');
   const sent = packOwn({ lb: 180, build }); assert.deepEqual(mountBoard(specOf(unpack(sent.slice(2)), sent[0])).wheel, mountBoard(own).wheel, 'a board handed to the online server as numbers mounts the same wheel there');

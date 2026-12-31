@@ -15,13 +15,10 @@ import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
 import { createParking, PARKED_ID } from './world/parking.js';
 import { shortName } from './world/activities.js';
-import { endZones, inEndZone, offRoad, stranded, wayHome, STRANDED, clearTrees } from './world/endzone.js';
-import { readyLevel } from './world/level.js';
-import { clearTurnouts } from './world/edge.js';
-import { softEdge } from './open/woods.js';
+import { endZones, inEndZone, offRoad, stranded, wayHome, STRANDED } from './world/endzone.js';
+import { plantLevel, readyLevel } from './world/level.js';
 import { createEdgeView } from './render/edge.js';
 import { createSigns } from './world/signs.js';
-import { clearLines } from './world/power.js';
 import { createPowerView } from './render/power.js';
 import { createFenceView } from './render/fence.js';
 import { createMessage, driveHint, OFF, STUCK, FREED, SAVED } from './ui/message.js';
@@ -134,12 +131,13 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     !ownWorld || F.stubRoutes || trackDir ? null : optional(getData(NIGHT.file, 'arrayBuffer')),
   ]);
   if (useLaserCity) data.walls = trackLaser.walls();
+  if (trackDir) { data.dressing = meta && meta.dressing; if (!meta || !trackLaser) data.bare = true; } // what they say stops a rider (guard rails, houses, trees) is missing: another world than others have (buildLevel in server/relay/city.mjs goes by the same)
   if (trackDir && ownWorld && !F.stubRoutes) ({ F, world } = readyLevel(F, data)); // the relay makes the same level (server/relay/city.mjs)
   else if (ownWorld) { world = F.createWorld(data); if (setup.parking) { world.endZones = endZones(world, data.routes); createParking(world, data.routes, null, world.endZones); data.worldId += PARKED_ID; data.solo = true; } }
   if (meta && meta.biome) world.biome = meta.biome; if (meta && meta.near_color) world.leafHue = meta.near_color.brush;
   if (trackLaser && laserManifest.trees) {
     world.greens = true;
-    world.trees = await optional(trackLaser.trees(world)); if (world.trees && world.trees.stand) world.trees.stand = softEdge(clearLines(clearTurnouts(clearTrees(world.trees.stand, world.endZones || []), world), world, data.power), (x, z, r) => !!world.nearestRoad(x, z, r));
+    world.trees = await optional(trackLaser.trees(world)); const own = !!world.hard && !!laserManifest.stand, stand = world.trees && world.trees.stand; if (own) { const t = plantLevel(world, data, stand, !stand); if (t) world.trees.stand = t; }
   }
   const routes = (F.stubRoutes || data.routes).map(makeRoute);
   routes.sort((a, b) => (b.id === FIRST_HILL) - (a.id === FIRST_HILL)); // the rest keep their order
@@ -216,7 +214,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, pads: !!setup.pads, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
   const hud = own(F.createHud({ doc, root, tidy: !!setup.tidy }), 'destroy');
   /* the realistic skater's board, from the skater page. ?physics=1 shows his numbers */
-  const setBoard = () => { const b = game?.mode?.body; if (!F.sim2 || !b?.setPreset) return; const was = b.boardKey, { preset, own } = street.me.setup; b.setPreset(setup.preset || preset, setup.preset ? null : own); if (b.boardKey !== was) rides.changed(); };
+  const worn = () => { if (street.me.garage?.wear(game?.mode?.body?.wear)) street.me.save(); }; // his wheels as far as he has worn them, kept with his board
+  const setBoard = () => { const b = game?.mode?.body; if (!F.sim2 || !b?.setPreset) return; worn(); const was = b.boardKey, { preset, own } = street.me.setup; b.setPreset(setup.preset || preset, setup.preset ? null : own); if (b.boardKey !== was) rides.changed(); };
   const sim2Hud = F.sim2 && new URLSearchParams(location.search).has('physics') ? own(createSim2Hud({ doc, root }), 'destroy') : null;
   const store = (() => { try { return win.localStorage; } catch { return null; } })(), lessons = own(createLessons({ doc, root, storage: store, list: F.sim2 ? REAL_LESSONS : F.createPlayerBody ? NEW_LESSONS : LESSONS, lift: !!F.createPlayerBody, where: () => input.place?.() || null, onLearned: (q) => hud.toast(`★ ${q.name} learned`, 'good'), onDid: (q) => practise?.did(q) }), 'destroy');
   /* beta: the first time one skates, the hints can be turned off right there, under the speed */
@@ -508,7 +507,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /// On the way out to the Overworld: up to the map if one is on the street, and slowly outward from there until the page is closed. -> whether it stands over the map now.
   async function out() { if (!trips) return false; if (phase !== 'above') await Promise.race([new Promise((ok) => { goUp(null, ok).then(() => phase === 'above' || ok()); }), new Promise((ok) => setTimeout(ok, MAP_MS))]); if (phase !== 'above' || map.state !== 'above') return false; map.away(); return true; }
   /* let go of the game that was on */
-  function end() { if (game) { filmed(reel.stop(), true); handIn(); } rides.end(); if (game) game.dispose(); if (tview) tview.dispose(); game = tview = null; }
+  function end() { if (game) { worn(); filmed(reel.stop(), true); handIn(); } rides.end(); if (game) game.dispose(); if (tview) tview.dispose(); game = tview = null; }
   /* who a level's map and weather come from: on screen for the first seconds of a ride, and whenever it is paused */
   const credit = trackDir ? doc.createElement('p') : null; let creditT = 0;
   if (credit) { credit.className = 'df-credit'; for (const [text, href] of CREDITS) { const a = doc.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = text; credit.append(a, ' '); } root.appendChild(credit); undo.push(() => { clearTimeout(creditT); credit.remove(); }); }
@@ -614,7 +613,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       const with1 = matchUp && phase === 'play' ? matchUp.frame(s, peers, dt) : ''; if (crewUp && phase === 'play') crewUp.frame(s, peers, dt); askName(dt);
       street.frame({ s, mode: roaming() ? g : null, live: phase === 'play', focus, eye: camera.position, dt, t });
       if (phase === 'play') message.frame(warning(s), dt); else message.hide(); focus.alpha = alpha; tview.update(focus, a10, dt, alpha); gateView.update(setup.gates === false ? null : (g.gates || null), focus, t, setup.gates === false ? null : (g.climbs || null)); const led = guide(s, dt, t);
-      const under = world.surface(s.x, s.z, 0, 0, groundAt.o); wet = under.wet || 0; s.wet = wet; s.rough = (under.paved ?? under.onRoad) === false ? SHAKE.off : (under.rough || 0) * (s.harsh || 1); s.pave = under.pave || 0;
+      const under = world.surface(s.x, s.z, 0, 0, groundAt.o); wet = under.wet || 0; s.wet = wet; s.rough = (under.paved ?? under.onRoad) === false ? SHAKE.off : Math.min(1, (under.rough || 0) * (s.harsh || 1) + (s.flats || 0) * Math.min(1, s.speed / 4)); s.pave = under.pave || 0;
       if (!rewind?.look(s, dt)) { cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); rewind?.settle(dt); } if (phase === 'play') { input.show(true, seat()); input.walks?.(roaming() && !game.mode.ride); input.exits?.(roaming() ? (game.mode.ride ? 'off' : '') : choice.street && (g.body.kind || 'skater') !== 'skater' && !g.done ? 'out' : ''); if (input.frame) input.frame(s, cam.eye); if (setup.tidy) offerHints(); lessons.frame(s, { open: roaming(), quiet: !!practise?.on }); practise?.frame(s); hud.hints = lessons.hints; const st = led || with1 ? { ...g.status, wrongWay: led ? false : g.status.wrongWay } : g.status; if (with1 && st.timeMs > 0) st[st.goal ? 'cue' : 'goal'] ||= with1; hud.update(st); if (sim2Hud) { const show2 = !riding && (g.body.kind || 'skater') === 'skater'; sim2Hud.show(show2); if (show2) sim2Hud.update(g.body); } /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); } else { lessons.hide(); practise?.hide(); sim2Hud?.show(false); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt); surroundings(dt, t, wet, minute);

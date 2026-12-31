@@ -13,6 +13,7 @@ import { CLIPS, CLIP_BY_ID, EXPECTED_MOVES, POSE_LIBRARY, REF_STRIPS, TRACK_LIST
 import { createSimLab } from './sim_lab.js';
 import { createCompare, RIDES, SECONDS, MOST, ready } from './compare.js';
 import { createCompareUi } from './compare_ui.js';
+import { createWheelsPage } from './wheels.js';
 
 const simLab = createSimLab(), cmp = createCompare();
 
@@ -695,7 +696,9 @@ document.querySelectorAll('#cmpMode button').forEach((btn) => btn.onclick = () =
   document.querySelectorAll('#cmpMode button').forEach((b) => b.classList.toggle('on', b === btn));
   clearTrails();
 });
+let wheels = null; const openWheels = () => { (wheels ||= createWheelsPage({ THREE })).show(); }; // over everything else, which stays as it was
 document.querySelectorAll('#ltabs button').forEach((btn) => btn.onclick = () => {
+  if (btn.dataset.t === 'wheels') { openWheels(); return; }
   state.tab = btn.dataset.t;
   const wasLab = simLab.lab.active;
   simLab.lab.active = state.tab === 'physics';
@@ -864,5 +867,5 @@ function tick(now) {
   try { const at = new URL('../old/', import.meta.url), [mod, what] = await Promise.all([import(`${at}game/skater/player2.js`), fetch(`${at}what.json`).then((r) => r.json())]); cmp.before = mod; cmp.beta = what; } catch { /* a page that was not built by playground.mjs has no old side */ }
   compareTab(); if (cmp.active) { applyCamView({ yaw: Math.PI + 0.28, pitch: 0.26, dist: 4.2, ty: 0.75 }); resetRigs(); }
   updateTitle(); renderLeft(); renderRight();
-  requestAnimationFrame(tick);
+  requestAnimationFrame(tick); if (!/[#&]tab=/.test(location.hash)) openWheels(); // what George is to look at now opens first
 })().catch((e) => showErr(`Animations playground error: ${e.message}`));

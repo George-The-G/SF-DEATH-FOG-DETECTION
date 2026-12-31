@@ -28,6 +28,9 @@ function deckOf(THREE, along, gap = 0) {
 /** The same deck, longer or shorter in the middle only: nose and tail keep their shape. */
 const stretched = (along, long) => { const d = (long - along[along.length - 1][0] + along[0][0]) / 2, E = 0.3; return along.map(([x, ...r]) => [Math.abs(x) >= E ? x + Math.sign(x) * d : (x * (E + d)) / E, ...r]); };
 
+/** The color of a wheel that a road has sanded: up to a fifth of the way to dust. Its grain is too small to see from the street (render/sanded.js has it from near). */
+const chalky = (hex, coarse) => { const k = 0.2 * (coarse || 0), one = (n, dust) => Math.round(((hex >> n) & 255) * (1 - k) + dust * k) << n; return one(16, 0xb4) | one(8, 0xaf) | one(0, 0xa6); };
+
 export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, local }) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), s = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), flat = new THREE.Quaternion();
   let M = null, mine = ''; const make = () => {
@@ -75,7 +78,7 @@ export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, loc
       const l = stretched(SHAPES[k].along, long); for (const [m, gap] of [[M.deck.own, 0], [M.grip.own, 0.05]]) { m.geometry.dispose(); m.geometry.copy(deckOf(THREE, l, gap)); }
     },
     /** board: the deck. under: the same, level: what the wheels hang from. turned: how far an axle steers whose truck stands at 45 degrees. real: on the simulated board, where each steers by its own angle. */
-    board(kit, board, under, turned, deck, real = false) {
+    board(kit, board, under, turned, deck, real = false, rolls = null) { // rolls: the wheels of his own board as they are now (wheelsNow in skater/player2.js)
       if (!M) make(); const k = SHAPES[kit.board] ? kit.board : 'plain', B = SHAPES[k], W = kit.built, [size, wide] = W ? W.wheel : B.wheel, L = B.along;
       /* one from the workshop is as long and wide as he made it, though never so short that his hands miss it in a grab */
       const d = W ? 'own' : k, wz = W ? W.wide / 2 / Math.max(...L.map((q) => q[1])) : 1;
@@ -83,8 +86,8 @@ export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, loc
       push(M.deck[d], board, local.compose(a.set(0, 0, 0), flat, s.set(1, 1, wz)), deck); local.compose(a.set(0, 0.006, 0), flat, s.set(0.985, 1, 0.94 * wz)); push(M.grip[d], board, local, GRIP);
       for (const sx of [-1, 1]) {
         const T = W && (sx > 0 ? W.front : W.rear), x = sx * (T ? T.x : B.axle), out = T ? T.half : B.wheel[2], turns = Math.atan(Math.tan(turned) * (T ? T.steer : real ? B.turns[sx > 0 ? 0 : 1] : 1)), yaw = -sx * turns, sn = Math.sin(turns) * sx;
-        box(M.box, board, x, -0.02, 0, 0.1, 0.014, 0.06, kit.trucks); box(M.box, under, x - 0.012 * sx, -0.036, 0, 0.045, 0.03, 0.04, kit.trucks); box(M.box, under, x, -0.052, 0, 0.03, 0.026, out * 2 - wide, kit.trucks, 0, yaw);
-        for (const sz of [-1, 1]) { const z = sz * out; box(M.wheel, under, x - sz * sn * out, -0.1 + size / 2, z, size, size, wide, kit.wheels, 0, yaw); box(M.wheel, under, x - sz * sn * out, -0.1 + size / 2, z, size * 0.46, size * 0.46, wide + 0.006, CORE, 0, yaw); }
+        box(M.box, board, x, -0.02, 0, 0.1, 0.014, 0.06, kit.trucks); box(M.box, under, x - 0.012 * sx, -0.036, 0, 0.045, 0.03, 0.04, kit.trucks); const at4 = sx > 0 ? 0 : 2, worn = W && rolls ? (2 * size - rolls.size[at4] - rolls.size[at4 + 1]) / 4 : 0; box(M.box, under, x, -0.052 - worn, 0, 0.03, 0.026, out * 2 - wide, kit.trucks, 0, yaw); // small wheels carry the axle lower
+        for (const sz of [-1, 1]) { const z = sz * out, i = at4 + (sz > 0 ? 1 : 0), D = W && rolls ? rolls.size[i] : size, w = W && rolls ? rolls.wide[i] : wide, cored = W && rolls && rolls.core[i] > 0.9, inside = Math.min(D * 0.94, size * 0.46); box(M.wheel, under, x - sz * sn * out, -0.1 + D / 2, z, D, D, w, cored ? CORE : W && rolls ? chalky(kit.wheels, rolls.grit[i]) : kit.wheels, 0, yaw); if (!cored) box(M.wheel, under, x - sz * sn * out, -0.1 + D / 2, z, inside, inside, w + 0.006, CORE, 0, yaw); }
       }
     },
   };

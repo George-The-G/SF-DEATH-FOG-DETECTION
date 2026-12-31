@@ -99,7 +99,7 @@ export function createCompare({ before = null, alone = false } = {}) {
     const c = typeof what !== 'string' ? what : what.startsWith('one:') ? oneSetting(what.slice(4)) : COMPARISONS.find((q) => q.id === what); if (!c) throw new Error(`no comparison "${what}"`); const bad = missing(c); if (bad.length) throw new Error(`not here: ${bad.join(', ')}`);
     set = { road: 'good', shape: 'double', lb: 200, mph: 0, pace: 1, ...structuredClone(c), home: c.ride }; set.sides = set.sides.filter((s) => !s.old || C.before).map((s) => ({ set: {}, ...s })); C.riders = []; return C;
   };
-  C.boardOf = (side) => { const base = { build: freshBuild(side.shape || set.shape), lb: side.lb || set.lb }, order = Object.keys(side.set).sort((a, b) => ALL.indexOf(settingOf(a).s) - ALL.indexOf(settingOf(b).s) || a.length - b.length); for (const k of order) put(base, k, side.set[k]); return base; };
+  C.boardOf = (side) => { const base = { build: freshBuild(side.shape || set.shape), lb: side.lb || set.lb }, order = Object.keys(side.set).sort((a, b) => ALL.indexOf(settingOf(a).s) - ALL.indexOf(settingOf(b).s) || a.length - b.length); for (const k of order) put(base, k, side.set[k]); if (side.worn) for (const w of base.build.worn ?? []) Object.assign(w, side.worn); return base; };
   function mount(side) {
     const api = side.old ? C.before : now, body = tuned(side.tune, () => { const b = api.createBody(street(set.road, C.grade)); b.setPreset(null, C.boardOf(side)); return b; });
     body.place(0, 0, 0, C.mph() / MPH); body.s.stance = 1; // on the board he then rides
