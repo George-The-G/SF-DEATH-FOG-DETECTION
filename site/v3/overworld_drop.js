@@ -39,7 +39,7 @@ export function createDrop({ wrap, stage, stay, back, soft = null, nav = null })
     const { frame, game } = me; if (me.view && me.view !== 'skate') { try { await game.above(me.view.p ? me.view : null); } catch { lost(me, withMap(me.url)); return; } if (now !== me) return; }
     clearTimeout(me.long); clearTimeout(me.calm); me.way?.remove(); me.in = true; frame.style.opacity = ''; frame.inert = false; top.history.pushState({ drop: me.mine }, '', me.view && me.view !== 'skate' ? withMap(me.url) : me.url); wrap.inert = true;
     let awake = false; const wake = () => { if (!awake) { awake = true; game.rest?.(false); } }, s = stage(), done = () => { if (now !== me) return; wake(); wrap.style.visibility = 'hidden'; me.there = true; if (s) { if (roomy()) s.hide(); else s.rest(); } game.fly(null); game.land(); if (me.view === 'skate') game.skate?.(); top.document.title = frame.contentDocument.title; if (!roomy()) nav?.free(); frame.contentWindow.focus(); };
-    if (me.still) { done(); return; }
+        if (me.still && !soft) { done(); return; } // on the one trip it fades where there is no flight
     const fade = (ms) => { if (now === me) { wake(); wrap.style.transition = `opacity ${ms}ms ease-in-out`; wrap.style.opacity = '0'; } };
     if (me.dive && !me.dive.lost) me.dive.meet(game.eye, (view) => { if (now === me) { wake(); game.fly(view); } }, fade, () => { fade(0); done(); }); else { fade(FADE); setTimeout(done, FADE); }
   }
