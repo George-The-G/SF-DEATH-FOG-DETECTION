@@ -134,7 +134,7 @@ export function createBuild({ THREE, parent, camera, sf, dir, meta, at, box, ex,
     if (!gone) P.end(); // the worker's memory is free again
   })().catch((e) => { console.warn('the place stays as the map has it:', e); state.failed.push('all'); });
   return {
-    state, /** Has every part grown to its end? */ get done() { return state.left === 0 && waves.every((w) => w.front >= w.end); },
+    state, /** Is every part here and made, whether or not it has grown? */ get made() { return state.left === 0 && !work.busy; }, /** Has every part grown to its end? */ get done() { return state.left === 0 && waves.every((w) => w.front >= w.end); },
     /** The land as far as it is known at first: it goes once the city's own ground lies there. */ rough(o) { roughs.push(o); },
     /** The map's own ground, which the city's takes the place of ('under'), and the ground a road brings along ('show'). */ wear: (m, how) => wear(m, first, how),
     /** No waves: each part stands at once, for who wants no animations. */ atOnce() { quick = true; },
