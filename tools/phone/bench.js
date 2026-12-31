@@ -1,11 +1,11 @@
 /* The page that stays open on the phone. It takes the next test from the page's own store, opens the game in a frame, waits for the numbers, files them, rests, and goes on. How to use it: README.md.
    Store: jobs/<id> { n, state: new | running | done | failed, spec }   results/<id>  results/<id>-<k> { rows } the single pictures   code/<id> { path, text } changed scripts to try without a new version of this page   phone/state what the phone says about itself */
 const $ = (id) => document.getElementById(id), wait = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => new Date().toISOString();
-const REST = 60, LIMIT = 600, PART = 180000; // seconds between two tests, seconds a test may take, letters in one document of the store
+const REST = 5, SLOWER = 1.08, LIMIT = 600, PART = 180000; // seconds between two tests, how much slower than at its best a phone may be for the next one, seconds a test may take, letters in one document of the store
 const say = (t) => { $('say').textContent = t; }, note = (t) => { $('note').textContent = t; $('note').hidden = !t; }, head = (t) => { $('head').textContent = t; };
 const error = (e) => String((e && (e.message || e.code)) || e).slice(0, 500);
 const PHONE = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // the desktop app opens this page by itself: there it takes only jobs with spec.anywhere
-let db = null, touched = false, lock = null, done = 0, hidden = 0, asked = 0;
+let db = null, touched = false, lock = null, done = 0, hidden = 0, asked = 0, cool = 1e9;
 
 /* A frame of another site gets half the screen's pictures from Safari until it was touched, and so does each new frame in it. So the game's frame asks this page, which was touched. */
 window.__screen = (f) => { asked++; return requestAnimationFrame(f); };
@@ -62,7 +62,8 @@ async function loop() {
       await file(j.id, spec, { ...R, before, after: { heat: heat(), hidden, at: now() } }); await db.doc(`jobs/${j.id}`).update({ state: 'done', ended: now() }); done++;
     } catch (e) { await db.doc(`jobs/${j.id}`).update(hidden > before.hidden ? { state: 'new', tries: j.tries || 0, why: 'the page was in the background; once more' } : { state: 'failed', why: error(e), ended: now() }).catch(() => {}); }
     $('panel').hidden = false; head('Resting'); await state({ doing: 'resting', after: j.id });
-    for (let s = spec.rest ?? REST; s > 0; s -= 5) { say(`${done} tests done. The phone cools down for ${s} seconds.`); await wait(5000); } shift();
+    cool = Math.min(cool, before.heat); say(`${done} tests done. The next one starts in a moment.`); await wait(1000 * (spec.rest ?? REST));
+    for (let k = 0; k < 24 && heat() > cool * SLOWER; k++) { say(`${done} tests done. The phone is warm and slower: a short break.`); await wait(5000); } shift(); // a rest only when it is measurably slower
   }
 }
 /// The same words in the same place all day would mark the screen.

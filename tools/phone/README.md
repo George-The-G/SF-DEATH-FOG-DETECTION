@@ -23,5 +23,5 @@ A private claude.ai page (an artifact) stays open on the phone. It takes the nex
 - Safari gives a frame of another site 30 pictures a second until it was touched. The page was touched once (Start) and lends its own rhythm to the game's frame.
 - The page may do nothing while a ride is on. A sum it ran on a timer once looked like a 0.36 s freeze of the game.
 - When a test ends, `__phone.close()` stops the game's loop and gives its graphics memory back. On the phone the page was closed by the system in 4 of the first 7 tests; whether games left running were the reason is not proven (in Edge they are not). `before.left` in a result counts pictures somebody still asks for between tests and must be 0.
-- The phone slows down when it is hot. Compare a change in alternating pairs, with rests, and look at `before.heat` and `after.heat`.
+- The phone does not need long rests. Measured on George's iPhone 17 Pro Max, 2026-12-31: after 4 minute rides (one at 60 a second, the others at 30) the speed check read 149 to 152, before them 144 to 153, and the work a picture took stayed level through each ride. So 5 seconds between tests; the page itself waits longer (2 minutes at most) while the check is over 8% slower than its best. Still compare in alternating order.
 - Pass 1 has the one-time costs, pass 2 does not. A player feels pass 1.
