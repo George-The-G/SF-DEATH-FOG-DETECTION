@@ -61,6 +61,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
       const was = m.code === party.code ? party.who : new Map(); party.code = m.code; party.who = new Map(m.who.map(([id, x, z, h, map]) => [id, x === undefined ? null : { x, z, h, speed: 0, map: !!map }]));
       onStatus('party', { why: m.why, came: [...party.who.keys()].filter((id) => !was.has(id)), left: [...was.keys()].filter((id) => !party.who.has(id)) });
     } else if (m.t === 'regroup') onStatus('regroup', { id: m.id });
+    else if (m.t === 'travel') onStatus('travel', { id: m.id, to: m.to });
     else if (m.t === 'party_ask') onStatus('party_ask', { id: m.id, name: names.get(m.id) || '' });
     else if (m.t === 'match' || m.t === 'match_now' || m.t === 'match_no' || m.t === 'match_none') onStatus(m.t, m);
     else if (m.t === 'resync') { snap = null; say({ t: 'sync' }); } // our city differs from the relay's
@@ -113,6 +114,8 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     askParty(id) { say({ t: 'party_ask', id }); }, acceptParty(id) { say({ t: 'party', yes: id }); },
     /// Call the crew to where we are.
     regroup() { say({ t: 'regroup' }); },
+    /// Tell the crew that we go to another level (its id, 'sf' for San Francisco). It comes back to us too, once it is out.
+    travel(to) { say({ t: 'travel', to }); },
     /// We look at the map (said about once a second, sent once per connection), until our next pose. onMap: does this friend?
     look() { if (up && told !== link) { told = link; say({ t: 'map' }); } }, onMap: (id) => !!party.who.get(id)?.map,
     /// Where a player is, or was when last heard of: { x, z, h, speed }, or null.
