@@ -7,6 +7,8 @@ const P = window.__phone, spec = P?.spec || {}, wait = (ms) => new Promise((r) =
 export const COLUMNS = ['at', 'gap', 'late', 'cpu', 'game', 'draw', 'm', 'calls', 'triangles', 'made']; // of a row: when (ms), since the picture before, how late the page's code began, what it took, of which physics and traffic, of which drawing; metres; draws; thousands of triangles; what was made for the chip
 const say = (t) => P.post({ say: t });
 /* A phone keeps what it once made of a shader, also for the next visit. cold changes one number in each by a millionth part, so it has to make it again */
+/* litter: KB of small lists thrown away in every picture, to see whether a hitch is the memory being cleaned up: then it comes more often */
+const kept = new Array(256), litter = () => { for (let i = 0, n = spec.litter * 8; i < n; i++) kept[i & 255] = [i, i + 1, i + 2, i + 3, i + 4, i + 5, i + 6, i + 7, i + 8, i + 9, i + 10, i + 11, i + 12, i + 13]; };
 if (spec.cold && window.GPUDevice) { const was = GPUDevice.prototype.createShaderModule; GPUDevice.prototype.createShaderModule = function (d) { return was.call(this, { ...d, code: d.code.replace(/\b\d+\.\d+\b(?![\s\S]{0,3}\bu\b)/, (v) => (+v ? (+v * (1 + spec.cold * 1e-6)).toFixed(9) : v)) }); }; }
 
 /// Writes down every call of draw(now).
@@ -16,7 +18,7 @@ function recorder(app, renderer, ride) {
   return {
     rows, start() { on = true; last = 0; P.take(); ride.took(); }, stop() { on = false; },
     around(draw, now) {
-      const t0 = clock(); drawing = 0; info.reset(); draw(); if (!on) { last = 0; return; }
+      const t0 = clock(); drawing = 0; info.reset(); if (spec.litter) litter(); draw(); if (!on) { last = 0; return; }
       const cpu = clock() - t0, made = P.take(), n = Object.keys(made).filter((k) => !/^(send|submit)/.test(k)).length || made.sendB > 2e5 ? made : 0;
       if (last) rows.push([r1(now), r1(now - last), r1(t0 - now), r1(cpu), r1(ride.took()), r1(drawing), Math.round(ride.m), info.render.drawCalls ?? info.render.calls, Math.round(info.render.triangles / 1000), n]); else ride.took(); last = now;
     },
