@@ -76,6 +76,14 @@ test('form check: a joint pulled by hand keeps every bone its length and his fee
   for (const q in TELL) for (const k in TELL[q]) assert.equal(typeof TELL[q][k][2](-7, '°'), 'string');
 });
 
+test('form check: a question shows him by different code on the same ride, where they differ most', { skip }, async () => {
+  const { readTake, shootTake, makeAsk, report } = await import('../tools/play/form_ask.mjs'), { rideOf, shoot, unpacked, filmOfKept, joints } = await import('../spikes/playgrounds/form/ride.js'), { TELL } = await import('../spikes/playgrounds/form/body.js');
+  assert.deepEqual(readTake('Half way=beta + a.patch @ pose.STYLE.square=0.5'), { name: 'Half way', where: 'beta', patches: ['a.patch'], sets: [{ file: 'pose', name: 'STYLE', path: ['square'], value: 0.5 }] }); assert.throws(() => readTake('Before')); assert.throws(() => readTake('A=. @ STYLE=1'));
+  const ride = { ...rideOf('carves'), seconds: 4 }; ride.points = ride.points.filter((p) => p[0] < 4000); const now = shootTake(readTake('Now=.'), ride), here = shoot(ride).frames; assert.equal(now.length, here.length); assert.deepEqual(now[200], here[200]); assert.throws(() => shootTake(readTake('X=. @ pose.STYLE.nope=1'), ride), /no such setting: nope/);
+  const other = now.map((f, t) => { const g = f.slice(), j = joints(g); if (t > 150) { j[4 * 3 + 1] -= 0.1; j[5 * 3 + 1] += 0.1; } return g; }), q = makeAsk({ ask: 'Which?', by: 'test', ride, parts: ['shoulders'], takes: ['Now', 'Other'], films: [now, other], from: 120, to: 200 }); assert.equal(q.ask.tell, 'shoulders.frontLower'); assert.ok(q.ask.at > 150); assert.ok(TELL.shoulders.frontLower); assert.match(report(q, [now, other]), /Other/); assert.match(report(makeAsk({ ask: 'Which?', by: 'test', ride, parts: ['shoulders'], takes: ['Now', 'Same'], films: [now, now] }), [now, now]), /LOOK THE SAME/);
+  const back = filmOfKept(unpacked(JSON.parse(JSON.stringify(q.films[1])).kept), ride); assert.equal(back.first, 120); assert.equal(back.frames.length, 81); back.frames.forEach((f, i) => { if (i % 2 === 0) joints(f).forEach((v, k) => assert.ok(Math.abs(v - joints(other[120 + i])[k]) < 1e-3)); });
+});
+
 test('form check: shoulders square to the road read 0, turned right +, and the lower side is named', { skip }, async () => {
   const { shoot, rideOf, joints, get } = await import('../spikes/playgrounds/form/ride.js'), { measure } = await import('../spikes/playgrounds/form/body.js'), f = shoot({ ...rideOf('tuck'), seconds: 0.1 }).frames[2].slice(), j = joints(f), a = get(f, 'yaw');
   const put = (turn, down) => { const w = turn + Math.PI / 2 - a; for (const [i, k] of [[4, 1], [5, -1]]) { j[i * 3] = Math.cos(w) * 0.19 * k; j[i * 3 + 1] = 1 - down * k; j[i * 3 + 2] = Math.sin(w) * 0.19 * k; } return measure(f).shoulders; };

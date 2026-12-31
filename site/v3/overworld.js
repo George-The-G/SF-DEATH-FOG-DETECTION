@@ -156,7 +156,7 @@ function screenToLatLon(sx, sy, w, h) {
 /* A device that asks for no animations gets a map that jumps, and a button to have it glide all the same. George's own tool glides from the start */
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), GLIDE = 'overworld-glide';
 let glide = null; try { glide = localStorage.getItem(GLIDE); } catch { /* not kept */ }
-const glides = () => !calm.matches || (glide ? glide === 'on' : state.localApi);
+const glides = () => !calm.matches || (glide ? glide === 'on' : ONE || state.localApi); // the one trip is a flight: with animations off in Windows it was a row of cuts, so there it flies until the button switches it off
 function showGlide() { const b = $('ow-glide'); b.hidden = !calm.matches; b.classList.toggle('on', glides()); b.setAttribute('aria-pressed', glides()); }
 $('ow-glide').onclick = () => { glide = glides() ? 'off' : 'on'; try { localStorage.setItem(GLIDE, glide); } catch { /* not kept */ } showGlide(); };
 calm.addEventListener('change', showGlide);

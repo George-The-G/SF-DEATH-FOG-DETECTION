@@ -7,6 +7,7 @@ import * as laser from './city/laser.js';
 import { fetcher } from './city/laser_parts.js';
 import { streetArrays } from './city/streets.js';
 import { readStand } from './game/render/trees.js';
+import { softEdge } from './game/open/woods.js';
 
 /** A file, however slowly it comes; given up when nothing at all has come for WAIT ms, so that the parts after it get their turn. */
 const WAIT = 20000;
@@ -46,8 +47,8 @@ async function city({ THREE, ex, read }) {
 }
 /** Where a generated road's files lie (game/app.js). Its ground is there already: the map draws the road's own. */
 async function road({ dir, ex, read }) {
-  const get = fetcher(read), list = read(`${dir}laser.json`).then(text), of = async (k, as) => { const f = (await list)[k]; return f ? as(await get(dir + f.file, f.bytes)) : null; }; list.catch(() => {});
-  return { streets: async () => streetsOf(await loadStreets({ base: './', dataDir: dir, read }), ex), buildings: async () => (await laser.loadHouses(get, await list, dir))?.squares || null, trees: () => of('stand', readStand) };
+  const get = fetcher(read), list = read(`${dir}laser.json`).then(text), of = async (k, as) => { const f = (await list)[k]; return f ? as(await get(dir + f.file, f.bytes)) : null; }; list.catch(() => {}); let made = null; const streets = () => made ||= loadStreets({ base: './', dataDir: dir, read });
+  return { streets: async () => streetsOf(await streets(), ex), buildings: async () => (await laser.loadHouses(get, await list, dir))?.squares || null, async trees() { const S = await of('stand', readStand), R = S && createRoadSurface((await streets()).graph); return S && softEdge(S, (x, z, r) => !!R.nearest(x, z, r)); } }; // the same trees as in the game
 }
 export async function createPrepare(o) { setViewEx(o.ex); const P = await (o.sf ? city(o) : road(o)); return { parts: Object.keys(P), ...P }; }
 

@@ -11,6 +11,8 @@
    The address is the game's, so a reload opens the game's page by itself. Whatever goes wrong on the way (SLOW ms, a failed start, another page in the frame) ends in what happened before: the browser opens the page. */
 const LATE = 12000, SLOW = 90000, FADE = 700, LONG = 5000, SETTLE = 2500; // ms: given up after; the map's fading where there is no flight; until a way back is offered; how long a game that waits under the map goes on, to finish what it builds bit by bit
 
+const pageOf = (u) => u.split(/[?#]/)[0].replace(/\.html$/, ''); // a server may drop the ending from the address, as beta's does
+
 export function createDrop({ wrap, stage, stay, back, soft = null, nav = null }) { // nav: whose addresses these are, when the Overworld is itself in a frame (overworld_lift.js): { nav: its window, onpop(f), free() }; // soft = { ready(id) -> promise: can its ground be shown, calm() }: the way up is flown, and back(id, true) finds the stage showing the place;
   // stage(): the 3D ground (overworld_flyover.js) or null; stay(): not down after all; back(id): the map is there again
   const top = nav?.nav || globalThis; let now = null, seq = 0, bad = null; // bad: what did not start under the map, and is not tried there again
@@ -22,7 +24,7 @@ export function createDrop({ wrap, stage, stay, back, soft = null, nav = null })
   function load(url, id, key, warm) {
     const mine = ++seq, frame = document.createElement('iframe'), me = now = { frame, id, url, key, warm, mine, in: false }; let loads = 0;
     me.late = setTimeout(lost, SLOW, me); frame.title = 'Skate'; frame.inert = warm; frame.allow = 'autoplay; fullscreen; gamepad; accelerometer; gyroscope; clipboard-write; screen-wake-lock'; frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;background:#0b1020';
-    frame.onload = () => { if (++loads === 1 && !me.here) lost(me); /* its script did not come */ if (loads > 1) { let to = url; try { to = frame.contentWindow.location.href; } catch { /* another site */ } if (!me.in && to.split(/[?#]/)[0] === url.split(/[?#]/)[0]) return; /* it only started anew, with other words in its address */ lost(me, to); } }; // it went on to another page: that is the browser's to show
+    frame.onload = () => { if (++loads === 1 && !me.here) lost(me); /* its script did not come */ if (loads > 1) { let to = url; try { to = frame.contentWindow.location.href; } catch { /* another site */ } if (!me.in && pageOf(to) === pageOf(url)) return; /* it only started anew, with other words in its address */ lost(me, to); } }; // it went on to another page: that is the browser's to show
     window.__drop = {
       frame, soft: !!soft, get waits() { return me.warm; },
       here() { // while it waits the keyboard stays with the map
@@ -39,7 +41,7 @@ export function createDrop({ wrap, stage, stay, back, soft = null, nav = null })
     const { frame, game } = me; if (me.view && me.view !== 'skate') { try { await game.above(me.view.p ? me.view : null); } catch { lost(me, withMap(me.url)); return; } if (now !== me) return; }
     clearTimeout(me.long); clearTimeout(me.calm); me.way?.remove(); me.in = true; frame.style.opacity = ''; frame.inert = false; top.history.pushState({ drop: me.mine }, '', me.view && me.view !== 'skate' ? withMap(me.url) : me.url); wrap.inert = true;
     let awake = false; const wake = () => { if (!awake) { awake = true; game.rest?.(false); } }, s = stage(), done = () => { if (now !== me) return; wake(); wrap.style.visibility = 'hidden'; me.there = true; if (s) { if (roomy()) s.hide(); else s.rest(); } game.fly(null); game.land(); if (me.view === 'skate') game.skate?.(); top.document.title = frame.contentDocument.title; if (!roomy()) nav?.free(); frame.contentWindow.focus(); };
-    if (me.still) { done(); return; }
+    if (me.still && !soft) { done(); return; } // on the one trip it fades where there is no flight
     const fade = (ms) => { if (now === me) { wake(); wrap.style.transition = `opacity ${ms}ms ease-in-out`; wrap.style.opacity = '0'; } };
     if (me.dive && !me.dive.lost) me.dive.meet(game.eye, (view) => { if (now === me) { wake(); game.fly(view); } }, fade, () => { fade(0); done(); }); else { fade(FADE); setTimeout(done, FADE); }
   }
