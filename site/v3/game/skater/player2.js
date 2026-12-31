@@ -17,6 +17,7 @@ import { createRide, LEG } from './ride2.js';
 import { createRider, MOVE, FOOT, RIDER } from './rider.js';
 import { PRESETS, applySliders } from './hardware.js';
 import { specOf, packOwn, unpack, KEPT } from './workshop.js';
+import { USED } from './warm_wheels.js';
 import { freshWish, goRound } from './slide_sense.js';
 import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
@@ -136,7 +137,7 @@ export function createBody(world, kind = 'skater') {
   function respawn() {
     const nr = course.nearest(ride.s.x, ride.s.z); if (!nr) return;
     course.tell(undefined, 0); const tx = nr.tx ?? 1, tz = nr.tz || 0, way = course.y(nr.x + tx * 6, nr.z + tz * 6) <= course.y(nr.x - tx * 6, nr.z - tz * 6) ? 1 : -1;
-    r.place(nr.x, nr.z, atan2(tz * way, tx * way), 0); stand(); hear('back', 0, 0);
+    const used = sim.board.used.slice(); r.place(nr.x, nr.z, atan2(tz * way, tx * way), 0); sim.board.used.set(used); stand(); hear('back', 0, 0); // the same wheels as before the fall
   }
   /** One foot on the road, waiting for a push. */
   function stand() { const m = r.m; m.foot = FOOT.REST; m.ft = 1; m.off = 1; m.safe = RIDER.safe; }
@@ -305,24 +306,24 @@ export function createBody(world, kind = 'skater') {
   const [n1, n2] = r.save().map((a) => a.length);
   const LEN = n1 + n2 + D_KEYS.length + OWN.length;
 
-  /* A ride on an own board ends with that board's numbers and how far his feet have pressed its deck down (`flex` in biomech.js): two numbers that rides kept before 2026-12-31 lack. */
-  const DOWN = 2;
-  function save(out = new Float64Array(own ? LEN + own.length + DOWN : LEN)) {
+  /* A ride on an own board ends with that board's numbers and how far his feet have pressed its deck down (`flex` in biomech.js), then what the ride has done to its wheels (warm_wheels.js). Rides kept before 2026-12-31 lack both, those of that day the second; no two of these lengths are alike. */
+  const DOWN = 2, MORE_OWN = DOWN + USED, KEPT_ENDS = new Map(KEPT.flatMap((n, i) => [[n + MORE_OWN, MORE_OWN], ...(i < 5 ? [[n + DOWN, DOWN]] : []), ...(i < 4 ? [[n, 0]] : [])]));
+  function save(out = new Float64Array(own ? LEN + own.length + MORE_OWN : LEN)) {
     const [a, b] = r.save(); out.set(a, 0); out.set(b, n1); let k = n1 + n2;
     for (const f of D_KEYS) out[k++] = +d[f];
     for (const f of OWN) out[k++] = s[f];
-    if (own) { out.set(own, k); k += own.length; out[k++] = sim.bio.flex.z; out[k++] = sim.bio.flex.v; }
+    if (own) { out.set(own, k); k += own.length; out[k++] = sim.bio.flex.z; out[k++] = sim.bio.flex.v; out.set(sim.board.used, k); }
     return out;
   }
 
   function load(a) {
-    if (a.length !== LEN && !KEPT.includes(a.length - LEN - 2) && !KEPT.includes(a.length - LEN - 2 - DOWN)) throw new Error(`player2.load: expected ${LEN}, got ${a.length}`);
+    const end = KEPT_ENDS.get(a.length - LEN - 2); if (a.length !== LEN && end === undefined) throw new Error(`player2.load: expected ${LEN}, got ${a.length}`);
     r.load([a.subarray(0, n1), a.subarray(n1, n1 + n2)]); let k = n1 + n2;
     D_KEYS.forEach((f, i) => { d[f] = bools[i] ? a[k++] !== 0 : a[k++]; });
     const put = () => OWN.forEach((f, i) => { s[f] = a[k + i]; });
-    const pressed = KEPT.includes(a.length - LEN - 2 - DOWN) ? DOWN : 0; own = a.length > LEN ? Array.from(a.subarray(LEN, a.length - pressed)) : null; s.preset = PRESET_LIST[d.hwPreset] || null;
+    const at = a.length - (end || 0); own = a.length > LEN ? Array.from(a.subarray(LEN, at)) : null; s.preset = PRESET_LIST[d.hwPreset] || null;
     put(); d.hwRide = -1; tune(); // force hardware re-sync on load
-    course.tell(ride.s.y, r.m.lift); show(true); put(); sim.bio.flex.z = pressed ? a[a.length - 2] : 0; sim.bio.flex.v = pressed ? a[a.length - 1] : 0;
+    course.tell(ride.s.y, r.m.lift); show(true); put(); sim.bio.flex.z = end ? a[at] : 0; sim.bio.flex.v = end ? a[at + 1] : 0; sim.board.used.fill(0); if (end === MORE_OWN) sim.board.used.set(a.subarray(at + DOWN));
   }
 
   function hash() {
