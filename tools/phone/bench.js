@@ -5,10 +5,10 @@ const REST = 60, LIMIT = 600, PART = 180000; // seconds between two tests, secon
 const say = (t) => { $('say').textContent = t; }, note = (t) => { $('note').textContent = t; $('note').hidden = !t; }, head = (t) => { $('head').textContent = t; };
 const error = (e) => String((e && (e.message || e.code)) || e).slice(0, 500);
 const PHONE = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // the desktop app opens this page by itself: there it takes only jobs with spec.anywhere
-let db = null, touched = false, lock = null, done = 0, hidden = 0;
+let db = null, touched = false, lock = null, done = 0, hidden = 0, asked = 0;
 
 /* A frame of another site gets half the screen's pictures from Safari until it was touched, and so does each new frame in it. So the game's frame asks this page, which was touched. */
-window.__screen = (f) => requestAnimationFrame(f);
+window.__screen = (f) => { asked++; return requestAnimationFrame(f); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) hidden++; else awake(); });
 async function awake() { try { lock = await navigator.wakeLock.request('screen'); } catch { lock = null; } }
 
@@ -32,7 +32,7 @@ async function state(more = {}) {
 function run(id, spec, code) {
   return new Promise((ok, no) => {
     const f = document.createElement('iframe'), log = []; let last = 'opened', over = false;
-    const end = (fn, v) => { if (over) return; over = true; clearTimeout(t); removeEventListener('message', hear); f.src = 'about:blank'; setTimeout(() => f.remove(), 300); fn(v); };
+    const end = (fn, v) => { if (over) return; over = true; clearTimeout(t); removeEventListener('message', hear); try { f.contentWindow.__phone.close(); } catch { /* never got that far */ } f.src = 'about:blank'; setTimeout(() => f.remove(), 300); fn(v); };
     const t = setTimeout(() => end(no, new Error(`took too long; last: ${last}; ${log.slice(-5).join(' | ')}`)), (spec.limit || LIMIT) * 1000);
     const hear = (e) => { const m = e.data; if (e.source !== f.contentWindow || !m || m.of !== id) return; if (m.log) { log.push(m.log); if (log.length > 40) log.shift(); } if (m.say) last = m.say; if (m.failed) end(no, new Error(`${m.failed}; ${log.slice(-5).join(' | ')}`)); if (m.result) end(ok, { ...m.result, log }); };
     addEventListener('message', hear);
@@ -54,7 +54,7 @@ async function loop() {
     let j; try { j = await next(); } catch (e) { note(`No answer from the store (${error(e)}). Trying again.`); await wait(20000); continue; }
     note(document.hidden ? 'The page is in the background.' : '');
     if (!j) { head('Waiting for the next test'); say(`${done} done so far. Leave this page open.`); if (quiet++ % 12 === 0 && PHONE) await state({ doing: 'waiting' }); await wait(10000); shift(); continue; }
-    quiet = 0; const spec = j.spec, before = { heat: heat(), screen: await rhythm(), hidden, at: now() };
+    quiet = 0; const spec = j.spec, was = asked, before = { left: await wait(1000).then(() => asked - was), heat: heat(), screen: await rhythm(), hidden, at: now() };
     await db.doc(`jobs/${j.id}`).update({ state: 'running', tries: (j.tries || 0) + 1, started: now() });
     try {
       const code = {}; for (const c of spec.code || []) { const d = await db.doc(`code/${c}`).get(); if (!d.exists) throw new Error(`no code ${c}`); const { path, text } = d.data(); code[path] = text; }

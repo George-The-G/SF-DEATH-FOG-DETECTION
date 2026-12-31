@@ -7,6 +7,10 @@
   addEventListener('error', function (e) { P.post({ log: 'error: ' + (e.message || (e.target && (e.target.src || e.target.href))) }); }, true);
   addEventListener('unhandledrejection', function (e) { P.post({ log: 'promise: ' + String((e.reason && e.reason.message) || e.reason) }); });
 
+  /* The outer page calls this when the test is over. Without it the game goes on in the page's own rhythm after its frame is gone, unseen and with all its memory: a few tests later the phone closes the page */
+  var stop = [], devices = []; P.close = function () { stop.forEach(function (f) { f(); }); devices.forEach(function (d) { try { d.destroy(); } catch (e) { /* gone already */ } }); Object.keys(map).forEach(function (u) { URL.revokeObjectURL(map[u]); }); };
+  if (window.GPUAdapter) { var ask = GPUAdapter.prototype.requestDevice; GPUAdapter.prototype.requestDevice = function () { return ask.apply(this, arguments).then(function (d) { devices.push(d); return d; }); }; }
+
   var real = window.fetch.bind(window);
   window.fetch = function (u, o) {
     var to = String((u && u.url) || u), href = new URL(to, document.baseURI).href.split(/[?#]/)[0], base = new URL('./', document.baseURI).href, f = href.indexOf(base) ? '' : href.slice(base.length), b = f && parent.__files.bytes(f);
@@ -16,7 +20,7 @@
   /* the forecast is made up, the same for every test: a published page cannot ask for one */
   var day = null; function made() { return day || (day = import(new URL('clouds/madeup.js', document.baseURI).href).then(function (m) { return m.forecast(spec.day || 'broken'); })); }
 
-  try { var up = parent.__screen, off = parent.performance.timeOrigin - performance.timeOrigin; if (up) { var own = window.requestAnimationFrame.bind(window), dead = false; window.requestAnimationFrame = function (f) { return up(function (t) { f(t + off); }); }; P.shared = true; } } catch (e) { P.shared = false; }
+  try { var up = parent.__screen, off = parent.performance.timeOrigin - performance.timeOrigin; if (up) { var gone = false; window.requestAnimationFrame = function (f) { return gone ? 0 : up(function (t) { if (!gone) f(t + off); }); }; stop.push(function () { gone = true; }); P.shared = true; } } catch (e) { P.shared = false; }
 
   /* the game's files are in the page around this frame (bench.js). Every script becomes one from memory, with the addresses inside it those of the file; J.code has changed ones to try */
   var F = parent.__files, code = J.code || {}, map = {}, base = new URL('./', document.baseURI).href;
