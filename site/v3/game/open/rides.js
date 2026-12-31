@@ -95,7 +95,13 @@ function shimmy(setup) {
 /** Half a minute down a dirt road, from 13 mph: how fast he has become. */
 function dirt(setup) { const b = mount(setup, 0.07, 6, 'dirt'); for (let k = 0; k < 1800; k++) keys(b, 0, 0.5); return { dirtMph: b.s.speed * MPH }; }
 
-const RIDES = [top, coast, legs, carve('slow', 4, 0.5), carve('mid', 8, 0.5), carve('fast', 14, 0.5), grip, slides, again, wobble, shimmy, dirt];
+/** Carving down a gentle hill, held at 12 and 18 mph: how far his hips come up as one carve ends and the next begins, over the road. */
+function pop(setup) {
+  const up = [12, 18].map((mph) => { const v = mph / MPH, b = mount(setup, 0.05, v), bs = b.sim.s, all = []; for (let k = 0; k < 520; k++) { const f = v / Math.max(1, bs.speed); bs.vx *= f; bs.vz *= f; bs.speed = v; keys(b, (Math.floor(k / 65) % 2 ? -1 : 1) * (mph < 15 ? 0.7 : 0.5)); if (k >= 130) all.push(b.sim.bio.s.hCom - b.sim.bio.flex.z); } return (Math.max(...all) - Math.min(...all)) * 100; });
+  return { popCm: up };
+}
+
+const RIDES = [top, coast, legs, carve('slow', 4, 0.5), carve('mid', 8, 0.5), carve('fast', 14, 0.5), grip, slides, again, pop, wobble, shimmy, dirt];
 /** Everything about one setup. */
 export const measure = (setup) => Object.assign({}, ...RIDES.map((f) => f(setup)));
 
@@ -111,6 +117,7 @@ export const MEASURES = [
   ['slowRadiusM', 'Turn begun at 9 mph, half lean', 'm', 0.3], ['slowLeanDeg', 'Deck lean there', 'deg', 0.7], ['slowInMs', 'Time into that turn', 'ms', 40], ['slowUprightMs', 'Upright again after it', 'ms', 80],
   ['midRadiusM', 'Turn begun at 18 mph, half lean', 'm', 1], ['midLeanDeg', 'Deck lean there', 'deg', 0.7], ['midInMs', 'Time into that turn', 'ms', 40], ['midUprightMs', 'Upright again after it', 'ms', 80], ['midOverPct', 'Swings past the middle after it', '%', 8],
   ['fastRadiusM', 'Turn begun at 31 mph, half lean', 'm', 3], ['fastLeanDeg', 'Deck lean there', 'deg', 0.7], ['fastInMs', 'Time into that turn', 'ms', 40], ['fastUprightMs', 'Upright again after it', 'ms', 80],
+  ['popCm', 'Comes up out of quick carves', 'cm', 0.7],
   ['gripG', 'Hardest turn at full lean', 'g', 0.04], ['carveSlidPct', 'Full lean turns that break into a slide', '%', 15],
   ['slid', 'Swipes that become a slide', '%', 8], ['startMs', 'Swipe to slide', 'ms', 25], ['peakDeg', 'Widest slide angle', 'deg', 4], ['holdDeg', 'Slide angle held', 'deg', 3], ['slowG', 'Slows him in a slide', 'g', 0.03], ['backMs', 'Straight again after letting go', 'ms', 60], ['lostPct', 'Slides far off balance', '%', 10], ['fadePct', 'Sixth slide in a row weaker than the first', '%', 5],
   ['shimmyDeg', 'Shimmy on bad pavement, about 22 mph', 'deg/s', 0.6], ['dirtMph', 'After 30 s down a dirt road, 7 % hill', 'mph', 0.5],
