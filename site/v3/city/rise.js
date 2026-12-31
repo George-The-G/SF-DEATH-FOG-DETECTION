@@ -1,8 +1,15 @@
 /* San Francisco builds itself up in view. Before, a cover with a spinner hid the page until the streets, the weather and the fog were in, although ground and houses had long been drawn.
-   Now the cover goes with the first picture of the ground; the houses grow out of it, the streets come up, then the fog, and the menus last, once there is a time to show. Off with ?feat=-rise. */
-const HOUSES = 900, STREETS = 700, FOG = 1600; // ms to come up
+   Now the cover goes with the first picture of the ground; the houses grow out of it, the streets come up, then the menus, once there is a time to show, and the finer ground and the fog last, when nobody flies or drags. Off with ?feat=-rise. */
+const HOUSES = 1200, STREETS = 700, FOG = 2400; // ms to come up
 const ease = (t) => t * t * (3 - 2 * t);
 const CSS = 'html.df-rise body > :not(#mid, #overlay, iframe), html.df-rise #stage > :not(#gl) { opacity: 0 !important; pointer-events: none !important; } html.df-risen body > :not(#mid, #overlay, iframe), html.df-risen #stage > :not(#gl) { animation: df-risen .6s ease-out; } @keyframes df-risen { from { opacity: 0; } }';
+
+/** Work in small steps, a few ms at a time, with pictures in between; also where no pictures are drawn. */
+export async function inSteps(g, ms = 7, now = () => performance.now(), pause = () => new Promise((ok) => setTimeout(ok, 0))) { for (;;) { const end = now() + ms; do { if (g.next().done) return; } while (now() < end); await pause(); } }
+/** Heavy work waits for a still moment: nobody touches the picture and the camera is not flying. most: ms after which it goes on anyway. */
+export const stillMoment = ({ busy, hands, hurried = () => false, now = () => performance.now(), wait = (f) => setTimeout(f, 100) }) => (most = 8000) => new Promise((ok) => {
+  const end = now() + most; const look = () => (hurried() || now() >= end || (!busy() && hands.for(300)) ? ok() : wait(look)); look();
+});
 
 /** on: build up in view. fog(k): how much of the fog is laid over the picture, 0..1. draw(): something changed. uncover(): takes the cover away. */
 export function createRise({ on, fog, draw, uncover, root = globalThis.document?.documentElement, next = (f) => requestAnimationFrame(f), now = () => performance.now(), wait = 400 }) {

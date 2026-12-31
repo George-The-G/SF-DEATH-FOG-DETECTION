@@ -104,8 +104,9 @@ export async function filesOf(read, name = '') {
 const laid = new Map(); // city -> its finished ground. app.js hands it in (done() of the files), so that nobody lays the finer one a second time
 /** The measured ground, all of its files or an error. read(path) -> ArrayBuffer. If it has finer ground beside the streets: .fine = its versions, for the city's name (made.js), and .plain if that did not load.
     first(files): called as soon as the ground itself is there, before the finer one is asked for.
+    before: a promise; the finer ground is asked for only after it, so that it does not hold up what one sees first.
     ridden: false where nobody rides: the finer ground is then only named, because cars, buses and city skaters stay on the streets. */
-export const loadLaserGround = async (read, name = '', { ridden = true, first = null } = {}) => { const F = await filesOf(read, name), get = fetcher(read), files = parseGround(await get(F.GROUND, F.GROUND_BYTES)); if (F.NEAR) first?.(files); if (F.NEAR) { files.done = (terrain) => { laid.set(name, terrain); }; files.fine = ['NEAR', 'PATCH'].map((k) => /([0-9a-f]+)\.bin$/.exec(F[k])[1]).join('.'); if (ridden) try { const [patch, near] = await Promise.all([get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES)]); files.set(F.patch, patch).set('near', near); } catch (e) { console.warn('finer ground left out:', e); files.plain = true; } } return files; }; // near: cliffs (real.js), laid over it in app.js
+export const loadLaserGround = async (read, name = '', { ridden = true, first = null, before = null } = {}) => { const F = await filesOf(read, name), get = fetcher(read), files = parseGround(await get(F.GROUND, F.GROUND_BYTES)); if (F.NEAR) first?.(files); if (F.NEAR) { files.done = (terrain) => { laid.set(name, terrain); }; files.fine = ['NEAR', 'PATCH'].map((k) => /([0-9a-f]+)\.bin$/.exec(F[k])[1]).join('.'); if (ridden) try { await before; const [patch, near] = await Promise.all([get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES)]); files.set(F.patch, patch).set('near', near); } catch (e) { console.warn('finer ground left out:', e); files.plain = true; } } return files; }; // near: cliffs (real.js), laid over it in app.js
 
 /// A level's houses, with the colors of their roofs if it has them (tools/tracks/roofs.py); null without houses.
 export async function loadHouses(get, manifest, prefix = '') {
@@ -223,8 +224,9 @@ export function together(mat, roof = false, solid = false) {
 function farRoofs(THREE, m, warm) { const o = m.instanceColor.array.slice(), R = m.userData.roofs; for (let i = 0; i < o.length; i += 3) if (R[i]) for (let c = 0; c < 3; c++) o[i + c] = warm ? (R[i + c] / 255) ** 2.2 : o[i + c] * .15 + (R[i + c] / 255) ** 2.2 * .68; return new THREE.InstancedBufferAttribute(o, 3); }
 /// old: corners and faces as before 2026-12-29 (&corners=old in the address), to time the difference.
 /// later: start empty; the squares come one by one through userData.add(square) (overworld_build.js), and there are no numbers for the bus camera.
+/// steps: start empty too; userData.grow is then a generator that adds one square a step, the nearest to steps = [x, z] first, and ends with everything the other way has.
 /// ground(x, z): the lowest ground drawn at a place (world.foot); every wall then goes down into it. Without it they end at the measured foot, and dress() brings a material that takes them SINK deeper.
-export function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false, ground = null, later = false, old = false, roofs = squares.some((q) => q.roof) }) {
+export function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false, ground = null, later = false, steps = null, old = false, roofs = squares.some((q) => q.roof) }) {
   const G = shapes(THREE, old), group = Object.assign(new THREE.Group(), { name: 'buildings' }), tiles = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), size = new THREE.Vector3();
   const lo = new THREE.Color(warm ? 0xb5a694 : 0x56647f), hi = new THREE.Color(warm ? 0xe8e3d8 : 0xaabcdf), col = new THREE.Color(), hips = [.2, .4, .6, .8, 1].map((k) => [k, G.hip(k)]);
   let wall = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: warm ? 0x050504 : 0x0b1224 }), slope = warm ? new THREE.MeshLambertMaterial({ color: 0x8f7a68, emissive: 0x040302 }) : wall, solid = new THREE.MeshLambertMaterial({ color: warm ? 0xf2eee6 : 0xffffff, emissive: warm ? 0x060605 : 0x0b1224 }); const matFar = wall.clone(); matFar.color.setScalar(farTint); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = matFar.polygonOffsetUnits = -1;
@@ -259,7 +261,7 @@ export function build(squares, { THREE, far: lod = true, farTint = .92, warm = f
     if (lod) for (const m of near) { const f = new THREE.InstancedMesh(G.far, matFar, m.count); f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.userData.roofs ? farRoofs(THREE, m, warm) : m.instanceColor; f.boundingSphere = m.boundingSphere; f.matrixAutoUpdate = false; f.visible = false; group.add(f); t.far.push(f); }
     tiles.push(t);
   };
-  if (later) group.userData.add = add; else squares.forEach(add);
+  if (later) group.userData.add = add; else if (!steps) squares.forEach(add);
   const swap = (t, to) => { for (const m of t.near) m.visible = false; t.near = to; for (const m of to) m.visible = !t.isFar && !t.isCut; };
   /// Give the squares around the camera all their parts, at most one new square a call; take them away again behind it. true = the picture changed.
   group.userData.refine = (c) => {
@@ -279,10 +281,12 @@ export function build(squares, { THREE, far: lod = true, farTint = .92, warm = f
   /// Only the shapes: a bright model without paint and windows, to judge them by (play/world.js).
   group.userData.plain = (on) => { if (!!model === !!on) return; if (on) { model = [bare[0].clone(), null, bare[2].clone()]; model[1] = model[0]; model[0].onBeforeCompile = bare[0].onBeforeCompile; model[2].onBeforeCompile = bare[2].onBeforeCompile; for (const m of [model[0], model[2]]) { m.color.setScalar(2.1); m.emissive.set(0x1c2230); } wear(...model); } else { const old = model; model = null; wear(...worn); old[0].dispose(); old[2].dispose(); } };
   group.userData.lod = tiles;
-  if (!later) { // for the bus camera (skate.js): numbers in the form of buildings.bin, in plain metres
+  const numbers = () => { // for the bus camera (skate.js): numbers in the form of buildings.bin, in plain metres
     const P = squares.map((q) => ({ q, p: simple(q) })), n = P.reduce((s, { p }) => s + p.length / COLS, 0), c = { nb: n, np: 0, xyQ: 1, hQ: 1, wdQ: 1, pnv: [], pv: [], pb: [], ph: [] }; for (const k of ['cx', 'cn', 'bw', 'bd', 'ba', 'bb', 'bh']) c[k] = new Float32Array(n);
     let i = 0; for (const { p, q } of P) for (let k = 0; k < p.length; k += COLS, i++) { c.cx[i] = p[k]; c.cn[i] = -p[k + 1]; c.ba[i] = p[k + 2] * 256 / Math.PI; c.bw[i] = p[k + 3]; c.bd[i] = p[k + 4]; c.bh[i] = p[k + 5] + (p[k + 7] >= SOLID ? p[k + 6] : 0); c.bb[i] = q.foot[p[k + 8]]; }
     group.userData.col = c;
-  }
+  };
+  const away = (q) => Math.hypot(q.x0 + 250 - steps[0], -q.y0 - 250 - steps[1]);
+  if (steps) group.userData.grow = (function* () { for (const q of [...squares].sort((a, b) => away(a) - away(b))) { add(q); yield; } numbers(); })(); else if (!later) numbers();
   return group;
 }

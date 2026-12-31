@@ -194,7 +194,7 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
     const rect = [0, -(T.nj - 1) * T.step, (T.ni - 1) * T.step, 0], A = apronRings(rect, APRON_M, APRON_STEP_M, APRON_ROWS), nv = A.pts.length;
     const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), shore = new Float32Array(nv), idx = new Uint32Array(A.n * (A.rings - 1) * 6), c = new THREE.Color();
     A.pts.forEach((p, i) => {
-      const k = p.t * p.t * (3 - 2 * p.t), e = T.at(p.ex, p.ez) / EX, h = e + (wideAt(W, st.height, meta, p.x, p.z) - e) * k, s = Math.max(-6, Math.min(6, e));
+      const k = p.t * p.t * (3 - 2 * p.t), e = T.at(p.ex, p.ez) / EX, h = e + (wideAt(W, st.height, meta, p.x, p.z) - e) * k, s = e < .6 ? -6 : Math.min(6, e); /* open water, not a shore: from far off it had a pale line of surf along the map's edge */
       pos.set([p.x, (h - p.drop) * EX, p.z], i * 3); shore[i] = s + (wideAt(W, st.shore, meta, p.x, p.z) - s) * k; tone(shore[i] < .6 ? 0 : Math.max(h, .6), c).toArray(col, i * 3);
     });
     let k = 0;
@@ -283,7 +283,7 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
 
   function setLight(L) { // the same sun and ambient terms as the voxel fog (fog2.js setLight)
     if (!L) return; st.light = L;
-    nightW.value = scene.userData.gameLight ? scene.userData.gameLight.night : lightFor(L.sunEl, 0, 0).night; // as the city's own water
+    nightW.value = scene.userData.gameLight ? scene.userData.gameLight.night : lightFor(L.sunEl, 0, 0).night; scene.userData.waterNight = nightW.value; // as the city's own water, and for the map's ground (app.js)
     const P = fog.params, lin = (a) => a.map((x) => Math.pow(Math.max(x, 0), 2.2)), hor = lin(L.hor), zen = lin(L.zen), fl = [.22, .28, .42].map((x) => x * P.night);
     U.uAmb.value.set(...hor.map((h, i) => Math.max(h * .65 + zen[i] * .35, fl[i]) * 1.3));
     U.uSun.value.set(...L.sunDir); U.uSunCol.value.set(...L.sunCol); U.uSunI.value = (Math.max(L.sunDir[1], 0) > 0 ? 1.1 : 0) * P.sun;

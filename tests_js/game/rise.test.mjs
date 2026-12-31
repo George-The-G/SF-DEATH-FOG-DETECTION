@@ -1,7 +1,7 @@
 /* San Francisco builds itself up in view (site/v3/city/rise.js) */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRise } from '../../site/v3/city/rise.js';
+import { createRise, inSteps, stillMoment } from '../../site/v3/city/rise.js';
 
 const page = (on) => {
   const css = new Set(), log = []; let t = 0; const queue = [];
@@ -43,5 +43,18 @@ test('a tab in the background draws nothing, and the page loads on all the same'
 });
 
 test('fog on its way is not drawn before it is set to the hour', async () => {
-  const { up, log, frames } = page(true); up.veil(); up.mix(1); assert.equal(log.at(-1), 0); up.fog(); await frames(40); assert.equal(log.at(-1), 1);
+  const { up, log, frames } = page(true); up.veil(); up.mix(1); assert.equal(log.at(-1), 0); up.fog(); await frames(60); assert.equal(log.at(-1), 1);
+});
+
+test('heavy work waits until nobody drags and nothing flies, but not forever, and not when somebody wants to skate', async () => {
+  let t = 0, busy = true, quiet = false, hurry = false; const tick = []; const run = async (ms) => { for (let i = 0; i < ms / 100; i++) { t += 100; for (const f of tick.splice(0)) f(); await null; await null; } };
+  const still = stillMoment({ busy: () => busy, hands: { for: () => quiet }, hurried: () => hurry, now: () => t, wait: (f) => tick.push(f) }); let went = 0;
+  still().then(() => { went = 1; }); await run(1000); assert.equal(went, 0); busy = false; await run(300); assert.equal(went, 0, 'a finger is down'); quiet = true; await run(200); assert.equal(went, 1);
+  quiet = false; still(2000).then(() => { went = 2; }); await run(1500); assert.equal(went, 1); await run(700); assert.equal(went, 2, 'it goes on in the end');
+  still().then(() => { went = 3; }); await run(300); assert.equal(went, 2); hurry = true; await run(200); assert.equal(went, 3);
+});
+
+test('work in small steps leaves room for pictures and does all of it', async () => {
+  let t = 0, pauses = 0, done = 0; function* work() { for (let i = 0; i < 20; i++) { t += 3; done++; yield; } }
+  await inSteps(work(), 7, () => t, async () => { pauses++; }); assert.equal(done, 20); assert.ok(pauses >= 6 && pauses <= 7, String(pauses));
 });
