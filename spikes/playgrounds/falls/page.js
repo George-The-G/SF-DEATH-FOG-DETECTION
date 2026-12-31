@@ -7,13 +7,14 @@ import { makeRoom } from '../../../site/v3/game/open/room.js';
 import { FRESH, JACKETS, rideOf, wearOf } from '../../../site/v3/game/open/gear.js';
 import { createBody, dress } from '../../../site/v3/game/skater/player2.js';
 import { createTumble, SPOT, SPOTS } from '../../../site/v3/game/skater/tumble.js';
+import { OUT } from '../../../site/v3/game/skater/harm.js';
 import { createReflex, SAYS, SEES } from '../../../site/v3/game/skater/reflex.js';
 import { KIND, makeFall, throwOff, hurts } from './falls.js';
 import { mindOf } from './net.js';
 import TRAINED from './trained.js';
 
 const MPH = 0.44704, $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), calm = matchMedia('(prefers-reduced-motion: reduce)').matches; setViewEx(1);
-const WHO = { fights: ['Fights back', 'He tries to save it: steps, gloves and knee pads first, head up, or a roll.'], limp: ['Limp', 'The same body and the same fall, with no muscles.'], today: ['Today', 'The fall in the game now: always the same one.'] };
+const WHO = { fights: ['Fights back', 'He fights until the damage knocks him out. Steer him with the stick to save him, or to make it worse.'], limp: ['Limp', 'The same body and the same fall, with no muscles. You can still nudge him.'], today: ['Today', 'The fall in the game now: always the same one.'] };
 const NAMES = { 'high side': 'High side', 'low side': 'Low side', 'stopped board': 'Board stops dead', 'bad landing': 'Bad landing', 'step off': 'Slow step off', backwards: 'Over backwards', 'hit by a car': 'Hit by a car', 'into a wall': 'Into a wall' };
 const USUAL = { 'high side': 26, 'low side': 24, 'stopped board': 16, 'bad landing': 18, 'step off': 8, backwards: 14, 'hit by a car': 14, 'into a wall': 20 };
 const pick = { who: WHO[q.get('who')] ? q.get('who') : 'fights', kind: NAMES[q.get('kind')] ? q.get('kind') : 'high side', seed: +(q.get('seed') || 1), mph: 0, slow: q.has('slow') }; pick.mph = +(q.get('mph') || USUAL[pick.kind]);
@@ -34,22 +35,34 @@ function begin() {
   const psi = f.across > 0.45 ? (f.toes >= 0 ? 1 : -1) * f.stance * Math.PI / 2 * f.across : 0; p = { id: 'me', x: 0, y: 0, z: 0, h: 0, yaw: psi, slide: psi, rawSlide: true, vx: f.v, vz: 0, speed: f.v, air: 0, lean: 0, state: psi ? 4 : 1, trick: 0, kick: 0, tuck: 0, stance: f.stance, low: 1 - f.low, fallen: null, joints: new Float32Array(51), deckAt: [0, 0, 0, 0, 0, 0.1, 0] };
   board = { x: 0, z: 0, v: f.trip > 0.4 ? f.v * 0.25 : f.trip < 0 ? f.v * 1.3 : f.v * 0.9, h: psi, off: f.across ? 0.7 * (f.crooked > 0 ? 1 : -1) : 0, go: f.wall != null ? -0.25 : 1 }; label();
 }
+/* your say in the fall: the stick (or arrows, WASD), as you see it on the screen; Space or the button lets him go limp */
+const lead = { sx: 0, sy: 0, x: 0, z: 0, limp: false }, keys = new Set(), KEY = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1] }, stick = $('stick'), knob = stick.firstElementChild; let held = null;
+function aim() {
+  let x = lead.sx, y = lead.sy; for (const k of keys) { x += KEY[k][0]; y += KEY[k][1]; } const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+  const a = turned(), fx = -Math.cos(a), fz = -Math.sin(a); lead.x = fx * y - fz * x; lead.z = fz * y + fx * x; // up is away from the camera
+}
+const push = (e) => { const b = stick.getBoundingClientRect(), R = b.width / 2, x = (e.clientX - b.left - R) / R, y = (e.clientY - b.top - R) / R, l = Math.max(1, Math.hypot(x, y)); lead.sx = x / l; lead.sy = -y / l; knob.style.transform = `translate(${lead.sx * R * 0.6}px,${-lead.sy * R * 0.6}px)`; }, leave = () => { held = null; lead.sx = lead.sy = 0; knob.style.transform = ''; };
+stick.onpointerdown = (e) => { held = e.pointerId; stick.setPointerCapture(held); push(e); }; stick.onpointermove = (e) => { if (e.pointerId === held) push(e); }; stick.onpointerup = stick.onpointercancel = stick.onlostpointercapture = leave;
+const limp = (v) => { lead.limp = v; $('limp').setAttribute('aria-pressed', String(v)); }; $('limp').onpointerdown = (e) => { $('limp').setPointerCapture(e.pointerId); limp(true); }; $('limp').onpointerup = $('limp').onpointercancel = $('limp').onlostpointercapture = () => limp(false);
+addEventListener('keydown', (e) => { if (e.target.matches?.('input')) return; if (KEY[e.code]) { keys.add(e.code); e.preventDefault(); } else if (e.code === 'Space') { limp(true); e.preventDefault(); } }); addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'Space') limp(false); }); addEventListener('blur', () => { keys.clear(); limp(false); leave(); });
 function tick() {
   t++;
   if (game) { const b = game.s; if (t === 0) game.rider.s.caught = 999; game.step({ steer: 0, thr: 0, btn: 0 }, { tick: t, wetMinute: 0, cars: null }); if (t > 10 && b.speed < 0.05) rest++; return; }
   if (t <= 0) return;
-  if (pick.who === 'fights') { if (t % 2) { reflex.sense(see); mind(see, say); } reflex.act(say); } else body.firm.fill(0.02);
-  body.step(); hurts(body, sore); tally.head = Math.max(tally.head, body.hit[0]); for (let s = 0; s < SPOTS; s++) { const n = SPOT[s].name; if (n === 'shoe' || t > 100) continue; tally.all += body.hit[s]; if (n === 'glove' || n === 'pad') tally.pads += body.hit[s]; if (!tally.first && body.hit[s] > 60) { tally.first = n; tally.feet = false; } }
+  aim(); if (pick.who === 'fights' && !lead.limp) { if (t % 2) { reflex.sense(see); mind(see, say); } reflex.act(say); } else { reflex.feel(); body.firm.fill(0.02); }
+  if (lead.x || lead.z) reflex.steer(lead.x, lead.z); body.step(); hurts(body, sore); tally.head = Math.max(tally.head, body.hit[0]); for (let s = 0; s < SPOTS; s++) { const n = SPOT[s].name; if (n === 'shoe' || t > 100) continue; tally.all += body.hit[s]; if (n === 'glove' || n === 'pad') tally.pads += body.hit[s]; if (!tally.first && body.hit[s] > 60) { tally.first = n; tally.feet = false; } }
   board.v = Math.max(0, board.v - 2.2 / 60); board.x += board.v * board.go / 60; if (board.v) board.z += board.off / 60; if (f.wall != null) board.x = Math.min(board.x, f.wall - 0.5);
   const v = Math.hypot(body.V[0], body.V[2]); if (v < 0.25 && t > 60 || t > 420) rest++;
 }
 const NAME = { head: 'head', chest: 'chest', back: 'back', shoulder: 'shoulder', seat: 'backside', elbow: 'elbow', glove: 'gloves', pad: 'knee pads', ankle: 'shin' };
 function label() {
   $('what').textContent = `${NAMES[pick.kind]} at ${pick.mph} mph`; const [, how] = WHO[pick.who]; const T = tally, done = !game && t > 45 && (T.first || rest > 5);
-  $('how').textContent = !done ? how : `${T.first ? `Down on his ${NAME[T.first]} first, ${Math.round(100 * T.pads / Math.max(1, T.all))} % of it on gloves and pads. ` : 'Kept his feet. '}${T.head > 4500 ? 'Hard knock to the head.' : T.head > 1500 ? 'His helmet hit the road.' : T.head > 60 ? 'His helmet touched the road.' : 'Head never touched.'}`;
+  $('how').textContent = !done ? how : T.first ? `Down on his ${NAME[T.first]} first, ${Math.round(100 * T.pads / Math.max(1, T.all))} % of it on gloves and pads.` : 'Kept his feet.';
+  $('harm').hidden = !!game; if (game) return; const h = t > 0 ? reflex.m.hurt : 0, part = {}; reflex.by.forEach((v, s) => { const n = NAME[SPOT[s].name] || 'feet'; part[n] = (part[n] || 0) + v; }); const worst = Object.entries(part).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  $('much').textContent = `${Math.round(h)}${h >= OUT ? ', out cold' : ''}`; $('harm').classList.toggle('out', h >= OUT); $('level').style.width = `${Math.min(100, h)}%`; $('where').textContent = t > 0 && worst.length ? worst.map(([n, v]) => `${n} ${Math.round(v)}`).join(', ') : 'No damage yet';
 }
 function advance(dt) {
-  owed = Math.min(0.1, owed + dt * (pick.slow ? 0.25 : 1)); while (owed >= 1 / 60) { owed -= 1 / 60; tick(); if (t % 15 === 0) label(); }
+  owed = Math.min(0.1, owed + dt * (pick.slow ? 0.25 : 1)); while (owed >= 1 / 60) { owed -= 1 / 60; tick(); if (t % 5 === 0) label(); }
   let me = p; people.begin();
   if (game) { me = p.game ||= {}; const { ownFree, ownBio, ownDeck, ownBody, ownStyle, graze } = me; Object.assign(me, game.s, { ownFree, ownBio, ownDeck, ownBody, ownStyle, graze }); me.id = 'me'; if (me.figure) dress(me); }
   else if (t <= 0) { me.x = f.v * t / 60; me.z = 0; me.y = high(me.x, 0); me.pitch = -Math.atan(slope.x); }
@@ -59,8 +72,9 @@ function advance(dt) {
   room.ground(me.x, me.z); floor.position.y = high(me.x, me.z); floor.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(slope.x, 1, slope.z).normalize());
   if (rest > DONE && !q.has('hold')) begin();
 }
+const turned = () => (wall.visible && Math.cos(yaw) > -0.3 ? Math.PI - yaw : yaw);
 function draw() {
-  const wide = innerWidth >= 900, b = $('bar').getBoundingClientRect(), x = wide ? 430 : 0, w = innerWidth - x, h = wide ? innerHeight : b.top, dist = 4.6 / near * Math.max(1, 0.85 * h / w), a = wall.visible && Math.cos(yaw) > -0.3 ? Math.PI - yaw : yaw; camera.aspect = w / h; camera.updateProjectionMatrix();
+  const wide = innerWidth >= 900, b = $('bar').getBoundingClientRect(), x = wide ? 430 : 0, w = innerWidth - x, h = wide ? innerHeight : b.top, dist = 4.6 / near * Math.max(1, 0.85 * h / w), a = turned(); camera.aspect = w / h; camera.updateProjectionMatrix();
   camera.position.set(at.x + Math.cos(a) * Math.cos(up) * dist, at.y + Math.sin(up) * dist, at.z + Math.sin(a) * Math.cos(up) * dist); camera.position.y = Math.max(camera.position.y, high(camera.position.x, camera.position.z) + 0.15); camera.lookAt(at); renderer.setScissorTest(true); renderer.setViewport(x, innerHeight - h, w, h); renderer.setScissor(x, innerHeight - h, w, h); renderer.render(scene, camera);
 }
 function show() { for (const b of document.querySelectorAll('.row button')) b.setAttribute('aria-pressed', String(pick[b.dataset.k] === b.dataset.v)); const i = $('speed').querySelector('input'); i.value = pick.mph; $('speed').querySelector('b').textContent = `${pick.mph} mph`; $('slow').setAttribute('aria-pressed', String(pick.slow)); }

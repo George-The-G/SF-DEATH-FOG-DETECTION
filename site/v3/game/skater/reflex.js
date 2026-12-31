@@ -11,7 +11,7 @@
     On top of that a small trained network (reflex_weights.js, trained by spikes/ragdoll) shifts all of it: where hands and feet go, how firm he is, when he tucks. It is scored by what gets hurt.
     say (SAYS numbers, -1 to 1) is what it says; all 0 is the habits alone. */
 import { sin, cos, atan2, exp } from '../core/dmath.js';
-import { quat, SIZE, PELVIS, CHEST, HEAD, UPPER, FORE, THIGH, SHIN, FOOT, WAIST, NECK, SHOULDER, ELBOW, HIP, KNEE, ANKLE, SPOT, SPOTS, GLOVES, PADS, HEADS, HEELS, TOES, ELBOWS, ANKLES } from './tumble.js';
+import { quat, SIZE, PELVIS, CHEST, HEAD, UPPER, FORE, THIGH, SHIN, FOOT, WAIST, NECK, SHOULDER, ELBOW, HIP, KNEE, ANKLE, SPOT, SPOTS, GLOVES, PADS, HEADS, HEELS, TOES, ELBOWS, ANKLES } from './tumble.js'; import { harm, OUT } from './harm.js';
 
 const G = 9.81, S = SIZE, SEATS = 5; // (and the back three before it)
 export const REFLEX = {
@@ -20,7 +20,8 @@ export const REFLEX = {
   legs: [5, 9], tall: 0.93, stance: 0.2, swing: 0.2, most: 0.5, lift: 0.22, hold: [1.93, 0.01, 0.38], lean: [-0.187, -0.029], firm: [2, 2.2, 1.47], aid: [470, 80, 70], brake: -0.1, wide: 0.1, // running it out: m/s his legs can still keep up with, and at which he doesn't try; m his hips are up; s a foot stays down, and is in the air; m it can reach; m it is lifted; s further ahead he puts it to slow down; m to the side
   reach: 0.55, ahead: 0.75, out: 0.13, brace: [1, 2], // m from shoulder to glove; m the glove lands ahead of the shoulder and out to the side; firmness of the arms before and when they carry
   push: 0.28, down: [-0.2, -1.2, 0.45, -0.6], curl: [0, -0.1, -1.05, -0.8], sit: [0.25, -0.27, 0.55, 0.1, 0.59], arm: [1.55, -2.54, 1.42], trunk: [0.4, 1.9], nod: 0.9, turnIn: 0.2, // m he pushes into the road once a glove is on it; on his pads: thighs, knees (rad), how firm, toes; rolled up: thighs, knees, back, neck; falling over backwards, before he touches: thighs and knees (he sits down into it), how firm the legs are then and rolled up, and from how much back to the road he does it; his arms then: out, up, bent; back when falling to the front, and how firm; how far he lifts his head; how far he twists to get his front down
-  knock: [1500, 6000], limp: [2.2, 0.9], // N on the head that begins to stun, and that knocks him out; how much of that is gone in a second, light and hard
+  shoe: 0.12, weak: 0.4, faint: 8, // how much his shins point up from the road when he slides on his front; how much of his strength is gone just before he is knocked out; how fast he goes limp then (1/s)
+  steer: [3.5, 1, 45], // your say in it: m/s2 on the road, in the air, and Nm that turn him over that way
 };
 /** What the network can say. */
 export const SAY = ['handL ahead', 'handL up', 'handL out', 'handR ahead', 'handR up', 'handR out', 'armL firm', 'armR firm', 'hipL', 'hipR', 'kneeL', 'kneeR', 'spread', 'fold', 'side', 'twist', 'nod', 'tilt', 'legs firm', 'trunk firm', 'tuck', 'step ahead', 'step side', 'step quick'], SAYS = SAY.length;
@@ -54,7 +55,7 @@ export const SEES = 3 + 3 + 3 + 3 + 1 + 10 * 4 + 9 + 4 + 2 + 3;
 const LOOK = [[HEAD, HEADS], [CHEST, 1], [FORE, GLOVES], [FORE + 1, GLOVES + 1], [THIGH, PADS], [THIGH + 1, PADS + 1], [FOOT, TOES], [FOOT + 1, TOES + 1], [UPPER, ELBOWS], [UPPER + 1, ELBOWS + 1]];
 
 export function createReflex(body) {
-  const { P, Q, V, W, want, firm, hit, spots } = body, t = new Float64Array(16), q1 = new Float64Array(8), m = { t: 0, stun: 0, phase: 0, foot: 0, stepping: 0, out: 0, down: 0, sat: 0 };
+  const { P, Q, V, W, want, firm, hit, spots } = body, t = new Float64Array(16), q1 = new Float64Array(8), m = { t: 0, stun: 0, phase: 0, foot: 0, stepping: 0, out: 0, down: 0, sat: 0, hurt: 0, gone: 0 }, by = new Float64Array(SPOTS);
   const see = { up: 0, front: 0, side: 0, soon: 0, land: [0, 0, 0], tuck: 0, catch: 0, step: 0, high: 0, speed: 0 };
   const dir = (part, x, y, z) => { quat.turn(t, 0, Q, part * 4, x, y, z); return [t[0], t[1], t[2]]; }, spotAt = (s) => [spots[s * 3], spots[s * 3 + 1], spots[s * 3 + 2]];
   const joint = (part, x, y, z) => { body.at(t, 0, part, x, y, z); return [t[0], t[1], t[2]]; };
@@ -69,10 +70,20 @@ export function createReflex(body) {
     o[k++] = see.tuck; o[k++] = see.catch; o[k++] = see.step; o[k++] = see.soon * 2; o[k++] = m.stun; o[k++] = Math.min(1, m.t); o[k++] = sin(m.phase * 6.2832); o[k++] = cos(m.phase * 6.2832); o[k++] = m.foot ? 1 : -1; return o;
   }
 
+  /** What the last tick did to him. */
+  function feel(dt = 1 / 60) { m.hurt += harm(body, dt, by); m.stun = Math.min(1, m.hurt / OUT); if (m.hurt >= OUT) m.gone = Math.min(1, m.gone + dt * REFLEX.faint); }
+
+  /** You lean him that way: x, z in the world, at most 1 long. Sliding he puts his weight there, in the air he turns over toward it. Knocked out it is half as much. */
+  function steer(x, z, dt = 1 / 60) {
+    const R = REFLEX.steer, l = Math.sqrt(x * x + z * z); if (l < 0.05) return; const f = (l > 1 ? 1 / l : 1) * (1 - 0.5 * m.gone); x *= f; z *= f; let on = 0; for (let s = 0; s < hit.length; s++) on += hit[s]; const down = ease(50, 400, on), v = body.middle([0, 0, 0], V), speed = Math.sqrt(v[0] * v[0] + v[2] * v[2]), a = (R[1] + (R[0] - R[1]) * down) * ease(0.2, 3, speed) * dt;
+    const g = body.planes[0], up = -(g.nx * x + g.nz * z) / g.ny; for (let i = 0; i < V.length; i += 3) { V[i] += x * a; V[i + 1] += up * a; V[i + 2] += z * a; }
+    const t = R[2] * (1 - 0.6 * down) * dt; body.twist(PELVIS, z * t * 0.5, 0, -x * t * 0.5); body.twist(CHEST, z * t * 0.5, 0, -x * t * 0.5);
+  }
+
   function act(say, dt = 1 / 60) {
     const R = REFLEX, g = body.planes[0], n = [g.nx, g.ny, g.nz], high = (a) => (a[0] - g.x) * g.nx + (a[1] - g.y) * g.ny + (a[2] - g.z) * g.nz, A = say; m.t += dt;
-    // a knock on the head
-    const bang = hit[HEADS]; if (bang > R.knock[0]) m.stun = Math.min(1.4, m.stun + ((bang - R.knock[0]) / (R.knock[1] - R.knock[0])) ** 1.2); m.stun = Math.max(0, m.stun - dt * (m.stun > 0.8 ? 0.15 : R.limp[1])); const awake = 1 - ease(0.15, 0.9, m.stun), ready = ease(0, 1, m.t / R.react) * awake;
+    // hurt he fights on, weaker toward the end; knocked out he goes limp for good
+    feel(dt); const awake = (1 - R.weak * ease(0.5, 1, m.stun)) * (1 - m.gone), ready = ease(0, 1, m.t / R.react) * awake;
     // foresee
     const c = body.middle([0, 0, 0]), v = body.middle([0, 0, 0], V), chest = joint(CHEST, 0, 0.4, 0), vn = dot(v, n), along = less(v, n), speed = Math.sqrt(dot(along, along)), up = dir(CHEST, 0, 1, 0), front = dir(CHEST, 1, 0, 0), right = dir(CHEST, 0, 0, 1), vc = [V[3], V[4], V[5]], vcn = dot(vc, n), hc = high(chest);
     const fall = (vcn + Math.sqrt(Math.max(0, vcn * vcn + 2 * G * Math.max(0, hc - R.up0)))) / G, soon = clamp(fall, 0, R.see); // s until his chest is down
@@ -104,8 +115,8 @@ export function createReflex(body) {
     // legs
     const sat = Math.max(hit[SEATS], hit[SEATS + 1], hit[SEATS - 3]) > 40 || m.sat ? 1 : 0; m.sat = tuck > 0.2 ? sat : 0; const legs = clamp((mix(R.down[2], sat ? R.sit[3] : R.sit[2], tuck) + 0.5 * A[18]) * ready, 0, 2), thigh = sat ? R.curl[0] : R.sit[0], knees = sat ? R.curl[1] : R.sit[1];
     for (let s = 0; s < 2; s++) {
-      const z = s ? 1 : -1, lift = 0.7 * A[8 + s], bend = 0.8 * A[10 + s]; // down on his pads: thighs a little ahead of the trunk, shins folded behind. Tucked: knees to the chest
-      goal(HIP + s, z * -(0.16 + 0.35 * Math.max(0, A[12]) - 0.1 * tuck), 0, clamp(mix(R.down[0], thigh, tuck) + lift, -0.4, 2.1), legs); goal(KNEE + s, 0, 0, clamp(mix(R.down[1], knees, tuck) - bend, -2.5, -0.05), legs); goal(ANKLE + s, 0, 0, mix(R.down[3], -0.2, tuck), 0.5 * ready);
+      const z = s ? 1 : -1, lift = 0.7 * A[8 + s], bend = 0.8 * A[10 + s], hip = high(joint(PELVIS, 0, 0, z * S.hip)), pad = high(spotAt(PADS + s)), flat = ease(0.55, 0.3, hip), lay = -(clamp((hip - pad) / S.thigh, -0.2, 0.9) + R.shoe); // once he is low his shins lie back so that his toes slide along // down on his pads: thighs a little ahead of the trunk, shins folded behind. Tucked: knees to the chest
+      goal(HIP + s, z * -(0.16 + 0.35 * Math.max(0, A[12]) - 0.1 * tuck), 0, clamp(mix(R.down[0], thigh, tuck) + lift, -0.4, 2.1), legs); goal(KNEE + s, 0, 0, clamp(mix(mix(R.down[1], lay, flat), knees, tuck) - bend * (1 - 0.6 * flat * (1 - tuck)), -2.5, -0.05), legs); goal(ANKLE + s, 0, 0, mix(R.down[3], -0.2, tuck), 0.5 * ready);
     }
     if (see.step > 0.02) running(A, see.step, n, high, c, along, speed, legs, dt);
     for (let j = 0; j < firm.length; j++) firm[j] = clamp(firm[j], 0, 2);
@@ -131,5 +142,5 @@ export function createReflex(body) {
     if (hit[TOES + st] + hit[HEELS + st] > 60) { quat.from(q1, 0, Q, 0, pel, 0); quat.log(q1, 4, q1, 0); quat.turn(q1, 0, Q, 0, q1[4], q1[5], q1[6]); let l = 0; for (let i = 0; i < 3; i++) { q1[i] = q1[i] * R.aid[0] - W[i] * R.aid[1]; l += q1[i] * q1[i]; } l = k * Math.min(1, R.aid[2] / (Math.sqrt(l) || 1)) * dt; body.twist(PELVIS, q1[0] * l, q1[1] * l, q1[2] * l); }
   }
 
-  return { sense, act, see, m, start(foot = 0) { m.t = m.stun = m.phase = m.stepping = m.out = m.down = m.sat = 0; m.foot = foot; see.tuck = see.catch = see.step = see.soon = 0; }, save: () => [m.t, m.stun, m.phase, m.foot, m.stepping, m.out, m.down, m.sat, see.tuck, see.catch, see.step, see.soon], load: (a) => { [m.t, m.stun, m.phase, m.foot, m.stepping, m.out, m.down, m.sat, see.tuck, see.catch, see.step, see.soon] = a; } };
+  return { sense, act, feel, steer, see, m, by, start(foot = 0) { m.t = m.stun = m.phase = m.stepping = m.out = m.down = m.sat = m.hurt = m.gone = 0; by.fill(0); m.foot = foot; see.tuck = see.catch = see.step = see.soon = 0; }, save: () => [m.t, m.stun, m.phase, m.foot, m.stepping, m.out, m.down, m.sat, m.hurt, m.gone, see.tuck, see.catch, see.step, see.soon], load: (a) => { [m.t, m.stun, m.phase, m.foot, m.stepping, m.out, m.down, m.sat, m.hurt, m.gone, see.tuck, see.catch, see.step, see.soon] = a; } };
 }

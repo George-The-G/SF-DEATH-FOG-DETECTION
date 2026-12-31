@@ -1,6 +1,6 @@
 /* Teaches him to fall: node spikes/playgrounds/falls/train.mjs out.json rounds [start.json or -] [seed].
    Proximal policy optimization on made-up falls (falls.js). Each round every core rides its own falls with some noise on what the network says; what hurt less than expected is said more often.
-   Nothing is copied from recordings: what he is told is only what hurts (HURT), that standing is better than lying, and that small calm answers are better than wild ones. */
+   Nothing is copied from recordings: what he is told is only what hurts (HURT, and the damage that knocks him out), that standing is better than lying, and that small calm answers are better than wild ones. */
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'; import { readFileSync, writeFileSync } from 'node:fs'; import { availableParallelism } from 'node:os';
 import { createTumble, createReflex, makeFall, throwOff, hurts, rng } from './falls.js'; import { SAYS, SEES, SAY } from '../../../site/v3/game/skater/reflex.js'; import { SHAPE, sizeOf } from './net.js';
 const SHAPE_V = [SEES, 48, 32, 1], NP = sizeOf(SHAPE), NV = sizeOf(SHAPE_V), T = 90, FALLS = 72, GAMMA = 0.985, LAM = 0.95, CLIP = 0.2, EPOCHS = 5, MINI = 6;
@@ -12,13 +12,13 @@ if (!isMainThread) {
   const body = createTumble(), reflex = createReflex(body), N = FALLS * T, X = new Float32Array(N * SEES), A = new Float32Array(N * SAYS), LG = new Float64Array(N), ADV = new Float64Array(N), RET = new Float64Array(N), ok = new Uint8Array(N), ap = LP.map((l) => new Float64Array(l.n)), av = LV.map((l) => new Float64Array(l.n)), say = new Float64Array(SAYS), see = new Float64Array(SEES), was = new Float64Array(SAYS); let idx = [];
   parentPort.on('message', (q) => {
     if (q.what === 'ride') {
-      const { p, v, std, seed } = q, r = rng(seed), gauss = () => Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(6.283185 * r()), out = { reward: 0, head: 0, feet: 0, cost: 0 }, o = {}; idx = [];
+      const { p, v, std, seed } = q, r = rng(seed), gauss = () => Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(6.283185 * r()), out = { reward: 0, head: 0, feet: 0, cost: 0, gone: 0 }, o = {}; idx = [];
       for (let f = 0; f < FALLS; f++) {
-        throwOff(body, reflex, makeFall(seed * 1000 + f)); was.fill(0); const rew = new Float64Array(T), val = new Float64Array(T + 1); let banged = 0, cost = 0;
+        throwOff(body, reflex, makeFall(seed * 1000 + f)); was.fill(0); const rew = new Float64Array(T), val = new Float64Array(T + 1); let banged = 0, cost = 0, px = 0, pz = 0; const led = r() < 0.4; // in some falls somebody steers him
         for (let t = 0; t < T; t++) {
           const n = f * T + t; reflex.sense(see); X.set(see, n * SEES); const mu = forward(p, LP, see, 0, ap, true); let lg = 0; for (let i = 0; i < SAYS; i++) { const e = gauss(); A[n * SAYS + i] = mu[i] + std[i] * e; const d = (A[n * SAYS + i] - mu[i]) / std[i]; lg -= 0.5 * d * d + Math.log(std[i]); say[i] = Math.max(-1.2, Math.min(1.2, A[n * SAYS + i])); } LG[n] = lg; val[t] = forward(v, LV, see, 0, av, false)[0];
-          let c = 0, jerk = 0, big = 0; for (let k = 0; k < 2; k++) { reflex.act(say); body.step(); hurts(body, o); c += o.all; banged = Math.max(banged, body.hit[0]); } for (let i = 0; i < SAYS; i++) { jerk += (mu[i] - was[i]) ** 2; big += mu[i] * mu[i]; was[i] = mu[i]; } cost += c;
-          const g = body.planes[0], h = body.P[1] + (g.nx * body.P[0] + g.nz * body.P[2]) / g.ny; rew[t] = -0.35 * Math.min(12, Math.sqrt(c)) + (h > 0.68 ? 0.06 : 0) - 0.012 * jerk - 0.0025 * big; out.reward += rew[t]; if (t === T - 1) out.feet += h > 0.68 ? 1 : 0;
+          if (led && t % 15 === 0) { const a = 6.283 * r(), l = r(); px = l * Math.cos(a); pz = l * Math.sin(a); } const hurt = Math.min(130, reflex.m.hurt); let c = 0, jerk = 0, big = 0; for (let k = 0; k < 2; k++) { reflex.act(say); if (led) reflex.steer(px, pz); body.step(); hurts(body, o); c += o.all; banged = Math.max(banged, body.hit[0]); } for (let i = 0; i < SAYS; i++) { jerk += (mu[i] - was[i]) ** 2; big += mu[i] * mu[i]; was[i] = mu[i]; } cost += c;
+          const g = body.planes[0], h = body.P[1] + (g.nx * body.P[0] + g.nz * body.P[2]) / g.ny; rew[t] = -0.35 * Math.min(12, Math.sqrt(c)) + (h > 0.68 ? 0.06 : 0) - 0.012 * jerk - 0.0025 * big - 0.03 * (Math.min(130, reflex.m.hurt) - hurt); out.reward += rew[t]; if (t === T - 1) { out.feet += h > 0.68 ? 1 : 0; out.gone += reflex.m.hurt >= 100 ? 1 : 0; }
         }
         out.head += banged > 1500 ? 1 : 0; out.cost += Math.log(1 + cost); reflex.sense(see); val[T] = forward(v, LV, see, 0, av, false)[0]; let g = 0; for (let t = T - 1; t >= 0; t--) { const n = f * T + t; g = rew[t] + GAMMA * val[t + 1] - val[t] + GAMMA * LAM * g; ADV[n] = g; RET[n] = g + val[t]; ok[n] = 1; idx.push(n); }
       }
@@ -40,7 +40,7 @@ if (!isMainThread) {
   for (let n = 0; n < +rounds; n++) {
     const std = ls.map(Math.exp), a = await Promise.all(W.map((w, i) => ask(w, { what: 'ride', p, v, std, seed: +seed * 100000 + (done * C + i + 1) }))); let kl = 0;
     for (let e = 0; e < EPOCHS && kl < 0.03; e++) for (let part = 0; part < MINI; part++) { const g = await Promise.all(W.map((w) => ask(w, { what: 'learn', p, v, std: ls.map(Math.exp), part }))), sum = (k) => { const o = g[0][k]; for (let i = 1; i < g.length; i++) for (let j = 0; j < o.length; j++) o[j] += g[i][k][j]; for (let j = 0; j < o.length; j++) o[j] /= g.length; return o; }; op(sum('gp'), lr); ov(sum('gv')); os(sum('gs')); for (let i = 0; i < SAYS; i++) ls[i] = Math.max(Math.log(0.08), Math.min(Math.log(0.4), ls[i])); kl = g.reduce((x, y) => x + y.kl, 0) / g.length; }
-    lr = Math.max(5e-5, Math.min(1e-3, kl > 0.02 ? lr / 1.3 : kl < 0.008 ? lr * 1.15 : lr)); done++; if (n % 10 === 0 || n === rounds - 1) { const s = (k) => a.reduce((x, y) => x + y[k], 0) / (C * FALLS); console.log(`${done} reward ${s('reward').toFixed(2)} hurt ${s('cost').toFixed(2)} head ${(100 * s('head')).toFixed(0)}% feet ${(100 * s('feet')).toFixed(0)}% kl ${kl.toFixed(4)} lr ${lr.toExponential(1)} std ${(ls.reduce((x, y) => x + Math.exp(y), 0) / SAYS).toFixed(2)} ${((Date.now() - t0) / 1000).toFixed(0)}s`); keep(); }
+    lr = Math.max(5e-5, Math.min(1e-3, kl > 0.02 ? lr / 1.3 : kl < 0.008 ? lr * 1.15 : lr)); done++; if (n % 10 === 0 || n === rounds - 1) { const s = (k) => a.reduce((x, y) => x + y[k], 0) / (C * FALLS); console.log(`${done} reward ${s('reward').toFixed(2)} hurt ${s('cost').toFixed(2)} head ${(100 * s('head')).toFixed(0)}% out cold ${(100 * s('gone')).toFixed(0)}% feet ${(100 * s('feet')).toFixed(0)}% kl ${kl.toFixed(4)} lr ${lr.toExponential(1)} std ${(ls.reduce((x, y) => x + Math.exp(y), 0) / SAYS).toFixed(2)} ${((Date.now() - t0) / 1000).toFixed(0)}s`); keep(); }
   }
   keep(); process.exit();
 }

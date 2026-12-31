@@ -43,6 +43,6 @@ export function hurts(body, o) {
 export function ride(body, reflex, f, mind = null, ticks = 180, each = null) {
   throwOff(body, reflex, f); const say = new Float64Array(SAYS), see = new Float64Array(SEES), o = {}, sum = { cost: 0, head: 0, trunk: 0, skin: 0, bang: 0, first: '', out: 0, feet: 0 };
   for (let k = 0; k < ticks; k++) { if (mind && k % 2 === 0) { reflex.sense(see); mind(see, say); } reflex.act(say); body.step(); hurts(body, o); sum.cost += o.all; sum.head += o.head; sum.trunk += o.trunk; sum.skin += o.skin; sum.bang = Math.max(sum.bang, body.hit[HEADS]); if (each) each(body, k, reflex); if (!sum.first) for (let s = 0; s < 15; s++) if (body.hit[s] > 60) { sum.first = SPOT[s].name; break; } }
-  sum.feet = body.P[1] - (-(body.planes[0].nx * body.P[0] + body.planes[0].nz * body.P[2]) / body.planes[0].ny) > 0.7 ? 1 : 0; sum.stun = reflex.m.stun; return sum;
+  sum.feet = body.P[1] - (-(body.planes[0].nx * body.P[0] + body.planes[0].nz * body.P[2]) / body.planes[0].ny) > 0.7 ? 1 : 0; sum.stun = reflex.m.stun; sum.harm = reflex.m.hurt; return sum;
 }
 export { createTumble, createReflex };
