@@ -12,9 +12,12 @@ function netting(THREE, N = 128) {
   const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 
+const TOP = { wire: 1.12, boards: 1.8, chain: 1.8, gate: 1.15 }; // m, how high each is (world/fence.js)
+
 export function createFenceView({ THREE, scene, world, file }) {
   const group = new THREE.Group(), own = []; group.name = 'fences'; scene.add(group); let net = null, ax = Infinity, az = Infinity;
-  const list = createFences(world, file).map(({ kind, line, objects, links, sheets }) => {
+  const list = createFences(world, file).map(({ kind, line, objects, links, sheets }, i) => {
+    world.solids?.add(`fence${i}`, line.map((p) => [p.x, p.z, p.y]), TOP[kind]);
     const solid = partsMesh(THREE, objects, `fence-${kind}`), thin = []; group.add(solid); own.push(solid);
     const spans = links.map(({ from, to, w, c }) => ({ parts: [{ a: objects[from[0]].holds[from[1]], b: objects[to[0]].holds[to[1]], w, c }] }));
     if (spans.length) { const m = partsMesh(THREE, spans, `fence-${kind}-lines`); group.add(m); own.push(m); thin.push([m, kind === 'wire' ? THIN : SHOW[kind]]); }

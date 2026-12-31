@@ -21,6 +21,7 @@ import { shortName } from '../world/activities.js';
 import { createRoadLines } from '../render/lead.js';
 import { VIEW_EX } from '../render/scale.js';
 import { layWay } from './lead.js';
+import { away } from '../core/units.js';
 
 const UP = 620, BACK = 420;          // the first time up: this far above and behind the skater (m), as in San Francisco
 const MARGIN = 700;                  // how far beside the roads one may look (m)
@@ -51,7 +52,7 @@ export const hazeAt = (h) => 1 - 0.8 * smooth(200, 2600, h);
 export function whereabouts(roads, x, z) {
   let best = null, d = Infinity, s = 0; const o = {}; for (const r of roads) { r.project(x, z, 0, r.length, o); if (o.d < d) { best = r; d = o.d; s = o.s; } }
   if (!best) return { road: null, d, s, words: '' };
-  const name = shortName(best.name), m = Math.round(s / 100) * 100; return { road: best, d, s, words: d > 40 ? 'On a side road' : m < 100 ? `Top of ${name}` : `${name}, ${m < 950 ? `${m} m` : `${(m / 1000).toFixed(1)} km`} from the top` };
+  const name = shortName(best.name), m = Math.round(s / 100) * 100; return { road: best, d, s, words: d > 40 ? 'On a side road' : m < 100 ? `Top of ${name}` : `${name}, ${away(m)} from the top` };
 }
 
 export function createAloft({ canvas, camera, scene, renderer, world, routes, box, entities, groundAt, trips, createChaseCamera, go }) {
@@ -87,7 +88,7 @@ export function createAloft({ canvas, camera, scene, renderer, world, routes, bo
     above = createAbove({ THREE, scene, entities: people, city, heightAt, covered, pixelRatio: () => renderer.getPixelRatio() });
     guide ||= createGuide({ host, world, levels: roads.map((r, index) => ({ id: r.id, index, name: shortName(r.name), zone: '', color: r.color, route: r })), places: go.places(), above, conditions: () => '', land: (route) => down(route), dropIn, play() {}, modes: [], goal: () => '', crew: go.crew, visit, offer: go.offer, level });
     undo = [onTap(canvas, () => state === 'above' && !fly, (x, y) => { const o = above.pick(x, y, innerWidth, innerHeight, camera); if (o) guide.thing({ ...o }); else guide.close(); }),
-      onOutward(canvas, () => state === 'above' && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, () => { if (state === 'above') go.leave(); })];
+      onOutward(canvas, () => state === 'above' && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, () => { if (state === 'above' && !led) go.leave(); }, () => !!go.soon)];
     const key = (e) => { if (e.code !== 'Escape' || state !== 'above') return; e.preventDefault(); if (frame1?.open) frame1.shut(); else if (fly) endFly(); else if (me) back(); }; addEventListener('keydown', key); undo.push(() => removeEventListener('keydown', key));
   }
   const show = (on) => { frame1?.show(on); guide.show(on); out.hidden = !on; if (on) guide.update(camera.position.distanceTo(controls.target)); };

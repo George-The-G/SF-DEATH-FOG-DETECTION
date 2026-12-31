@@ -3,7 +3,8 @@
      bridge(W, renderer)   W: three.webgpu.js as a module. From then on the renderer draws the game's materials. */
 import { preprocess, parse } from './glsl.js'; import { toWGSL, LOWEST } from './wgsl.js'; import { toGLSL } from './fallback.js'; import { LIB, CHUNKS } from './chunks.js';
 
-const KIND = { MeshLambertMaterial: 'lambert', MeshBasicMaterial: 'basic', LineBasicMaterial: 'basic', MeshStandardMaterial: 'standard', PointsMaterial: 'points', SpriteMaterial: 'sprite' };
+/// Every kind of material the game makes has to be here: one that is not is left out of the picture, and the console says so.
+export const KIND = { MeshLambertMaterial: 'lambert', MeshPhongMaterial: 'phong', MeshBasicMaterial: 'basic', LineBasicMaterial: 'basic', MeshStandardMaterial: 'standard', PointsMaterial: 'points', SpriteMaterial: 'sprite' };
 const LIGHTS = ['DIR', 'HEMI', 'POINT', 'SPOT'], SRGB = 'vec4 linearToOutputTexel( vec4 value ) { return vec4( mix( pow( value.rgb, vec3( 0.41666 ) ) * 1.055 - vec3( 0.055 ), value.rgb * 12.92, vec3( lessThanEqual( value.rgb, vec3( 0.0031308 ) ) ) ), value.a ); }\n', LINEAR = 'vec4 linearToOutputTexel( vec4 value ) { return value; }\n';
 const VERT = `uniform mat4 modelMatrix; uniform mat4 modelViewMatrix; uniform mat4 projectionMatrix; uniform mat4 viewMatrix; uniform mat3 normalMatrix; uniform vec3 cameraPosition; uniform bool isOrthographic;
 #ifdef USE_INSTANCING
@@ -56,7 +57,7 @@ export function bridge(W, renderer) {
   const fogColor = new W.Color(), FOG = { fogColor: ['render', (f) => { fogColor.copy(f.scene.fog.color); return toScreen() ? fogColor.convertLinearToSRGB() : fogColor; }], fogDensity: ['render', (f) => f.scene.fog.density || 0], fogNear: ['render', (f) => f.scene.fog.near || 0], fogFar: ['render', (f) => f.scene.fog.far || 0] };
   const matrixOf = (t) => { if (t && t.matrixAutoUpdate) t.updateMatrix(); return t ? t.matrix : new W.Matrix3(); }, tint = new W.Color();
   const BUILT = {
-    diffuse: (m) => m.color, opacity: (m) => m.opacity, emissive: (m) => tint.copy(m.emissive).multiplyScalar(m.emissiveIntensity), alphaTest: (m) => m.alphaTest, roughness: (m) => m.roughness, metalness: (m) => m.metalness, normalScale: (m) => m.normalScale, reflectivity: (m) => m.reflectivity ?? 1, ior: () => 1.5,
+    diffuse: (m) => m.color, opacity: (m) => m.opacity, emissive: (m) => tint.copy(m.emissive).multiplyScalar(m.emissiveIntensity), specular: (m) => m.specular, shininess: (m) => Math.max(m.shininess, 1e-4), alphaTest: (m) => m.alphaTest, roughness: (m) => m.roughness, metalness: (m) => m.metalness, normalScale: (m) => m.normalScale, reflectivity: (m) => m.reflectivity ?? 1, ior: () => 1.5,
     size: (m) => m.size * renderer.getPixelRatio(), scale: () => renderer.getDrawingBufferSize(size).y / renderer.getPixelRatio() * .5, rotation: (m) => m.rotation, center: (m, f) => f.object.center || new W.Vector2(.5, .5),
     map: (m) => m.map, alphaMap: (m) => m.alphaMap, emissiveMap: (m) => m.emissiveMap, normalMap: (m) => m.normalMap, roughnessMap: (m) => m.roughnessMap, metalnessMap: (m) => m.metalnessMap,
     mapTransform: (m) => matrixOf(m.map), alphaMapTransform: (m) => matrixOf(m.alphaMap), emissiveMapTransform: (m) => matrixOf(m.emissiveMap), normalMapTransform: (m) => matrixOf(m.normalMap), roughnessMapTransform: (m) => matrixOf(m.roughnessMap), metalnessMapTransform: (m) => matrixOf(m.metalnessMap), uvTransform: (m) => matrixOf(m.map || m.alphaMap),

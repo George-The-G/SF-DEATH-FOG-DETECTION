@@ -6,7 +6,7 @@
      game: ready(game)           it has drawn its first pictures; game = { eye: where its camera stands, fly(view) puts it somewhere else (null: its own again), land(), rest(on): no pictures }
      map: both cameras go on together, and close to the ground the map fades; then it rests and gives its memory back
      game: leave()               back up to the map; the browser's Back does the same
-     One trip (beta, ?feat=-onetrip switches it off): open(href, ..., view) goes down only to the map of the level (game.above(view), game/open/aloft.js) or, with view = 'skate', on from San Francisco's map to its street; and the way back up is
+     One trip (?feat=-onetrip switches it off): open(href, ..., view) goes down only to the map of the level (game.above(view), game/open/aloft.js) or, with view = 'skate', on from San Francisco's map to its street; and the way back up is
      flown too: game.out() -> it is at its map now and drifts outward, the stage is loaded meanwhile (soft.ready(id)), then both cameras rise together (stage.rise). LATE ms without that: it cuts, as without the switch.
    The address is the game's, so a reload opens the game's page by itself. Whatever goes wrong on the way (SLOW ms, a failed start, another page in the frame) ends in what happened before: the browser opens the page. */
 const LATE = 12000, SLOW = 90000, FADE = 700, LONG = 5000, SETTLE = 2500; // ms: given up after; the map's fading where there is no flight; until a way back is offered; how long a game that waits under the map goes on, to finish what it builds bit by bit

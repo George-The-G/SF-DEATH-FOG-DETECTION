@@ -135,7 +135,7 @@ const FRAG = `
     vec4 cp = projectionMatrix * viewMatrix * vec4(ro + rd * a, 1.); gl_FragDepth = clamp(cp.z / cp.w * .5 + .5, 0., 1.); // depth of the nearest point of the layer, so terrain and buildings in front hide it
   }`;
 
-export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFogGrid, getTerrainH, fog, invalidate }) {
+export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFogGrid, getTerrainH, fog, invalidate, reach = null }) {
   const st = { src: null, base: '', srcGen: 0, idx: null, idxAt: 0, fetching: false, wide: null, wideBuild: false, wideMesh: null, apron: null, slab: null, on: false, edgeBackup: null, tMs: 0, lim: null, near: 8, light: null, prevDist: -1, settleTimer: null };
   const texCache = new Map(); // file -> { tex, bmp, used } | 'loading' | 'failed'
   const sample = new THREE.Vector3();
@@ -291,8 +291,8 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
 
   function limits(on) {
     if (on && !st.lim) { st.lim = { max: controls.maxDistance, far: camera.far, near: camera.near }; }
-    if (on) { controls.maxDistance = FAR_LIMIT; if (camera.far !== FAR_PLANE) { camera.far = FAR_PLANE; camera.updateProjectionMatrix(); } }
-    else if (st.lim) { controls.maxDistance = st.lim.max; camera.far = st.lim.far; camera.near = st.lim.near; camera.updateProjectionMatrix(); st.lim = null; }
+    if (on) { if (!reach) controls.maxDistance = FAR_LIMIT; /* else the Overworld takes over long before that */ if (camera.far !== FAR_PLANE) { camera.far = FAR_PLANE; camera.updateProjectionMatrix(); } }
+    else if (st.lim) { if (!reach) controls.maxDistance = st.lim.max; camera.far = st.lim.far; camera.near = st.lim.near; camera.updateProjectionMatrix(); st.lim = null; }
   }
   function edgeFade(on) { // the macro layer replaces the mirrored copy of the voxel fog beyond the data edge ONLY when the macro cloud deck is actively visible
     if (on && st.edgeBackup === null) { st.edgeBackup = fog.params.edgeFade; fog.setParams({ edgeFade: MACRO_CITY_EDGE_FADE_M }); }

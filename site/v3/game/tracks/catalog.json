@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2026-12-30T23:00:20Z",
+ "generated_iso": "2026-12-31T05:26:42Z",
  "tracks": [
   {
    "id": "cowtown-024520",
@@ -437,7 +437,7 @@
    "tier": "lidar-hd",
    "trees_count": 38890,
    "buildings_count": 9,
-   "total_kb": 1800.5,
+   "total_kb": 1800.6,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -498,7 +498,8 @@
      },
      "to": {
       "id": "pull-off-at-1-9-km",
-      "name": "Pull off at 1.9 km"
+      "name": "Pull off at 1.9 km",
+      "found": true
      },
      "a": 0.0,
      "b": 1915.8
@@ -518,7 +519,8 @@
      },
      "to": {
       "id": "pull-off-at-1-1-km",
-      "name": "Pull off at 1.1 km"
+      "name": "Pull off at 1.1 km",
+      "found": true
      },
      "a": 0.0,
      "b": 1051.8
@@ -534,7 +536,8 @@
      "of": "hwy35-skyline-r4w-run",
      "from": {
       "id": "pull-off-at-1-1-km",
-      "name": "Pull off at 1.1 km"
+      "name": "Pull off at 1.1 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -554,11 +557,13 @@
      "of": "hwy35-skyline-r4w-run",
      "from": {
       "id": "pull-off-at-1-1-km",
-      "name": "Pull off at 1.1 km"
+      "name": "Pull off at 1.1 km",
+      "found": true
      },
      "to": {
       "id": "pull-off-at-1-9-km",
-      "name": "Pull off at 1.9 km"
+      "name": "Pull off at 1.9 km",
+      "found": true
      },
      "a": 1051.8,
      "b": 1915.8
@@ -574,7 +579,8 @@
      "of": "hwy35-skyline-r4w-run",
      "from": {
       "id": "pull-off-at-1-9-km",
-      "name": "Pull off at 1.9 km"
+      "name": "Pull off at 1.9 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -762,7 +768,7 @@
    "tier": "lidar-hd",
    "trees_count": 62324,
    "buildings_count": 37,
-   "total_kb": 2145.8,
+   "total_kb": 2146.0,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -831,7 +837,8 @@
      },
      "to": {
       "id": "pull-off-at-2-9-km",
-      "name": "Pull off at 2.9 km"
+      "name": "Pull off at 2.9 km",
+      "found": true
      },
      "a": 0.0,
      "b": 2893.8
@@ -851,7 +858,8 @@
      },
      "to": {
       "id": "pull-off-at-2-2-km",
-      "name": "Pull off at 2.2 km"
+      "name": "Pull off at 2.2 km",
+      "found": true
      },
      "a": 0.0,
      "b": 2155.9
@@ -871,7 +879,8 @@
      },
      "to": {
       "id": "pull-off-at-1-0-km",
-      "name": "Pull off at 1.0 km"
+      "name": "Pull off at 1.0 km",
+      "found": true
      },
      "a": 0.0,
      "b": 1003.8
@@ -887,7 +896,8 @@
      "of": "jamison-creek-run",
      "from": {
       "id": "pull-off-at-1-0-km",
-      "name": "Pull off at 1.0 km"
+      "name": "Pull off at 1.0 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -907,11 +917,13 @@
      "of": "jamison-creek-run",
      "from": {
       "id": "pull-off-at-1-0-km",
-      "name": "Pull off at 1.0 km"
+      "name": "Pull off at 1.0 km",
+      "found": true
      },
      "to": {
       "id": "pull-off-at-2-9-km",
-      "name": "Pull off at 2.9 km"
+      "name": "Pull off at 2.9 km",
+      "found": true
      },
      "a": 1003.8,
      "b": 2893.8
@@ -927,11 +939,13 @@
      "of": "jamison-creek-run",
      "from": {
       "id": "pull-off-at-1-0-km",
-      "name": "Pull off at 1.0 km"
+      "name": "Pull off at 1.0 km",
+      "found": true
      },
      "to": {
       "id": "pull-off-at-2-2-km",
-      "name": "Pull off at 2.2 km"
+      "name": "Pull off at 2.2 km",
+      "found": true
      },
      "a": 1003.8,
      "b": 2155.9
@@ -947,7 +961,8 @@
      "of": "jamison-creek-run",
      "from": {
       "id": "pull-off-at-2-2-km",
-      "name": "Pull off at 2.2 km"
+      "name": "Pull off at 2.2 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -967,11 +982,13 @@
      "of": "jamison-creek-run",
      "from": {
       "id": "pull-off-at-2-2-km",
-      "name": "Pull off at 2.2 km"
+      "name": "Pull off at 2.2 km",
+      "found": true
      },
      "to": {
       "id": "pull-off-at-2-9-km",
-      "name": "Pull off at 2.9 km"
+      "name": "Pull off at 2.9 km",
+      "found": true
      },
      "a": 2155.9,
      "b": 2893.8
@@ -987,7 +1004,8 @@
      "of": "jamison-creek-run",
      "from": {
       "id": "pull-off-at-2-9-km",
-      "name": "Pull off at 2.9 km"
+      "name": "Pull off at 2.9 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -1500,7 +1518,7 @@
    "tier": "lidar-hd",
    "trees_count": 67294,
    "buildings_count": 57,
-   "total_kb": 3005.5,
+   "total_kb": 3005.7,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1569,7 +1587,8 @@
      },
      "to": {
       "id": "pull-off-at-7-4-km",
-      "name": "Pull off at 7.4 km"
+      "name": "Pull off at 7.4 km",
+      "found": true
      },
      "a": 0.0,
      "b": 7352.1
@@ -1589,7 +1608,8 @@
      },
      "to": {
       "id": "pull-off-at-5-9-km",
-      "name": "Pull off at 5.9 km"
+      "name": "Pull off at 5.9 km",
+      "found": true
      },
      "a": 0.0,
      "b": 5942.1
@@ -1609,7 +1629,8 @@
      },
      "to": {
       "id": "pull-off-at-2-4-km",
-      "name": "Pull off at 2.4 km"
+      "name": "Pull off at 2.4 km",
+      "found": true
      },
      "a": 0.0,
      "b": 2353.9
@@ -1625,7 +1646,8 @@
      "of": "mt-hamilton-run",
      "from": {
       "id": "pull-off-at-2-4-km",
-      "name": "Pull off at 2.4 km"
+      "name": "Pull off at 2.4 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -1645,11 +1667,13 @@
      "of": "mt-hamilton-run",
      "from": {
       "id": "pull-off-at-2-4-km",
-      "name": "Pull off at 2.4 km"
+      "name": "Pull off at 2.4 km",
+      "found": true
      },
      "to": {
       "id": "pull-off-at-7-4-km",
-      "name": "Pull off at 7.4 km"
+      "name": "Pull off at 7.4 km",
+      "found": true
      },
      "a": 2353.9,
      "b": 7352.1
@@ -1665,11 +1689,13 @@
      "of": "mt-hamilton-run",
      "from": {
       "id": "pull-off-at-2-4-km",
-      "name": "Pull off at 2.4 km"
+      "name": "Pull off at 2.4 km",
+      "found": true
      },
      "to": {
       "id": "pull-off-at-5-9-km",
-      "name": "Pull off at 5.9 km"
+      "name": "Pull off at 5.9 km",
+      "found": true
      },
      "a": 2353.9,
      "b": 5942.1
@@ -1685,7 +1711,8 @@
      "of": "mt-hamilton-run",
      "from": {
       "id": "pull-off-at-5-9-km",
-      "name": "Pull off at 5.9 km"
+      "name": "Pull off at 5.9 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -1705,11 +1732,13 @@
      "of": "mt-hamilton-run",
      "from": {
       "id": "pull-off-at-5-9-km",
-      "name": "Pull off at 5.9 km"
+      "name": "Pull off at 5.9 km",
+      "found": true
      },
      "to": {
       "id": "pull-off-at-7-4-km",
-      "name": "Pull off at 7.4 km"
+      "name": "Pull off at 7.4 km",
+      "found": true
      },
      "a": 5942.1,
      "b": 7352.1
@@ -1725,7 +1754,8 @@
      "of": "mt-hamilton-run",
      "from": {
       "id": "pull-off-at-7-4-km",
-      "name": "Pull off at 7.4 km"
+      "name": "Pull off at 7.4 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -1974,7 +2004,8 @@
      },
      "to": {
       "id": "pull-off-at-3-6-km",
-      "name": "Pull off at 3.6 km"
+      "name": "Pull off at 3.6 km",
+      "found": true
      },
      "a": 0.0,
      "b": 3613.9
@@ -1994,7 +2025,8 @@
      },
      "to": {
       "id": "pull-off-at-1-5-km",
-      "name": "Pull off at 1.5 km"
+      "name": "Pull off at 1.5 km",
+      "found": true
      },
      "a": 0.0,
      "b": 1537.8
@@ -2010,7 +2042,8 @@
      "of": "old-san-marcos-run",
      "from": {
       "id": "pull-off-at-1-5-km",
-      "name": "Pull off at 1.5 km"
+      "name": "Pull off at 1.5 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -2030,11 +2063,13 @@
      "of": "old-san-marcos-run",
      "from": {
       "id": "pull-off-at-1-5-km",
-      "name": "Pull off at 1.5 km"
+      "name": "Pull off at 1.5 km",
+      "found": true
      },
      "to": {
       "id": "pull-off-at-3-6-km",
-      "name": "Pull off at 3.6 km"
+      "name": "Pull off at 3.6 km",
+      "found": true
      },
      "a": 1537.8,
      "b": 3613.9
@@ -2050,7 +2085,8 @@
      "of": "old-san-marcos-run",
      "from": {
       "id": "pull-off-at-3-6-km",
-      "name": "Pull off at 3.6 km"
+      "name": "Pull off at 3.6 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -2291,7 +2327,8 @@
      },
      "to": {
       "id": "pull-off-at-0-5-km",
-      "name": "Pull off at 0.5 km"
+      "name": "Pull off at 0.5 km",
+      "found": true
      },
      "a": 0.0,
      "b": 529.8
@@ -2307,7 +2344,8 @@
      "of": "san-jose-r4w-run",
      "from": {
       "id": "pull-off-at-0-5-km",
-      "name": "Pull off at 0.5 km"
+      "name": "Pull off at 0.5 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -2495,7 +2533,7 @@
    "tier": "lidar-hd",
    "trees_count": 76869,
    "buildings_count": 638,
-   "total_kb": 3731.4,
+   "total_kb": 3731.6,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -2607,7 +2645,8 @@
      },
      "to": {
       "id": "pull-off-at-3-4-km",
-      "name": "Pull off at 3.4 km"
+      "name": "Pull off at 3.4 km",
+      "found": true
      },
      "a": 0.0,
      "b": 3386.0
@@ -2627,7 +2666,8 @@
      },
      "to": {
       "id": "pull-off-at-2-8-km",
-      "name": "Pull off at 2.8 km"
+      "name": "Pull off at 2.8 km",
+      "found": true
      },
      "a": 0.0,
      "b": 2816.0
@@ -2647,7 +2687,8 @@
      },
      "to": {
       "id": "pull-off-at-1-2-km",
-      "name": "Pull off at 1.2 km"
+      "name": "Pull off at 1.2 km",
+      "found": true
      },
      "a": 0.0,
      "b": 1171.8
@@ -2663,7 +2704,8 @@
      "of": "tuna-canyon-drop",
      "from": {
       "id": "pull-off-at-1-2-km",
-      "name": "Pull off at 1.2 km"
+      "name": "Pull off at 1.2 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -2683,11 +2725,13 @@
      "of": "tuna-canyon-drop",
      "from": {
       "id": "pull-off-at-1-2-km",
-      "name": "Pull off at 1.2 km"
+      "name": "Pull off at 1.2 km",
+      "found": true
      },
      "to": {
       "id": "pull-off-at-3-4-km",
-      "name": "Pull off at 3.4 km"
+      "name": "Pull off at 3.4 km",
+      "found": true
      },
      "a": 1171.8,
      "b": 3386.0
@@ -2703,11 +2747,13 @@
      "of": "tuna-canyon-drop",
      "from": {
       "id": "pull-off-at-1-2-km",
-      "name": "Pull off at 1.2 km"
+      "name": "Pull off at 1.2 km",
+      "found": true
      },
      "to": {
       "id": "pull-off-at-2-8-km",
-      "name": "Pull off at 2.8 km"
+      "name": "Pull off at 2.8 km",
+      "found": true
      },
      "a": 1171.8,
      "b": 2816.0
@@ -2723,7 +2769,8 @@
      "of": "tuna-canyon-drop",
      "from": {
       "id": "pull-off-at-2-8-km",
-      "name": "Pull off at 2.8 km"
+      "name": "Pull off at 2.8 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -2743,11 +2790,13 @@
      "of": "tuna-canyon-drop",
      "from": {
       "id": "pull-off-at-2-8-km",
-      "name": "Pull off at 2.8 km"
+      "name": "Pull off at 2.8 km",
+      "found": true
      },
      "to": {
       "id": "pull-off-at-3-4-km",
-      "name": "Pull off at 3.4 km"
+      "name": "Pull off at 3.4 km",
+      "found": true
      },
      "a": 2816.0,
      "b": 3386.0
@@ -2763,7 +2812,8 @@
      "of": "tuna-canyon-drop",
      "from": {
       "id": "pull-off-at-3-4-km",
-      "name": "Pull off at 3.4 km"
+      "name": "Pull off at 3.4 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -2783,7 +2833,8 @@
      "of": "tuna-canyon-full",
      "from": {
       "id": "pull-off-at-5-6-km",
-      "name": "Pull off at 5.6 km"
+      "name": "Pull off at 5.6 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
@@ -2803,11 +2854,13 @@
      "of": "tuna-canyon-full",
      "from": {
       "id": "pull-off-at-5-6-km",
-      "name": "Pull off at 5.6 km"
+      "name": "Pull off at 5.6 km",
+      "found": true
      },
      "to": {
       "id": "pull-off-at-7-2-km",
-      "name": "Pull off at 7.2 km"
+      "name": "Pull off at 7.2 km",
+      "found": true
      },
      "a": 5558.0,
      "b": 7202.1
@@ -2823,7 +2876,8 @@
      "of": "tuna-canyon-full",
      "from": {
       "id": "pull-off-at-7-2-km",
-      "name": "Pull off at 7.2 km"
+      "name": "Pull off at 7.2 km",
+      "found": true
      },
      "to": {
       "id": "bottom",
