@@ -23,7 +23,7 @@ It names the playgrounds that cover what your branch changed.
 | [Skating physics and slides](https://claude.ai/artifact/VfTeWh4dZZ9CESBRi7zzJt) (`skating`) | How slides, grip, balance and the thumb feel | Shows the live page's skater (slide.js), not beta's realistic one (sim2.js). Keep George's saved attempts: they are in the page's database (collection `attempts`), which a new version leaves alone. |
 | [Pushing and tricks](https://claude.ai/artifact/KrBNCdCNdLzwH3oAuPtpHE) (`tricks`) | Pushes, ollies, flips, grabs, manuals and falls | Rides on the live page's physics (slide.js), not on beta's (sim2.js). |
 | [Camera and sense of speed](https://claude.ai/artifact/QubaJuDGHDt8mhBsQgvY4k) (`camera`) | The follow camera, blur, wind and shake at speed |  |
-| [Skater animations](https://claude.ai/artifact/Frp8ryWSqNHxbMe6ArVHzy) (`animations`) | Poses, movements and walking of the skaters, and the realistic skater (Physics Lab) | Moves, Clips and Poses show the figure of the other skaters. The player's own skater is in its Physics Lab, and in Trucks and deck and Rough road: the ride before and the new one side by side. |
+| [Skater animations](https://claude.ai/artifact/Frp8ryWSqNHxbMe6ArVHzy) (`animations`) | Poses, movements and walking of the skaters, and the realistic skater (Physics Lab) | Compare: up to four boards or versions side by side, any gear setting from low to high, with beta's code as the old one. Add one in `site/v3/animations/comparisons.js`, try it with `tools/play/compare.mjs` (see Compare boards below). Moves, Clips and Poses show the figure of the other skaters. |
 | [Clothes in the wind](https://claude.ai/artifact/JWRcsyxXvFN2BqY3Zeyre9) (`clothes`) | How the skater's clothes move in wind, at speed and in a storm |  |
 | [Skater form check](https://claude.ai/artifact/FuyRVT71yg6qHua1AyA41x) (`form`) | The skater's form: George marks a body part and a stretch of a ride and says what is off | Beta's realistic skater. George's notes are in the page's database; read them with `tools/play/form.mjs`. Build it from your branch to show him then and now. |
 <!-- /playgrounds -->
@@ -45,6 +45,22 @@ It collects the page in `playground_pages/<id>/` and prints which files to publi
 That makes `spikes/playgrounds/<id>/`, a page that already works, and its entry in the list. In `page.js`, replace the two made-up variants with yours: a name, a sentence, settings, and `make()`, which calls the app's own code. The panel, the A/B line, the sliders, the views and the camera come along (`site/v3/play/stage.js`). Look at it with `python tools/preview.py --serve --root .` at `/spikes/playgrounds/<id>/index.html` of the address that prints, build it, publish it, then `playground.mjs link <id> <address>`.
 
 A feature that only shows on the whole map or on a level belongs in the app's own panel instead: `play/<name>.js`, added to `GROUNDS` in `play.js`.
+
+## Compare boards, or versions of the skater
+
+For anything about gear or how he rides, don't build a page: the Compare tab of `animations` shows up to four sides next to each other, under the same thumb on the same road. George wants different settings beside each other (a stiff board, a flexy one) and the old one as well, not only old against new.
+
+1. **One setting** needs nothing: the list on the page has every setting of the board page, from low to high of what people use, beside the old one. A setting added to `workshop.js` and `game/open/settings.js` is there by itself.
+2. **Find where it shows:** `node tools/play/compare.mjs run deck.wb=17 deck.wb=26,wheels.duro=78 old --ride turns` prints the numbers of each side in seconds, without a browser, and the line to paste. `best` with the same words tries the rides and says where the difference is largest. If nobody would notice it, say so to George instead of asking him to look.
+3. **Put it on the list:** paste the line into `site/v3/animations/comparisons.js` with a name, what to look at, and in `ask` the question he should answer; the first entry opens with the page. Take `ask` out when he has answered.
+4. **Build and publish** as above. `tools/play/compare.mjs run <id>` shows what George will see, in numbers.
+
+- **Old** is beta's code, taken from its branch by `build` (`--old <commit>` for another). Never write the old way by hand again. It covers physics and body (`player2.js` and all it loads); clothes and how the figure is drawn are this checkout's on every side.
+- **A number in the code** on one side alone: `tune: { 'slide_sense.BRACE.on': false }`, for the tables of the files named in `compare.js`.
+- **Work that George hasn't approved** and that shares the page: leave it off by default and turn it on with `tune` in its own entry, or it changes every other comparison too.
+- After a change to the physics, and for a new setting: `node tools/play/compare.mjs best --all` (a minute on 4 cores) writes which ride shows each setting best.
+- "Copy setup" on the page gives George's board and ride as text; `compare.mjs run '<text>'` rides it here.
+- Tests: `node --test tests_js/game/compare_page.test.mjs`.
 
 ## Look at a road, or watch it skated
 

@@ -1,6 +1,6 @@
 /* Everything about playgrounds, in one command. The list is playgrounds.json; guide: docs/PLAYGROUNDS.md.
      node tools/play/playground.mjs for [file ...]              which playgrounds cover what this branch changed (or these files)
-     node tools/play/playground.mjs build <id> [--live <file>] [-- more]   collect its page and say what to publish. --live: a file with the answer of list_files about the page that is up (or its playground.json), so that only what changed is named
+     node tools/play/playground.mjs build <id> [--live <file>] [--old <commit>] [-- more]   collect its page and say what to publish. --live: a file with the answer of list_files about the page that is up (or its playground.json), so that only what changed is named. --old: where the old side of a playground with one (`old` in the list) takes its code from; beta's branch as it is now unless you say
      node tools/play/playground.mjs new <id> --name "..." --covers "..." --paths a,b   a new one that already works
      node tools/play/playground.mjs link <id> <address>         after the first publish
      node tools/play/playground.mjs list                        check the list and write the table in the guide */
@@ -8,9 +8,9 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { DOC, LIST, ROOT, collect, covering, faults, playgrounds, withTable } from './pages.mjs';
+import { DOC, LIST, ROOT, TRUNK, before, collect, covering, faults, playgrounds, withTable } from './pages.mjs';
 
-const PAGES = join(ROOT, 'playground_pages') /* git ignores it */, TRUNK = 'origin/claude/project-thread-3tee9c', [cmd, ...args] = process.argv.slice(2), more = args.includes('--') ? args.splice(args.indexOf('--')).slice(1) : [];
+const PAGES = join(ROOT, 'playground_pages') /* git ignores it */, [cmd, ...args] = process.argv.slice(2), more = args.includes('--') ? args.splice(args.indexOf('--')).slice(1) : [];
 const opt = (k, d = '') => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args.splice(i, 2)[1]; }, stop = (t) => { console.error(t); process.exit(2); };
 const git = (...a) => execFileSync('git', ['-C', ROOT, ...a], { encoding: 'utf8' }).split('\n').filter(Boolean), node = (...a) => execFileSync(process.execPath, a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1e8 });
 const find = (id) => playgrounds().find((p) => p.id === id) || stop(`no playground "${id}". There are: ${playgrounds().map((p) => p.id).join(', ')}`);
@@ -24,13 +24,14 @@ function upNow(text, id) {
 }
 
 function build(id) {
-  const p = find(id), live = opt('live'), out = resolve(opt('out', join(PAGES, id))); if (p.waits) stop(`${id} can't be built yet: ${p.waits}`);
+  const p = find(id), live = opt('live'), past = opt('old', TRUNK), out = resolve(opt('out', join(PAGES, id))); if (p.waits) stop(`${id} can't be built yet: ${p.waits}`);
   if (p.build.needs && !more.length) stop(`${id} needs to know what to show: build ${id} -- ${p.build.needs}`);
   if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, 'playground.json'))) stop(`${out} is not empty and is not an earlier build`);
   const was = live ? upNow(readFileSync(live, 'utf8'), id) : null; if (was && was.id !== id) stop(`${live} is of the playground "${was.id}"`); // before the folder is emptied: it may be in there
   rmSync(out, { recursive: true, force: true });
   if (p.build.page) {
     for (const [as, { from, text }] of collect(p.build)) { const to = join(out, as); mkdirSync(dirname(to), { recursive: true }); if (text === undefined) cpSync(from, to); else writeFileSync(to, text); }
+    if (p.build.old) { const o = before(p.build.old, past); for (const [as, from] of o.files) { const to = join(out, 'old', as); mkdirSync(dirname(to), { recursive: true }); cpSync(from, to); } writeFileSync(join(out, 'old/what.json'), JSON.stringify({ commit: o.commit, date: o.date })); }
   } else {
     const weather = join(PAGES, 'weather'); if (p.build.run.includes('{weather}') && !existsSync(join(weather, 'status.json'))) node('tools/play/snapshot.mjs', weather);
     node(...p.build.run.split(' ').map((w) => w.replace('{out}', out).replace('{weather}', weather)), ...more);
