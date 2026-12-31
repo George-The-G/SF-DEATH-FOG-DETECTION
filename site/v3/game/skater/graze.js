@@ -12,7 +12,7 @@ import { HASH0, hashNum } from '../core/hash.js';
 import { SHAPES } from '../world/parking.js';
 import { SKATER_SCALE, ENTITY_SCALE, VIEW_EX, drawY } from '../render/scale.js';
 
-export const GRAZE = { ahead: 1, reach: 1.8, leave: 2.1, body: 0.3, hit: 0.2, slow: 4, low: 0.25, new: [2.2, 4.5], apart: 0.7, held: 0.15, closes: 0.5, sure: 0.4, tight: 0.6 }; // s he looks ahead; m from his middle to its face to begin and to let go; no nearer than this will he steer himself, whatever the way he goes now says, and at less than `hit` he is in it already; m/s below which he doesn't; m high at least; s one try lasts along a wall; s without anything after which it is something new; s it is kept when it is lost for a moment; m he may still come nearer to what is beside him; s ahead that he believes when it says he will hit it or pass nearer than `tight` m
+export const GRAZE = { on: false, ahead: 1, reach: 1.8, leave: 2.1, body: 0.3, hit: 0.2, slow: 4, low: 0.25, new: [2.2, 4.5], apart: 0.7, held: 0.15, closes: 0.5, sure: 0.4, tight: 0.6 }; // on: off since 2026-12-31, George: "sometimes caused his hand to glitch while riding". What else it takes to bring it back: docs/game/SKATING.md; s he looks ahead; m from his middle to its face to begin and to let go; no nearer than this will he steer himself, whatever the way he goes now says, and at less than `hit` he is in it already; m/s below which he doesn't; m high at least; s one try lasts along a wall; s without anything after which it is something new; s it is kept when it is lost for a moment; m he may still come nearer to what is beside him; s ahead that he believes when it says he will hit it or pass nearer than `tight` m
 const HOLDS = 0.45; // s: how soon he goes the way of the road again when he is crossing it a little
 const TIMES = [0, 0.12, 0.25, 0.4, 0.6, 0.8, 1], SAME = 0.12; // where he looks along his way, s; m: what counts as already as near as it gets
 /* how vehicles are drawn (render/models.js), by half their length to bump into (HALF_L in modes/util.js): half length, half width and height of the side, m */
@@ -47,6 +47,7 @@ export function createGraze(world) {
     clear() { out[0] = 0; id = ''; gone = 9; left = 0; on = false; turn = 0; },
     /** One tick. s: body.s after it; cars: env.cars; free: may he now, rolling with both feet on the board? */
     step(s, cars, free) {
+      if (!GRAZE.on) { if (out[0]) out[0] = 0; return out; }
       const v = Math.sqrt(s.vx * s.vx + s.vz * s.vz), way = v > 0.5 ? atan2(s.vz, s.vx) : s.h, d = way - h0; h0 = way; const bend = atan2(sin(d), cos(d)) / DT; turn += (clamp(bend, -2, 2) - turn) * 0.12;
       gone += DT; left -= DT; if (!free || v < GRAZE.slow) { out[0] = 0; on = false; return out; }
       let y = s.y; const along = (x, z, a) => { y = world.surface(x, z, cos(a), sin(a), road, y).y; if (!road.onRoad || !(road.tx * road.tx + road.tz * road.tz > 0.5)) return null; const b = atan2(road.tz, road.tx), e = atan2(sin(b - a), cos(b - a)); return Math.abs(e) < 0.5 ? a + e : null; }; // the way the road goes there
