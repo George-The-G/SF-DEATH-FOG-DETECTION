@@ -121,7 +121,7 @@ export function createBoard(THREE) {
         const see = (m, part = '') => { const c = kept(`${e}${z} ${m.uuid}`, () => m.clone()); (veil[`${e}${z}${part}`] ||= []).push(c); return c; };
         const o = [A[0], A[1], z * zc], hubs = z * set1, worn = b.worn[(e === 'rear' ? 2 : 0) + (z > 0 ? 1 : 0)], [din, dout] = [worn.in, worn.out].map((v) => Math.min(v * MM, deepest(cut))), bar = outline(cut, din, dout), bare = Math.min(core + 0.3, Math.max(...bar.map((q) => q[0]))), low = R - (worn.in + worn.out) / 2 - worn.flat; // bar: what the rides have left of it
         /* the core, wherever it is set: open to both sides of it */
-        if (bar.length > 2) { const wheel = turned(inner, bar, o, [0, 0, z], see(mat(c.wheels, 30)), worn.flat > 0 ? 120 : 48); if (worn.flat > 0) burn(wheel.geometry, low, 0.9 * z); } const cz = z * zc + hubs, at1 = (n) => [A[0], A[1], cz + z * n]; turned(inner, [[core * 0.74, -coreW / 2], [bare, -coreW / 2], [bare, coreW / 2], [core * 0.74, coreW / 2]], at1(0), [0, 0, z], see(mat(CORE), 'c'), 28);
+        if (bar.length > 2) { const wheel = turned(inner, bar, o, [0, 0, z], see(mat(c.wheels, 30)), worn.flat > 0 ? 120 : 48); if (worn.flat > 0) burn(wheel.geometry, low, -z); /* turned up and to the front, where it is seen */ } const cz = z * zc + hubs, at1 = (n) => [A[0], A[1], cz + z * n]; turned(inner, [[core * 0.74, -coreW / 2], [bare, -coreW / 2], [bare, coreW / 2], [core * 0.74, coreW / 2]], at1(0), [0, 0, z], see(mat(CORE), 'c'), 28);
         rod(inner, at1(-coreW / 2 + 2), at1(coreW / 2 - 2), core * 0.76, core * 0.76, see(steel, 'c'), 24); rod(inner, at1(coreW / 2 - 2), at1(coreW / 2 + 4), 6.5, 6.5, steel, 6);
       }
       under(group, e, b.flush - 5.7 - pad);

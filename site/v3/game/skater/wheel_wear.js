@@ -27,6 +27,7 @@ export const WEAR = {
   patch: 22 * MM,      // length of the contact under a round wheel
 };
 export const FLAT = {
+  pace: 1,             // a flat is burnt this many times as fast as in life
   stop: 0.03,          // of its load: the pull it takes to keep a round, sliding wheel turning
   still: 0.02,         // J, the spin a round one can have and still be stopped
   spin: 0.62,          // of mass times radius squared: how heavy a wheel is to turn
@@ -90,7 +91,7 @@ export function wearWheel(used, o, S, p, { rub, outer, slides, mu, roll, v, n, m
   const lost = WEAR.rate * Math.max(0.3, 1 + WEAR.soft * (80 - duro)) * (1 + WEAR.heat * Math.max(0, warm)) * (1 + WEAR.rough * fine) * (1 - plastic * (1 - WEAR.core)) * rub * h, most = deepest(S);
   if (still) {
     const long = Math.max(WEAR.patch, 2 * edge * r), room = Math.min(FLAT.most, Math.max(0, most - Math.max(used[o + IN], used[o + OUT])));
-    used[o + DEPTH] = Math.min(room, f + lost / (p.wide * long));
+    used[o + DEPTH] = Math.min(room, f + FLAT.pace * lost / (p.wide * long));
   } else {
     const d = WEAR.pace * lost / (2 * PI * r * p.wide), q = clamp(outer - p.cone / WEAR.cone, 0, 2), a = used[o + IN], b = used[o + OUT]; used[o + IN] = Math.min(most, a + d * (2 - q)); used[o + OUT] = Math.min(most, b + d * q);
     if (f > 0) used[o + DEPTH] = Math.max(0, f - (used[o + IN] - a + used[o + OUT] - b) / 2); // its floor stays where it is while the rest comes down to it

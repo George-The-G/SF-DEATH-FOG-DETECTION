@@ -52,7 +52,7 @@ const PLACE = ['Front left', 'Front right', 'Back left', 'Back right'], flats = 
 export function wearTold(b) {
   const w = wornOf(b); if (!w.worn) return `<p>${KIND.new}. Slides wear them down, and a slide near 90° burns flat spots.</p>`; const f = flats(w);
   return `<p><b>${w.dia.toFixed(1)} mm</b> across, ${n1(b.wheels.dia)} new. Contact patch <b>${w.wide.toFixed(0)} mm</b>, ${n1(b.wheels.patch)} new. ${w.left > 0.05 ? `${w.left.toFixed(1)} mm of urethane left` : 'No urethane left'}.</p><p>${KIND[w.kind]}.</p>`
-    + `<p>Worn off each wheel: ${PLACE.map((p, i) => `${i ? p.toLowerCase() : p} ${w.gone[i].toFixed(1)}`).join(', ')} mm.</p>` + (f.length ? `<p>Flat spots: ${f.map(([v, p]) => `${p} ${v.toFixed(1)} mm`).join(', ')}. They thump, and catch sooner in the next slide.</p>` : '');
+    + (f.length ? `<p>Flat spots: ${f.map(([v, p]) => `${p} ${v.toFixed(1)} mm`).join(', ')}. They thump, and catch sooner in the next slide.</p>` : '') + `<p>Worn off each wheel: ${PLACE.map((p, i) => `${i ? p.toLowerCase() : p} ${w.gone[i].toFixed(1)}`).join(', ')} mm.</p>`;
 }
 /** One line about a board. */
 export const about = (b) => { const w = wornOf(b), size = n1(b.wheels.dia); return `${facts(b).axles.toFixed(1)} in · ${n1(b.front.angle, 0)}/${n1(b.rear.angle, 0)}° · ${w.worn ? `${size} mm worn to ${w.dia.toFixed(1)}${flats(w).length ? ', flat spotted' : ''}` : `${size} mm`}`; };

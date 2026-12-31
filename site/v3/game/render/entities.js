@@ -187,7 +187,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     }
   }
   /* The urethane a slide leaves on the road, a line for each wheel. How wide: what the wheel sweeps, all of its contact when it slides a little, only the short length of it when it slides square. What color: the wheel's. How strong: how thick a film it left there, from the ride itself on his own board (rolls, skater/player2.js), so soft, hot and thin wheels leave more, a bare core next to nothing; for everybody else from how far they are slid round. */
-  const FILM = 1.1e-6, OTHERS = [[0.3, -0.1], [0.3, 0.1], [-0.3, -0.1], [-0.3, 0.1]], GRIME = new THREE.Color(0x26262a), CREAM = 0xe9e0c6, tmpD = new THREE.Color(); // FILM: m of urethane that hides about two thirds of the road [ASSUMED]
+  const FILM = 0.9e-6, OTHERS = [[0.3, -0.1], [0.3, 0.1], [-0.3, -0.1], [-0.3, 0.1]], GRIME = new THREE.Color(0x26262a), CREAM = 0xe9e0c6, tmpD = new THREE.Color(); // FILM: m of urethane that hides about two thirds of the road [ASSUMED]
   function lines(key, p, yaw) {
     const R = p.rolls, slid = Math.abs(p.slide || 0), slides = (p.state == null || p.state === STATE.SLIDE) && slid >= 0.25;
     if ((p.speed || 0) < (R ? 1 : 3) || (p.air || 0) > 0.05 || !(R || slides)) return;
