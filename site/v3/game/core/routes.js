@@ -1,5 +1,6 @@
 /* Skate routes: a line on the ground, where you are along it, and where it starts and ends. Built from data/routes.json. */
 import { atan2 } from './dmath.js';
+import { placeName } from './units.js';
 
 /// Build a route from { id, name, zone, color, poly: [[x, y, z], ...] }. A point is 1 m or more from the one before.
 export function makeRoute(def) {
@@ -29,6 +30,7 @@ export function makeRoute(def) {
     out.d = Math.sqrt(best); return out;
   }
   const a = at(0);
-  return { id: def.id, name: def.name, zone: def.zone, color: def.color, ...(def.of ? { of: def.of, from: def.from, to: def.to, a: def.a, b: def.b } : null), length: s, drop: def.drop_m || 0, px, pz, ps, at, project,
+  const said = (o) => o && { ...o, get name() { return placeName(o.name); } }; // names with a distance in them follow the units in force
+  return { id: def.id, get name() { return placeName(def.name); }, zone: def.zone, color: def.color, ...(def.of ? { of: def.of, from: said(def.from), to: said(def.to), a: def.a, b: def.b } : null), length: s, drop: def.drop_m || 0, px, pz, ps, at, project,
     start: { x: px[0], z: pz[0], h: atan2(a.tz, a.tx) }, end: { x: px[n - 1], z: pz[n - 1] } };
 }

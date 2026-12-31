@@ -20,8 +20,10 @@ waypoints = [
 id = "pull-off-at-1-5-km"
 name = "Pull off at 1.5 km"
 at = "34.480624,-119.797660"
+found = true
 
 [[checkpoint]]
 id = "pull-off-at-3-6-km"
 name = "Pull off at 3.6 km"
 at = "34.467749,-119.802067"
+found = true

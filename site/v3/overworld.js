@@ -19,6 +19,7 @@ import { placeLabels, around } from './overworld_labels.js';
 import { layout as standAt, grown, dot, dusk, callout, NAME_FONT, FIG_FONT } from './overworld_callout.js';
 import { onNewer } from './fresh.js';
 import { createAhead, spared } from './held.js';
+import { long, height, onUnits, placeName } from './game/core/units.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -249,7 +250,7 @@ function chosenNow(w, h) {
   const k = glides() ? Math.min(1, (performance.now() - come.at) / RISE) : 1; if (k < 1) queueDraw();
   const to = stage?.on ? 1 : grown(g.isArea || g.pts.length < 2 ? g.rad * 2 : g.spanPx), now = performance.now(), step = (now - (come.seen || 0)) / TITLE; come.seen = now;
   const m = come.m = come.m === undefined || !glides() || (stage?.on && away) ? to : clamp(to, come.m - step, come.m + step); if (m !== to) queueDraw(); // where the ground takes over early, the name still glides up
-  const r = t.id === 'sf' ? null : primaryRoute(t), figs = r ? [`${Math.round((r.drop || 0) * 3.28084).toLocaleString('en-US')} ft down`, `${(r.length / 1609.344).toFixed(1)} miles`] : ['The whole city, live'];
+  const r = t.id === 'sf' ? null : primaryRoute(t), figs = r ? [`${height(r.drop || 0)} down`, long(r.length).replace(/ mi$/, ' miles')] : ['The whole city, live'];
   const name = t.id === 'sf' ? 'San Francisco' : t.name.replace(/\s*\(.*?\)\s*$/, '');
   ctx.font = NAME_FONT; let wide = ctx.measureText(name).width; ctx.font = FIG_FONT; wide = Math.max(wide, ...figs.map((s) => (ctx.measureText(s).width + 9) * figs.length));
   /* the head of the map, where the title ends up */
@@ -564,7 +565,7 @@ const air = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : loadTile(LAYE
 const flatTile = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : getTile(state.layer, z, x, y)?.coming ?? Promise.resolve(null));
 /** The picture as the ground's camera needs it, see createStage(). */
 function groundView() { const f = free(), w = canvas.clientWidth, h = canvas.clientHeight, m = phone() ? 16 : 40; return { w, h, cx: (f.x0 + f.x1) / 2, cy: (f.y0 + f.y1) / 2, wide: Math.max(120, f.x1 - f.x0 - 2 * m), high: Math.max(90, f.y1 - f.y0 - 2 * m), seen: phone() ? { x: 0, y: 0, w, h: Math.max(1, Math.min(h, $('ow-panel').getBoundingClientRect().top + 1)) } : null }; }
-const DROPS = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-drop') && !spared(); const ONE = BETA && DROPS && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-onetrip');
+const DROPS = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-drop') && !spared(); const ONE = DROPS && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-onetrip');
 /* opened over San Francisco's map by overworld_lift.js: the city rests below, and addresses are that page's */
 const LIFT = (() => { try { const h = window.parent !== window && window.parent.__lift; return h && h.frame === window.frameElement ? h : null; } catch { return null; } })(), NAV = LIFT ? LIFT.nav : window;
 const BUILDS = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-buildup'); // a place builds itself while one flies there (overworld_build.js); ?feat=-buildup shows the map's own ground only
@@ -609,6 +610,7 @@ function intoRoad() {
 }
 
 // @sec: the list
+onUnits(() => { if (state.tracks) { renderTrackList(); queueDraw(); } });
 function renderTrackList() {
   const box = $('ow-list');
   box.innerHTML = '';
@@ -620,7 +622,7 @@ function renderTrackList() {
     card.className = `ow-card${sel ? ' sel' : ''}`;
     card.dataset.trackId = t.id;
     const r = t.id === 'sf' ? null : primaryRoute(t);
-    const summary = r ? `${(r.length / 1609.344).toFixed(1)} mi · ${Math.round((r.drop || 0) * 3.28084).toLocaleString('en-US')} ft drop` : 'The whole city, live'; // as the list of runs says it
+    const summary = r ? `${long(r.length)} · ${height(r.drop || 0)} drop` : 'The whole city, live'; // as the list of runs says it
     const thumb = previewUrl(t);
 
     const headHtml = `<div class="ow-card-mini">
@@ -646,7 +648,7 @@ function renderTrackList() {
     card.innerHTML = `${headHtml}
       <div class="ow-card-foot">
         ${ONE && r ? `<details class="ow-more"${state.more ? ' open' : ''}><summary>${esc([ways ? `${ways.starts.find((q) => q.id === ways.from)?.name || 'Top'} to ${ways.ends.find((q) => q.id === ways.to)?.name || 'the end'}` : 'Weather and time', OUTLOOK && ways && outlookWords(readOutlook(store, BETA))].filter(Boolean).join(' · '))}</summary>` : ''}
-        ${ways && t.routes.filter((q) => !q.of).length > 1 ? pick('road', 'Road', t.routes.filter((q) => !q.of).map((q) => ({ id: q.id, name: q.name, run: q })), r.of || r.id) : ''}${ways ? pick('from', 'Drop in at', ways.starts, ways.from) + pick('to', 'Ride down to', ways.ends, ways.to) : ''}
+        ${ways && t.routes.filter((q) => !q.of).length > 1 ? pick('road', 'Road', t.routes.filter((q) => !q.of).map((q) => ({ id: q.id, name: placeName(q.name), run: q })), r.of || r.id) : ''}${ways ? pick('from', 'Drop in at', ways.starts, ways.from) + pick('to', 'Ride down to', ways.ends, ways.to) : ''}
         ${r && OUTLOOK ? skyRow() : ''}${ONE && r ? '</details>' : ''}
         <div class="ow-card-actions">
           <a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' && !ONE ? 'Go to the city' : 'Start skating'}</a>${ONE ? '<button type="button" class="ow-btn ghost" data-action="explore">Explore</button>' : ''}
@@ -800,8 +802,8 @@ async function previewDrop() {
   $('btn-generate').disabled = $('btn-batch').disabled = !state.inUsgs;
 
   $('drop-stats').innerHTML = `
-    <div class="ow-stat"><span>Length</span><b>${(prof.length_m / 1000).toFixed(1)} km</b></div>
-    <div class="ow-stat"><span>Net drop</span><b>${prof.drop_m} m</b></div>
+    <div class="ow-stat"><span>Length</span><b>${long(prof.length_m)}</b></div>
+    <div class="ow-stat"><span>Net drop</span><b>${height(prof.drop_m)}</b></div>
     <div class="ow-stat"><span>Max grade</span><b>${(prof.max_grade * 100).toFixed(1)}%</b></div>`;
   renderSparkline(samp.map((p, i) => [p[0], p[1], elevs[i]]));
 
@@ -811,10 +813,10 @@ async function previewDrop() {
     vd.textContent = 'Outside the United States. There are no aerial photos here that a level may use.';
   } else if (prof.drop_m < 15) {
     vd.className = 'ow-verdict warn';
-    vd.textContent = `Heads up: only ${prof.drop_m} m net drop (${prof.climb_m} m climb). Try swapping Start and Finish or picking a steeper road.`;
+    vd.textContent = `Heads up: only ${height(prof.drop_m)} net drop (${height(prof.climb_m)} climb). Try swapping Start and Finish or picking a steeper road.`;
   } else {
     vd.className = 'ow-verdict';
-    vd.textContent = `Gravity-ready: drops ${prof.drop_m} m from ${prof.start_m} m to ${prof.end_m} m${prof.pushed_m > 100 ? ` (~${prof.pushed_m} m push)` : ' — rolls cleanly'}.`;
+    vd.textContent = `Gravity-ready: drops ${height(prof.drop_m)} from ${height(prof.start_m)} to ${height(prof.end_m)}${prof.pushed_m > 100 ? ` (~${height(prof.pushed_m)} push)` : ' — rolls cleanly'}.`;
   }
   updateCliPreview();
 }
@@ -1009,7 +1011,7 @@ function hitActivePin(sx, sy, w, h) {
 /** The checkpoints of the road that is chosen, from the top down: { name, at: [lat, lon], on: 'from' where one drops in, 'to' where one rides to, run: the one to take when it is tapped }. null where a road has only its top and bottom. */
 function stopsOf(t) {
   const r = t.id === 'sf' ? null : primaryRoute(t), all = r && t.routes.find((q) => q.id === (r.of || r.id))?.checkpoints; if (!all) return null;
-  const c = choices(t.routes, r); return all.map((q) => ({ ...q, on: q.id === c.from ? 'from' : q.id === c.to ? 'to' : '', run: (c.starts.find((o) => o.id === q.id) || c.ends.find((o) => o.id === q.id))?.run || r }));
+  const c = choices(t.routes, r); return all.map((q) => ({ ...q, name: placeName(q.name), on: q.id === c.from ? 'from' : q.id === c.to ? 'to' : '', run: (c.starts.find((o) => o.id === q.id) || c.ends.find((o) => o.id === q.id))?.run || r }));
 }
 /** The checkpoint under the pointer. Tapping one is dropping in there; the bottom is where the ride goes to. */
 function hitStop(sx, sy, w, h) {
@@ -1062,7 +1064,7 @@ const intoCity = (px, py) => {
 let leaving = false;
 /* Skate goes down into the street without a new page: overworld_drop.js */
 let drop = null, going = null, heading = false; // heading: this page itself goes to the place first
-/* One trip: every place opens on its own map first (Explore, or zooming in), and the way back up is flown too. On beta, off with ?feat=-onetrip */
+/* One trip: every place opens on its own map first (Explore, or zooming in), and the way back up is flown too. Off with ?feat=-onetrip */
 const DROPPING = 'Dropping in…', stayUp = () => { if (heading || !going || drop?.state?.in) return; going = null; drop?.cancel(); leaving = false; if ($('ow-coords').textContent === DROPPING) $('ow-coords').textContent = 'Pick a road'; }; // another place was chosen meanwhile, or none
 /** The light of the hour one drops into, for the ground on the way there: that of the sky above it (game/render/sky.js). San Francisco keeps its own. */
 const hourAt = (t) => (!t || (t.id === 'sf' && !ONE) || !Number.isFinite(t.lat) ? null : Promise.all([import('./sky.js'), import('./game/render/light.js')]).then(([{ ephemeris }, { lightFor }]) => {

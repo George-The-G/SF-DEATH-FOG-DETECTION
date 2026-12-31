@@ -68,7 +68,7 @@ export function sightKm(rh, rain = 0, seen = NaN) {
 /// The same as a multiple of the haze of the clearest day (203 km, the air of skydeck.js). night 0..1: past the street lamps walls sink into the dark sooner than daylight haze would take them (how much is a matter of looks).
 export const airHaze = (km, night = 0) => 203 / km * (1 + 1.5 * night) + 9 * night;
 
-/** A winter storm from the southwest, to look at one on a dry day (storm=1 in beta's address): 33 mph and heavy rain. */
+/** A winter storm from the southwest, to look at one on a dry day (storm=1 in the address): 33 mph and heavy rain. */
 export const STORM = Object.freeze({ wx: 11, wz: -10, rain: 7, cloud: 1, sight: 4 });
 const AROUND = [0, 900, 2500, 5000]; // m: how far off a fog bank is still worth drawing from the street
 /** The weather at the street, from what the map shows at this moment. state: wx, wz, cloud, rain (airAt), real = the map's fog here,

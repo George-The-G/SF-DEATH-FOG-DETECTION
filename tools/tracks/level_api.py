@@ -150,7 +150,8 @@ def _taken(spec: dict, body: dict) -> dict:
                 del r[k]
     for k, keys in ((k, KEYS[k]) for k in ("checkpoint", "run")):
         if k in body:
-            spec[k] = [{q: str(r[q])[:80] for q in keys if r.get(q)} for r in body[k]]
+            had = {(r["id"], r.get("name"), r.get("at")) for r in spec.get(k) or [] if r.get("found") is True}  # still found by itself: neither renamed nor moved
+            spec[k] = [{**{q: str(r[q])[:80] for q in keys if r.get(q) and q != "found"}, **({"found": True} if (r.get("id"), r.get("name"), r.get("at")) in had else {})} for r in body[k]]
     return spec
 
 

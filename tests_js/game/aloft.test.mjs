@@ -2,8 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { onOutward } from '../../site/v3/city/outward.js';
+import { onOutward, reachOf } from '../../site/v3/city/outward.js';
 import { onTap } from '../../site/v3/city/above.js';
+import { setUnits } from '../../site/v3/game/core/units.js';
+setUnits('metric'); // the words expected here are in metres
 
 const three = process.env.THREE_PATH, skip = three && registerHooks ? false : 'needs THREE_PATH';
 if (!skip) registerHooks({ resolve: (s, c, next) => (s === 'three' ? { url: `file://${three}`, shortCircuit: true } : s.startsWith('three/addons/') ? { url: `file://${three.replace(/build\/[^/]+$/, 'examples/jsm/')}${s.slice(13)}`, shortCircuit: true } : next(s, c)) });
@@ -28,6 +30,17 @@ test('only pulling further out at the limit leads to the Overworld', () => {
   const c = new EventTarget(); let far = false, n = 0; const undo = onOutward(c, () => far, () => n++), wheel = (d) => c.dispatchEvent(Object.assign(new Event('wheel'), { deltaY: d }));
   for (let i = 0; i < 20; i++) wheel(120); assert.equal(n, 0); far = true; for (let i = 0; i < 20; i++) wheel(-120); assert.equal(n, 0); for (let i = 0; i < 20; i++) wheel(120); assert.ok(n > 0);
   undo?.(); n = 0; for (let i = 0; i < 20; i++) wheel(120); assert.equal(n, 0);
+});
+test('where no page is left two notches or a small pinch lead out, with the fingers still down, and sliding does not', () => {
+  const c = new EventTarget(); let far = false, n = 0; const undo = onOutward(c, () => far, () => n++, () => true), ev = (type, o) => c.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), o)), two = (gap) => { for (const pointerId of [1, 2]) ev('pointermove', { pointerId, clientX: 0, clientY: pointerId === 1 ? 0 : gap }); };
+  ev('wheel', { deltaY: 100 }); far = true; ev('wheel', { deltaY: 99.99999 }); assert.equal(n, 0); ev('wheel', { deltaY: 99.99999 }); assert.equal(n, 1); ev('wheel', { deltaY: 100 }); ev('wheel', { deltaY: -100 }); ev('wheel', { deltaY: 100 }); assert.equal(n, 1); // back in between begins anew
+  n = 0; far = false; for (const pointerId of [1, 2]) ev('pointerdown', { pointerId, pointerType: 'touch', clientX: 0, clientY: pointerId === 1 ? 0 : 300 });
+  two(200); assert.equal(n, 0); far = true; two(200); two(185); assert.equal(n, 0); two(170); assert.equal(n, 1); two(100); assert.equal(n, 1); undo();
+  n = 0; const stop = onOutward(c, () => true, () => n++, () => true), put = (type, a, b) => { for (const [pointerId, clientY] of [[1, a], [2, b]]) ev(type, { pointerId, pointerType: 'touch', clientX: 0, clientY }); };
+  put('pointerdown', 0, 200); for (let i = 1; i <= 23; i++) put('pointermove', i * 10, 200 + i * 8.7); assert.equal(n, 0, 'a slide that ends 15 % closer'); stop();
+});
+test('San Francisco is left once all of it is in the picture, on a phone a little further out, and never before the view it opens with', () => {
+  const opens = Math.hypot(8300 - 3900, 8800, 8000 + 7600); assert.ok(reachOf(2) * .985 > opens * 1.15 && reachOf(2) < 32000); assert.ok(reachOf(.5) > reachOf(2) && reachOf(.5) <= 32000);
 });
 test('a tap is a tap, a drag is not', () => {
   const c = new EventTarget(); let n = 0; const undo = onTap(c, () => true, () => n++), ev = (t, x) => c.dispatchEvent(Object.assign(new Event(t), { clientX: x, clientY: 9, pointerId: 1, isPrimary: true, button: 0 }));

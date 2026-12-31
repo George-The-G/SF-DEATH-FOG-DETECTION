@@ -18,3 +18,4 @@ waypoints = [
 id = "pull-off-at-0-5-km"
 name = "Pull off at 0.5 km"
 at = "37.233939,-121.741231"
+found = true
