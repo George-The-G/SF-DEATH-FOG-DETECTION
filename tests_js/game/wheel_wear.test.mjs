@@ -114,3 +114,12 @@ test('urethane is counted once: nothing is left on the road while the board is i
   let last = sum(), up = 0; const j = at(made()); slide(j, { v: 14 }); last = j.s.rolls.shed[0];
   for (let k = 0; k < 90; k++) { const before = [...j.sim.board.used], s0 = j.s.rolls.shed.reduce((n, v) => n + v, 0); j.step({ steer: 0, thr: 0, btn: k === 5 ? BTN.JUMP : 0 }, {}, () => {}); const wore = j.sim.board.used.some((v, i) => i >= WORN_AT && (i - WORN_AT) % EACH < 3 && v !== before[i]); if (!wore) { up++; assert.equal(j.s.rolls.shed.reduce((n, v) => n + v, 0), s0, `tick ${k}`); } } assert.ok(up > 0 && last > 0);
 });
+
+const T = await import(process.env.THREE_PATH || 'three').catch(() => null);
+test('the sanded surface covers the whole running surface, also when one edge is worn past its lip and the other is not', { skip: T ? false : 'three is not installed (set THREE_PATH to three.module.js)' }, async () => {
+  const { createBoard } = await import('../../site/v3/game/render/board.js'), board = createBoard(T);
+  for (const [a, b] of [[9, 7], [9, 8], [7, 9], [2, 2], [12, 3], [32, 9]]) {
+    const wide = []; board.set(made({ lip: 'round', ...W.lipped({ patch: 44, lip: 'round' }) }, { in: a, out: b, grit: 0.9 }), { deck: 0xc98d4f, wheels: 0xffffff, trucks: 0x9aa0a8 }); board.group.updateMatrixWorld(true);
+    board.group.traverse((o) => { if (o.isMesh && o.material.bumpMap) { const s = new T.Box3().setFromObject(o).getSize(new T.Vector3()); wide.push(s.z * 1000); } }); assert.equal(wide.length, 4); for (const w of wide) assert.ok(w > 40, `${a}/${b}: ${w} mm`);
+  }
+});
