@@ -1,0 +1,25 @@
+/** Pumping: quick weaves keep him rolling on a flat road, by where his weight goes and nothing else (PUMP in skater/biomech.js). */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const { createCompare } = await import('../../site/v3/animations/compare.js');
+
+// Good pavement goes down by 2 %, so -0.02 is flat
+const speeds = ({ every, wide = 80, mph = 12, steep = -0.02, secs = 20, set = { 'deck.flex': 35 } }) => {
+  const C = createCompare({ alone: true }); C.load({ id: 'x', ride: 'carves', wide, every, mph, steep, sides: [{ name: 'before', set, tune: { 'biomech.PUMP.on': 0 } }, { name: 'now', set }] });
+  for (let i = 0; i < secs * 60; i++) C.step(1 / 60); return C.riders.map((q) => q.body.s.speed);
+};
+
+test('quick, hard weaves keep him rolling where they used to stop him', () => {
+  const [before, now] = speeds({ every: 1.1 }); assert.ok(before < 2.5, `before ${before}`); assert.ok(now > 4.3 && now < 7, `now ${now} m/s, people pump at 4 to 7`);
+});
+
+test('slow, wide turns give next to nothing, and still slow him on a hill', () => {
+  const [before, now] = speeds({ every: 5, wide: 60 }); assert.ok(Math.abs(now - before) < 0.6, `${before} to ${now}`);
+  const straight = speeds({ every: 5, wide: 0, mph: 18, steep: 0.04 })[1], turning = speeds({ every: 3.5, mph: 18, steep: 0.04 })[1]; assert.ok(turning < straight - 1, `${turning} in turns, ${straight} straight on`);
+});
+
+test('rolling straight on it does nothing, and it never makes him faster and faster', () => {
+  const [a, b] = speeds({ every: 2, wide: 0 }); assert.ok(Math.abs(a - b) < 1e-6);
+  for (const every of [0.8, 1.2, 1.6]) { const v = speeds({ every, mph: 25, secs: 30 })[1]; assert.ok(v < 8, `${v} m/s after 30 s at ${every}`); }
+});
+

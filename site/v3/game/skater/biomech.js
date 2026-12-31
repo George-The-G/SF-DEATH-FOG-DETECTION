@@ -94,6 +94,13 @@ const ARC = 0.5;         // share of the way his legs take up the push of that a
 export const KICK = { turn: 110, out: 0.14, soft: 0.15, deep: 0.1 };
 const FOOT_GRIP = 0.20;  // m, half his stance times the griptape's friction: yaw couple his feet can pass on per newton of weight
 
+/** Pumping: how weaving from side to side gains speed. His middle is not over the board in a turn but inside it. On a way that turns by w rad/s, a weight that moves toward the inside at u m/s is
+    carried along faster by w * u m/s2 (the same as a skater who pulls her arms in), and slower when it moves out. Leaning in while the board already turns and coming up when it has nearly stopped turning
+    gains; his feet, hips and legs do that work against the push of the turn. Nothing here is tuned: how much it gives comes out of how he moves. In a slow, wide turn he is in balance all the way and it adds up
+    to nothing; quick, hard weaves of 1 to 1.6 s make up for what the wheels lose. Own boards only, ready-made ones ride as they were trained. grips: rad of slide where it begins to fade, and over how much more:
+    wheels that slide have nothing to push against [ASSUMED]. */
+export const PUMP = { on: 1, grips: [0.12, 0.13] };
+
 /** His trunk, head and arms as a weight on his hips: kg*m^2 about them; how fast he brings it back to the pose he holds, rad/s; how far it can swing, rad [ASSUMED]. */
 const TRUNK = { inertia: 6, back: 5, room: 0.6 };
 
@@ -842,6 +849,8 @@ export function createBiomech(opts = {}) {
       ? pushIn * (3.6 * str) * clamp(1 - sp / 8.5, 0, 1)
       : 0;
     const canBrake = footBrakeIn > 0.05 && sp > 0.15 && absSlide < 0.25 && s.hCom > 0.62;
+    // Pumping (PUMP): his middle moves toward the inside of the turn at this many m/s, times how fast the way he goes turns
+    const pumpAx = hw.ride && PUMP.on ? m / (m + hw.mass) * (1 - kickIn) * (1 - clamp((absSlide - PUMP.grips[0]) / PUMP.grips[1], 0, 1)) * (bs.latA || 0) / Math.max(1, sp) * (s.hComV * sin(s.thetaLat) + hEff * cos(s.thetaLat) * s.thetaLatV) : 0;
     const brakeAx = canBrake ? -footBrakeIn * 0.38 * 0.78 * gEff * clamp(sp / 0.8, 0, 1) : 0;
 
     // Populate wrench for board_sim.step() (convert travel-frame roll/COP/push-out/glove to board-nose frame via fSign!)
@@ -874,7 +883,7 @@ export function createBiomech(opts = {}) {
     wrenchOut.uneven = !!env.uneven;
     wrenchOut.fine = env.fine ?? 0;
     wrenchOut.offRoad = !!env.offRoad;
-    wrenchOut.pushAx = pushAx + brakeAx - (road > 0 ? FLEX.scrape * road / (m + hw.mass) * clamp(sp / 0.8, 0, 1) : 0);
+    wrenchOut.pushAx = pushAx + pumpAx + brakeAx - (road > 0 ? FLEX.scrape * road / (m + hw.mass) * clamp(sp / 0.8, 0, 1) : 0);
     wrenchOut.grooves = env.grooves || null;
     return wrenchOut;
   }
