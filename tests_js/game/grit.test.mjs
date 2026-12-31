@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { gritUnder, costOf, sinks, young, lumpAt, GRIT } from '../../site/v3/game/skater/grit.js';
 import { mountBoard, PRESETS } from '../../site/v3/game/skater/hardware.js';
 import * as W0 from '../../site/v3/game/skater/workshop.js';
-import { baseOf } from '../../tools/gear-test/settings.mjs';
+import { baseOf } from '../../site/v3/game/open/settings.js';
 import { measure } from '../../tools/gear-test/moving.mjs';
 import { partsOf } from '../../tools/gear-lab/mass.mjs';
 

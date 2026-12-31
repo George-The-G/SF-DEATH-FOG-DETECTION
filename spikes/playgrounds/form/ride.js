@@ -9,7 +9,7 @@ import { poseName } from '../../../site/v3/game/render/entities.js';
 import { SKATER_SCALE } from '../../../site/v3/game/render/scale.js';
 import { newThumb } from '../../../site/v3/game/ui/hand.js';
 import { FRESH, rideOf as gearOf, styleOf } from '../../../site/v3/game/open/gear.js';
-import { street } from '../../../site/v3/animations/rough.js';
+import { street } from '../../../site/v3/animations/street.js';
 
 export const TICK = 1 / 60, HZ = 60, KEPT = 30; // KEPT: pictures a second in a note
 const SIZE = [390, 844, 590], MID = [195, 700];
