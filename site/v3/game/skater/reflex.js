@@ -131,5 +131,5 @@ export function createReflex(body) {
     if (hit[TOES + st] + hit[HEELS + st] > 60) { quat.from(q1, 0, Q, 0, pel, 0); quat.log(q1, 4, q1, 0); quat.turn(q1, 0, Q, 0, q1[4], q1[5], q1[6]); let l = 0; for (let i = 0; i < 3; i++) { q1[i] = q1[i] * R.aid[0] - W[i] * R.aid[1]; l += q1[i] * q1[i]; } l = k * Math.min(1, R.aid[2] / (Math.sqrt(l) || 1)) * dt; body.twist(PELVIS, q1[0] * l, q1[1] * l, q1[2] * l); }
   }
 
-  return { sense, act, see, m, start(foot = 0) { m.t = m.stun = m.phase = m.stepping = m.out = m.down = m.sat = 0; m.foot = foot; see.tuck = see.catch = see.step = see.soon = 0; }, save: () => [m.t, m.stun, m.phase, m.foot, m.stepping, m.out, m.down, m.sat], load: (a) => { [m.t, m.stun, m.phase, m.foot, m.stepping, m.out, m.down, m.sat] = a; } };
+  return { sense, act, see, m, start(foot = 0) { m.t = m.stun = m.phase = m.stepping = m.out = m.down = m.sat = 0; m.foot = foot; see.tuck = see.catch = see.step = see.soon = 0; }, save: () => [m.t, m.stun, m.phase, m.foot, m.stepping, m.out, m.down, m.sat, see.tuck, see.catch, see.step, see.soon], load: (a) => { [m.t, m.stun, m.phase, m.foot, m.stepping, m.out, m.down, m.sat, see.tuck, see.catch, see.step, see.soon] = a; } };
 }
