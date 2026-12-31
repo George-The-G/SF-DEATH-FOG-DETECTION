@@ -29,7 +29,7 @@ test('round lips wear into a wider contact, then a sharp, undercut edge on an ev
   for (let i = 1; i < 4; i++) assert.ok(wide[i] > wide[i - 1], `wider at step ${i}`); assert.ok(P(0).wide / MM > 43 && P(0).thin === 0);
   const late = P(most - 6); assert.ok(late.wide < P(9).wide && late.radius < P(9).radius, 'narrower again past the lips'); assert.equal(P(12).lipR, 0); assert.ok(P(12).thin > 0.1); assert.equal(P(most).core, 1);
   const kinds = [0, 3, 11, S.R / MM - S.rc / MM - 3, S.R / MM - S.rc / MM - 0.8, most].map((d) => kindOf(S, P(d))); assert.deepEqual(kinds, ['new', 'lips', 'sharp', 'thin', 'core', 'cored']);
-  const spec = W.specOf(b), grip = (mm) => wornWheel(mountBoard(spec).spec, mm * MM, mm * MM); assert.ok(grip(11).muPeak > 1.1 * grip(0).muPeak, 'lippy: more bite'); assert.ok(grip(most).muPeak < 0.5 * grip(0).muPeak && grip(most).muSlideBase < 0.6 * grip(0).muSlideBase, 'cored: hardly any');
+  const spec = W.specOf(b), grip = (mm) => wornWheel(mountBoard(spec).spec, mm * MM, mm * MM); const lippy = grip(11), fresh = grip(0); assert.ok(Math.abs(lippy.muPeak / fresh.muPeak - 1) < 0.08 && lippy.muSlideBase > fresh.muSlideBase && lippy.muSlideBase < 1.15 * fresh.muSlideBase, 'lippy: holds a little more in a slide, as solved (tools/gear-lab/lips_lab.mjs worn)'); assert.ok(grip(most).muPeak < 0.5 * grip(0).muPeak && grip(most).muSlideBase < 0.6 * grip(0).muSlideBase, 'cored: hardly any');
   for (const mm of [0, 5, 12, most]) for (const [r, x] of outline(S, mm * MM, mm * MM)) assert.ok(r <= S.R / MM - Math.min(mm, most) + 1e-6 && Math.abs(x) <= S.half / MM + 1e-9 && r > 0);
 });
 
@@ -104,10 +104,10 @@ test('Reset keeps the wear and the flats; so does another deck or truck; other w
   next((q) => { q.wheels.duro += 3; }); assert.ok(mm().flat().every((v) => v === 0), 'other wheels: new'); assert.ok(heat().every((v) => v === 0), 'and cold');
 });
 
-test('close to the core every mm less holds less and lets go sooner, until it is worse than a new wheel; ready to bite before that', () => {
+test('close to the core every mm less holds less and lets go sooner, until it is worse than a new wheel; as good as new before that', () => {
   const b = made({ lip: 'round', ...W.lipped({ patch: 44, lip: 'round' }) }), S = sectionOf(b.wheels), ring = (S.R - S.rc) / MM, spec = mountBoard(W.specOf(b)).spec, left = (mm) => wornWheel(spec, (ring - mm) * MM, (ring - mm) * MM), fresh = left(ring);
   const row = [6, 5, 4, 3, 2, 1, 0].map(left); for (let i = 1; i < row.length; i++) for (const k of ['muPeak', 'muSlideBase', 'alphaPeakRad']) assert.ok(row[i][k] < row[i - 1][k], `${k} at step ${i}`);
-  assert.ok(left(8).muSlideBase > 1.2 * fresh.muSlideBase, 'lippy still grabs'); assert.ok(left(2).muSlideBase < fresh.muSlideBase && left(2).muPeak < 0.85 * fresh.muPeak, '2 mm: icier than new');
+  assert.ok(left(8).muSlideBase > fresh.muSlideBase, 'lippy still holds'); assert.ok(left(2).muSlideBase < fresh.muSlideBase && left(2).muPeak < 0.85 * fresh.muPeak, '2 mm: icier than new');
   const ride = (mm) => { const c = made({ lip: 'round', ...W.lipped({ patch: 44, lip: 'round' }) }, { in: ring - mm, out: ring - mm }), r = at(c); slide(r); return r.sim.s.speed; }; assert.ok(ride(1.5) > ride(8) + 2, 'a slide slows him less');
 });
 
