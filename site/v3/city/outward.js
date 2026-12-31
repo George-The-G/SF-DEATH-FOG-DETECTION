@@ -1,6 +1,6 @@
 /* Zooming on outward where the camera already stands at its limit leads out of a map: from San Francisco (../app.js) and from a level (../game/open/aloft.js) up to the Overworld. */
 /* How much further once the camera stands at its limit, on a wheel and between two fingers: a little where one can fly out and back, more than sliding with two fingers does by accident; a lot where it opens another page. */
-const EASY = { wheel: 200, pinch: .88, pause: 1500 }, FIRM = { wheel: 600, pinch: .55, pause: 700 }; // pause: a wheel that rests longer begins anew (ms)
+const EASY = { wheel: 180 /* two notches; Windows sends 99.99999 for one */, pinch: .88, pause: 4000 }, FIRM = { wheel: 600, pinch: .55, pause: 700 }; // pause: a wheel that rests longer begins anew (ms)
 
 /** How far out San Francisco's map goes with the one trip (m): all of the city in the picture, which takes more on an upright phone. wide: width of the picture by its height. */
 export const reachOf = (wide) => (wide < 1 ? 30000 : 23000);
