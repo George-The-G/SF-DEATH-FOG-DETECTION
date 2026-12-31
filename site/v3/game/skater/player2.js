@@ -104,6 +104,7 @@ export function createBody(world, kind = 'skater') {
   const trick = (id, pts) => { if (pts > 0) emit(EV.TRICK, id, pts); };
 
   /** Sync wardrobe sliders, rider clothing aerodynamics, optional named real-gear preset, & traits into sim2. */
+  let shod = true; // are other wheels to be put on with the next hardware?
   function tune() {
     sim.bio.cfg.stance = r.opt.stance = s.stance === -1 ? -1 : 1;
     sim.bio.cfg.strength = clamp(s.strength || 1, 0.4, 2.2); sim.bio.cfg.damp = clamp(s.damp || 1, 0.4, 2.6);
@@ -131,16 +132,19 @@ export function createBody(world, kind = 'skater') {
           ? base
           : applySliders(base, { trucks: s.trucks, rebound: s.rebound, slick: s.slick });
       }
-      const hw = sim.setHardware(spec);
+      const on = shod ? null : sim.board.used.slice(), hw = sim.setHardware(spec); if (on) sim.board.used.set(on); shod = false; // setHardware puts on the wheels as the board's numbers have them
       sim.bio.cfg.mass = (own && !own[1] && own[0] * 0.45359237) || hw.riderMassRef || 75;
     }
   }
+
+  /* Wherever he is set down, after a fall or by a Reset, he stands on the wheels he rode there: their wear and their inner warmth stay. A run starts with a body of its own, so with fresh ones. */
+  function putDown(x, z, h, speed) { const used = sim.board.used.slice(); for (let i = 0; i < 4; i++) used[WORN_AT + i * EACH + STOPPED] = 0; r.place(x, z, h, speed); sim.board.used.set(used); }
 
   /** Back on the street, facing downhill. */
   function respawn() {
     const nr = course.nearest(ride.s.x, ride.s.z); if (!nr) return;
     course.tell(undefined, 0); const tx = nr.tx ?? 1, tz = nr.tz || 0, way = course.y(nr.x + tx * 6, nr.z + tz * 6) <= course.y(nr.x - tx * 6, nr.z - tz * 6) ? 1 : -1;
-    const used = sim.board.used.slice(); r.place(nr.x, nr.z, atan2(tz * way, tx * way), 0); sim.board.used.set(used); stand(); hear('back', 0, 0); // the same wheels as before the fall, and as warm
+    putDown(nr.x, nr.z, atan2(tz * way, tx * way), 0); stand(); hear('back', 0, 0);
   }
   /** One foot on the road, waiting for a push. */
   function stand() { const m = r.m; m.foot = FOOT.REST; m.ft = 1; m.off = 1; m.safe = RIDER.safe; }
@@ -264,7 +268,7 @@ export function createBody(world, kind = 'skater') {
   }
 
   function place(x, z, h, speed = 0) {
-    tune(); r.place(x, z, wrap(h), speed); if (speed <= 0.3) stand();
+    tune(); putDown(x, z, wrap(h), speed); if (speed <= 0.3) stand();
     r.m.safe = 0; d.on = false; d.holdT = d.driftPts = d.linkT = d.manT = d.gesture = d.foot = 0; s.burst = 0; graze.clear(); show(true); packGraze(graze.out, s.figure);
   }
 
@@ -327,7 +331,7 @@ export function createBody(world, kind = 'skater') {
     D_KEYS.forEach((f, i) => { d[f] = bools[i] ? a[k++] !== 0 : a[k++]; });
     const put = () => OWN.forEach((f, i) => { s[f] = a[k + i]; });
     const at = a.length - (end || 0); own = a.length > LEN ? Array.from(a.subarray(LEN, at)) : null; s.preset = PRESET_LIST[d.hwPreset] || null;
-    put(); d.hwRide = -1; tune(); // force hardware re-sync on load
+    put(); d.hwRide = -1; shod = true; tune(); // force hardware re-sync on load
     course.tell(ride.s.y, r.m.lift); show(true); put(); sim.bio.flex.z = end ? a[at] : 0; sim.bio.flex.v = end ? a[at + 1] : 0; if (end >= WARM) sim.board.used.set(a.subarray(at + DOWN, at + Math.min(end, DOWN + USED))); // one kept before wheels wore keeps those of its board
   }
 
@@ -337,14 +341,17 @@ export function createBody(world, kind = 'skater') {
     return h;
   }
 
+  const wheelsOf = (o) => (o && o[1] ? JSON.stringify(unpack(o.slice(2)).wheels) : '');
   /** name: a ready-made board, null for the sliders. mine: { build, lb }, a board of his own and his weight; either may be missing. */
   function setPreset(name, mine = null) {
-    const next = packOwn(mine), plain = (name && PRESETS[name]) ? name : null;
-    if (next && own && next[1] && plain === s.preset && sameBut(next, own) && alike(mine.build.worn)) return; // what he rides already, worn as far as he has worn it: nothing is mounted anew, so the wheels stay warm and a run on them stays whole
-    own = next;
-    s.preset = plain;
+    const next = packOwn(mine), plain = (name && PRESETS[name]) ? name : null, ownBoth = !!(next && own && next[1] && own[1]), worn = ownBoth && alike(mine.build.worn);
+    if (worn && plain === s.preset && sameBut(next, own)) return; // what he rides already, worn as far as he has worn it: nothing is mounted anew, so a run on it stays whole
+    const kept = ownBoth && setIn(next) === setIn(own) && wheelsOf(next) === wheelsOf(own) ? sim.board.used.slice() : null; // another deck or other trucks keep the wheels, warm as they are
+    own = next; s.preset = plain; shod = true;
     d.hwPreset = -1;
     tune();
+    if (kept) sim.board.used.set(worn ? kept : kept.subarray(0, 4)); // told that they are worn otherwise, that counts, and only the warmth stays
+    else { const b = sim.board.s; b.tFL = b.tFR = b.tRL = b.tRR = b.cFL = b.cFR = b.cRL = b.cRR = 0; } // other wheels, or a new set of the same, are cold
     show();
   }
 

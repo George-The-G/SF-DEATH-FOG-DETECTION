@@ -10,11 +10,12 @@ import { J, BONE } from '../../site/v3/game/render/rig.js';
 import { strain } from '../../site/v3/game/render/human.js';
 import { SKATER_SCALE, ENTITY_SCALE } from '../../site/v3/game/render/scale.js';
 
+GRAZE.on = true; // these tests keep it whole while it is off in the game; the last one asks whether it is off
 const flat = (solids = null) => ({ minute: 0, solids, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, onRoad: true, edge: 0, s: x, lat: 0, halfW: 500, tx: hx < 0 ? -1 : 1, tz: 0, grade: 0, node: -1, wet: 0 }), collide: (x, z, r, o = {}) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x, z) => ({ x, z, tx: 1, tz: 0, edge: 0, s: x }) });
 const TIP = 0.12; // from the wrist to the fingertips, as the hand is drawn (render/entities.js)
 /** He rolls along x past a thing whose face runs along x at z = side * away (m, drawn). Every tick: how far wrist, fingertips and elbow of both arms are from it, m. */
 function pass({ kind = 'bus', side = 1, away = 0.95, thr = 0, stance = 1, graze = 1, v = 12, ticks = 240, high = 0.5, keep = 0, speed = 0, steer = 0, jump = 0, flip = 0, weave = 0, rough = 0 }) {
-  const solids = createSolids(); if (kind === 'wall') solids.add('w', rough ? Array.from({ length: 300 }, (_, i) => [i * 1.45 - 50, side * (away + (i % 3 - 1) * rough), 0]) : [[-50, side * away, 0], [500, side * away, 0]], high); const world = flat(solids), b = createBody(world), st = styleOf({ ...gearOf(null), graze }), p = {}, m = { j: new Float32Array(51) }, rows = [];
+  const solids = createSolids(); if (kind === 'wall') solids.add('w', rough ? Array.from({ length: 300 }, (_, i) => [i * 1.45 - 50, side * (away + (i % 3 - 1) * rough), 0]) : [[-50, side * away, 0], [500, side * away, 0]], high); const world = flat(solids), b = createBody(world), st = { ...styleOf(gearOf(null)), graze }, p = {}, m = { j: new Float32Array(51) }, rows = [];
   b.setPreset('ryan_zm1', null); b.s.stance = stance; b.place(0, 0, 0, v); const [hl, hw, HL, HW] = kind === 'bus' ? [6, 1.3, 6.1, 1.31] : [2.3, 0.95, 2.25, 0.93], cars = { n: kind === 'wall' ? 0 : 1, id: [7], x: [25], z: [side * (away + HW * ENTITY_SCALE)], h: [0], speed: [speed], halfL: [hl], halfW: [hw] };
   for (let t = 0; t < ticks; t++) {
     cars.x[0] += speed / 60; b.s.stance = stance; const s = b.s; if (s.speed > 0.3) { const k = 1 + Math.max(-0.02, Math.min(0.03, (v - s.speed) * 0.02)); s.vx *= k; s.vz *= k; }
@@ -92,3 +93,12 @@ test('a clip or a friend sees the same, and halfway between two rows it is one o
   const b = createBody(flat()); b.place(0, 0, 0, 9); assert.equal(b.s.figure.length, MORE); const a = Array.from(b.s.figure), c = [...a]; for (let i = 0; i < 5; i++) { a[MORE - 5 + i] = 0; c[MORE - 5 + i] = [1, 0.4, -0.9, 1.2, 0.3][i]; }
   const row = (figure) => ({ ...b.s, figure }), got = Array.from(blend(row(a), row(c), 0.5, { ...b.s })).slice(MORE - 5).map((v) => +v.toFixed(3)); assert.ok([[0, 0, 0, 0, 0], [1, 0.4, -0.9, 1.2, 0.3]].some((w) => w.every((v, i) => Math.abs(v - got[i]) < 1e-3)), `${got}`); const p = {}; dress(Object.assign(p, b.s, { figure: c }), {}); assert.ok(Math.abs(p.graze[2] + 0.9) < 1e-3);
 });
+
+test('it is off in the game: nobody reaches, whatever was saved, also in clips from the day it was on', () => {
+  GRAZE.on = false; try {
+    for (const kind of ['bus', 'wall']) assert.ok(pass({ kind, graze: 1 }).every((r) => !r.on && r.w === 0 && r.reach.every((v) => v === 0)));
+    assert.equal(styleOf({ ...gearOf(null), graze: 1 }).graze, undefined); assert.ok(!('graze' in gearOf({ graze: 1 })));
+    const b = createBody(flat()), p = {}; b.place(0, 0, 0, 9); const c = Array.from(b.s.figure); c[MORE - 5] = 1; c[MORE - 3] = -0.9; dress(Object.assign(p, b.s, { figure: c }), {}); assert.equal(p.graze[0], 0);
+  } finally { GRAZE.on = true; }
+});
+test('the switch is off', async () => { const src = await (await import('node:fs/promises')).readFile(new URL('../../site/v3/game/skater/graze.js', import.meta.url), 'utf8'); assert.match(src, /GRAZE = \{ on: false/); });

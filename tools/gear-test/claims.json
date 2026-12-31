@@ -84,7 +84,6 @@
  "gear.front": [{"is": "nothing"}],
  "gear.back": [{"is": "nothing"}],
  "gear.wind": [{"is": "nothing"}],
- "gear.graze": [{"is": "nothing"}],
  "gear.kick": [{"is": "nothing"}],
  "gear.strength": [{"measure": "pushMph", "at": {"0": 16.7, "1": 18.5}}, {"measure": "startMs", "sign": -1}],
  "gear.height": [{"is": "nothing"}],

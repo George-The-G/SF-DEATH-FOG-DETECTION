@@ -34,7 +34,7 @@ test('round lips wear into a wider contact, then a sharp, undercut edge on an ev
 test('slides wear the wheels, carving hardly does, softer urethane goes sooner, and the mm carry over into the next run', () => {
   const b = at(made()), soft = at(made({ duro: 74 })), carve = at(made()); for (let i = 0; i < 2; i++) { slide(b, { side: i ? -1 : 1 }); slide(soft, { side: i ? -1 : 1 }); } for (let k = 0; k < 520; k++) carve.step({ steer: Math.round(50 * Math.sin(k / 40)), thr: 0, btn: 0 }, {}, () => {});
   const all = total(b, 'in') + total(b, 'out'); assert.ok(all / 8 > 0.05 && all / 8 < 1, `${all / 8} mm`); assert.ok(total(soft, 'in') > 1.05 * total(b, 'in')); assert.ok(total(carve, 'in') + total(carve, 'out') < 0.2 * all);
-  const worn = b.sim.board.worn; b.place(0, 0, 0, 10); assert.deepEqual(b.sim.board.worn.map((q) => q.in), worn.map((q) => q.in)); assert.equal(b.sim.board.used[0], 0, 'but cold');
+  const worn = b.sim.board.worn, heat = b.sim.board.used[0]; b.place(0, 0, 0, 10); assert.deepEqual(b.sim.board.worn.map((q) => q.in), worn.map((q) => q.in)); assert.equal(b.sim.board.used[0], heat, 'and as warm');
 });
 
 test('near 90 degrees the wheels stop and get flat spots; with a flat they stop at an angle at which round ones roll', () => {
@@ -76,9 +76,10 @@ test('Reset keeps the wear and the flats; so does another deck or truck; other w
   const b = mount(g.own, 0.07, 14); for (let n = 0; n < 3; n++) { slide(b, { back: true, side: n % 2 ? -1 : 1 }); }
   const mm = () => b.wear.worn.map((q) => [q.in, q.out, q.flat, q.skin]), close = (a, c, why) => a.forEach((q, i) => q.forEach((v, k) => assert.ok(Math.abs(v - c[i][k]) < 1e-3, `${why}: wheel ${i}, ${k}`)));
   const was = mm(); assert.ok(was.some((q) => q[0] > 0) && was.some((q) => q[2] > 0), 'worn, with a flat');
-  b.place(0, 0, 0, 0); close(mm(), was, 'Reset');
+  const heat = () => [...b.sim.board.used.slice(0, 4)], warm = heat(); assert.ok(warm.some((v) => v > 0.1));
+  b.place(0, 0, 0, 0); close(mm(), was, 'Reset'); assert.deepEqual(heat(), warm);
   const next = (change) => { g.wear(b.wear); g.tune(id); const q = JSON.parse(JSON.stringify(g.bench.build)); change(q); g.put(q); g.save(); g.ride(id); b.setPreset(null, g.own); };
   next((q) => { q.width += 0.25; }); close(mm(), was, 'another deck');
-  next((q) => { q.front.angle -= 2; }); close(mm(), was, 'another truck');
-  next((q) => { q.wheels.duro += 3; }); assert.ok(mm().flat().every((v) => v === 0), 'other wheels: new');
+  next((q) => { q.front.angle -= 2; }); close(mm(), was, 'another truck'); assert.deepEqual(heat(), warm, 'as warm on the new board');
+  next((q) => { q.wheels.duro += 3; }); assert.ok(mm().flat().every((v) => v === 0), 'other wheels: new'); assert.ok(heat().every((v) => v === 0), 'and cold');
 });

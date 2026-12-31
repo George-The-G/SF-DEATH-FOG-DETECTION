@@ -27,12 +27,13 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /* Background maps: The National Map of the US Geological Survey, which may be used freely and needs no key. It covers the United States; elsewhere the grid shows. Dark is its relief in the night blue of the city map with its water on top. */
 const USGS = (name) => (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/${name}/MapServer/tile/${z}/${y}/${x}`;
-const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], topo: [USGS('USGSTopo')] }, MAX_TILE_Z = 16;
+const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], topo: [USGS('USGSTopo')], roads: [USGS('USGSTopo')] }, MAX_TILE_Z = 16;
 /* Building roads needs a build server: the one of tools/preview.py on this computer, or a deployed one. Without it "New road" is left out. "Manage" is on this computer only. */
 const BETA = !['0', null].includes(new URLSearchParams(location.search).get('beta')), SIM2 = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-sim2'), SF_PAGE = buildPlayUrl(null, { beta: BETA, sim2: SIM2 }); // the city this page came from
 const OUTLOOK = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-outlook'), store = (() => { try { return localStorage; } catch { return null; } })();
 const phone = () => innerWidth <= 720; // as overworld.css has it
 const HOME = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+const ASK = BETA && (HOME || /^deathfog-beta\./.test(location.hostname)) && new URLSearchParams(location.search).has('ask'); // the map for marking roads one would like to have (request.html, overworld_ask.js): no levels to choose, no game. Not on the live page yet
 
 // @sec: Web Mercator projection & slippy map canvas
 const TILE = 256;
@@ -48,6 +49,8 @@ const y2lat = (py, z) => {
   return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
 };
 
+/* The tabs whose pane draws on the map itself and is told of the pointer: state.level is that pane, whichever of them it is. */
+const PANES = ['level', 'ask', 'inbox'], paned = (tab = state.tab) => PANES.includes(tab);
 const state = {
   lat: 36.2,
   lon: -120.2,
@@ -77,7 +80,7 @@ let drag = null;
 let dragPin = null;
 
 function queueDraw() {
-  if (drawQueued) return;
+  if (drawQueued || LIFT?.waits) return; // unseen under San Francisco's map, nothing is drawn yet
   drawQueued = true;
   requestAnimationFrame(() => {
     drawQueued = false;
@@ -107,6 +110,13 @@ function darkTile([relief, water]) {
   return out;
 }
 
+/** The topographic map with its roads and names, turned light on dark: white paper becomes the night blue. */
+function roadTile([map]) {
+  if (!map) return null; const out = document.createElement('canvas'), g = out.getContext('2d'); out.width = out.height = TILE; g.drawImage(map, 0, 0, TILE, TILE);
+  g.globalCompositeOperation = 'difference'; g.fillStyle = '#fff'; g.fillRect(0, 0, TILE, TILE); g.globalCompositeOperation = 'color'; g.fillStyle = '#8b98b8'; g.fillRect(0, 0, TILE, TILE); /* the colours would be those of a negative */
+  g.globalCompositeOperation = 'screen'; g.fillStyle = '#0c1530'; g.fillRect(0, 0, TILE, TILE); return out;
+}
+
 /** What is already here of a tile that is still on its way: a piece of a coarser one, or the four finer ones. */
 function standIn(layer, z, x, y, sx, sy, size) {
   const n = 1 << z, wx = ((x % n) + n) % n; let any = false;
@@ -126,7 +136,7 @@ function getTile(layer, z, x, y, ask = true) {
   for (const old of tileCache.keys()) { if (tileCache.size <= 640) break; tileCache.delete(old); } // the oldest first
   const entry = { img: null, ok: false };
   entry.coming = Promise.all(LAYERS[layer].map((at) => loadTile(at(z, wx, y)))).then((all) => {
-    entry.img = layer === 'dark' ? darkTile(all) : all[0];
+    entry.img = layer === 'dark' ? darkTile(all) : layer === 'roads' ? roadTile(all) : all[0];
     entry.ok = !!entry.img;
     if (entry.ok) queueDraw(); else setTimeout(() => { if (tileCache.get(key) === entry) { tileCache.delete(key); queueDraw(); } }, 15000); // asked for again, for when the signal was gone
     return entry.img;
@@ -442,7 +452,7 @@ function drawMap() {
     ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = `rgba(0, 0, 0, ${stage.flat})`; ctx.fillRect(0, 0, w, h); ctx.restore(); pins = []; drawPlaces(w, h); stage.draw(); return;
   }
 
-  if (state.tab === 'level') state.level?.draw(ctx, w, h, drawPin);
+  if (paned()) state.level?.draw(ctx, w, h, drawPin);
   title = chosen;
   // Draw active Drop road and draggable Start/End pins
   if (state.tab === 'drop') {
@@ -519,7 +529,7 @@ async function loadCatalog() {
     const r = await fetch('/api/catalog', { cache: 'no-store' });
     if (r.ok) { apiCat = await r.json(); state.localApi = true; }
   } catch { /* ignore */ }
-  $('tab-drop').hidden = !canBuild(); $('ow-tabs').hidden = !canBuild(); // one list alone needs no tabs
+  $('tab-asked').hidden = !state.localApi; $('tab-drop').hidden = !canBuild(); $('ow-tabs').hidden = !canBuild() || ASK; // one list alone needs no tabs
   showGlide(); if (state.localApi) askBatch();
   if (state.cfg.r2CatalogUrl) {
     try {
@@ -667,6 +677,18 @@ async function openLevel(id) {
   const { createLevelTool } = await import('./overworld_level.js');
   state.level?.close(); state.level = createLevelTool({ id, pane: $('pane-level'), post, showBatch, fitPoints, queueDraw, worldToScreen, reload: loadCatalog, leave: () => setTab('tracks'), play: (routeId) => buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2, outlook: OUTLOOK }), look: (routeId) => buildViewUrl(id, routeId) });
   state.selectedId = id; setTab('level'); await state.level.open();
+}
+
+// @sec: roads that others ask for: marking them (anybody), and what George's tool makes of them (this computer only)
+const toolHooks = () => ({ pane: $('pane-level'), post, fitPoints, queueDraw, worldToScreen, showMap, tracks: () => state.tracks, inUS: isRoughlyUS });
+async function askRoads() {
+  document.title = 'Ask for a road to skate'; document.querySelector('.ow-title h1').textContent = 'Ask for a road'; $('ow-coords').textContent = 'Mark it on the map'; $('ow-wrap').classList.add('asking'); $('ow-back').hidden = true;
+  const b = document.querySelector('[data-layer="dark"]'); b.dataset.layer = state.layer = 'roads'; b.textContent = 'Map'; document.querySelector('[data-layer="topo"]').hidden = true;
+  const { createAsk } = await import('./overworld_ask.js'); state.level = createAsk(toolHooks()); setTab('ask');
+  if (!await state.level.open()) { Object.assign(state, viewOf([[42, -124.4], [32.5, -114.2]])); queueDraw(); }
+}
+async function openInbox() {
+  const { createInbox } = await import('./overworld_inbox.js'); state.level?.close(); state.level = createInbox({ ...toolHooks(), showBatch, batchDo, lines: async () => (await (await fetch('/api/level-lines', { cache: 'no-store' })).json()) }); setTab('inbox'); await state.level.open();
 }
 
 // @sec: Smart road naming & Drop Anywhere
@@ -903,19 +925,20 @@ async function addToBatch() {
 function setTab(tab) {
   state.tab = tab;
   $('tab-tracks').classList.toggle('on', tab === 'tracks');
-  $('tab-drop').classList.toggle('on', tab === 'drop');
+  $('tab-drop').classList.toggle('on', tab === 'drop'); $('tab-asked').classList.toggle('on', tab === 'inbox'); $('tab-asked').setAttribute('aria-selected', String(tab === 'inbox'));
   $('tab-tracks').setAttribute('aria-selected', String(tab === 'tracks'));
   $('tab-drop').setAttribute('aria-selected', String(tab === 'drop'));
   $('pane-tracks').hidden = tab !== 'tracks';
-  $('pane-drop').hidden = tab !== 'drop'; $('pane-level').hidden = tab !== 'level'; $('ow-panel').classList.toggle('wide', tab === 'level');
-  if (tab !== 'level' && state.level) { state.level.close(); state.level = null; }
-  canvas.classList.toggle('picking', tab === 'drop');
+  $('pane-drop').hidden = tab !== 'drop'; $('pane-level').hidden = !paned(tab); $('ow-panel').classList.toggle('wide', paned(tab));
+  if (!paned(tab) && state.level) { state.level.close(); state.level = null; }
+  canvas.classList.toggle('picking', tab === 'drop' || tab === 'ask');
   if (tab !== 'tracks') newVisit();
   if (tab === 'tracks') renderTrackList(); else if (stage?.on) { const v = viewUnder(stage.seen()); stage.hide(); Object.assign(state, v); show3d(); }
   queueDraw();
 }
 
 $('tab-tracks').onclick = () => setTab('tracks');
+$('tab-asked').onclick = () => { if (state.tab !== 'inbox') openInbox(); };
 $('tab-drop').onclick = () => { $('btn-batch').hidden = !state.localApi; $('btn-generate').classList.toggle('primary', !state.localApi); setTab('drop'); }; // one solid button
 /** The buttons zoom around the middle of the map one can see. */
 const zoomStep = (d) => { if (stage?.on) { zoom3d(d * 0.7); return; } const f = free(); move3d.id++; zoomBy(d, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, d > 0 ? intoRoad : null); };
@@ -973,7 +996,7 @@ $('ow-search-form').onsubmit = async (e) => {
 };
 
 function hitActivePin(sx, sy, w, h) {
-  if (state.tab === 'level') return state.level?.hit(sx, sy, w, h) || null;
+  if (paned()) return state.level?.hit(sx, sy, w, h) || null;
   if (state.tab !== 'drop') return null;
   let best = null, bestD = 26;
   for (const [key, pt] of [['start', state.start], ['end', state.end]]) {
@@ -1074,7 +1097,8 @@ async function sink() {
 /** Up from there: this page begins where the city's camera is. */
 async function riseHere() {
   const wrap = $('ow-wrap'); wrap.classList.add('dropping'); Object.assign(state, viewOf(SF_ENTRY.areaBounds)); state.selectedId = 'sf'; renderTrackList(); LIFT.home = sink;
-  const [s] = await Promise.all([needStage(), LIFT.out]); if (!s || !await s.load(SF_ENTRY)) { LIFT.failed(); return; } s.choose(null);
+  const ready = async () => { const s = await needStage(); return s && await s.load(SF_ENTRY) ? s : null; }; let s = null; const early = LIFT.waits; if (early) { s = await ready(); if (!s) { LIFT.failed(); return; } LIFT.ready(); s.prime(); } // nobody has asked yet: it gets ready, unseen
+  await LIFT.out; if (early) setTimeout(askRegion, 600); s = await ready(); if (!s) { LIFT.failed(); return; } s.choose(null);
   const there = (ok) => { if (!ok) { LIFT.failed(); return; } wrap.classList.add('rising'); wrap.classList.remove('dropping'); setTimeout(() => wrap.classList.remove('rising'), 700); LIFT.up(); show3d(); queueDraw(); };
   if (!s.rise(LIFT.game.eye, (v) => LIFT.game.fly(v), (ms) => LIFT.show(ms), there, !glides())) LIFT.failed();
 }
@@ -1088,7 +1112,7 @@ function toCity() {
 }
 if (ONE && !LIFT && history.state?.lift) import('./overworld_lift.js').then((m) => m.onward()).catch(() => {}); // reloaded after coming up from San Francisco
 addEventListener('pageshow', (e) => { leaving = false; if (OUTLOOK && e.persisted) renderTrackList(); }); // the weather may have been changed on the road
-onNewer(() => { if (leaving) return; NAV.history.replaceState(NAV.history.state, '', `${location.pathname}${location.search}${stage?.on ? `#${state.selectedId}` : ''}`); NAV.location.reload(); }); // back on a map that was left open: today's roads and names
+onNewer(() => { if (leaving || LIFT?.waits) return; NAV.history.replaceState(NAV.history.state, '', `${location.pathname}${location.search}${stage?.on ? `#${state.selectedId}` : ''}`); NAV.location.reload(); }); // back on a map that was left open: today's roads and names
 $('ow-back').onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); toCity(); };
 
 /* two fingers zoom, about the point between them */
@@ -1129,7 +1153,7 @@ canvas.addEventListener('pointermove', (e) => {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   const [la, lo] = screenToLatLon(e.clientX, e.clientY, w, h);
   if (state.tab === 'drop') $('ow-coords').textContent = `${la.toFixed(4)}, ${lo.toFixed(4)} · z${state.zoom.toFixed(1)}`;
-  if (dragPin && state.tab === 'level') { state.level.move(dragPin, la, lo); return; }
+  if (dragPin && paned()) { state.level.move(dragPin, la, lo); return; }
   if (dragPin) {
     state[dragPin] = [clamp(la, -84, 84), clamp(lo, -179.9, 179.9)];
     $(dragPin === 'start' ? 'pin-start' : 'pin-end').textContent = `${la.toFixed(4)}, ${lo.toFixed(4)}`;
@@ -1158,7 +1182,7 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerup', (e) => {
   if (lift(e)) return;
   canvas.classList.remove('panning');
-  if (dragPin && state.tab === 'level') { const key = dragPin; dragPin = null; state.level.drop(key); return; }
+  if (dragPin && paned()) { const key = dragPin; dragPin = null; state.level.drop(key); return; }
   if (dragPin) {
     dragPin = null;
     previewDrop();
@@ -1180,7 +1204,7 @@ canvas.addEventListener('pointerup', (e) => {
     previewDrop();
     return;
   }
-  if (state.tab === 'level') { state.level.tap(la, lo); return; }
+  if (paned()) { state.level?.tap(la, lo); return; }
   const name = tapped(e.clientX, e.clientY); if (name) { if (!stage?.leaving) name.act(); return; }
   const stop = hitStop(e.clientX, e.clientY, w, h); if (stop) { takeStop(stop); return; }
   if (stage?.on) { if (!stage.leaving) stage.whole(!glides()); return; } // a tap ends the flight and shows all of the road
@@ -1251,7 +1275,7 @@ function arrive() {
 }
 document.getElementById('ow-back').href = SF_PAGE;
 const asked = location.hash.slice(1); // ids are plain letters, digits and dashes
-loadCatalog().then(() => { if (LIFT) riseHere().catch(LIFT.failed); else if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { how: 'cut' }); else arrive(); setTimeout(askRegion, 600); if (BUILDS && !spared()) setTimeout(() => { for (const f of ['flyover', 'build']) import(`./overworld_${f}.js`).catch(() => {}); }, 1200); }); // what every place needs is here before the first one is chosen
+loadCatalog().then(() => { if (ASK) askRoads(); else if (LIFT) riseHere().catch(LIFT.failed); else if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { how: 'cut' }); else arrive(); if (!LIFT?.waits) setTimeout(askRegion, 600); if (BUILDS && !ASK && !spared()) setTimeout(() => { for (const f of ['flyover', 'build']) import(`./overworld_${f}.js`).catch(() => {}); }, 1200); }); // what every place needs is here before the first one is chosen
 new ResizeObserver(() => { const s = document.documentElement.style, p = $('ow-panel'); s.setProperty('--ow-panel', `${p.offsetHeight}px`); s.setProperty('--ow-side', `${p.offsetWidth}px`); follow(); }).observe($('ow-panel')); // what stands on the panel moves with it
 layout();
 window.__overworld = { ahead, get drop() { return drop; }, get stage() { return stage; }, setSplit, state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };
