@@ -118,6 +118,7 @@ One table serves every durometer and rebound of a shape, because the solve is in
     node tools/gear-lab/core3d_lab.mjs spokes               over a spoke against between two, solved all the way round
     node tools/gear-lab/core3d_lab.mjs mesh base            the same wheel on finer blocks
     node tools/gear-lab/core3d_lab.mjs against              the usual wheel beside the 3D slice's table
+    node tools/gear-lab/core3d_lab.mjs strips out.json      load on every point across the width for 14 wheels, as in tables/core_strips.json (a minute)
     node tools/gear-lab/core3d_lab.mjs draw cores.svg       cuts through wheels in a hard corner
 
 **Checks.** On the old rigid 40 x 30 mm block it was compared with the stored table of the usual wheel (the slice at large deformation). Pressed straight down it carries 3, 6 and 10 % less at 0.4, 0.9 and 1.6 mm of sink; side force is mostly within 6 % and up to 12 % off at the hardest pushes; the load's middle is within 1.4 mm. At 233 N the wheel sinks about 0.6 mm. A thick tube on a rigid core comes out as the textbook has it within 1 %. Finer blocks (0.6 against 1.1 mm at the lips, checked on three cores) move the stiffness by up to 4 %, the lip's by up to 6 % and the load's middle by 0.1 mm. So differences of a few percent between two cores mean nothing. Nothing here has been compared with a real wheel.

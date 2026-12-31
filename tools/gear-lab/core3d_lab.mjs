@@ -3,12 +3,13 @@
      node tools/gear-lab/core3d_lab.mjs spokes [name ...]     over a spoke against between two, solved all the way round (a minute)
      node tools/gear-lab/core3d_lab.mjs mesh [name]           the same wheel on finer blocks
      node tools/gear-lab/core3d_lab.mjs against               the usual wheel beside wheel3d.mjs's table (large deformation)
+     node tools/gear-lab/core3d_lab.mjs strips <out.json>     load across the width at side forces from -0.8 to 0.8 of the load, for 14 wheels at two loads (what lip_load.js is fitted to)
      node tools/gear-lab/core3d_lab.mjs draw <out.svg> [name ...]   cut through the wheels in a hard corner, as they bend */
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { writeFileSync } from 'node:fs';
 import { wheelOn, contact, spoked } from './core3d.mjs';
-import { SHAPES, SPOKED, LOAD, DURO, thaneMPa } from './core_shapes.mjs';
+import { SHAPES, SPOKED, drawn, LOAD, DURO, thaneMPa } from './core_shapes.mjs';
 import { wheelOf, strips } from './wheel.mjs';
 import { urethane } from './urethane.mjs';
 import { frictionTable, ROADS } from './friction.mjs';
@@ -45,7 +46,12 @@ export function bent(w, side = 0.85) {
   return { q: q(s), sink: s.sink, shove: s.shove, R: w.R, blocks: m.blocks.map((e, k) => ({ part: e.part, open: e.fill < 1, strain: eff(e, m.pts[k][4]), line: [0, 1, 2, 5, 8, 7, 6, 3].map((i) => { const g = e.nodes[i]; return [m.Y[g] + U[3 * g + 1], m.Q[g] + U[3 * g]]; }), rest: [0, 1, 2, 5, 8, 7, 6, 3].map((i) => [m.Y[e.nodes[i]], m.Q[e.nodes[i]]]) })) };
 }
 /* wheel3d_store.mjs, which summary.mjs reads, listens for solves of its own in every worker: here its listener goes */
-const WORK = { ride: ({ w, fast }) => ride(w, fast), round, bent: ({ w }) => bent(w) };
+/** Load on every point across the running surface (N, y toward the board) at side forces `sides` of the load N; positive: the road pushes toward the board. reached: the side force the solve got to, each way. */
+export function strips3(w, N, sides) {
+  const { m, on } = wheelOn(w, FAST), states = [], F = N / thaneMPa; for (const dir of [-1, 1]) { on.reset(); let s = on.carry(F); if (!s) throw new Error('the wheel would not settle'); for (const v of [0, ...SHOVES, 6, 7.5]) { if (v) s = on.carry(F, dir * v); if (!s) break; if (v || dir < 0) states.push({ Fy: s.Fy, Fz: s.Fz, load: on.across().map((r) => r.load / s.Fz) }); if (abs(q(s)) > 0.85) break; } }
+  states.sort((a, b) => q(a) - q(b)); return { y: m.top.map((t) => +t.y.toFixed(3)), dy: [...m.line].map((v) => +v.toFixed(3)), reached: [q(states[0]), q(states.at(-1))].map((v) => +v.toFixed(3)), at: Object.fromEntries(sides.map((side) => [side, m.top.map((_, j) => +(N * read(states, side, (s) => s.load[j])).toFixed(3))])) };
+}
+const WORK = { strips: ({ w, N, sides }) => strips3(w, N, sides), ride: ({ w, fast }) => ride(w, fast), round, bent: ({ w }) => bent(w) };
 /** jobs: [[key, work, input]] -> { key: result }, on every processor core. */
 export async function many(jobs) { const todo = [...jobs], got = {}; await Promise.all(Array.from({ length: Math.min(availableParallelism(), todo.length) }, () => new Promise((ok, bad) => { const t = new Worker(new URL(import.meta.url)), next = () => { const j = todo.shift(); if (j) t.postMessage(j); else { t.terminate(); ok(); } }; t.on('error', bad); t.on('message', ({ key, out, wrong }) => { if (wrong) bad(new Error(`${key}: ${wrong}`)); got[key] = out; next(); }); next(); }))); return got; }
 if (!isMainThread) parentPort.removeAllListeners('message').on('message', ([key, work, input]) => { try { parentPort.postMessage({ key, out: WORK[work](input) }); } catch (e) { parentPort.postMessage({ key, wrong: e.message }); } });
@@ -57,8 +63,13 @@ async function main([cmd = 'compare', ...names]) {
   else if (cmd === 'spokes') { const list = pick(SPOKED, names), got = await many(list.map(([k, s]) => [k, 'round', s])); console.log(`${''.padEnd(50)}sink, mm: smeared   spoke     gap   side force: smeared   spoke     gap`); for (const [k, s] of list) { const g = got[k]; console.log(`${k.padEnd(12)}${s.says.padEnd(44)}${f(g.even.sink, 3)}${f(g.spoke.sink, 3)}${f(g.gap.sink, 3)}${f(g.even.q, 3, 20)}${f(g.spoke.q, 3)}${f(g.gap.q, 3)}`); } }
   else if (cmd === 'mesh') { const [[k, s]] = pick(SHAPES, names.length ? names : ['valley3']), sets = { usual: FAST, finer: { step: 0.8, reach: 9, tol: 1e-4, mesh: { lip: 0.8, most: 2.4, deep: 7 } }, finest: { step: 0.6, reach: 9, tol: 1e-4, mesh: { lip: 0.6, most: 1.8, deep: 8, rim: 3, web: 4 } } }, got = await many(Object.entries(sets).map(([n, fast]) => [n, 'ride', { w: s.w, fast }])); console.log(`${k}: ${s.says}\n${''.padEnd(12)}${HEAD}`); for (const n of Object.keys(sets)) console.log(n.padEnd(12) + row(got[n])); }
   else if (cmd === 'against') { const s = shapeOf(wheelOf(WHEELS.usual)), t = solvedOf(wheelOf(WHEELS.usual)), { on } = wheelOn({ R: s.R, patch: s.patch, lipR: s.lipR, width: s.width, core: { dia: s.coreDia, width: s.coreW, y: s.set * (s.width - s.coreW) / 2, ratio: Infinity } }, { tol: 1e-4 }); console.log('sink  shove   load: table  here   side: table  here   load\'s middle: table  here'); for (const k of [0, 1]) for (const x of t.sinks[k].states.filter((v) => v.shove <= 0).sort((a, b) => b.shove - a.shove)) { if (x.shove === 0) on.reset(); const g = on.to(t.sinks[k].sink, x.shove), mid = x.line.reduce((n, v, j) => n + v * t.dy[j] * t.y[j], 0) / x.Fz; console.log(`${f(t.sinks[k].sink, 1, 4)}${f(x.shove, 2, 7)}${f(x.Fz, 1, 13)}${f(g.Fz, 1, 6)}${f(x.Fy, 1, 13)}${f(g.Fy, 1, 6)}${f(mid, 1, 22)}${f(g.centre, 1, 6)}`); } }
+  else if (cmd === 'strips') {
+    const list = []; for (const dia of [36, 52]) for (const width of [28, 46]) for (const set of [0, 0.5, 1]) list.push({ dia, width, set, lipThick: 8 }); for (const lipThick of [6, 11]) list.push({ dia: 44, width: 28, set: 0, lipThick });
+    const jobs = list.flatMap((c, i) => [LOAD, 450].map((N) => [`${i} ${N}`, 'strips', { w: drawn({ dia: c.dia, width: c.width, rim: c.dia < 40 ? 2.5 : 3, y: c.set * (54.58 - c.width) / 2 }, { lipThick: c.lipThick }), N, sides: [-0.8, -0.4, 0, 0.4, 0.8] }])), got = await many(jobs);
+    writeFileSync(names[0] ?? 'core_strips.json', JSON.stringify({ made: 'node tools/gear-lab/core3d_lab.mjs strips', wheel: { dia: 72, patch: 52, width: 56, lipR: 1.5, duroA: DURO }, units: 'mm; load in N on each point, y toward the board; side force over load, positive: the road pushes toward the board; set: 0 centred, 1 the core flush with the end of the board side lip (54.6 mm is solved of the 56)', wheels: list.flatMap((c, i) => [LOAD, 450].map((N) => ({ ...c, N, ...got[`${i} ${N}`] }))) }).replaceAll('{"dia"', '\n{"dia"') + '\n');
+  }
   else if (cmd === 'draw') { const [out = 'cores.svg', ...rest] = names, list = pick(SHAPES, rest.length ? rest : ['dia36', 'base', 'dia52', 'width26', 'width48', 'valley45']), got = await many(list.flatMap(([k, s]) => [[k, 'bent', { w: s.w }], [`${k} ride`, 'ride', { w: s.w }]])); writeFileSync(out, picture(list.map(([k, s]) => { const r = got[`${k} ride`]; return { says: s.says, note: `lip holds ${r.lip.toFixed(0)} N/mm, whole wheel ${r.spring.toFixed(0)}`, ...got[k] }; }))); console.log(out); }
-  else { console.error('compare, spokes, mesh, against or draw'); process.exit(2); }
+  else { console.error('compare, spokes, mesh, against, strips or draw'); process.exit(2); }
 }
 /** Cuts through the lower half of each wheel, the road under it, the leading lip on the left. */
 export function picture(list, { cols = 3, k = 6, most = 0.25 } = {}) {
