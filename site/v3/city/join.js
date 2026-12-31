@@ -33,7 +33,7 @@ export async function createCityView(host, { show = true } = {}) {
   const { THREE, scene, camera, controls, canvas, renderer } = host, quality = host.quality();
   const files = new Files(host.ground().files), laser = host.laser ? await host.laser() : null, fetched = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
   if (laser) files.set('data/buildings.bin', NO_WALLS); // the walls come with the laser city, so the old one's are not fetched
-  const [F, , , data] = await Promise.all([loadParts({ newSkater: !!host.newSkater, sim2: !!host.sim2 }), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
+  const [F, , , data] = await Promise.all([loadParts({ newSkater: !!host.newSkater, sim2: !!host.sim2, falls: !!host.falls }), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
   const { world, whole } = await makeCity({ F, data, measured: !!host.ground().measured, fine: host.ground().fine, plain: !!host.ground().plain, laser, parking: !!host.parking }), laid = []; await pause(); // everything that can be felt, as the server makes it
   if (host.place === null || (host.place && !whole)) data.solo = true; else loadedWhole(() => sessionStorage); // nobody to meet in this city, or a part of it did not load

@@ -135,12 +135,12 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     step(t) { tick = t; if (t - calmAt > CALM) { if (tight > 2 * SPARE && lag > 0) lag--; calmAt = t; tight = 1e9; } q.drain(t, (e) => { for (const f of fns) f(e); }); },
     save: () => null, load() {},
     pose(s) {
-      told = null; if (tick % POSE_EVERY || !up || (tick % ALONE && !company(s))) return; const whole = kind === 'skater' && s.figure && s.figure.length === FIGURE; (whole ? packBody : packPose)(poseView, 0, tick, s, kind); link.send(poseBuf.slice(0, whole ? BODY_BYTES : POSE_BYTES));
+      told = null; if (tick % POSE_EVERY || !up || (tick % ALONE && !company(s))) return; const whole = kind === 'skater' && s.figure && s.figure.length === FIGURE; link.send(poseBuf.slice(0, (whole ? packBody : packPose)(poseView, 0, tick, s, kind) || POSE_BYTES));
       for (const c of claims.values()) if (c.stale) { c.stale = false; say({ t: 'ev', type: c.type, p: c.payload }); } // we are back: still standing there
     },
     /// While time stands still for us alone (open/rewind.js): where we are drawn, so that the others see it, and see us fly back. s.warp is set here. Call it every frame.
     beam(s) {
-      if (!up || (tick >= beamed && tick - beamed < POSE_EVERY) || !s.figure || s.figure.length !== FIGURE) return; beamed = tick; told = null; const { warp, speed } = s; s.warp = true; s.speed = 0; packBody(poseView, 0, tick, s, kind); s.warp = warp; s.speed = speed; link.send(poseBuf.slice(0, BODY_BYTES));
+      if (!up || (tick >= beamed && tick - beamed < POSE_EVERY) || !s.figure || s.figure.length !== FIGURE) return; beamed = tick; told = null; const { warp, speed } = s; s.warp = true; s.speed = 0; const n = packBody(poseView, 0, tick, s, kind); s.warp = warp; s.speed = speed; link.send(poseBuf.slice(0, n));
     },
     peers(t, out) {
       out.length = 0;

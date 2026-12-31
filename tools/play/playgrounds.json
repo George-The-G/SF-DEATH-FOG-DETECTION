@@ -79,5 +79,14 @@
   "build": {"page":"spikes/playgrounds/form/index.html"},
   "note": "Beta's realistic skater. George's notes are in the page's database; read them with `tools/play/form.mjs`. To ask him which version looks right, `form.mjs ask` (see Ask George about the skater's form below); no build needed.",
   "link": "https://claude.ai/artifact/FuyRVT71yg6qHua1AyA41x"
+ },
+ {
+  "id": "falls",
+  "name": "How he falls",
+  "covers": "Falls: the body with weight, how he tries to save himself, what he learned",
+  "paths": ["site/v3/game/skater/tumble.js","site/v3/game/skater/reflex.js","site/v3/game/skater/harm.js","site/v3/game/render/ragdoll.js","spikes/playgrounds/falls/"],
+  "build": {"page":"spikes/playgrounds/falls/index.html"},
+  "note": "Made-up falls on an endless hill, the same one again under the same number. Limp and today's fall stand beside it.",
+  "link": "https://claude.ai/artifact/8sMeDmgWmQZRfghfAhqXzu"
  }
 ]

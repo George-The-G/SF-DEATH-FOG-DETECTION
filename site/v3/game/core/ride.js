@@ -14,6 +14,7 @@ export function physicsId(createBody) {
     collide: (x, z, r, o = {}) => Object.assign(o, { hit: false }), nearestRoad: () => null, roofAt: () => -1 };
   const b = createBody(world, 'skater'), i = { steer: 0, thr: 0, btn: 0 }; b.place(0, 0, 0, 9);
   for (let t = 0; t < 900; t++) { const k = Math.floor(t / 23); i.steer = ((k * 67) % 255) - 127; i.thr = ((k * 41) % 200) - 90; i.btn = [0, 4, 4, 0, 1, 0, 2, 4, 16][k % 9]; b.step(cleanInput(i), { tick: t, wetMinute: 0, cars: [] }, () => {}); }
+  if (createBody.falls) { b.fall(5); for (let t = 0; t < 240; t++) b.step(cleanInput(i), { tick: 900 + t, wetMinute: 0, cars: [] }, () => {}); }
   return hashInt(HASH0, b.hash());
 }
 
