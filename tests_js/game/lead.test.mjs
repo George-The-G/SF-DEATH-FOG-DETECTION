@@ -13,6 +13,8 @@ import { createLoopback } from '../../site/v3/game/net/loopback.js';
 import { loadParts } from '../../site/v3/game/wire.js';
 import { createPath, createRider } from '../../tools/game/playtest/bots.mjs';
 import { leadWords } from '../../site/v3/game/ui/lead.js';
+import { setUnits } from '../../site/v3/game/core/units.js';
+setUnits('metric'); // the words expected here are in metres; units.test.mjs has both
 
 const read = async (u) => { const b = readFileSync(fileURLToPath(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 const data = await W.loadWorld({ base: new URL('../../site/v3/', import.meta.url).href, read }), world = W.createWorld(data), routes = data.routes.map(makeRoute), g = world.graph;

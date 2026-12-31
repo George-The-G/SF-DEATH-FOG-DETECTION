@@ -7,6 +7,7 @@ import { together } from '../npc/crowd.js';
 import { createPlayer, fillStatus, gotOut, hashFields } from './util.js';
 import { frameShot, WORTH } from './shot.js';
 import { FILM, ranksOf } from '../sim/points.js';
+import { short } from '../core/units.js';
 
 export const meta = { id: 'film', name: 'Film car', blurb: 'Drive with the skaters and keep one in the shot. Get close, get sideways, never touch them.', kind: 'car', needsRoute: true, order: 40, camera: 'tail', crowd: 'light' };
 
@@ -176,7 +177,7 @@ export function create(ctx) {
       const q = lens.target; q.x = v.x; q.y = v.y; q.z = v.z; q.h = v.h; q.vx = v.vx; q.vz = v.vz; q.speed = v.speed;
     }
     const b = p.body.s, far = mark.n ? Math.sqrt((v.x - b.x) * (v.x - b.x) + (v.z - b.z) * (v.z - b.z)) : 0;
-    status.goal = m.done ? '' : t < 0 ? (sub < 0 ? 'Waiting for a skater' : String(Math.ceil(-t / TICK_HZ))) : sub < 0 ? 'Waiting for a skater' : cut > 0 ? 'Next take' : t < TICK_HZ ? 'Action' : framed ? '' : `Skater ${Math.round(far)} m away`;
+    status.goal = m.done ? '' : t < 0 ? (sub < 0 ? 'Waiting for a skater' : String(Math.ceil(-t / TICK_HZ))) : sub < 0 ? 'Waiting for a skater' : cut > 0 ? 'Next take' : t < TICK_HZ ? 'Action' : framed ? '' : `Skater ${short(far)} away`;
   }
   return m;
 }

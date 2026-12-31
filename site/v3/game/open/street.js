@@ -12,6 +12,7 @@ import { FILM, NOTE } from '../modes/follow.js';
 import { TRICKS } from '../sim/tricks.js';
 import { PADS, padHere, padInUse, padsOf } from '../ui/pad.js';
 import { EV, STATE, KIND } from '../core/const.js';
+import { away, long, height } from '../core/units.js';
 
 // what a skater's answer, or the end of filming, sounds like in passing
 const FILM_SAID = { [NOTE.YES]: ['They’re up for it', 'good'], [NOTE.NO]: ['They waved you off', ''], [NOTE.THEIRS]: ['That’s their run', ''], [NOTE.LOST]: ['You lost them', 'bad'], [NOTE.CLOSE]: ['Too close!', 'bad'], [NOTE.FELL]: ['Take lost', 'bad'], [NOTE.BUMP]: ['Watch it!', 'bad'] };
@@ -62,8 +63,8 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     if (!finder.aim(places[n][0])) return false; goal = id; sinceLook = LOOK_EVERY; view.setGoal(n); return true;
   }
   const say = (node, text) => { if (node.textContent !== text) node.textContent = text; };
-  const far = (m) => (m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`);
-  const slope = (w) => (w.climb > 0 ? `${Math.round(w.climb)} m to climb` : w.down > w.dist * 0.02 ? 'downhill' : 'flat');
+  const far = (m) => away(m);
+  const slope = (w) => (w.climb > 0 ? `${height(w.climb)} to climb` : w.down > w.dist * 0.02 ? 'downhill' : 'flat');
   const busTo = (l) => list.find((a) => a.kind === 'ride' && a.line === l);
   function guide(s, mode, dt) {
     if (!goal) return; const q = places.find((p) => p[0].place === goal), on = mode.ride !== 0;
@@ -116,7 +117,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   // @sec: panels
   /* a road may have several checkpoints (world/runs.js): one is chosen from each, and the events are those of the run between them */
   const roads = routes.filter((r) => !r.of), roadOf = (r) => r.of || r.id, family = (r) => { const c = r && choices(routes, r); return c && ((go.away && roads.length > 1) || c.starts.length + c.ends.length > 2) ? c : null; };
-  const wayOf = (r) => `${(r.length / 1000).toFixed(1)} km, ${Math.round(r.drop)} m down`;
+  const wayOf = (r) => `${long(r.length)}, ${height(r.drop)} down`;
   const spotCards = (all) => all.map((q) => ({ id: q.id, name: q.name, blurb: wayOf(q.run) }));
   /* every place to drop in, on every road of the level; on the road one is on, each keeps the end that is chosen */
   const drops = (on) => roads.flatMap((r) => { const own = r.id === roadOf(on), c = choices(routes, own ? on : r); return c.starts.map((q) => ({ ...q, name: roads.length > 1 && q.id === 'top' ? shortName(r.name) : q.name, id: q.run.id, sel: own && q.id === c.from })); });
@@ -130,7 +131,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     const own = upOf(q), on = go.run?.(), all = []; for (const a of [own, ...q.filter((o) => o !== own).sort((o, p) => p.route.length - o.route.length)]) if (!all.some((o) => near(o.route.start, a.route.start))) all.push(a); // two roads may begin on one hilltop
     const nameOf = (r) => (r.from ? r.from.name : routes.find((o) => o.of === r.id && o.from.id === 'top')?.from.name || 'The top');
     offer(''); go.hold();
-    menu.showPanel({ head: 'Drive up to', sections: [{ title: '', kind: 'act', cards: all.map((a) => ({ id: a.id, name: nameOf(a.route), blurb: `${(a.route.length / 1000).toFixed(1)} km, ${Math.round(a.route.drop)} m up`, note: on && near(on.start, a.route.start) ? 'Where you dropped in' : '' })) }], buttons: [{ id: 'back', label: 'Back' }],
+    menu.showPanel({ head: 'Drive up to', sections: [{ title: '', kind: 'act', cards: all.map((a) => ({ id: a.id, name: nameOf(a.route), blurb: `${long(a.route.length)}, ${height(a.route.drop)} up`, note: on && near(on.start, a.route.start) ? 'Where you dropped in' : '' })) }], buttons: [{ id: 'back', label: 'Back' }],
       onPick: (_, id) => { menu.hide(); go.resume(); begin(list.find((a) => a.id === id)); }, onButton: go.resume, onBack: go.resume }, '.df-card');
   }
   function atTop(q) {
@@ -145,7 +146,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     offer(''); if (go.hilltop) { go.hilltop.open({ head, sections, onPick }); return; }
     go.hold(); menu.showPanel({ head, sections, buttons: [{ id: 'back', label: 'Back' }], onPick: (kind, id) => { menu.hide(); go.resume(); onPick(kind, id); }, onButton: go.resume, onBack: go.resume }, '.df-card');
   };
-  const cardOf = (a) => { const rank = a.modeId ? me.rank(a.modeId, a.level) : ''; return { id: a.id, name: a.kind === 'ride' ? `Ride to ${shortName(a.route.name)}` : a.name, blurb: a.kind === 'ride' ? `${Math.round(a.route.drop)} m up. Skip when you like.` : blurbs[a.modeId] || '', note: rank ? `Best rank ${rank}` : '' }; };
+  const cardOf = (a) => { const rank = a.modeId ? me.rank(a.modeId, a.level) : ''; return { id: a.id, name: a.kind === 'ride' ? `Ride to ${shortName(a.route.name)}` : a.name, blurb: a.kind === 'ride' ? `${height(a.route.drop)} up. Skip when you like.` : blurbs[a.modeId] || '', note: rank ? `Best rank ${rank}` : '' }; };
   function choose(q, pick = !!go.hilltop || q[0].kind === 'hill') {
     if (pick) { atTop(q); return; }
     const sections = []; for (const a of q) { const title = a.kind === 'hill' || go.away ? shortName(a.route.name) : a.kind === 'ride' ? 'Back to the top' : 'Take the wheel'; let s = sections.find((o) => o.title === title); if (!s) sections.push(s = { title, kind: 'act', cards: [] }); s.cards.push(cardOf(a)); }
@@ -163,9 +164,9 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     if (a.kind === 'ride') { const m = go.mode(); if (m && m.board(a.line)) go.changed(); return; }
     go.play(a);
   }
-  const hills = () => roads.map((r) => ({ id: r.id, name: shortName(r.name), color: r.color, blurb: `${Math.round(r.drop)} m down over ${(r.length / 1000).toFixed(1)} km`, note: me.rank('run', r.id) ? `Hill run ${me.rank('run', r.id)}` : '' }));
+  const hills = () => roads.map((r) => ({ id: r.id, name: shortName(r.name), color: r.color, blurb: `${height(r.drop)} down over ${long(r.length)}`, note: me.rank('run', r.id) ? `Hill run ${me.rank('run', r.id)}` : '' }));
   const dropAt = (id) => { const r = routes.find((q) => q.id === id); if (r) go.roam({ ...r.start }); };
-  const summary = () => { const d = me.data, n = me.stars(); return `★ ${n}${n === 1 ? ' star' : ' stars'} · ${(d.metres / 1000).toFixed(1)} km skated · ${d.drifts.toLocaleString('en-US')} drifts`; };
+  const summary = () => { const d = me.data, n = me.stars(); return `★ ${n}${n === 1 ? ' star' : ' stars'} · ${long(d.metres)} skated · ${d.drifts.toLocaleString('en-US')} drifts`; };
   function home(focus) {
     offer(''); const at = me.at;
     menu.showPanel({ logo: true, tag: at ? summary() : 'One foggy city, all downhill. The bus takes you back up.', settings: true,

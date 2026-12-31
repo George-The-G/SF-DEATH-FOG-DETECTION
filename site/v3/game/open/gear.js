@@ -9,6 +9,7 @@
 import { SETUPS } from '../skater/setups.js';
 import { PRESETS, applySliders } from '../skater/hardware.js';
 import { facts } from '../skater/workshop.js';
+import { mph, bodyHeight } from '../core/units.js';
 
 const PAINT = [['black', 'Black', 0x1c1f26], ['grey', 'Grey', 0x7d8590], ['white', 'White', 0xf2f2f2], ['navy', 'Navy', 0x1d2b52], ['blue', 'Blue', 0x2f5fb8], ['teal', 'Teal', 0x2fae9f], ['green', 'Green', 0x3f8f4b], ['yellow', 'Yellow', 0xf2c531], ['orange', 'Orange', 0xff7a2f], ['red', 'Red', 0xd03a34], ['pink', 'Pink', 0xf07ab5], ['purple', 'Purple', 0x7a55d6]];
 const some = (...ids) => ids.map((id) => PAINT.find((q) => q[0] === id));
@@ -63,10 +64,10 @@ export const TABS = [
     { key: 'truckColor', name: 'Truck colour', kind: 'color', from: 'grey', list: some('grey', 'black', 'white', 'yellow', 'red', 'blue', 'purple') },
   ] },
   { id: 'skater', name: 'Skater', rows: [
-    { key: 'height', then: 'weight', name: 'Height', kind: 'range', from: 0.65, ends: ['Short', 'Tall'], say: (g) => `${feetOf(g)}. How tall you look; the ride stays the same` },
+    { key: 'height', then: 'weight', name: 'Height', kind: 'range', from: 0.65, ends: ['Short', 'Tall'], say: (g) => `${bodyHeight(inchesOf(g))}. How tall you look; the ride stays the same` },
     { key: 'strength', name: 'Strength', kind: 'range', from: 0.5, ends: ['Light', 'Strong'], say: () => 'How hard you throw the board into a slide, and from one side to the other' },
     { key: 'skill', name: 'Skill', kind: 'range', from: 0.55, ends: ['New', 'Expert'], say: () => 'How practised you are' },
-    { key: 'push', name: 'Top push speed', kind: 'range', from: 0.5, ends: ['10 mph', '30 mph'], only: 'sim2', say: (g) => `Pushing takes you up to ${Math.round(pushMph(g))} mph. Hills take you faster` },
+    { key: 'push', name: 'Top push speed', kind: 'range', from: 0.5, get ends() { return [mph(10), mph(30)]; }, only: 'sim2', say: (g) => `Pushing takes you up to ${mph(pushMph(g))}. Hills take you faster` },
     { key: 'tension', name: 'Tension', kind: 'range', from: 0.5, ends: ['Loose', 'Locked in'], only: 'sim2', say: () => 'How much your arms and legs swing before they settle; back and neck stay firm. You tense and loosen by yourself around it' },
     { key: 'stance', name: 'Stance', kind: 'pick', old: true, head: 'Feet', say: () => 'Goofy has the right foot in front, regular the left' },
     { key: 'width', name: 'Feet apart', kind: 'range', bolts: true, from: 1, ends: ['Narrow', 'Wide'], say: () => 'How far apart you stand on the deck' },
@@ -93,7 +94,6 @@ export const gearOf = (o) => Object.fromEntries(NEW.map((r) => [r.key, allowed(r
 const hex = (key, id) => row(key).list.find((q) => q[0] === id)[2];
 /* how tall he is. The figure everybody has is 5'10", at 0.65 on the slider: what was kept before this was his own height still gives that */
 const inchesOf = ({ height: h }) => (h < 0.65 ? 58 + (12 * h) / 0.65 : 70 + (8 * (h - 0.65)) / 0.35);
-const feetOf = (g) => { const n = Math.round(inchesOf(g)); return `${Math.floor(n / 12)}'${n % 12}"`; };
 /** For the drawing: { tall, pants, hat, skin, kit }. tall: his size, 1 for the usual (render/tall.js). The colours are those every skater has; kit only the player's own has. */
 export function wearOf(g) {
   const hair = hex('hair', g.hair);
