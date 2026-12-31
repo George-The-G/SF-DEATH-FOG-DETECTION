@@ -1,9 +1,9 @@
 /* What stands around the map of a level (aloft.js): the same row at the top, switches at the right and weather at the bottom that San Francisco's map has (../../app.js, ../../ui/bare.css), in the same places, so that there is one map screen for
-   every place. The runs of the level are listed at the top as the city's are; the Map switch opens weather, hour and what is on the road. Looks: "the map of a level" in ../../city/city.css. Owns DOM only.
+   every place. The runs of the level are listed at the top as the city's are; the View switch opens weather, hour and what is on the road. Looks: "the map of a level" in ../../city/city.css. Owns DOM only.
      const f = createMapFrame({ name, runs, go }); f.show(on); f.tick() about twice a second.
    runs: [{ id, name, stats, color, group }], in the order of the list.
    go = { pick(i) (-1: all of the level), fly(on), world(), skaters() -> are they shown, skaters(v), now() -> ms at the level, weather() -> promise of what readWeather() gives, or null,
-     rows() -> [{ kind, title, sel, cards: [{ id, name }] }] of the Map panel, choose(kind, id) }. */
+     rows() -> [{ kind, title, sel, cards: [{ id, name }] }] of the View panel, choose(kind, id) }. */
 import { ICON_LAYERS, ICON_PLAY, ICON_SKATER, ICON_WORLD } from '../../icons.js';
 import { long, height, mphNum, speedUnit, fromF, rain } from '../core/units.js';
 
@@ -46,7 +46,7 @@ export function createMapFrame({ doc = document, name, runs, go }) {
   const root = doc.createElement('div'); root.className = 'lv-map'; root.hidden = true;
   root.innerHTML = `<header class="lv-top"><button type="button" class="lv-run" aria-haspopup="listbox" aria-expanded="false"><span><b></b><small></small></span><i aria-hidden="true">▾</i></button><button type="button" class="lv-fly" hidden aria-label="Fly along the run">${ICON_PLAY}<span>Fly</span></button></header>
     <div class="lv-list" role="listbox" aria-label="Choose a run" hidden></div>
-    <div class="lv-rail"><button type="button" data-a="skaters" aria-label="Skaters and traffic on the level">${ICON_SKATER}<span>Skaters</span></button><button type="button" data-a="world" aria-label="Zoom out to the Overworld: roads in other places">${ICON_WORLD}<span>World</span></button><button type="button" data-a="map" aria-expanded="false" aria-label="Map settings: weather, time of day, traffic">${ICON_LAYERS}<span>Map</span></button></div>
+    <div class="lv-rail"><button type="button" data-a="skaters" aria-label="Skaters and traffic on the level">${ICON_SKATER}<span>Skaters</span></button><button type="button" data-a="world" aria-label="Zoom out to the Overworld: roads in other places">${ICON_WORLD}<span>World</span></button><button type="button" data-a="map" aria-expanded="false" aria-label="View: weather, time of day, traffic">${ICON_LAYERS}<span>View</span></button></div>
     <footer class="lv-dock"><section class="lv-set" aria-label="Map settings" hidden></section><div class="lv-line"><div class="lv-wx"></div><button type="button" class="lv-clock" aria-label="Time of day"><b></b><small></small></button></div></footer>`;
   const $ = (q) => root.querySelector(q), run = $('.lv-run'), fly = $('.lv-fly'), list = $('.lv-list'), set = $('.lv-set'), dock = $('.lv-dock'), [skaters, , map] = root.querySelectorAll('.lv-rail button'), wx = $('.lv-wx'), clock = $('.lv-clock');
   let sel = -1, flying = false, told = '', zone; // zone: where the level is, as the weather service says it; until then the reader's own

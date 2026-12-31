@@ -72,7 +72,7 @@ export async function tidy({ setSheet, picture, chosen, oneFog, engine }) {
   };
   new MutationObserver(draw).observe(select, { childList: true, subtree: true }); // the past nights arrive after the page
 
-  /* one panel, two faces: the Map switch shows the map's, the clock shows the time's */
+  /* one panel, two faces: the View switch shows the map's, the clock shows the time's */
   const view = (v) => { sheet.dataset.view = v; };
   const open = (v) => {
     const same = !sheet.hidden && sheet.dataset.view === v;
@@ -80,7 +80,7 @@ export async function tidy({ setSheet, picture, chosen, oneFog, engine }) {
     setSheet(!same); gear.classList.toggle('on', v === 'map' && !same); if (!same) sheet.scrollTop = 0;
   };
   view('map');
-  gear.querySelector('span').textContent = 'Map'; gear.title = 'Map'; gear.setAttribute('aria-label', 'Map settings'); gear.onclick = () => open('map');
+  gear.querySelector('span').textContent = 'View'; gear.title = 'View'; gear.setAttribute('aria-label', 'View: what the map shows'); gear.onclick = () => open('map');
   const clock = $('clock').parentElement; clock.setAttribute('role', 'button'); clock.tabIndex = 0; clock.setAttribute('aria-label', 'Night and time range');
   clock.addEventListener('click', () => open('time'));
   clock.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); open('time'); } });
