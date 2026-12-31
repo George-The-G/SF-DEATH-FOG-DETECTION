@@ -127,6 +127,7 @@ export function createBody(world, kind = 'skater', { falls = false } = {}) {
       let spec, build = null;
       if (own && own[1]) {
         build = unpack(own.slice(2)); spec = specOf(build, own[0] || undefined);
+        if (own[1] === 2) spec.wheels.section.fresh = true; // these don't wear (wheel_wear.js)
       } else if (presetKey && PRESETS[presetKey]) {
         spec = PRESETS[presetKey];
       } else {
@@ -377,7 +378,7 @@ export function createBody(world, kind = 'skater', { falls = false } = {}) {
 
   return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, rider: r, /** he falls now (rider.js WHY): for trials and tests */ fall(why) { r.fall(why); show(); }, setPreset, /** his own board and weight as numbers (packOwn), or null */ get own() { return own; },
     /** How worn the wheels of his own board are now, for its owner to keep (open/garage.js): { set: which set of wheels, worn: WORN in workshop.js }, or null. */
-    get wear() { return own && own[1] ? { set: setIn(own), worn: sim.board.worn } : null; }, get boardKey() { return `${s.preset}|${own ? own.join() : ''}`; } };
+    get wear() { return own && own[1] === 1 ? { set: setIn(own), worn: sim.board.worn } : null; }, get boardKey() { return `${s.preset}|${own ? own.join() : ''}`; } };
 }
 
 /** The same skater with falls that are worked out (fallen.js) instead of drawn beforehand. A run or ride with him can only be repeated with him: `falls` tells the two apart. */
