@@ -13,7 +13,7 @@ import {
   trackSpec,
 } from './game/tracks/registry.js';
 import { choices } from './game/world/runs.js';
-import { weathersOf, TIMES, momentOf, readOutlook, keepOutlook } from './game/open/outlook.js';
+import { outlookWords, weathersOf, TIMES, momentOf, readOutlook, keepOutlook } from './game/open/outlook.js';
 import { flight } from './overworld_fly.js';
 import { placeLabels, around } from './overworld_labels.js';
 import { layout as standAt, grown, dot, dusk, callout, NAME_FONT, FIG_FONT } from './overworld_callout.js';
@@ -554,8 +554,11 @@ const air = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : loadTile(LAYE
 const flatTile = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : getTile(state.layer, z, x, y)?.coming ?? Promise.resolve(null));
 /** The picture as the ground's camera needs it, see createStage(). */
 function groundView() { const f = free(), w = canvas.clientWidth, h = canvas.clientHeight, m = phone() ? 16 : 40; return { w, h, cx: (f.x0 + f.x1) / 2, cy: (f.y0 + f.y1) / 2, wide: Math.max(120, f.x1 - f.x0 - 2 * m), high: Math.max(90, f.y1 - f.y0 - 2 * m), seen: phone() ? { x: 0, y: 0, w, h: Math.max(1, Math.min(h, $('ow-panel').getBoundingClientRect().top + 1)) } : null }; }
+const DROPS = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-drop') && !spared(); const ONE = BETA && DROPS && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-onetrip');
+/* opened over San Francisco's map by overworld_lift.js: the city rests below, and addresses are that page's */
+const LIFT = (() => { try { const h = window.parent !== window && window.parent.__lift; return h && h.frame === window.frameElement ? h : null; } catch { return null; } })(), NAV = LIFT ? LIFT.nav : window;
 const BUILDS = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-buildup'); // a place builds itself while one flies there (overworld_build.js); ?feat=-buildup shows the map's own ground only
-const needStage = () => (stageOnce ||= import('./overworld_flyover.js').then((m) => { stage = m.createStage({ canvas: $('ow-ground'), sparing: spared, builds: BUILDS, frame: drawMap, soon: queueDraw, tile: air, flatTile, view: groundView, lying: (v) => { Object.assign(state, viewUnder(v)); askTiles(state); } }); return stage; }).catch(() => { stageOnce = null; return null; }));
+const needStage = () => (stageOnce ||= import('./overworld_flyover.js').then((m) => { stage = m.createStage({ enters: ONE, canvas: $('ow-ground'), sparing: spared, builds: BUILDS, frame: drawMap, soon: queueDraw, tile: air, flatTile, view: groundView, lying: (v) => { Object.assign(state, viewUnder(v)); askTiles(state); } }); return stage; }).catch(() => { stageOnce = null; return null; }));
 /** The flat view with the place of v in the middle of what one sees, and the other way round. */
 const viewUnder = (v) => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2; return { zoom: v.zoom, lon: clamp(x2lon(lon2x(v.lon, v.zoom) - dx, v.zoom), -179.9, 179.9), lat: clamp(y2lat(lat2y(v.lat, v.zoom) - dy, v.zoom), -84, 84) }; };
 const viewSeen = (s = state) => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2, z = s.zoom; return { zoom: z, lat: y2lat(lat2y(s.lat, z) + dy, z), lon: x2lon(lon2x(s.lon, z) + dx, z) }; };
@@ -632,20 +635,23 @@ function renderTrackList() {
 
     card.innerHTML = `${headHtml}
       <div class="ow-card-foot">
+        ${ONE && r ? `<details class="ow-more"${state.more ? ' open' : ''}><summary>${esc([ways ? `${ways.starts.find((q) => q.id === ways.from)?.name || 'Top'} to ${ways.ends.find((q) => q.id === ways.to)?.name || 'the end'}` : 'Weather and time', OUTLOOK && ways && outlookWords(readOutlook(store, BETA))].filter(Boolean).join(' · '))}</summary>` : ''}
         ${ways && t.routes.filter((q) => !q.of).length > 1 ? pick('road', 'Road', t.routes.filter((q) => !q.of).map((q) => ({ id: q.id, name: q.name, run: q })), r.of || r.id) : ''}${ways ? pick('from', 'Drop in at', ways.starts, ways.from) + pick('to', 'Ride down to', ways.ends, ways.to) : ''}
-        ${r && OUTLOOK ? skyRow() : ''}
+        ${r && OUTLOOK ? skyRow() : ''}${ONE && r ? '</details>' : ''}
         <div class="ow-card-actions">
-          <a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' ? 'Go to the city' : 'Start skating'}</a>
+          <a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' && !ONE ? 'Go to the city' : 'Start skating'}</a>${ONE ? '<button type="button" class="ow-btn ghost" data-action="explore">Explore</button>' : ''}
           ${state.localApi && t.id !== 'sf' ? `<a class="ow-btn ghost" href="${esc(buildViewUrl(t.id, r ? r.of || r.id : ''))}">View</a><button type="button" class="ow-btn ghost" data-action="manage">Manage</button>` : ''}
         </div>
       </div>`;
 
     const manage = card.querySelector('[data-action="manage"]');
     if (manage) manage.onclick = () => openLevel(t.id);
+    const more = card.querySelector('.ow-more'); if (more) more.ontoggle = () => { state.more = more.open; };
+    const look = card.querySelector('[data-action="explore"]'); if (look) look.onclick = () => explore(t.id);
     card.querySelectorAll('[data-pick]').forEach((q) => { q.onchange = () => { state.selectedRouteId[t.id] = q.value; tookRun(t); renderTrackList(); queueDraw(); $('ow-list').querySelector(`[data-pick="${q.dataset.pick}"]`)?.focus(); }; });
     card.querySelectorAll('[data-sky]').forEach((q) => { q.onchange = () => { keepOutlook(store, { [q.dataset.sky]: q.value }, BETA); }; });
     card.querySelector('.ow-card-mini').onclick = () => goTo(t, 'tour');
-    $('ow-peek').innerHTML = `<div class="ow-card-body"><h3>${esc(t.name)}</h3><div class="ow-meta">${esc(summary)}</div></div><a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' ? 'Go' : 'Skate'}</a>`;
+    $('ow-peek').innerHTML = `<div class="ow-card-body"><h3>${esc(t.name)}</h3><div class="ow-meta">${esc(summary)}</div></div><a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' && !ONE ? 'Go' : 'Skate'}</a>`;
     box.appendChild(card);
     requestAnimationFrame(() => { const pane = $('pane-tracks'); pane.scrollTop = Math.max(0, card.offsetTop + card.offsetHeight - pane.offsetTop - pane.clientHeight + 12); }); // its button stays in sight however long the list gets
   }
@@ -912,7 +918,7 @@ $('tab-drop').onclick = () => { $('btn-batch').hidden = !state.localApi; $('btn-
 /** The buttons zoom around the middle of the map one can see. */
 const zoomStep = (d) => { if (stage?.on) { zoom3d(d * 0.7); return; } const f = free(); move3d.id++; zoomBy(d, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, d > 0 ? intoRoad : null); };
 /** In 3D: further out than the road goes back to the flat map, and far enough into San Francisco is the city itself. */
-function zoom3d(d) { if (stage.leaving) return; move3d.id++; newVisit(); const past = stage.zoom(d); if (past === 'out') leave3d(); else if (past === 'in') toCity(); }
+function zoom3d(d) { if (stage.leaving) return; move3d.id++; newVisit(); const past = stage.zoom(d); if (past === 'out') leave3d(); else if (past === 'in') { if (stage.id === 'sf') toCity(); else explore(stage.id); } }
 $('z-in').onclick = () => zoomStep(1);
 $('z-out').onclick = () => zoomStep(-1);
 $('btn-swap').onclick = () => { [state.start, state.end] = [state.end, state.start]; previewDrop(); };
@@ -1032,33 +1038,55 @@ const intoCity = (px, py) => {
 };
 let leaving = false;
 /* Skate goes down into the street without a new page: overworld_drop.js */
-const DROPS = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-drop') && !spared(); let drop = null, going = null;
-const DROPPING = 'Dropping in…', stayUp = () => { if (!going || drop?.state?.in) return; going = null; drop?.cancel(); leaving = false; if ($('ow-coords').textContent === DROPPING) $('ow-coords').textContent = 'Pick a road'; }; // another place was chosen meanwhile, or none
+let drop = null, going = null, heading = false; // heading: this page itself goes to the place first
+/* One trip: every place opens on its own map first (Explore, or zooming in), and the way back up is flown too. On beta, off with ?feat=-onetrip */
+const DROPPING = 'Dropping in…', stayUp = () => { if (heading || !going || drop?.state?.in) return; going = null; drop?.cancel(); leaving = false; if ($('ow-coords').textContent === DROPPING) $('ow-coords').textContent = 'Pick a road'; }; // another place was chosen meanwhile, or none
 /** The light of the hour one drops into, for the ground on the way there: that of the sky above it (game/render/sky.js). San Francisco keeps its own. */
-const hourAt = (t) => (!t || t.id === 'sf' || !Number.isFinite(t.lat) ? null : Promise.all([import('./sky.js'), import('./game/render/light.js')]).then(([{ ephemeris }, { lightFor }]) => {
+const hourAt = (t) => (!t || (t.id === 'sf' && !ONE) || !Number.isFinite(t.lat) ? null : Promise.all([import('./sky.js'), import('./game/render/light.js')]).then(([{ ephemeris }, { lightFor }]) => {
   const now = Date.now(), at = (ms) => ephemeris(ms, t), e = at(OUTLOOK ? momentOf(readOutlook(store, BETA).time, now, (ms) => at(ms).sun.alt) : now), d = e.sun.alt > -4 ? e.sunDir : e.moonDir; return { ...lightFor(e.sun.alt, 0.1, 0, true), dir: [d[0], Math.max(d[1], 0.25), d[2]] };
 }).catch(() => null));
-const dropOf = (m) => (drop ||= m.createDrop({ wrap: $('ow-wrap'), stage: () => stage, stay: stayUp, back: (id) => { leaving = false; going = null; $('ow-coords').textContent = 'Pick a road'; if (OUTLOOK) renderTrackList(); selectTrack(id, { how: 'cut' }); } }));
+const dropOf = (m) => (drop ||= m.createDrop({ nav: LIFT, wrap: $('ow-wrap'), stage: () => stage, stay: stayUp, back: (id, flown = false) => { leaving = false; going = null; $('ow-coords').textContent = 'Pick a road'; if (flown) { state.selectedId = id; newVisit(); renderTrackList(); show3d(); queueDraw(); return; } if (OUTLOOK) renderTrackList(); selectTrack(id, { how: 'cut' }); },
+  soft: ONE ? { calm: () => !glides(), ready: async (id) => { const t = state.tracks.find((q) => q.id === id), s = await needStage(); if (!s || !await s.load(t)) return false; s.choose(primaryRoute(t)); return true; } } : null }));
 /* While one looks at a place its game gets ready under the map, once the place stands. Not where memory is short, and not when playing online is on: it would join there. */
 const PREPARES = DROPS && !(navigator.deviceMemory < 4), skyKey = () => (OUTLOOK ? JSON.stringify(readOutlook(store, BETA)) : '') + Math.floor(Date.now() / 18e5); // the light of half an hour ago is not today's any more
 function getReady() {
   if (leaving || going || drop?.on) return; const a = $('ow-panel').querySelector('a.primary'), id = state.selectedId; let online = false; try { online = store?.getItem('deathfog.online') === '1'; } catch { /* blocked */ }
+  if (id === 'sf' && LIFT?.alive) return; // it is there already
   if (document.hidden || online || !a || state.tab !== 'tracks' || !stage?.on || stage.id !== id) { drop?.cool(); return; } if (!stage.resting || stage.build?.done === false) return;
   import('./overworld_drop.js').then((m) => { if (!leaving && !going && !document.hidden && stage?.on && stage.id === id && state.selectedId === id) dropOf(m).warm(a.href, id, skyKey()); }).catch(() => {});
 }
 if (PREPARES) { setInterval(getReady, 600); document.addEventListener('visibilitychange', getReady); }
-function goDown(href, id) {
-  if (leaving) return; leaving = true; const mine = going = {}; $('ow-coords').textContent = DROPPING;
-  import('./overworld_drop.js').then((m) => { if (going !== mine) return; newVisit(); halt(); dropOf(m).open(href, id, !glides(), hourAt(state.tracks.find((t) => t.id === id)), skyKey()); $('ow-coords').textContent = DROPPING; }).catch(() => { if (going === mine) location.href = href; });
+/** Down to the map of a place, at the view one has of it now, or with San Francisco to the one it opens with. */
+function explore(id = state.selectedId) { const a = $('ow-panel').querySelector('a.primary'); if (id === 'sf') { goDown(SF_PAGE, 'sf'); return; } if (!a || id !== state.selectedId) return; const s = stage?.on && stage.id === id ? stage : null, pose = s && s.overlook(innerWidth < innerHeight ? 62 : 50); goDown(a.href, id, pose ? s.asView(pose) : { p: null }, pose); }
+function goDown(href, id, view = null, pose = null) {
+  if (leaving) return; if (id === 'sf' && LIFT?.alive) { goHome(view === 'skate'); return; } leaving = true; const mine = going = {}; $('ow-coords').textContent = DROPPING;
+  Promise.all([import('./overworld_drop.js'), ONE && glides() ? near(id) : null]).then(([m]) => { if (going !== mine) return; newVisit(); halt(); dropOf(m).open(href, id, !glides(), hourAt(state.tracks.find((t) => t.id === id)), skyKey(), view, pose); $('ow-coords').textContent = DROPPING; }).catch(() => { if (going === mine) location.href = href; });
 }
-if (DROPS) $('ow-panel').addEventListener('click', (e) => { const a = e.target.closest?.('a.primary'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); goDown(a.href, state.selectedId); });
+if (DROPS) $('ow-panel').addEventListener('click', (e) => { const a = e.target.closest?.('a.primary'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); goDown(a.href, state.selectedId, ONE && state.selectedId === 'sf' ? 'skate' : null); });
+/** Down to San Francisco's map, which rests under this page (overworld_lift.js). */
+function goHome(skate) { leaving = true; LIFT.skate = skate; if (NAV.history.state?.lift) NAV.history.back(); else sink(); }
+async function sink() {
+  leaving = true; stayUp(); if (drop?.state?.in) { NAV.location.reload(); return; } drop?.cool(); if (glides()) await near('sf'); newVisit(); halt(); LIFT.wake(); const { game } = LIFT, d = glides() && stage?.on && stage.id === 'sf' ? stage.dive(hourAt(SF_ENTRY)) : null; $('ow-wrap').classList.add('dropping');
+  if (d) d.meet(game.eye, (v) => game.fly(v), (ms) => LIFT.hide(ms), () => LIFT.landed()); else { game.fly(null); LIFT.hide(700); setTimeout(() => LIFT.landed(), 720); }
+}
+/** Up from there: this page begins where the city's camera is. */
+async function riseHere() {
+  const wrap = $('ow-wrap'); wrap.classList.add('dropping'); Object.assign(state, viewOf(SF_ENTRY.areaBounds)); state.selectedId = 'sf'; renderTrackList(); LIFT.home = sink;
+  const [s] = await Promise.all([needStage(), LIFT.out]); if (!s || !await s.load(SF_ENTRY)) { LIFT.failed(); return; } s.choose(null);
+  const there = (ok) => { if (!ok) { LIFT.failed(); return; } wrap.classList.add('rising'); wrap.classList.remove('dropping'); setTimeout(() => wrap.classList.remove('rising'), 700); LIFT.up(); show3d(); queueDraw(); };
+  if (!s.rise(LIFT.game.eye, (v) => LIFT.game.fly(v), (ms) => LIFT.show(ms), there, !glides())) LIFT.failed();
+}
+/** A place further off is flown to first, so that the way down begins over it. */
+async function near(id) { if (stage?.on && stage.id === id) return; heading = true; selectTrack(id, { how: 'tip' }); heading = false; for (let i = 0; i < 70 && !(stage?.on && stage.id === id) && state.selectedId === id; i++) await new Promise((ok) => setTimeout(ok, 120)); }
 function toCity() {
+  if (ONE) { if (!leaving) goDown(SF_PAGE, 'sf'); return; }
   if (leaving) return; if (state.selectedId !== 'sf') selectTrack('sf', { frameMap: false }); /* it is still chosen when one comes back */ leaving = true;
   let back = false; try { const u = new URL(document.referrer); back = u.origin === location.origin && u.pathname === new URL('./', location.href).pathname && history.length > 1; } catch { /* opened by itself */ }
   if (back) history.back(); else if (DROPS) { leaving = false; goDown(SF_PAGE, 'sf'); } else location.href = SF_PAGE;
 }
+if (ONE && !LIFT && history.state?.lift) import('./overworld_lift.js').then((m) => m.onward()).catch(() => {}); // reloaded after coming up from San Francisco
 addEventListener('pageshow', (e) => { leaving = false; if (OUTLOOK && e.persisted) renderTrackList(); }); // the weather may have been changed on the road
-onNewer(() => { if (leaving) return; history.replaceState(history.state, '', `${location.pathname}${location.search}${stage?.on ? `#${state.selectedId}` : ''}`); location.reload(); }); // back on a map that was left open: today's roads and names
+onNewer(() => { if (leaving) return; NAV.history.replaceState(NAV.history.state, '', `${location.pathname}${location.search}${stage?.on ? `#${state.selectedId}` : ''}`); NAV.location.reload(); }); // back on a map that was left open: today's roads and names
 $('ow-back').onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); toCity(); };
 
 /* two fingers zoom, about the point between them */
@@ -1221,8 +1249,8 @@ function arrive() {
 }
 document.getElementById('ow-back').href = SF_PAGE;
 const asked = location.hash.slice(1); // ids are plain letters, digits and dashes
-loadCatalog().then(() => { if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { how: 'cut' }); else arrive(); setTimeout(askRegion, 600); if (BUILDS && !spared()) setTimeout(() => { for (const f of ['flyover', 'build']) import(`./overworld_${f}.js`).catch(() => {}); }, 1200); }); // what every place needs is here before the first one is chosen
+loadCatalog().then(() => { if (LIFT) riseHere().catch(LIFT.failed); else if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { how: 'cut' }); else arrive(); setTimeout(askRegion, 600); if (BUILDS && !spared()) setTimeout(() => { for (const f of ['flyover', 'build']) import(`./overworld_${f}.js`).catch(() => {}); }, 1200); }); // what every place needs is here before the first one is chosen
 new ResizeObserver(() => { const s = document.documentElement.style, p = $('ow-panel'); s.setProperty('--ow-panel', `${p.offsetHeight}px`); s.setProperty('--ow-side', `${p.offsetWidth}px`); follow(); }).observe($('ow-panel')); // what stands on the panel moves with it
 layout();
-window.__overworld = { ahead, get stage() { return stage; }, setSplit, state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };
+window.__overworld = { ahead, get drop() { return drop; }, get stage() { return stage; }, setSplit, state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };
 window.__ready = true;

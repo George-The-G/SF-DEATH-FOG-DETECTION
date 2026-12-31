@@ -129,6 +129,19 @@ Nothing of it holds up the first picture. With data saver or a slow connection i
 - Cost: from above the level draws about half the triangles of the street, because the haze is thinner but nothing new is built above `DETAIL` m. Far up and still, it draws about ten pictures a second. The road lines are two draws a road.
 - Off: `&feat=-map`.
 
+## One trip, one map screen (beta)
+
+Overworld, the map of a place and its street are one flight in both directions, for San Francisco and every level alike. A level needs nothing extra. Off: `&feat=-onetrip`, which leaves everything above as it was.
+- Down: Explore on a card, or zooming in on a road, goes to the map of that place at the view one has (`overlook()` and `dive()` in `overworld_flyover.js`, `above()` in `game/app.js`, `arrive()` in `aloft.js`). Start skating goes on to the street. `above=1` in the address of a level opens its map first, so a reload stays there.
+- Up: World, zooming out or the browser's Back. The game rises to its map if it was on the street and draws back slowly (`away()`), while the Overworld loads the ground; that ground stands where the game's camera is, fades in, and both rise together (`rise()`). After 12 s without it, it cuts.
+- From San Francisco's own page the Overworld opens in a frame over it (`overworld_lift.js`), and the city rests below. The outermost page owns the addresses. On touch devices and with less than 8 GB, going from there to another place gives the city's graphics memory back; San Francisco then opens like any other place.
+- The map screen is `game/open/mapframe.js`: runs at the top (every place to drop in, with the longest way down), Skaters, World and Map at the right, weather and hour below. Map opens weather, time of day and how many skaters there are. Weather now and the time zone come from Open-Meteo.
+- Map at the upper right of the street is `.cl-back` in both places.
+- Not tried: a real iPhone. Memory is the question: two pages and up to three 3D pictures.
+- Tests: `tests_js/game/one_trip.test.mjs`.
+
+Start skating after Explore goes to the top of the run chosen on the Overworld until one picks another run or moves the map (`chosen()` in `game/open/aloft.js`); from the street it is the middle of the map. A new page only opens where the address and the picture would part: Forward in the middle of a flight, and Back after a reload.
+
 ## Roads on the device (beta)
 
 `site/v3/held.js`. The road one chooses on the map is loaded in the background once the map is still and has its pictures: first the scripts of the game (once per version), then the files of that road, 1.1 to 3.6 MB. Choosing another road stops it.

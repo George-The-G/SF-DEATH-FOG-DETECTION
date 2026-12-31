@@ -54,7 +54,7 @@ function keep(p, rig, hand) {
   const o = new Float32Array(LONG); NUMS.forEach((k, i) => { o[i] = k === 'yaw' ? p.yaw ?? p.h : +p[k] || 0; }); if (hand) o.set([1, ...hand], AT.hand); o[AT.face] = rig.face; if (rig.bow) { o[AT.bow] = 1; o[AT.bow + 1] = rig.bow[0]; o[AT.bow + 2] = rig.bow[1]; } if (rig.top) { o[AT.top] = 1; for (let i = 0; i < 3; i++) o[AT.top + 1 + i] = rig.top[i]; }
   if (p.deckAt) o.set(p.deckAt, AT.deck); o.set(rig.j, AT.j); return o;
 }
-export const get = (f, k) => f[NUMS.indexOf(k)], joints = (f) => f.subarray(AT.j, AT.j + JO), handOf = (f) => (f[AT.hand] ? [f[AT.hand + 1], f[AT.hand + 2]] : null), faceOf = (f) => f[AT.face], topOf = (f) => (f[AT.top] ? f.subarray(AT.top + 1, AT.top + 4) : null);
+export const get = (f, k) => f[NUMS.indexOf(k)], joints = (f) => f.subarray(AT.j, AT.j + JO), handOf = (f) => (f[AT.hand] ? [f[AT.hand + 1], f[AT.hand + 2]] : null), faceOf = (f) => f[AT.face], setFace = (f, v) => { f[AT.face] = v; }, topOf = (f) => (f[AT.top] ? f.subarray(AT.top + 1, AT.top + 4) : null);
 /** What entities.skater() takes, out of a kept tick. */
 export function look(f, pose = {}) {
   NUMS.forEach((k, i) => { pose[k] = f[i]; }); pose.fakie = !!pose.fakie; pose.stance = 1; pose.rawSlide = true; pose.move = undefined; pose.trick = pose.y = pose.pitch = pose.bank = 0; pose.bio = true; pose.deckAt = f.subarray(AT.deck, AT.deck + 7); // bio: the deck is drawn as the simulation has it
@@ -63,7 +63,7 @@ export function look(f, pose = {}) {
 
 const SMALL = 1000, scaleOf = (i) => (i >= AT.hand && i < AT.face ? 1 : i < NUMS.length && WHOLE.has(NUMS[i]) ? 1 : SMALL);
 /** frames from..to (ticks) as text, KEPT a second, half of that in a stretch over ten seconds, so that it fits in a note. x is counted from the first. */
-export function packed(frames, from, to) { const out = [], every = (HZ / KEPT) * (to - from > 10 * HZ ? 2 : 1), x0 = Math.round(frames[from][0]); for (let i = from; i <= to && i < frames.length; i += every) for (let k = 0; k < LONG; k++) out.push(Math.round((frames[i][k] - (k ? 0 : x0)) * scaleOf(k))); return { v: 1, from, every, long: LONG, x0, n: out.join() }; }
+export function packed(frames, from, to) { const out = [], every = (HZ / KEPT) * (to - from > 10 * HZ ? 2 : 1), x0 = Math.round(frames[from][0]); for (let i = from; i < to + every && i < frames.length; i += every) for (let k = 0; k < LONG; k++) out.push(Math.round((frames[i][k] - (k ? 0 : x0)) * scaleOf(k))); return { v: 1, from, every, long: LONG, x0, n: out.join() }; }
 export function unpacked(q) { if (!q || q.v !== 1 || q.long !== LONG) return null; const n = q.n.split(',').map(Number), frames = []; for (let i = 0; i + LONG <= n.length; i += LONG) { const f = new Float32Array(LONG); for (let k = 0; k < LONG; k++) f[k] = n[i + k] / scaleOf(k); f[0] += q.x0; frames.push(f); } return { from: q.from, every: q.every, frames }; }
 /* the numbers of a kept tick that are angles, and those that are not mixed */
 const TURNS = new Set([...['h', 'yaw', 'slide'].map((k) => NUMS.indexOf(k)), AT.face, AT.deck + 1, AT.deck + 2, AT.deck + 3]), STEPS = new Set([...[...WHOLE].map((k) => NUMS.indexOf(k)), AT.hand, AT.bow, AT.top]);
