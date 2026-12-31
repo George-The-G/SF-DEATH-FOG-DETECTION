@@ -162,7 +162,7 @@ def cut(poly: list, a: float, b: float, far: list[float] | None = None) -> list:
 
 def _label(text: str, fallback: str) -> str:
     """A name for the top or the bottom of a road; one that is only its coordinates is none."""
-    return fallback if not text or re.fullmatch(r"[-\d.,\s]+", text) else text
+    return fallback if not text or re.fullmatch(r"[-\d.,\s]+", text) else re.sub(r"^(Start|Finish|Bus stop): ", "", text)
 
 
 def ends_of(route: dict, total: float) -> dict[str, tuple[float, str]]:

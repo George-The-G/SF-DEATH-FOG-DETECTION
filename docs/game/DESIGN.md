@@ -118,7 +118,7 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 
 - At the bottom, parked cars wait, and you and your friends drive back up.
 - At the top you set uphill traffic (0 to 100 cars) and the crowd (none up to a skate event), and can start a race, film a friend, film from a car or drive a bumper car.
-- **Checkpoints (G).** A road can have several, with cars parked at the side. Drop in at one from the map, end a ride there, or drive up to it from any below. Only another top, bottom or middle point, or another road, needs a new build.
+- **Checkpoints (G).** One system for San Francisco and every level: a route has a start, checkpoints and an end, and each checkpoint is real, the cars the skaters came in, parked at a curb or in a pull off. In the city the bus goes up too. Drop in at one from the map, end a ride there, or drive up to it from any below. Only another top, bottom or middle point, or another road, needs a new build.
 - **The level tool is the players' Overworld plus management (G)**, so that what improves one improves the other.
 
 **What a level should be like**
@@ -249,7 +249,7 @@ Drift gates **(us)** give straight hills a reason to slide. Two-way streets keep
 
 Skaters, cars and buses are close to life size **(us)**. Skaters are drawn 15% smaller than that, because George found them too big for the street. The weather app's older giant "Take control" skater is gone.
 
-**Levels outside San Francisco (G).** Near the bottom several cars stand at the side of the road, one with a marker: get in and drive back up. **(us)** You are at the wheel yourself, "Skip to the top" stays on screen, and every level gets its cars from the road's own data. Whoever is off the road and its curb for 3 seconds is told that Pause goes back to the road or to the top.
+**The cars (G).** Near the bottom and at every checkpoint, in San Francisco too, several cars stand at the side of the road, one with a marker: get in and drive back up. **(us)** You are at the wheel yourself, "Skip to the top" stays on screen, and every level gets its cars from the road's own data. Whoever is off the road and its curb for 3 seconds is told that Pause goes back to the road or to the top.
 
 ## 5. Modes
 

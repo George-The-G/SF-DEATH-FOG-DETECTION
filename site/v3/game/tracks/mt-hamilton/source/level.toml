@@ -1,7 +1,7 @@
 # Auto-generated Overworld track spec
 [track]
+online = true
 id = "mt-hamilton"
-online = true # with friends (docs/game/NETWORK.md, Levels)
 name = "Mount Hamilton Road (CA-130)"
 has_ocean = false
 
@@ -13,3 +13,18 @@ waypoints = [
   "37.34183,-121.64171",
   "37.32344,-121.66910",
 ]
+
+[[checkpoint]]
+id = "pull-off-at-2-4-km"
+name = "Pull off at 2.4 km"
+at = "37.342005,-121.650403"
+
+[[checkpoint]]
+id = "pull-off-at-5-9-km"
+name = "Pull off at 5.9 km"
+at = "37.339414,-121.664250"
+
+[[checkpoint]]
+id = "pull-off-at-7-4-km"
+name = "Pull off at 7.4 km"
+at = "37.337267,-121.666347"

@@ -18,7 +18,7 @@ export function readyLevel(F, data) {
   data.run = runOf(data); const world = F.createWorld(data);
   if (data.sidewalks) { listWidths(world, widthsOf(data.sidewalks)); createWalks(world, data.driveways ? drivesOf(data.driveways) : null); data.worldId += `${WALKS_ID}.${data.sidewalks.id}${data.driveways ? `.${data.driveways.id}` : ''}`; } // before all that stands beside the road
   if (data.humps) { createHumps(world, levelHumps(data.humps)); data.worldId += `${HUMPS_ID}.${data.humps.id}`; } // before the cars, which stand on them
-  world.endZones = endZones(world, data.routes); createParking(world, data.routes, parkedAt(world.endZones)); data.worldId += PARKED_ID; // one of these cars takes you back up
+  world.pulloffs = data.edge ? data.edge.turnouts : null; world.endZones = endZones(world, data.routes); createParking(world, data.routes, parkedAt(world.endZones)); data.worldId += PARKED_ID; // one of these cars takes you back up
   data.worldId += createEdge(world, data.edge || null) + createPave(world, data.surface || null);
   return { F: { ...F, createTraffic: (o) => createClimb({ ...o, run: data.run, closed: data.closed }) }, world };
 }

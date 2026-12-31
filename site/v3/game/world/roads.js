@@ -5,7 +5,8 @@
    pad (a disc of radius nodeR) that its streets already lie on, so street and pad agree wherever both cover a point. Where two
    ribbons overlap away from a pad (sharp forks, twin roadways) their heights are mixed by how far inside each one the point is. */
 
-import { cutRuns, runsId } from './runs.js';
+import { cutRuns, fitRuns, runsId } from './runs.js';
+import { RUNS } from '../data/runs.js';
 
 const CELL = 16, SIDE = 3, FADE = 2, REACH = SIDE + FADE; // sidewalk width, then the blend down to the ground (m)
 export const SIDEWALK_M = SIDE, KERB_M = 0.11;               // and how much higher than the street the sidewalk is (m)
@@ -65,7 +66,8 @@ export function loadStreets({ base = './', dataDir = 'game/data/', read = async 
   const get = (f) => read(typeof base === 'string' ? base + f : new URL(f, base).href), json = (f) => get(f).then((b) => JSON.parse(new TextDecoder().decode(b)));
   const names = dir === 'game/data/' ? ['game/data/roads.bin', 'game/data/roads.json', 'game/data/routes.json'] : [`${dir}roads.bin`, `${dir}roads.json`, `${dir}routes.json`]; // the city's in full, so that a release gives them their version (live_ci/stamp_version.py)
   const p = Promise.all([get(names[0]), json(names[1]), json(names[2])]).then(([bin, meta, runs]) => {
-    const graph = parseRoads(bin); graph.streets = meta.streets; graph.tiles = meta.tiles; if (!runs.runs) return { graph, meta, routes: runs.routes };
+    const graph = parseRoads(bin); graph.streets = meta.streets; graph.tiles = meta.tiles; if (dir === 'game/data/') runs = { routes: runs.routes, runs: fitRuns(runs.routes, RUNS) }; // the city's, on whichever of its streets are played
+    if (!runs.runs) return { graph, meta, routes: runs.routes };
     return { graph, meta: { ...meta, worldId: meta.worldId + runsId(runs.runs) }, routes: [...runs.routes, ...cutRuns(graph, runs)] }; // a level with checkpoints
   });
   if (keep) { loaded.set(key, p); p.catch(() => loaded.delete(key)); } return p;
