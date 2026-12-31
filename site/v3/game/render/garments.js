@@ -291,8 +291,8 @@ const REACH = 24, FINE = 0.034, COARSE = 0.046; // how far away clothes are work
 const LEVELS = [{ near: 3, mine: FINE, most: 14 }, { near: 2, mine: COARSE, most: 4 }, { near: 1, mine: COARSE, most: 3 }, { near: 0, mine: COARSE, most: 3 }], WARM = 90, SPAN = 60;
 const ME = new Set(['me', 'you']); // you, riding and on the skater page: always among those in cloth, and in the fine weave
 
-/** budget: ms a picture the clothes may take: the median of a second counts, so a hiccup doesn't, and cutting new clothes is left out. Giving cloth up altogether takes half as much again; level: where in LEVELS it starts. */
-export function createGarments({ THREE, group, material, budget = 3, level = 0, now = () => performance.now() }) {
+/** budget: ms a picture the clothes may take: the median of a second counts, so a hiccup doesn't, and cutting new clothes is left out. Giving cloth up altogether takes half as much again; level: where in LEVELS it starts; least: the last one it goes down to. */
+export function createGarments({ THREE, group, material, budget = 3, level = 0, least = LEVELS.length - 1, now = () => performance.now() }) {
   const all = new Map(), wind = { x: 0, y: 0, z: 0 }, felt = { x: 0, y: 0, z: 0 }, still = { wx: 1.6, wz: 0.8, rain: 0 }, ink = new THREE.Color(), tint = [new Float32Array(3), new Float32Array(3)]; let clock = 0, busy = 0, air = null, wet = 0, spent = 0, pics = 0; const took = [], order = [];
   /* the same clothes in another weave are cut while he still wears the old ones, a step a picture, and go on moving as those did */
   function* recut(old, ...how) {
@@ -326,7 +326,7 @@ export function createGarments({ THREE, group, material, budget = 3, level = 0, 
     /** The weather he stands in: { wx, wz, rain } as fx.setWeather takes it, read every picture; null for a light breeze. */
     setAir(w) { air = w || null; },
     begin(dt) {
-      if (busy && ++pics > WARM && took.push(spent) >= SPAN) { took.sort((a, b) => a - b); if (took[SPAN >> 1] > budget * (level === LEVELS.length - 2 ? 1.5 : 1) && level < LEVELS.length - 1) { level++; pics = 0; } took.length = 0; }
+      if (busy && ++pics > WARM && took.push(spent) >= SPAN) { took.sort((a, b) => a - b); if (took[SPAN >> 1] > budget * (level === LEVELS.length - 2 ? 1.5 : 1) && level < least) { level++; pics = 0; } took.length = 0; }
       /* who wears cloth in this picture: you, then the nearest. Somebody who has it on keeps it until another is clearly nearer, or it would change to and fro */
       order.length = 0; for (const [id, o] of all) { if (clock - o.asked < 0.3) { o.rank = ME.has(id) ? -1 : o.away * (o.on ? 0.6 : 1); order.push(o); } else o.on = false; } order.sort((a, b) => a.rank - b.rank); let places = LEVELS[level].near; for (const o of order) { const was = o.on; o.on = places > 0 && o.away < REACH * REACH * (was ? 1.2 : 1); if (o.on) places--; }
       clock += dt; busy = 0; spent = 0; const w = air || still; gust(w, clock, wind); const soak = min(1, (w.rain || 0) / 2.5); wet += (soak - wet) * (1 - exp(-dt / 6)); for (const o of all.values()) if (o.mesh) o.mesh.visible = false;

@@ -115,6 +115,7 @@ function rack(cost, o = {}) {
 }
 test('clothes that take too long get simpler, once a level, and in the end he is back in the stiff ones; quick ones stay, and so do those with a hiccup now and then', () => {
   for (const [cost, want] of [[() => 8, 3], [() => 4, 2], [() => 1, 0], [(f) => (f === 200 ? 400 : 2.5), 0], [(f) => (f % 30 ? 1 : 60), 0]]) { const { g, picture } = rack(cost); let on; for (let f = 0; f < 560; f++) on = picture([['me', 4]]); assert.equal(g.level, want); assert.deepEqual(on, want === 3 ? [] : ['me']); }
+  const { g, picture } = rack(() => 30, { least: 2 }); let on; for (let f = 0; f < 760; f++) on = picture([['you', 4]]); assert.equal(g.level, 2); assert.deepEqual(on, ['you'], 'on the skater page he keeps his cloth'); // least
 });
 
 test('cloth goes to you and the nearest two, without changing to and fro', () => {

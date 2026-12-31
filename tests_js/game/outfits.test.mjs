@@ -19,7 +19,8 @@ test('an outfit is put on whole, travels as a code and is seen by the others', (
   for (const s of ['', 'hello', 'DF1.%%%', 'DF1.' + btoa('[1]'), 'DF1.' + 'A'.repeat(5000), null]) assert.equal(fromCode(s), null); assert.deepEqual(fromCode('DF1.' + btoa(JSON.stringify({ top: '<b>', neck: 'constructor', sleeves: 9, strength: 1, legs: 'shorts' }))), { legs: 'shorts', sleeves: 1 });
 });
 
-test('another garment comes as it is cut', () => { const me = createMe({}); me.choose('neck', 'vee'); me.choose('sleeves', 0.3); me.choose('rise', 0.9); me.choose('top', 'tee'); assert.equal(me.chosen('neck'), null); assert.equal(me.chosen('sleeves'), null); assert.equal(me.chosen('rise'), 0.9); assert.equal(createMe({}).chosen('leglen'), null); });
+test('another garment comes as it is cut', () => { const me = createMe({}); me.choose('neck', 'vee'); me.choose('sleeves', 0.3); me.choose('rise', 0.9); me.choose('top', 'tee'); assert.equal(me.chosen('neck'), null); assert.equal(me.chosen('sleeves'), null); assert.equal(me.chosen('rise'), 0.9); assert.equal(createMe({}).chosen('leglen'), null);
+  me.choose('neck', 'vee'); me.choose('sleeves', 0.3); me.choose('top', 'tee'); assert.equal(me.chosen('neck'), 'vee', 'the one he wears already stays as he made it'); assert.equal(me.chosen('sleeves'), 0.3); });
 
 test('surprises are outfits, only in colours he has', () => { let s = 5; const dice = () => (s = (s * 16807) % 2147483647) / 2147483647; const seen = new Set(); for (let i = 0; i < 60; i++) { const l = shuffled(0, dice); assert.deepEqual(putOn(l, createMe({}).choose), []); seen.add(codeOf(l)); } assert.ok(seen.size > 50); });
 

@@ -53,7 +53,8 @@ export function boardShown(me, real) {
 
 export function createStudio({ THREE, renderer, me, F, still = false }) {
   const { scene, ground, dispose } = makeRoom(THREE), camera = new THREE.PerspectiveCamera(FOV, 1, 0.02, 60), at = new THREE.Vector3();
-  const ents = createEntities({ THREE, scene, groundAt: () => 0, maxSkaters: 3, maxFar: 1, maxVehicles: 1, morePoses: true, fabric: !!F.cloth }); ents.setAir(still ? { wx: 0, wz: 0, rain: 0 } : { wx: -2.6, wz: 1.6, rain: 0 }); // a breeze, so that the clothes show what they are
+  const ents = createEntities({ THREE, scene, groundAt: () => 0, maxSkaters: 3, maxFar: 1, maxVehicles: 1, morePoses: true, fabric: !!F.cloth && { least: 2 } }); // cloth on a slow phone too: a choice must show, and be found by a tap
+  ents.setAir(still ? { wx: 0, wz: 0, rain: 0 } : { wx: -2.6, wz: 1.6, rain: 0 }); // a breeze, so that the clothes show what they are
   /* flat, and it goes on for ever; along x there is a street to line up with */
   const world = { minute: 0, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, onRoad: true, edge: 0, s: x, lat: 0, halfW: 500, tx: hx < 0 ? -1 : 1, tz: 0, grade: 0, node: -1, wet: 0 }), collide: (x, z, r, o = {}) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x, z) => ({ x, z, tx: 1, tz: 0, edge: 0, s: x }) };
   let tab = 'look', key = null, view = VIEWS.look, body = null, owed = 0, clock = 0, yaw = view.yaw, up = view.up, facing = 0, tall = view.tall, mid = view.at, ahead = 0, wide = view.wide, calm = 0, cut = true;
@@ -151,9 +152,10 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
     get doing() { if (tab !== 'skater' || !key || !body) return ''; const m = move(); return m.say + (m.free ? `, ${Math.round(body.s.speed / 0.44704)} mph` : ''); },
     turn(dx, dy) { goal = null; mine = true; yaw += dx; up = Math.max(under(), Math.min(1.35, up + dy)); held = 4; },
     zoom(times) { near2 = Math.max(0.5, Math.min(3.5, near2 * times)); mine = true; held = 4; },
-    /// What of the board is under this point of the window: { part, end }, { shape }, or null.
+    /// What of the board is under this point of the window: { part, end }, { shape }; of him the name of a part of his clothes, or head, hands, feet; or null.
     pick(x, y) {
-      if (tab === 'skater' || (tab === 'board' && !board)) return null; const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((x / size.x) * 2 - 1, 1 - (y / size.y) * 2), camera); if (tab === 'look') return ents.hit('you', ray)?.spot || null; // of him: the name of a part of his clothes, or head, hands, feet if (api.bench?.shapes) { const far = (o) => Math.abs((flat(v0.set(0, -0.05, 0), o.group.matrixWorld)?.[1] ?? 1e6) - y), o = three && [...three].sort((p, q) => far(p) - far(q))[0]; return o && far(o) < 60 ? { shape: o.shape } : null; } // the nearest: a finger is not exact
+      if (tab === 'skater' || (tab === 'board' && !board)) return null; const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((x / size.x) * 2 - 1, 1 - (y / size.y) * 2), camera); if (tab === 'look') return ents.hit('you', ray)?.spot || null; // of him
+      if (api.bench?.shapes) { const far = (o) => Math.abs((flat(v0.set(0, -0.05, 0), o.group.matrixWorld)?.[1] ?? 1e6) - y), o = three && [...three].sort((p, q) => far(p) - far(q))[0]; return o && far(o) < 60 ? { shape: o.shape } : null; } // the nearest: a finger is not exact
       return board.hit(ray);
     },
     get marks() { return measure(); },
