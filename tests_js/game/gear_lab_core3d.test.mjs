@@ -49,3 +49,9 @@ test('core shapes: spokes that are no spokes change nothing, and a disc of half 
   for (const n of [0, 1, 3, 6]) { const x = new Float64Array(3 * m.n); for (let j = 0; j < m.nx; j++) for (let a = 0; a < (n ? 3 : 2); a++) x[3 * m.id(j, m.nr - 1) + a] = F[n][3 * j + a] / (n ? 1 : 2); backsolve(factor(thin, n), x); near(half.U[n][edge], x[edge], 1e-5 * Math.abs(x[edge]) + 1e-9, `wave ${n}`); }
   const u = (at) => spoked(m, { n: 3, at, top: 15 }).extra(on.forces(15)).reduce((s, v) => s + v[3 * ((m.nx - 1) / 2)], 0); assert.ok(u(0.5) < u(0), 'outward is up, so: between two spokes the wheel gives more');
 });
+
+test('core shapes: on a road that is lower in the middle the wheel still carries what it is asked to, or says that it can\'t', () => {
+  const m = section(SHAPES.base.w, ROUGH.mesh), gives = new Map(waves(Math.round(6 * Math.PI * 36 / ROUGH.step)).map((n) => [n, give(m, n)])), over = (deep) => contact(m, gives, { step: ROUGH.step, reach: ROUGH.reach, tol: ROUGH.tol, road: (y) => deep * Math.max(0, 1 - (y / 26) ** 2) });
+  const flat = over(0).carry(10).sink; for (const F of [10, 28]) { const s = over(0.5).carry(F); assert.ok(s, `settles at ${F}`); near(s.Fz, F, 0.003 * F, 'load'); if (F === 10) assert.ok(s.sink > flat, 'and sinks deeper than on flat road'); }
+  assert.equal(contact(m, gives, { step: ROUGH.step, reach: ROUGH.reach, tol: ROUGH.tol, only: () => false }).carry(28), null, 'no road, no answer');
+});

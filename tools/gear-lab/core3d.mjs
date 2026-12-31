@@ -99,8 +99,8 @@ export function give(m, n) {
 /** The waves that are solved; those between are read off a smooth curve through them (the give falls off as 1 / n). */
 export function waves(most) { const out = [0, 1, 2, 3, 4, 5, 6, 8]; while (out.at(-1) < most) out.push(min(most, max(out.at(-1) + 2, round(out.at(-1) * 1.28)))); return out; }
 
-/** Contact on the running surface. gives: Map wave -> give(m, wave). step: length of a station along the road (mm); reach: how far round contact is looked for (mm); only(y): where across the wheel there is road (a lip on a kerb stone). Returns { to(sink, shove), ... }. */
-export function contact(m, gives, { step = 0.8, reach = 11, mu = 1.5, tol = 2e-5, only = () => true } = {}) {
+/** Contact on the running surface. gives: Map wave -> give(m, wave). step: length of a station along the road (mm); reach: how far round contact is looked for (mm); only(y): where across the wheel there is road (a lip on a kerb stone); road(y): how far (mm, positive) the road lies below flat there. Returns { to(sink, shove), ... }. */
+export function contact(m, gives, { step = 0.8, reach = 11, mu = 1.5, tol = 2e-5, only = () => true, road = () => 0 } = {}) {
   const R = m.R, dt = step / R, nt = ceil(reach / step) + 1, ns = m.nx, S = 3 * ns, W = [...gives.keys()].sort((a, b) => a - b), most = W.at(-1), lag = 2 * nt;
   // weights: sum over all waves of (1/pi) box^2 cos or sin (n lag dt), each wave shared out among the solved ones it is read from
   const wc = W.map(() => new Float64Array(lag)), ws = W.map(() => new Float64Array(lag)), sOf = (n) => log(n + 2);
@@ -108,7 +108,7 @@ export function contact(m, gives, { step = 0.8, reach = 11, mu = 1.5, tol = 2e-5
   for (let n = 0; n <= most; n++) { const g = box(n) ** 2 / PI * (n ? 1 : 0.5); for (const [i, l] of share(n)) for (let q = 0; q < lag; q++) { wc[i][q] += g * l * cos(n * q * dt); ws[i][q] += g * l * sin(n * q * dt); } }
   const GC = [], GS = []; for (let q = 0; q < lag; q++) { const c = new Float64Array(S * S), s = new Float64Array(S * S); W.forEach((n, i) => { const g = gives.get(n), a = wc[i][q], b = ws[i][q]; for (let k = 0; k < c.length; k++) { c[k] += a * g[k]; s[k] += b * g[k]; } }); GC.push(c); GS.push(s); }
   // points: station k (theta = k dt), node j; road directions x along, y across, z up
-  const pt = []; for (let k = 0; k < nt; k++) for (let j = 0; j < ns; j++) { const th = k * dt, rho = R - m.top[j].drop; pt.push({ k, j, c: cos(th), s: sin(th), x: rho * sin(th), y: m.top[j].y, z: R - rho * cos(th) }); }
+  const pt = []; for (let k = 0; k < nt; k++) for (let j = 0; j < ns; j++) { const th = k * dt, rho = R - m.top[j].drop; pt.push({ k, j, c: cos(th), s: sin(th), x: rho * sin(th), y: m.top[j].y, z: R - rho * cos(th) + road(m.top[j].y) }); }
   const np = pt.length, D = 3 * np, cols = new Map(), T = (p) => [[p.s, 0, p.c], [0, 1, 0], [-p.c, 0, p.s]]; // road direction a in wheel directions (outward, across, around)
   function col(q) { let c = cols.get(q); if (c) return c; c = [0, 1, 2].map(() => new Float32Array(D)); const Q = pt[q], TQ = T(Q); for (let p = 0; p < np; p++) { const P = pt[p], TP = T(P), a = abs(P.k - Q.k), b = P.k + Q.k, sg = Q.k >= P.k ? 1 : -1, g = new Float64Array(9); for (let u = 0; u < 3; u++) for (let v = 0; v < 3; v++) { const i = (3 * P.j + u) * S + 3 * Q.j + v; g[3 * u + v] = u < 2 && v < 2 ? GC[a][i] + GC[b][i] : u === 2 && v === 2 ? GC[a][i] - GC[b][i] : u < 2 ? GS[b][i] + sg * GS[a][i] : GS[b][i] - sg * GS[a][i]; } for (let e = 0; e < 3; e++) { const t = TQ[e], h0 = g[0] * t[0] + g[1] * t[1] + g[2] * t[2], h1 = g[3] * t[0] + g[4] * t[1] + g[5] * t[2], h2 = g[6] * t[0] + g[7] * t[1] + g[8] * t[2]; for (let d = 0; d < 3; d++) c[e][3 * p + d] = TP[d][0] * h0 + TP[d][1] * h1 + TP[d][2] * h2; } } cols.set(q, c); return c; }
   const f = new Float64Array(D), u = new Float64Array(D), stuck = new Float64Array(2 * np), extra = new Float64Array(D); let sweeps = 0, now = { sink: 0, shove: 0 }; const anew = () => pt.forEach((p, q) => { stuck[2 * q] = p.x; stuck[2 * q + 1] = p.y; }); anew(); // stuck: where a point was at the end of the last step, or where on the road it holds on; extra: give added from outside (spokes)
@@ -128,8 +128,16 @@ export function contact(m, gives, { step = 0.8, reach = 11, mu = 1.5, tol = 2e-5
   }
   /** Per node of the running surface: load per mm of width (E mm), half the contact's length (mm, of the ellipse with the same spread), sideways friction per mm of width, peak pressure (E), and how far the middle of the contact moved (mm: across, up). */
   function across() { return Array.from({ length: ns }, (_, j) => { let F = 0, m2 = 0, s = 0, peak = 0; for (let k = 0; k < nt; k++) { const q = k * ns + j, n = f[3 * q + 2]; F += 2 * n; m2 += 2 * n * (pt[q].x ** 2 + step * step / 12); s += 2 * f[3 * q + 1]; peak = max(peak, n / (step * (k ? 1 : 0.5)) / m.line[j]); } return { y: pt[j].y, load: F, line: F / m.line[j], a: F > 0 ? 2 * sqrt(m2 / F) : 0, side: s / m.line[j], peak, dy: u[3 * j + 1], dz: u[3 * j + 2] }; }); }
-  /** Press until the road carries F (E mm2), at this shove. */
-  function carry(F, shove = 0, o) { let s = now.sink > 0 ? to(now.sink, shove, o) : to(0.4, shove, o); for (let i = 0; i < 8 && s && abs(s.Fz / F - 1) > 2e-3; i++) s = to(s.sink * (F / s.Fz) ** (1 / 1.25), shove, o); return s; }
+  /** Press until the road carries F (E mm2), at this shove; null where it can't get there. The next sink comes from the last two, kept between the deepest that carried too little and the shallowest that carried too much. */
+  function carry(F, shove = 0, o) {
+    let s = to(now.sink > 0 ? now.sink : 0.4, shove, o), last = null, lo = 0, hi = Infinity;
+    for (let i = 0; i < 30 && s && abs(s.Fz / F - 1) > 2e-3; i++) {
+      if (s.Fz < F) lo = max(lo, s.sink); else hi = min(hi, s.sink); const slope = last && s.sink !== last.sink ? (s.Fz - last.Fz) / (s.sink - last.sink) : 0;
+      let x = slope > 0 ? s.sink + (F - s.Fz) / slope : s.Fz > 0 ? s.sink * (F / s.Fz) ** (1 / 1.25) : s.sink + 0.3; x = min(x, s.sink + 0.5); if (!(x > lo && x < hi)) x = hi < Infinity ? (lo + hi) / 2 : s.sink + 0.2; if (hi - lo < 1e-6) { lo *= 0.98; hi *= 1.02; } // friction remembers the way it came: a bracket can close beside the load
+      last = s; s = to(x, shove, o);
+    }
+    return s && abs(s.Fz / F - 1) <= 2e-3 ? s : null;
+  }
   /** How every point of the cross section under the axle moved (outward, across), from the forces as they stand; the axle's own sink and shove are not in it. */
   function field() {
     const U = new Float64Array(3 * m.n); const load = W.map(() => new Float64Array(3 * m.n));
