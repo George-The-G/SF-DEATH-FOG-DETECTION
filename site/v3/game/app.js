@@ -65,6 +65,7 @@ import { createPractise } from './ui/practise.js';
 import { drawY, VIEW_EX, ENTITY_SCALE, setViewEx } from './render/scale.js';
 import { createSpeedBlur, RIDERS, SHAKE } from './render/feel.js';
 import { createWardrobe } from './open/wardrobe.js';
+import { createWearIcon, wearState } from './ui/wear.js';
 import { createRate } from './ui/rate.js';
 import { createRewind } from './open/rewind.js';
 import { createSim2Hud } from './ui/sim2_hud.js';
@@ -273,7 +274,18 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     let n = 0; const add = (o) => { if (n < RIDERS && (!o.kind || o.kind === 'skater')) { const q = sharpest[n] ||= {}; q.x = o.x; q.z = o.z; q.y = drawY(o.y, o.air || 0) + 0.85; n++; } };
     add(pose); for (const o of mates) add(o); for (const p of peers) if (m2(p, pose) < CREW * CREW) add(p); sharpest.length = n; blur.draw(sharpest);
   }
-  const wardrobe = newSkater ? own(createWardrobe({ THREE, renderer, me: street.me, F, doc, root, summary: street.summary, nickname: ONLINE ? nickname : null, onClose: () => { stand(); setBoard(); showLook(); } }), 'destroy') : null; // the skater page, for the new skater only
+  const wardrobe = newSkater ? own(createWardrobe({ THREE, renderer, me: street.me, F, doc, root, summary: street.summary, nickname: ONLINE ? nickname : null, onClose: () => { stand(); setBoard(); showLook(); }, wearOption: !!setup.wearIcon }), 'destroy') : null; // the skater page, for the new skater only
+  /* how worn the wheels of your own board are, on the street; a tap opens your boards. Looked at twice a second: wear is slow */
+  const wearIcon = setup.wearIcon && F.sim2 && wardrobe ? own(createWearIcon({ doc, root, onTap: () => {
+    if (phase !== 'play') return; if (game.parts.net.online) { hud.toast('Go offline to change your board'); return; }
+    worn(); hold(); menu.hide(); rewind?.frame(0, false); /* its button: nothing draws it while the page is open */ wardrobe.open(() => resume(), 'board');
+  } }), 'destroy') : null;
+  let wearLooked = -1e9;
+  function showWear(now) {
+    if (!wearIcon) return; if (phase !== 'play') { wearIcon.show(null); wearLooked = -1e9; return; }
+    if (now - wearLooked < 500) return; wearLooked = now; const w = game.mode.body.wear, board = street.me.garage.riding;
+    wearIcon.show(w && board && !game.mode.ride && !practise?.on ? wearState(board, w.worn) : null);
+  }
   const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve', 'sh', 'low', 'bent'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
   const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; if (s.figure) (prev.figure ||= new Float32Array(s.figure.length)).set(s.figure); };
   /* a body between two ticks */
@@ -556,6 +568,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /// One frame: steps the game by the time since the last call and draws it. now in ms, as requestAnimationFrame gives it.
   function frame(now) {
     if (phase === 'idle') return;
+    showWear(now);
     if (phase === 'above') { const dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now; fpsMeter?.frame(now); map.frame(now, dt); return; }
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now; matchUp?.tick(); if (phase === 'play' && choice.modeId === 'ride_along' && (!matchUp?.aboard || using !== cityNow())) toTop(); /* nobody is driving any more */ swap(); fpsMeter?.frame(now);
     const live = phase === 'play' || phase === 'finish', rate = using ? using.pump(live) : 1; if (shared.session && shared.session !== using) shared.session.pump(false); // rate: a touch faster or slower to stay with the others

@@ -18,7 +18,7 @@ const level = (grade) => ({ minute: 0,
 export function mount(setup, grade, v, kind, at = [0, 0]) {
   const b = createBody(hill(grade, kind)), g = gearOf(setup.gear || {}), s = b.s;
   Object.assign(s, { ...rideOf(g), stance: setup.gear?.stance === 'regular' ? -1 : 1, slick: 0.4 }); s.kit = wearOf(g).kit;
-  b.setPreset(setup.preset || null, setup.build ? { build: setup.build, lb: setup.lb } : null); if (setup.gear && 'wheels' in setup.gear) s.slick = setup.gear.wheels; b.place(at[0], at[1], 0, v); return b;
+  b.setPreset(setup.preset || null, setup.build ? { build: setup.build, lb: setup.lb, ...(setup.fresh && { fresh: true }) } : null); if (setup.gear && 'wheels' in setup.gear) s.slick = setup.gear.wheels; b.place(at[0], at[1], 0, v); return b;
 }
 const keys = (b, steer, thr = 0, btn = 0) => b.step({ steer: Math.round(steer * 127), thr: Math.round(thr * 127), btn }, {}, () => {});
 const mean = (a) => a.reduce((n, v) => n + v, 0) / a.length;
