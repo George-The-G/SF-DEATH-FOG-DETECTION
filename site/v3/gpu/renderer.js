@@ -1,4 +1,5 @@
 /* A WebGPURenderer that the game can use where it uses a WebGLRenderer today: the same colours, the same names. */
+import { createReveal } from './reveal.js';
 import { bridge } from './bridge.js'; import { fitObjects } from './objects.js'; import { createPools, keepShared } from './pool.js';
 
 export async function createGPURenderer(W, opt, webgl = false) {
@@ -10,7 +11,7 @@ export async function createGPURenderer(W, opt, webgl = false) {
   renderer.render = (scene, camera) => {
     const bg = scene.background, screen = renderer.getRenderTarget() === null; let alpha = 1; if (open && scene === open.scene && screen && open.skip()) return;
     if (screen) { if (bg && bg.isColor) scene.background = back.copy(bg).convertLinearToSRGB(); else { renderer.getClearColor(was); alpha = renderer.getClearAlpha(); renderer.setClearColor(back.copy(was).convertLinearToSRGB(), alpha); } }
-    B.check(); try { draw(scene, camera); } finally { if (screen) { if (bg && bg.isColor) scene.background = bg; else renderer.setClearColor(was, alpha); } }
+    B.check(); const hide = open && scene === open.scene ? open.reveal.show(scene) : null; try { draw(scene, camera); } finally { if (hide) hide(); if (screen) { if (bg && bg.isColor) scene.background = bg; else renderer.setClearColor(was, alpha); } }
   };
   const copy = renderer.copyFramebufferToTexture.bind(renderer), SCREEN = { renderTarget: null, textures: null, depth: true, stencil: false };
   /// (where, texture) as it was in 0.160, also after the picture is done.
@@ -28,8 +29,8 @@ export async function createGPURenderer(W, opt, webgl = false) {
   /// The graphics chip was taken away. three.js then draws nothing for ever, also when the chip comes back. So the page hears what it hears from WebGL, and nothing of a return: it starts itself again (app.js in San Francisco, lost.js on a level).
   const gone = renderer.onDeviceLost; let lost = false; renderer.onDeviceLost = (info) => { gone.call(renderer, info); if (lost) return; lost = true; if (info.api === 'WebGPU') opt.canvas.gpuLost = true, opt.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true })); };
   opt.canvas.addEventListener('webglcontextrestored', (e) => e.stopImmediatePropagation());
-  /// The same for all that is in a scene, for the pictures behind a loading screen; null: that is over. skip() -> true: do not draw it to the screen now, it will soon go through a target, for which all its shaders are other ones. -> { left, seen }, or null where shaders cannot be made beside the pictures.
-  const opening = (scene, skip = () => false) => (open = scene && renderer.backend.isWebGPUBackend ? { scene, skip, left: 0, seen: false } : null);
+  /// The same for all that is in a scene, also what is out of sight (reveal.js), for the pictures behind a loading screen; null: that is over. skip() -> true: do not draw it to the screen now, it will soon go through a target, for which all its shaders are other ones. -> { left, seen }, or null where shaders cannot be made beside the pictures.
+  const opening = (scene, skip = () => false) => (open = scene && renderer.backend.isWebGPUBackend ? { scene, skip, reveal: createReveal(), left: 0, seen: false } : null);
   renderer.gpu = { ...B, opening, W, done, clock, took, keep: false, pools: pools?.stats, name: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl' };
   return renderer;
 }
