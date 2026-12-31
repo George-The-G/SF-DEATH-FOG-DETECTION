@@ -129,7 +129,7 @@ Until 2026-12-30 firm ankles (`CALM` in `board_sim.js`) hid what gear does here.
 | Bushing rebound 35 to 85 % | +19 % | +17 % | +0.0 mph | +0.0 mph |
 
 - By board (no kick, single, double) at 22 mph: hanger -20, -17, -12 %; wheel size +16, +13, +15 %; core -17, -11, -8 %; bushing rebound +10, +16, +23 %. At 18 and 27 mph the same way and about as much. Hardness is no rule: harder shimmies less without a kick (-13 %) and more on the double kick (+17 %).
-- Edge radius is new and strong: 1 to 10 mm slows a slide 26 % less, halves the shimmy (16 to 7 deg/s) and is steadier at speed (wobble from 88 mph, then 100). That lips act like this is a rule of the game, not a measurement; most of the change is between 1 and 5 mm.
+- Lip and edge radius stay under what a rider would notice (since 2026-12-31). Until then a hand-set table let 1 mm slow a slide 26 % more than 10 mm; whole wheels solved with each lip don't show that (`tools/gear-lab/lips_lab.mjs`). Ready-made boards still use the table until the next body training.
 - Width by itself, core size and core width stay under what a rider would notice. What is felt of a wide wheel is its contact patch and where its core sits.
 - A bigger wheel still shimmies more, unlike what riders say: its side force builds up over a longer way (`relaxLen`), and with that held the difference is gone.
 

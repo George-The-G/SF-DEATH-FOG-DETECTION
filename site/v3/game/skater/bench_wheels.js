@@ -42,7 +42,7 @@ export function benchRatios(w) {
     (the limit over the stiffness; the bench's own angles are read off whole degrees). Sliding grip never passes the limit.
     The bench's sliding ratio is for 10 m/s and goes onto the grip at walking pace; the rules' fade with speed then works on top, so at 10 m/s hardness counts a little more than in the bench (guide). */
 export function benchUrethane(wheel, byRule, share = BENCH.share, range = null) {
-  const now = byRule({ ...wheel, urethane: null }), base = byRule({ diameter: USUAL.dia / 1000, contactPatch: USUAL.patch / 1000, duroA: USUAL.duro, rebound: USUAL.rebound, lipProfile: wheel.lipProfile, lipR: wheel.lipR, flex: wheel.flex });
+  const now = byRule({ ...wheel, urethane: null }), base = byRule({ diameter: USUAL.dia / 1000, contactPatch: USUAL.patch / 1000, duroA: USUAL.duro, rebound: USUAL.rebound, lipProfile: wheel.lipProfile, lipR: wheel.lipR, flex: wheel.flex, section: wheel.section });
   const mm = (m) => Math.round(m * 1e6) / 1e3; // to the thousandth of a mm: a 72 mm wheel written 0.07200000000000001 m is the usual wheel, to the last bit
   const r = benchRatios({ duro: now.duroA, rebound: now.rebound, patch: mm(now.patch), dia: mm(now.diameter) });
   const mix = (k, bench) => { const v = now[k] * pow(bench / now[k], share); return range ? clamp(v, range[k][0], range[k][1]) : v; };
