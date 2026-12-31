@@ -1,8 +1,7 @@
-# Old San Marcos Road (Santa Barbara, CA) — iconic Santa Ynez Mountains coastal chaparral & sandstone canyon descent.
-# Build: python tools/tracks/build_all.py tracks/old-san-marcos.toml
+# Auto-generated Overworld track spec
 [track]
+online = true
 id = "old-san-marcos"
-online = true # with friends (docs/game/NETWORK.md, Levels)
 name = "Old San Marcos Road (Santa Barbara)"
 has_ocean = true
 
@@ -16,3 +15,13 @@ waypoints = [
   "34.49125,-119.79538",
   "34.44220,-119.79730",
 ]
+
+[[checkpoint]]
+id = "pull-off-at-1-5-km"
+name = "Pull off at 1.5 km"
+at = "34.480624,-119.797660"
+
+[[checkpoint]]
+id = "pull-off-at-3-6-km"
+name = "Pull off at 3.6 km"
+at = "34.467749,-119.802067"

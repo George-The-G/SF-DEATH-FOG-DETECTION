@@ -65,8 +65,8 @@ function ride(e, lat, from = 0, to = g.edgeLen[e]) {
 }
 
 test('all six runs: every junction is crossed on the road with no height step over 0.05 m', () => {
-  assert.equal(data.routes.length, 6);
-  for (const r of data.routes) {
+  const roads = data.routes.filter((r) => !r.of); assert.equal(roads.length, 6);
+  for (const r of roads) {
     let raw = 0, off = 0, py = NaN, hint, ticks = 0, px = 0, pz = 0;
     const line = [];
     r.edges.forEach(([e, d], i) => {

@@ -25,6 +25,8 @@ export function cutRoute(graph, route, a, b) {
 
 /** All runs of routes.json as routes. */
 export const cutRuns = (graph, { routes, runs }) => runs.map((r) => ({ ...routes.find((q) => q.id === r.of), ...r, ...cutRoute(graph, routes.find((q) => q.id === r.of), r.a, r.b) }));
+/** San Francisco's runs (game/data/runs.js) on these roads of it: the measured streets and the older ones differ by some metres, so a run that ends at the bottom ends where this road does. */
+export const fitRuns = (routes, runs) => runs.filter((r) => routes.some((q) => q.id === r.of)).map((r) => { if (r.to.id !== 'bottom') return r; const b = routes.find((q) => q.id === r.of).length; return { ...r, b, length: b - r.a }; });
 /** What tells two versions of a level apart that differ in their runs only: other ends have other parked cars. Goes at the end of worldId. */
 export const runsId = (runs) => `-${(hashStr(HASH0, JSON.stringify(runs)) >>> 0).toString(16)}`;
 

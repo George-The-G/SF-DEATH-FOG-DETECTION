@@ -2,6 +2,7 @@
    the same streets, walls and parked cars, and give it the same name (worldId): players whose cities differ in anything that can be felt never meet. No DOM, no three.js.
    Something new that can be felt gets one line in PARTS. Its file then goes to the server by itself (server/cloud/files.mjs), and the file's version is part of the city's name. */
 import { createParking, PARKED_ID } from '../game/world/parking.js';
+import { endZones } from '../game/world/endzone.js';
 import { createWalks, listWidths, parseDriveways, parseWidths } from '../game/world/walks.js';
 import { createStairs, parseStairs } from '../game/world/stairs.js';
 import { createHumps, parseHumps } from '../game/world/humps.js';
@@ -40,6 +41,6 @@ export async function makeCity({ F, data, measured = false, fine = '', plain = f
   if (laser) { data.walls = laser.walls(); data.graph = Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: laser.passages }); data.worldId += `-laser${laser.name ? `-${laser.name}` : ''}-${CORE.filter((k) => laser.files[k]).map((k) => versionOf(laser.files[k])).join('.')}`; }
   const world = F.createWorld(data), parts = laser ? await laser.parts() : { whole: false, list: [] };
   for (const p of parts.list) { p.put(world, p.what); data.worldId += `-${p.id}.${p.version}`; }
-  if (parking) { createParking(world, data.routes); data.worldId += PARKED_ID; } // last, because the cars stand on what is there, and tools/game/playtest/ride.mjs looks for them at the end of the name
+  if (parking) { world.endZones = endZones(world, data.routes); createParking(world, data.routes, null, world.endZones); data.worldId += PARKED_ID; } // last, because the cars stand on what is there, and tools/game/playtest/ride.mjs looks for them at the end of the name
   return { world, whole: measured && !plain && !!laser && parts.whole && parking };
 }

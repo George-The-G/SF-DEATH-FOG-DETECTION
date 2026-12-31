@@ -83,7 +83,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   const { THREE, scene, camera, controls, canvas, renderer } = host, quality = host.quality();
   const city = createCitySession({ F, data, world, minute: localMinute(host.startIso(), host.minutes()), density: 1, seed: host.seed ?? (Math.random() * 4294967296) >>> 0, crowd: CROWD[quality] || CROWD.med, crowds: !!host.crowds });
   const buses = await host.getJSON('data/bus_config.json').then((c) => c.districts || [], () => []);
-  const levels = makeLevels(host.runs(), data.routes, buses), all = createActivities({ world, routes: levels.map((L) => L.route), traffic: city.parts.traffic });
+  const levels = makeLevels(host.runs(), data.routes, buses), stops = data.routes.filter((r) => r.of && levels.some((L) => L.id === r.of)).map(makeRoute) /* between their checkpoints */, all = createActivities({ world, routes: [...levels.map((L) => L.route), ...stops], traffic: city.parts.traffic });
   const places = [...new Set(all.map((a) => a.place))].map((id) => all.filter((a) => a.place === id));
 
   let state = 'above', app = null;

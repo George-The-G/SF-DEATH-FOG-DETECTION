@@ -98,7 +98,7 @@ export function parkedOn(world, e, kerb = null, bays = world.bays) {
   return cars;
 }
 
-export { SHAPES };
+export { IN, ROOM, SHAPES };
 export const PARKED_ID = '-cars'; // at the end of session.worldId where cars are solid: the same ride goes another way there
 
 /** Which streets can have a car near a place: (x, z) -> their numbers, in order. In two plain arrays, 2 MB for the whole city. */
@@ -113,19 +113,30 @@ function edgeCells(g) {
   return (x, z) => { const i = Math.floor(x / CELL), j = Math.floor(z / CELL); if (!(i >= i0 && i <= i1 && j >= j0 && j <= j1)) return NONE; const k = (j - j0) * w + i - i0; return items.subarray(go[k], go[k + 1]); };
 }
 
+/** The street of each run on which its end zone will stand: going back up from the finish, the first with a kerb where cars park. Told from the streets alone: a server that has no houses and no driveways, and so
+    cannot tell the very place, must send its traffic and skaters the same way (server/relay/city.mjs). */
+function lastKerbs(g, routes) {
+  const out = new Set(); for (const r of routes || []) for (let k = (r.edges || []).length - 1; k >= 0; k--) { const q = kerbs(g, r.edges[k][0]); if (q && (q.l || q.r)) { out.add(r.edges[k][0]); break; } } return out;
+}
+
 /** Make the cars of this world solid: sets world.parking, and world.meet(x, z, r, out, y, up), which is world.collide with the parked cars. up: how high above the road (m).
     graph.edgeFree: half of each street's width that parked cars leave free. routes = loadWorld().routes, the runs.
-    only: just these cars, each as parkedOn() gives it plus its edge, in place of the city's rule: a level's (world/endzone.js). */
-export function createParking(world, routes = [], only = null) {
+    only: just these cars, each as parkedOn() gives it plus its edge, in place of the city's rule: a level's (world/endzone.js).
+    zones: or beside the city's own cars those of these end zones, which come first. The one that is the player's to take is not solid, and nobody else parks there. */
+export function createParking(world, routes = [], only = null, zones = null) {
   const g = world.graph, raw = new Map(), made = new Map(), sf = {}, box = {}, wall = {}; let bays = null, told = '', loose = [], version = 0, ticks = 0;
   const runs = new Set((routes || []).flatMap((r) => (r.edges || []).map(([e]) => e))); g.edgeFree = Float32Array.from(g.edgeHalfW);
   for (let e = 0; e < g.nEdges; e++) { const k = kerbs(g, e, runs.has(e)); if (k && (k.l || k.r)) g.edgeFree[e] -= STRIP; }
+  if (zones) for (const e of lastKerbs(g, routes)) if (g.edgeFree[e] === g.edgeHalfW[e]) g.edgeFree[e] -= STRIP;
+  const own = new Map(); for (const q of zones || []) q.cars.forEach((c, k) => { if (!own.has(c.edge)) own.set(c.edge, []); own.get(c.edge).push({ ...c, mine: k === q.mine }); });
+  /** The city's cars of street e where the ones of an end zone stand on it too. */
+  const beside = (e, l) => { const z = own.get(e); return z ? [...z.filter((c) => !c.mine), ...l.filter((c) => !z.some((q) => clash(q, c)))] : l; };
   let cells = null; const about = (x, z) => (cells ||= edgeCells(g))(x, z); // made when somebody first asks: a relay never does
   /** Bus stops are known once the city runs (npc/crowd.js): then the streets are laid out anew without cars there. */
   function fresh() {
     if (world.bays === bays) return; bays = world.bays; const now = JSON.stringify(bays || []); if (now !== told) { told = now; raw.clear(); made.clear(); version++; }
   }
-  const all = (e) => { let l = raw.get(e); if (!l) raw.set(e, l = only ? only.filter((c) => c.edge === e) : parkedOn(world, e, kerbs(g, e, runs.has(e)) || undefined)); return l; };
+  const all = (e) => { let l = raw.get(e); if (!l) raw.set(e, l = only ? only.filter((c) => c.edge === e) : beside(e, parkedOn(world, e, kerbs(g, e, runs.has(e)) || undefined))); return l; };
   const on = (e) => { fresh(); let l = made.get(e); if (!l) { made.set(e, l = all(e).filter((c) => !about(c.x, c.z).some((o) => o < e && all(o).some((q) => clash(q, c))))); l.forEach((c, i) => { c.key = e * 128 + i; c.gone = loose.some((q) => q.key === c.key); }); } return l; };
   const store = (key) => on(Math.floor(key / 128))[key % 128];
 

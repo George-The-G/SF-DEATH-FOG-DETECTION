@@ -1,0 +1,39 @@
+# Auto-generated Overworld track spec
+[track]
+id = "sf"
+name = "San Francisco"
+
+[[checkpoint]]
+id = "12th-lawton"
+name = "12th & Lawton"
+at = "37.758836,-122.469188"
+route = "ggh-yellow"
+
+[[checkpoint]]
+id = "12th-lawton-2"
+name = "12th & Lawton"
+at = "37.758801,-122.469185"
+route = "ggh-orange"
+
+[[checkpoint]]
+id = "8th-noriega"
+name = "8th & Noriega"
+at = "37.754582,-122.464597"
+route = "ggh-purple"
+
+[[checkpoint]]
+id = "10th-moraga"
+name = "10th & Moraga"
+at = "37.756012,-122.466842"
+route = "ggh-green"
+
+[[checkpoint]]
+id = "9th-noriega"
+name = "9th & Noriega"
+at = "37.754159,-122.465643"
+route = "ggh-red"
+
+[[checkpoint]]
+id = "kansas-mariposa"
+name = "Kansas & Mariposa"
+at = "37.764008,-122.403479"

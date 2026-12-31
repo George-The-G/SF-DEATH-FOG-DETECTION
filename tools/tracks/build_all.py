@@ -41,9 +41,10 @@ from microclimate.paths import data_dir  # noqa: E402
 from tools.tracks.biome import build_biome  # noqa: E402
 from tools.tracks.build_track import build_track, compute_frame, load_track_spec  # noqa: E402
 from tools.tracks.foliage import synthesize_foliage  # noqa: E402
-from tools.tracks.levels import descent_faults  # noqa: E402
+from tools.tracks.levels import TRACKS_DIR, descent_faults  # noqa: E402
 from tools.tracks.lidar import GROUND_CELL, WOODS_SPACING, compress_track_lidar, fetch_corridor_lidar  # noqa: E402
 from tools.tracks.roadside import add_roadside, clear, run_steps  # noqa: E402
+from tools.tracks.stops import add_stops  # noqa: E402
 
 
 class Refused(Exception):
@@ -112,6 +113,16 @@ def _clear_road(track_dir: Path) -> None:
     subprocess.run(["node", str(REPO_ROOT / "tools" / "tracks" / "clear_road.mjs"), str(track_dir)], check=True)
 
 
+def _first_stops(tid: str, track_dir: Path) -> None:
+    """Checkpoints for a level that was built for the first time. Later builds keep those it has, also if somebody took them all away. A level is as good without, so this never stops a build."""
+    if track_dir.resolve() != (TRACKS_DIR / tid).resolve():
+        return
+    try:
+        print("\n".join(f"[{tid}] checkpoints: {m}" for m in add_stops(tid)), flush=True)
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as e:
+        print(f"[{tid}] no checkpoints: {e}", flush=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run all fetch and/or offline build stages for one or more track specs (SD or HD LiDAR)."""
     ap = argparse.ArgumentParser(description="Build complete AAA skate track(s) from .toml spec(s) using SD maps or HD LiDAR.")
@@ -144,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
         osm_path = raw_tracks / f"{tid}_osm.json"
         mode_tag = "SD" if args.sd else "HD LiDAR"
         changed = _frame_changed(track_dir, spec) or args.force
+        first = not (track_dir / "source" / "report.json").exists()  # written at the end of every build
         print(f"\n================ [{tid}] {spec['track']['name']} ({mode_tag}) ================", flush=True)
 
         if args.sd:
@@ -165,6 +177,8 @@ def main(argv: list[str] | None = None) -> int:
                 run_steps(track_dir, lidar_dir, skipped="Built without the laser survey", log=lambda m: print(f"[{tid}] {m}", flush=True))
                 if (track_dir / "stand.bin").exists():
                     _clear_road(track_dir)
+                if first:
+                    _first_stops(tid, track_dir)
                 print(f"[{tid}] COMPLETE ({mode_tag}) in {time.time() - t0:.1f}s -> {track_dir}", flush=True)
             continue
 
@@ -215,6 +229,8 @@ def main(argv: list[str] | None = None) -> int:
             _clear_road(track_dir)
             # 6. What the full survey shows beside the road: ground, color, walls, brush, poles and wires
             add_roadside(track_dir, lidar_dir, download=do_fetch, log=lambda m: print(f"[{tid}] {m}", flush=True))
+            if first:
+                _first_stops(tid, track_dir)
             print(f"[{tid}] COMPLETE ({mode_tag}) in {time.time() - t0:.1f}s -> {track_dir}", flush=True)
     return 0
 
