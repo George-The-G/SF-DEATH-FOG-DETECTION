@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as W from '../../site/v3/game/skater/workshop.js';
 import { mountBoard, wornWheel, gives, GIVES } from '../../site/v3/game/skater/hardware.js';
+import { createGarage } from '../../site/v3/game/open/garage.js';
+import { createBench } from '../../site/v3/game/open/bench.js';
 
 const T = JSON.parse(readFileSync(new URL('../../tools/gear-lab/tables/core_sizes.json', import.meta.url), 'utf8')).wheels;
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
@@ -27,4 +29,22 @@ test('cores: a bigger one makes a firmer wheel with less to wear, also when it i
 test('cores: every ready made one is a valid board, comes back from the packed numbers and rides online; a board from before has the usual core', () => {
   for (const c of W.CORES) { const o = picked(c), b = W.cleanBuild(board(o)); for (const k in o) assert.equal(b.wheels[k], o[k], `${c[1]} ${k}`); const own = W.packOwn({ lb: 180, build: b }); assert.ok(W.soundOwn(own)); const q = W.unpack(own.slice(2)).wheels; for (const k in o) assert.equal(q[k], o[k]); }
   const old = W.pack(board({})).slice(0, W.KEPT.at(-2)), q = W.unpack(old).wheels; assert.deepEqual([q.face, q.disc], ['flat', 'closed']); assert.equal(W.soundOwn([180, 1, ...old]), false, 'an older page is told to reload');
+});
+
+/** The board page's wheels with just enough of a page round them to see what a moving slider redraws. */
+function page() {
+  const garage = createGarage(null), parts = {}, root = { querySelector: (q) => (q === '[data-cores]' || q === '[data-middle]' ? (parts[q] ??= { innerHTML: '' }) : null), querySelectorAll: () => [] }, bench = createBench({ garage, redraw() {} });
+  bench.click({ dataset: { do: 'new' } }); bench.tap({ shape: 'single' }); bench.click({ dataset: { do: 'part', v: 'wheels' } }); bench.into(root); return { garage, bench, parts, w: () => garage.bench.build.wheels, slide: (b, v) => bench.input({ dataset: { b, at: 'wheels' }, value: String(v) }, false), core: (v) => bench.click({ dataset: { do: 'core', v } }) };
+}
+const top = (html, key) => +html.match(new RegExp(`<input type="range" data-b="${key}"[^>]* max="([^"]+)"`))[1], button = (html, id) => html.match(new RegExp(`<button[^>]*data-v="${id}"[^>]*>`))[0];
+
+test('cores: while a slider moves, the ready made cores and the spokes follow', () => {
+  const p = page(), cores = () => p.parts['[data-cores]'].innerHTML, middle = () => p.parts['[data-middle]'].innerHTML; p.slide('dia', 72); assert.match(button(cores(), 'open'), /disabled/); p.slide('dia', 80); assert.doesNotMatch(button(cores(), 'open'), /disabled/); p.slide('dia', 70); assert.match(button(cores(), 'open'), /disabled/);
+  p.core('small'); p.slide('dia', 72); assert.match(button(cores(), 'small'), /aria-pressed="true"/); assert.ok(!middle().includes('data-b="disc"')); p.slide('coreDia', 50); assert.match(button(cores(), 'small'), /aria-pressed="false"/); assert.ok(middle().includes('data-b="disc"')); p.slide('coreDia', 34); assert.ok(!middle().includes('data-b="disc"'));
+});
+
+test('cores: none is bigger than its wheel has room for, and one saved before keeps its size', () => {
+  const p = page(); p.slide('dia', 72); p.slide('coreDia', 58); assert.equal(p.w().coreDia, 56); assert.equal(top(p.bench.html(), 'coreDia'), 56); p.slide('dia', 58); assert.equal(p.w().coreDia, 42); p.slide('dia', 72); assert.equal(p.w().coreDia, 56, 'the same move back gives it back');
+  p.slide('patch', 28); p.slide('width', 30); p.slide('coreW', 48); assert.equal(p.w().coreW, 28); p.slide('patch', 60); p.slide('coreW', 48); assert.equal(p.w().coreW, 48); p.slide('patch', 28); p.slide('width', 30); assert.equal(p.w().coreW, 28);
+  const old = board({ coreDia: 50, coreW: 45, width: 40, patch: 36 }, 60), q = W.cleanBuild(old); assert.deepEqual([q.wheels.coreDia, q.wheels.coreW], [50, 45]); p.garage.put(q); assert.equal(top(p.bench.html(), 'coreDia'), 50); p.slide('reb', 70); assert.equal(p.w().coreDia, 50); p.slide('dia', 62); assert.equal(p.w().coreDia, 50); p.slide('dia', 58); assert.equal(p.w().coreDia, 48);
 });

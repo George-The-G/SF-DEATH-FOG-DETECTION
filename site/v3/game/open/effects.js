@@ -59,7 +59,7 @@ export const EFFECTS = {
   'wheels.coreDia': 'Firmer, but little to feel: 0.6 mph slower on dirt at 54 mm than at 34. Less urethane: a 72 mm wheel gets icy after about 50 big slides at 53 mm, 120 at 34 mm.',
   'wheels.coreW': 'Too little to feel by itself. A wider core makes the wheel firmer, holds up its lips, and puts it a little further out.',
   'wheels.face': 'Too little to feel. A valley makes the wheel about 5 % softer.',
-  'wheels.disc': 'Too little to feel. Spokes make the wheel about 8 % softer.',
+  'wheels.disc': 'Too little to feel. Spokes make the wheel 8 to 17 % softer, most on a big core.',
   'weights.lb': 'Too little to feel up to 4 lb. At 6 lb the board shimmies a touch less on bad pavement.',
   'weights.behind': 'Between the trucks too little to feel. 3 lb out at the tail start slides later: 382 ms after the swipe, not 354.',
   'weights.below': 'Too little to feel.',

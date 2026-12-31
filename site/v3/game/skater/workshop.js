@@ -140,6 +140,10 @@ export const plateOf = (lb) => (lb * LB) / (7850 * 0.1 * 0.08) / MM;
 /** The three fields of a weight as far as this deck and the plate itself let it go. */
 export function weightFields(b, w) { const { nose, tail } = beyond(b); return WEIGHT.map((f) => (f.key === 'behind' ? { ...f, min: Math.ceil((2 - nose / 25.4) * 4) / 4, max: Math.floor((b.wb + tail / 25.4 - 2) * 4) / 4 } : f.key === 'below' ? { ...f, min: Math.ceil(plateOf(w.lb) / 2) } : f)); }
 /** The weights where they really sit: one that a shorter deck has no room for moves in to its end, and goes back when there is room again. */
+/** The biggest core a wheel has room for (mm): LEAST_RING of urethane on top, 1 mm of wheel to each side. */
+export const coreRoom = (w) => ({ coreDia: Math.min(WHEELS.find((f) => f.key === 'coreDia').max, Math.floor(w.dia - 2 * LEAST_RING)), coreW: Math.min(WHEELS.find((f) => f.key === 'coreW').max, Math.floor(Math.max(w.width, w.patch) - 2)) });
+/** WHEELS with the core's sliders ending where this wheel does. One saved with a bigger core keeps it: cleanBuild never changes a core, or his worn wheels would count as other ones. */
+export function wheelFields(w) { const room = coreRoom(w); return WHEELS.map((f) => (f.key in room ? { ...f, max: Math.max(f.min, room[f.key], w[f.key]) } : f)); }
 export const weightsOf = (b) => b.weights.map((w) => Object.fromEntries(weightFields(b, w).map((f) => [f.key, fit(f, w[f.key], f.min)])));
 
 // @sec: where he stands
