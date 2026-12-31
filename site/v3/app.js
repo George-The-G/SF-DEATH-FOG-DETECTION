@@ -272,13 +272,23 @@ if (UI2) {
 if (UI2 && QP.get('street') !== '0') {
   const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATER}<span>Skaters</span>`; b.setAttribute('aria-label', 'Skaters, buses and traffic in the city'); b.onclick = streetLife; rail.appendChild(b);
 }
+const EARLY = 2500; // ms without a move, and twice that after the start: the Overworld is loaded ahead then
 /* The Overworld is this map seen from farther up. Zooming on outward where the camera already stands at its limit leads there, and so does the button. */
 if (OVERWORLD && UI2) {
-  const url = `overworld.html?${BETA ? 'beta=1&' : ''}${shipped('sim2') ? '' : 'feat=-sim2&'}from=sf`; let lift = null;
-  const go = () => { if (HOST) { HOST.leave(); return; } if (ONETRIP) { import('./overworld_lift.js').then((m) => (lift ||= m.createLift({ game: aloftSide(), url })).open()).catch(() => { location.href = url; }); return; } location.href = url; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
+  const url = `overworld.html?${BETA ? 'beta=1&' : ''}${shipped('sim2') ? '' : 'feat=-sim2&'}from=sf`; let lift = null; const liftOf = () => import('./overworld_lift.js').then((m) => (lift ||= m.createLift({ game: aloftSide(), url })));
+  const go = () => { if (HOST) { HOST.leave(); return; } if (ONETRIP) { liftOf().then((l) => l.open()).catch(() => { location.href = url; }); return; } location.href = url; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
   const b = document.createElement('button'); b.id = 'worldbtn'; b.type = 'button'; b.innerHTML = `${ICON_WORLD}<span>World</span>`; b.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); b.onclick = go; rail.appendChild(b);
   onOutward(canvas, () => !led && !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, go, () => ONETRIP && (!HOST || !!HOST.soft));
   if (REACH) { const fit = () => { controls.maxDistance = REACH(); }; fit(); addEventListener('resize', fit); }
+  /* The Overworld gets ready under this map, unseen, so that the way up begins at once: on a computer with memory once one just looks at the map, elsewhere only when one has begun to zoom out, and gone again when one comes closer. On the street it is let go of. */
+  if (ONETRIP && !HOST && !BENCH && QP.get('feat')?.split(',').includes('-early') !== true) {
+    const roomy = !matchMedia('(pointer: coarse)').matches && !(navigator.deviceMemory < 8); let asking = false;
+    setInterval(() => {
+      if (document.hidden || led || asking) return; if (CL && CL.holds) { lift?.cool(); return; }
+      const now = performance.now(), d = camera.position.distanceTo(controls.target) / controls.maxDistance, calm = now - lastMoveT; if (!roomy && d < .5) { lift?.cool(); return; }
+      if (flight || !window.__ready || !(roomy ? calm > EARLY && now > 2 * EARLY : d > .7)) return; asking = true; liftOf().then((l) => l.warm()).catch(() => {}).finally(() => { asking = false; });
+    }, 300);
+  }
 }
 /* after the page came back on its own: down to the same street, under the cover */
 async function goBack() {
@@ -1199,7 +1209,7 @@ if (PERFON) {
 let drive = null, aim = null, pixels = 1; // the benchmark (play/bench.js): drive(ts, draw) decides when a picture is drawn and at what time, aim = where the camera is and what it looks at, pixels = share of the usual width
 /* on the way down from the Overworld it holds the camera until both show the same */
 let led = null, asleep = false; // asleep: ready under the map, nobody looks yet
-addEventListener('popstate', () => { if (!window.__lift && /\/overworld(\.html)?$/.test(location.pathname)) location.reload(); }); // reloaded after such a drop: Back only changes the address
+addEventListener('popstate', () => { if ((!window.__lift || window.__lift.waits) && /\/overworld(\.html)?$/.test(location.pathname)) location.reload(); }); // reloaded after such a drop: Back only changes the address
 /* what the pages around this one see of the map: overworld_drop.js holds it when the Overworld opened it, overworld_lift.js when it opened the Overworld */
 let side = null; function aloftSide() {
   if (side) return side; const seen = () => ({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, t: ONETRIP ? controls.target.toArray() : null }), root = document.documentElement.classList; let eye = null, home = null;

@@ -301,7 +301,11 @@ export function createStage(go) { // go.enters: zooming in leads on into the map
   }
   const api = {
     get on() { return on; }, get flat() { return on ? flat : 1; }, get resting() { return resting; }, get moving() { return !!motion; }, get leaving() { return motion?.kind === 'leave'; }, get id() { return level?.id; }, /** How far the land goes around a place that builds itself (m); 0: it does not. */ get land() { return level?.site ? ROUND : 0; }, /** Nothing moves and all the pictures of this view are here. */ get idle() { return on && !motion && level?.sharp?.done !== false && level?.build?.done !== false; }, get build() { return level?.build; }, get sharp() { return level?.sharp?.stats; }, get places() { return level?.places || []; }, get pose() { return pose; },
-    load, choose, hide, /** Its files, while another place still shows. */ ahead(track) { filesOf(track, builds()).catch(() => {}); },
+    load, choose, hide,
+    /** What the place builds is made ready bit by bit while nothing of it is drawn, so that it stands at the first picture. The graphics card gets it only then. */
+    prime() {
+      const mine = level; const step = () => { if (level !== mine || !mine?.build || on || lost || mine.build.made) return; const c = cameraOf(whole()); camera.position.set(...c.at); camera.fov = FOV; mine.build.update({ eye: camera.position, far: c.far, high: go.view().h, fov: FOV, still: true, idle: false }); setTimeout(step, 25); }; step(); // a slice of 5 ms each: the map one looks at stays smooth
+    }, /** Its files, while another place still shows. */ ahead(track) { filesOf(track, builds()).catch(() => {}); },
     /** From the flat map, seen as v (see above()), to the ground: how = 'tour' flies down the road first, 'tip' only tips over, 'cut' is there at once. */
     enter(v, how, going = null) {
       if (!level || lost) return; on = true; go.canvas.style.visibility = 'visible'; const from = above(v); pose = from;

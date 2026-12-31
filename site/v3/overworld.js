@@ -77,7 +77,7 @@ let drag = null;
 let dragPin = null;
 
 function queueDraw() {
-  if (drawQueued) return;
+  if (drawQueued || LIFT?.waits) return; // unseen under San Francisco's map, nothing is drawn yet
   drawQueued = true;
   requestAnimationFrame(() => {
     drawQueued = false;
@@ -1074,7 +1074,8 @@ async function sink() {
 /** Up from there: this page begins where the city's camera is. */
 async function riseHere() {
   const wrap = $('ow-wrap'); wrap.classList.add('dropping'); Object.assign(state, viewOf(SF_ENTRY.areaBounds)); state.selectedId = 'sf'; renderTrackList(); LIFT.home = sink;
-  const [s] = await Promise.all([needStage(), LIFT.out]); if (!s || !await s.load(SF_ENTRY)) { LIFT.failed(); return; } s.choose(null);
+  const ready = async () => { const s = await needStage(); return s && await s.load(SF_ENTRY) ? s : null; }; let s = null; if (LIFT.waits) { s = await ready(); if (!s) { LIFT.failed(); return; } LIFT.ready(); s.prime(); } // nobody has asked yet: it gets ready, unseen
+  await LIFT.out; s = await ready(); if (!s) { LIFT.failed(); return; } s.choose(null);
   const there = (ok) => { if (!ok) { LIFT.failed(); return; } wrap.classList.add('rising'); wrap.classList.remove('dropping'); setTimeout(() => wrap.classList.remove('rising'), 700); LIFT.up(); show3d(); queueDraw(); };
   if (!s.rise(LIFT.game.eye, (v) => LIFT.game.fly(v), (ms) => LIFT.show(ms), there, !glides())) LIFT.failed();
 }
@@ -1088,7 +1089,7 @@ function toCity() {
 }
 if (ONE && !LIFT && history.state?.lift) import('./overworld_lift.js').then((m) => m.onward()).catch(() => {}); // reloaded after coming up from San Francisco
 addEventListener('pageshow', (e) => { leaving = false; if (OUTLOOK && e.persisted) renderTrackList(); }); // the weather may have been changed on the road
-onNewer(() => { if (leaving) return; NAV.history.replaceState(NAV.history.state, '', `${location.pathname}${location.search}${stage?.on ? `#${state.selectedId}` : ''}`); NAV.location.reload(); }); // back on a map that was left open: today's roads and names
+onNewer(() => { if (leaving || LIFT?.waits) return; NAV.history.replaceState(NAV.history.state, '', `${location.pathname}${location.search}${stage?.on ? `#${state.selectedId}` : ''}`); NAV.location.reload(); }); // back on a map that was left open: today's roads and names
 $('ow-back').onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); toCity(); };
 
 /* two fingers zoom, about the point between them */
@@ -1251,7 +1252,7 @@ function arrive() {
 }
 document.getElementById('ow-back').href = SF_PAGE;
 const asked = location.hash.slice(1); // ids are plain letters, digits and dashes
-loadCatalog().then(() => { if (LIFT) riseHere().catch(LIFT.failed); else if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { how: 'cut' }); else arrive(); setTimeout(askRegion, 600); if (BUILDS && !spared()) setTimeout(() => { for (const f of ['flyover', 'build']) import(`./overworld_${f}.js`).catch(() => {}); }, 1200); }); // what every place needs is here before the first one is chosen
+loadCatalog().then(() => { if (LIFT) riseHere().catch(LIFT.failed); else if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { how: 'cut' }); else arrive(); if (!LIFT?.waits) setTimeout(askRegion, 600); if (BUILDS && !spared()) setTimeout(() => { for (const f of ['flyover', 'build']) import(`./overworld_${f}.js`).catch(() => {}); }, 1200); }); // what every place needs is here before the first one is chosen
 new ResizeObserver(() => { const s = document.documentElement.style, p = $('ow-panel'); s.setProperty('--ow-panel', `${p.offsetHeight}px`); s.setProperty('--ow-side', `${p.offsetWidth}px`); follow(); }).observe($('ow-panel')); // what stands on the panel moves with it
 layout();
 window.__overworld = { ahead, get drop() { return drop; }, get stage() { return stage; }, setSplit, state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };
