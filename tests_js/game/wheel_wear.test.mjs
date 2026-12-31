@@ -83,3 +83,17 @@ test('Reset keeps the wear and the flats; so does another deck or truck; other w
   next((q) => { q.front.angle -= 2; }); close(mm(), was, 'another truck'); assert.deepEqual(heat(), warm, 'as warm on the new board');
   next((q) => { q.wheels.duro += 3; }); assert.ok(mm().flat().every((v) => v === 0), 'other wheels: new'); assert.ok(heat().every((v) => v === 0), 'and cold');
 });
+
+test('close to the core every mm less holds less and lets go sooner, until it is worse than a new wheel; ready to bite before that', () => {
+  const b = made({ lip: 'round', ...W.lipped({ patch: 44, lip: 'round' }) }), S = sectionOf(b.wheels), ring = (S.R - S.rc) / MM, spec = mountBoard(W.specOf(b)).spec, left = (mm) => wornWheel(spec, (ring - mm) * MM, (ring - mm) * MM), fresh = left(ring);
+  const row = [6, 5, 4, 3, 2, 1, 0].map(left); for (let i = 1; i < row.length; i++) for (const k of ['muPeak', 'muSlideBase', 'alphaPeakRad']) assert.ok(row[i][k] < row[i - 1][k], `${k} at step ${i}`);
+  assert.ok(left(8).muSlideBase > 1.2 * fresh.muSlideBase, 'lippy still grabs'); assert.ok(left(2).muSlideBase < fresh.muSlideBase && left(2).muPeak < 0.85 * fresh.muPeak, '2 mm: icier than new');
+  const ride = (mm) => { const c = made({ lip: 'round', ...W.lipped({ patch: 44, lip: 'round' }) }, { in: ring - mm, out: ring - mm }), r = at(c); slide(r); return r.sim.s.speed; }; assert.ok(ride(1.5) > ride(8) + 2, 'a slide slows him less');
+});
+
+test('a road leaves its grain in the wheels: fine ones nearly smooth, broken ones coarse, the newest wear counts, and it stays with the board', async () => {
+  const { street } = await import('../../site/v3/animations/street.js'), { createBody } = await import('../../site/v3/game/skater/player2.js');
+  const on = (kind, build = made()) => { const b = createBody(street(kind, 0.05)); b.setPreset(null, { build, lb: 200 }); b.place(0, 0, 0, 14); b.s.stance = 1; return b; }, grit = (b) => b.wear.worn.reduce((n, q) => n + q.grit, 0) / 4;
+  const good = on('good'), bad = on('bad'); assert.equal(grit(good), 0); for (let n = 0; n < 3; n++) { slide(good); slide(bad); } assert.ok(grit(good) > 0.05 && grit(good) < 0.23, `${grit(good)}`); assert.ok(grit(bad) > 2 * grit(good), `${grit(bad)}`);
+  const was = grit(bad), next = on('good', { ...made(), worn: bad.wear.worn }); assert.ok(Math.abs(grit(next) - was) < 1e-3); for (let n = 0; n < 6; n++) slide(next); assert.ok(grit(next) < was - 0.05, 'a fine road smooths it again');
+});

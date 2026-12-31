@@ -49,11 +49,11 @@ const DOES = [['turn', 'Turn', 0.03], ['lean', 'Lean', 0.7], ['slide', 'Slide', 
 /* what a slide that slows him by so many g needs to bring him from 30 mph to 15 */
 const skid = (g) => (g > 0 ? (900 - 225) * MPH * MPH / (2 * 9.81 * g) : 0);
 /* what the rides have made of his wheels, as riders say it */
-const KIND = { new: 'Like new', lips: 'The lips are going. The contact patch gets wider', sharp: 'Past the lips. Smaller, with a sharp edge that runs back to the core', thin: 'Little urethane left. The core is close', core: 'The core is coming through. Hardly any grip where it touches', cored: 'Cored. Only plastic is left, and it does not hold' };
+const KIND = { new: 'Like new', lips: 'The lips are going. The contact patch gets wider', sharp: 'Past the lips. Smaller, with a sharp edge that runs back to the core', thin: 'Little urethane left. It gets icier with every mm, and lets go sooner', core: 'The core is coming through. Hardly any grip where it touches', cored: 'Cored. Only plastic is left, and it does not hold' };
 const PLACE = ['Front left', 'Front right', 'Back left', 'Back right'], flats = (w) => w.flat.map((v, i) => [v, PLACE[i].toLowerCase()]).filter(([v]) => v > 0.05);
 export function wearTold(b) {
   const w = wornOf(b); if (!w.worn) return `<p>${KIND.new}. Slides wear them down, and a slide near 90° burns flat spots.</p>`; const f = flats(w);
-  return `<p><b>${w.dia.toFixed(1)} mm</b> across, ${n1(b.wheels.dia)} new. Contact patch <b>${w.wide.toFixed(0)} mm</b>, ${n1(b.wheels.patch)} new. ${w.left > 0.05 ? `${w.left.toFixed(1)} mm of urethane left` : 'No urethane left'}.</p><p>${KIND[w.kind]}.</p>`
+  return `<p><b>${w.dia.toFixed(1)} mm</b> across, ${n1(b.wheels.dia)} new. Contact patch <b>${w.wide.toFixed(0)} mm</b>, ${n1(b.wheels.patch)} new. ${w.left > 0.05 ? `${w.left.toFixed(1)} mm of urethane left` : 'No urethane left'}.</p><p>${KIND[w.kind]}.${w.kind === 'cored' ? '' : w.grit > 0.5 ? ' Rough roads have left the surface coarse.' : w.grit > 0.1 ? ' The surface is finely sanded.' : ''}</p>`
     + (f.length ? `<p>Flat spots: ${f.map(([v, p]) => `${p} ${v.toFixed(1)} mm`).join(', ')}. They thump, and catch sooner in the next slide.</p>` : '') + `<p>Worn off each wheel: ${PLACE.map((p, i) => `${i ? p.toLowerCase() : p} ${w.gone[i].toFixed(1)}`).join(', ')} mm.</p>`;
 }
 /** One line about a board. */

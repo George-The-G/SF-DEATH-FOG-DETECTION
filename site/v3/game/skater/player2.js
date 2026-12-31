@@ -18,7 +18,7 @@ import { createRider, MOVE, FOOT, RIDER } from './rider.js';
 import { PRESETS, applySliders } from './hardware.js';
 import { specOf, packOwn, unpack, sameBut, setIn, KEPT } from './workshop.js';
 import { USED, WORN_AT } from './warm_wheels.js';
-import { WEAR, EACH, DEPTH, STOPPED } from './wheel_wear.js';
+import { WEAR, EACH, DEPTH, STOPPED, COARSE } from './wheel_wear.js';
 import { freshWish, goRound } from './slide_sense.js';
 import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
@@ -355,17 +355,17 @@ export function createBody(world, kind = 'skater') {
     show();
   }
 
-  /* his four wheels for the drawing and the sound, front left, front right, rear left, rear right: where they are from the middle of the board (m), what is left of them (m), how much of each is plastic, and all the urethane they have left on the road (m3, always growing) */
-  const rolls = { at: [[0, 0], [0, 0], [0, 0], [0, 0]], size: [0, 0, 0, 0], wide: [0, 0, 0, 0], long: [0, 0, 0, 0], core: [0, 0, 0, 0], shed: [0, 0, 0, 0] };
+  /* his four wheels for the drawing and the sound, front left, front right, rear left, rear right: where they are from the middle of the board (m), what is left of them (m), how much of each is plastic, how coarse its surface is, and all the urethane they have left on the road (m3, always growing) */
+  const rolls = { at: [[0, 0], [0, 0], [0, 0], [0, 0]], size: [0, 0, 0, 0], wide: [0, 0, 0, 0], long: [0, 0, 0, 0], core: [0, 0, 0, 0], shed: [0, 0, 0, 0], grit: [0, 0, 0, 0] };
   function wheelsNow() {
     const W = sim.board.wheels, hw = sim.hw, now = sim.board.used; let flat = 0;
     for (let i = 0; i < 4; i++) {
       const w = W[i], end = i < 2 ? hw.front : hw.rear, f = now[WORN_AT + i * EACH + DEPTH]; rolls.at[i][0] = i < 2 ? hw.lf : -hw.lr; rolls.at[i][1] = (i & 1 ? 0.5 : -0.5) * end.trackWidth;
-      rolls.size[i] = 2 * w.radius; rolls.wide[i] = w.patch; rolls.long[i] = Math.max(WEAR.patch, 2 * Math.sqrt(2 * f * w.radius)); rolls.core[i] = w.left ? w.left.core : 0; rolls.shed[i] += sim.board.shed[i]; flat += now[WORN_AT + i * EACH + STOPPED] ? 0 : f;
+      rolls.size[i] = 2 * w.radius; rolls.wide[i] = w.patch; rolls.long[i] = Math.max(WEAR.patch, 2 * Math.sqrt(2 * f * w.radius)); rolls.core[i] = w.left ? w.left.core : 0; rolls.shed[i] += sim.board.shed[i]; rolls.grit[i] = now[WORN_AT + i * EACH + COARSE]; flat += now[WORN_AT + i * EACH + STOPPED] ? 0 : f;
     }
     s.rolls = rolls; s.flats = clamp(flat * 60, 0, 0.6); // how hard he is shaken by his flats: 1 mm on each wheel is felt like a rough street [ASSUMED]
   }
-  const alike = (worn) => { const now = sim.board.worn; return !!now && !!worn && now.every((q, i) => ['in', 'out', 'flat', 'skin'].every((k) => Math.abs(q[k] - worn[i][k]) < 1e-3)); };
+  const alike = (worn) => { const now = sim.board.worn; return !!now && !!worn && now.every((q, i) => ['in', 'out', 'flat', 'skin', 'grit'].every((k) => Math.abs(q[k] - worn[i][k]) < 1e-3)); };
 
   return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, rider: r, setPreset, /** his own board and weight as numbers (packOwn), or null */ get own() { return own; },
     /** How worn the wheels of his own board are now, for its owner to keep (open/garage.js): { set: which set of wheels, worn: WORN in workshop.js }, or null. */

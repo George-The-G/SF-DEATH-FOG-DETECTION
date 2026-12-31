@@ -5,9 +5,10 @@
    Why a worn wheel rides otherwise: nothing here says "worn wheels grip less". hardware.js (wornWheel) makes a wheel of the measures that are left and rides that. George, 2026-12-31: "Some wheels get very lippy when you finish the round lip and the curve down into the core becomes similar to a small diameter sharp lipped wheel". So:
      round lips       wear away first, and while they do the contact gets wider: up to the whole width of the wheel
      past the lips    the running surface cuts the side wall. Its edge is sharp, and the wall runs back under it to the core: a thin lip. From there the contact gets narrower again, on an ever smaller wheel
-     thin urethane    gives less and warms faster (warm_wheels.js), and wears faster for it
+     thin urethane    gives less and warms faster (warm_wheels.js), and wears faster for it. Its lips have too little left under them to bend and bite. From about 6 mm down it can no longer sink round the stones of the road: it holds less with every mm, slides like ice and lets go at a smaller angle, more suddenly
      the core         hard plastic: it hardly holds at all, and hardly wears
      coning           a leaning truck presses one edge harder, so that edge goes first, until the cone it makes carries less there
+   Its surface. New it is smooth. Slides sand it, as coarse as the road is: a fine road leaves it nearly smooth, broken pavement and dirt leave it pitted. The newest wear covers what was there. For the eye only: what it does to grip nobody measured.
    Flat spots. A wheel stops turning when the road's pull round its axle is too weak to roll it: near 90 degrees. All the wear then goes into one place. Once it has a flat, it has to climb over the flat's edge to roll, so it catches on it at a smaller angle than a round one stops at, and lets go again later: a flat asks for more of the same. It thumps with every turn, tips the axle, and goes only as the rest of the wheel is slid down to it.
    One flat a wheel is kept: a round one that stops anywhere starts one there, one with a flat stops on it.
    [ASSUMED] all of WEAR: nobody measured how fast. At `pace` 1 it is meant to be true to life: a few hundred big slides from new to the core. */
@@ -24,6 +25,9 @@ export const WEAR = {
   spare: 3 * MM,       // of the core that can be skated away before the bearing seat
   cone: 2 * MM,        // that much more gone at one edge takes all the extra load off it
   bite: 1.5 * MM,      // urethane thinner than this lets the core be felt
+  thin: 6 * MM,        // urethane thinner than this can no longer sink round the stones of the road (George, 2026-12-31: close to the core "less controllable and a bit more icy")
+  ice: 0.75,           // that much of the way to the bare core's grip it gets by that alone
+  sand: 0.12 * MM,     // so much has to go before the surface looks like the road that wore it
   patch: 22 * MM,      // length of the contact under a round wheel
 };
 export const FLAT = {
@@ -55,18 +59,20 @@ export function reachAt(S, side, r) {
 /** Most that can go at an edge, m. */
 export const deepest = (S) => S.R - S.rc + WEAR.spare;
 /** What is left with `din` and `dout` m gone at the inner and outer edge.
-    radius: in the middle of the contact. wide: the contact. lipR: how round its edges still are (mm). thin: 0 a square edge, 1 one as undercut as a thin race lip. ring: urethane left over the core. core: 0 to 1, how much of the contact is plastic or as good as. */
+    radius: in the middle of the contact. wide: the contact. lipR: how round its edges still are (mm). thin: 0 a square edge, 1 one as undercut as a thin race lip. ring: urethane left over the core. icy: 0 to 1, how much of that is too thin to grip as urethane does. core: 0 to 1, how much of the contact is plastic or as good as. */
 export function profileOf(S, din, dout) {
   const d = [din, dout], r = d.map((v) => S.R - v), ring = r.map((v) => Math.max(0, v - S.rc)), reach = r.map((v, i) => reachAt(S, i, v)), left = d.map((v) => clamp(1 - v / S.lip, 0, 1));
-  const under = r.map((v, i) => (left[i] > 0 ? 0 : clamp((reach[i] - reachAt(S, i, v - 1 * MM)) / MM / 0.7, 0, 1))), felt = ring.map((v) => { const u = clamp(1 - v / WEAR.bite, 0, 1); return u * u * (3 - 2 * u); });
-  return { radius: (r[0] + r[1]) / 2, wide: reach[0] + reach[1], lipR: S.round / MM * (left[0] + left[1]) / 2, thin: (under[0] + under[1]) / 2, ring: (ring[0] + ring[1]) / 2, core: (felt[0] + felt[1]) / 2, reach, gone: (din + dout) / 2, cone: dout - din };
+  const under = r.map((v, i) => (left[i] > 0 ? 0 : clamp((reach[i] - reachAt(S, i, v - 1 * MM)) / MM / 0.7, 0, 1))), less = (over) => ring.map((v) => { const u = clamp(1 - v / over, 0, 1); return u * u * (3 - 2 * u); }), felt = less(WEAR.bite), icy = less(WEAR.thin), bends = clamp((ring[0] + ring[1]) / 2 / WEAR.thin, 0, 1);
+  return { radius: (r[0] + r[1]) / 2, wide: reach[0] + reach[1], lipR: S.round / MM * (left[0] + left[1]) / 2, thin: (under[0] + under[1]) / 2 * bends, icy: (icy[0] + icy[1]) / 2, ring: (ring[0] + ring[1]) / 2, core: (felt[0] + felt[1]) / 2, reach, gone: (din + dout) / 2, cone: dout - din };
 }
 /** The same in words for a page: what kind of wheel it has become. */
 export const kindOf = (S, p) => (p.core > 0.95 ? 'cored' : p.core > 0.02 ? 'core' : p.ring < 5 * MM ? 'thin' : p.gone < 0.2 * MM ? 'new' : p.gone < S.lip ? 'lips' : 'sharp');
 
 // @sec: what a ride keeps, wheel by wheel
-/** Five numbers a wheel: m gone at the inner and the outer edge, how deep the flat is (m), how far past it the wheel stands (rad), and 1 while it does not turn. */
-export const EACH = 5, IN = 0, OUT = 1, DEPTH = 2, TURN = 3, STOPPED = 4;
+/** Six numbers a wheel: m gone at the inner and the outer edge, how deep the flat is (m), how far past it the wheel stands (rad), 1 while it does not turn, and how coarse its surface is, 0 smooth to 1 pitted. */
+export const EACH = 6, IN = 0, OUT = 1, DEPTH = 2, TURN = 3, STOPPED = 4, COARSE = 5;
+/** How coarse a road sands a wheel, by its short bumps (`fine` in world/pave.js) [ASSUMED]. */
+export const gritOf = (fine) => clamp(0.22 + 1.1 * fine, 0, 1);
 /** Half the angle a flat of depth f takes up on a wheel of radius r. */
 const halfFlat = (f, r) => Math.sqrt(2 * f / r);
 /** m that the axle is lower than on a round wheel, on average while the wheel turns from a to a + da (rad past the middle of its flat). */
@@ -76,7 +82,7 @@ export function lowered(f, r, a, da) {
 }
 /** How much harder a wheel with a flat of depth f rolls, of its load. */
 export const dragOf = (f, r) => FLAT.lost * f / (2 * PI * r);
-/** One step of h seconds for one wheel. w: its five numbers begin at used[o]. S, p: its cut and what is left of it. rub: W rubbed off on the road. outer: 0 to 2, how much of the load is at the outer edge, 1 is even.
+/** One step of h seconds for one wheel. w: its six numbers begin at used[o]. S, p: its cut and what is left of it. rub: W rubbed off on the road. outer: 0 to 2, how much of the load is at the outer edge, 1 is even.
     slides: past its limit. mu: what it holds there. roll, v: m/s along the way it rolls and in all. n: N. mass: kg. warm: C. Gives back the m3 it left on the road. */
 export function wearWheel(used, o, S, p, { rub, outer, slides, mu, roll, v, n, mass, warm, duro, fine, h }) {
   const r = Math.max(S.rc, p.radius), f = used[o + DEPTH], plastic = p.core, share = v > 0.1 ? Math.abs(roll) / v : 1, energy = 0.5 * FLAT.spin * mass * roll * roll;
@@ -97,6 +103,7 @@ export function wearWheel(used, o, S, p, { rub, outer, slides, mu, roll, v, n, m
     if (f > 0) used[o + DEPTH] = Math.max(0, f - (used[o + IN] - a + used[o + OUT] - b) / 2); // its floor stays where it is while the rest comes down to it
     let t = used[o + TURN] + roll / r * h; t -= 2 * PI * Math.floor((t + PI) / (2 * PI)); used[o + TURN] = t;
   }
+  const off = lost * (still ? 1 : WEAR.pace) / (2 * PI * r * p.wide), k = off / (off + WEAR.sand); used[o + COARSE] += (gritOf(fine) - used[o + COARSE]) * k; // what came off, spread over the whole wheel
   return lost;
 }
 

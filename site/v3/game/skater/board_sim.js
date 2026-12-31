@@ -18,7 +18,7 @@ import { wallOn } from './groove.js';
 import { persistence } from '../sim/body.js';
 import { gritUnder } from './grit.js';
 import { useWheel, skinGrip, freshUsed, WORN_AT } from './warm_wheels.js';
-import { wearWheel, lowered, dragOf, EACH, IN, OUT, DEPTH, TURN, STOPPED } from './wheel_wear.js';
+import { wearWheel, lowered, dragOf, EACH, IN, OUT, DEPTH, TURN, STOPPED, COARSE } from './wheel_wear.js';
 import { mountBoard, wornWheel, bushingTorque, bushingSlope, bushingDamp, truckSteer, PRESETS } from './hardware.js';
 
 // @sec: constants & deterministic scalar state
@@ -206,7 +206,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     return own4;
   }
   /** The wheels the board came with: worn as far as its owner has ridden them, and cold. */
-  function putOn() { used.fill(0); own4.fill(null); shed.fill(0); low.fill(0); const w = hw.spec.wheels.worn; if (w) for (let i = 0; i < 4; i++) { const o = WORN_AT + i * EACH; used[o + IN] = w[i][0]; used[o + OUT] = w[i][1]; used[o + DEPTH] = w[i][2]; used[4 + i] = w[i][3]; } }
+  function putOn() { used.fill(0); own4.fill(null); shed.fill(0); low.fill(0); const w = hw.spec.wheels.worn; if (w) for (let i = 0; i < 4; i++) { const o = WORN_AT + i * EACH; used[o + IN] = w[i][0]; used[o + OUT] = w[i][1]; used[o + DEPTH] = w[i][2]; used[4 + i] = w[i][3]; used[o + COARSE] = w[i][4] ?? 0; } }
 
   function setHardware(newSpec) {
     hw = mountBoard(newSpec); putOn(); hw.holds = holds;
@@ -577,7 +577,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     /** Its four wheels as they are now (front left, front right, rear left, rear right), and the urethane each left on the road in the last tick, m3. */
     get wheels() { return wheels(); }, shed,
     /** The same as mm gone, for the board's owner to keep (WORN in workshop.js), or null on a ready-made board. */
-    get worn() { return hw.wheel.left ? [0, 1, 2, 3].map((i) => { const o = WORN_AT + i * EACH; return { in: used[o + IN] * 1000, out: used[o + OUT] * 1000, flat: used[o + DEPTH] * 1000, skin: used[4 + i] }; }) : null; },
+    get worn() { return hw.wheel.left ? [0, 1, 2, 3].map((i) => { const o = WORN_AT + i * EACH; return { in: used[o + IN] * 1000, out: used[o + OUT] * 1000, flat: used[o + DEPTH] * 1000, skin: used[4 + i], grit: used[o + COARSE] }; }) : null; },
     setHardware,
     place,
     step,

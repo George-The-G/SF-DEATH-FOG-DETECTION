@@ -14,7 +14,7 @@ import { BENCH, benchUrethane } from './bench_wheels.js';
 import { benchTruck, along, USUAL } from './bench_trucks.js';
 import { deckRide } from './deck_ride.js';
 import { layersOf } from './warm_wheels.js';
-import { profileOf, CORE } from './wheel_wear.js';
+import { profileOf, CORE, WEAR } from './wheel_wear.js';
 
 const DEG = PI / 180;
 const IN = 0.0254;
@@ -314,7 +314,7 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
 export function wornWheel(spec, din = 0, dout = 0) {
   const w = spec.wheels, S = w.section, p = profileOf(S, din, dout), was = profileOf(S, 0, 0), thin = p.ring / was.ring, gone = din + dout > 0;
   const now = compileWheel(gone ? { ...w, diameter: 2 * p.radius, contactPatch: p.wide, lipR: p.lipR, thin: p.thin, deep: Math.max(0.03, w.deep * thin), flex: Math.max(0.03, w.flex * thin), massEach: Math.max(0.06, w.massEach * p.radius * p.radius * p.wide / (was.radius * was.radius * was.wide)) } : w, spec.bearings);
-  if (p.core > 0) { const c = p.core, mix = (k) => { now[k] += (CORE[k] - now[k]) * c; }; for (const k of ['muPeak', 'muSlideBase', 'alphaPeakRad', 'loadExp', 'hystDrop', 'thermalSoft']) mix(k); now.cornerStiff = now.muPeak / now.alphaPeakRad * 1.42; now.crr += CORE.crr * c; now.spread = now.spread.map((v, k) => v + (CORE.spread[k] - v) * c); }
+  if (p.icy > 0) { const c = p.core + (1 - p.core) * WEAR.ice * p.icy, mix = (k) => { now[k] += (CORE[k] - now[k]) * c; }; for (const k of ['muPeak', 'muSlideBase', 'alphaPeakRad', 'loadExp', 'hystDrop', 'thermalSoft']) mix(k); now.cornerStiff = now.muPeak / now.alphaPeakRad * 1.42; now.crr += CORE.crr * c; now.spread = now.spread.map((v, k) => v + (CORE.spread[k] - v) * c); }
   now.layers = layersOf(now, lossOf(0.72)); now.skin = !!w.skin; now.left = p; return now;
 }
 

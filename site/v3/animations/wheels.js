@@ -2,7 +2,7 @@
    Everything shown is the game's: the ride (skater/player2.js), the wear (skater/wheel_wear.js), the wheel in 3D (render/board.js) and the lines on the road (render/entities.js). Only the thumb is made up. */
 import { createBody, dress } from '../game/skater/player2.js';
 import { freshBuild, lipped, newWheels, wornOf, WHEELS } from '../game/skater/workshop.js';
-import { WEAR, FLAT, sectionOf, outline, deepest } from '../game/skater/wheel_wear.js';
+import { WEAR, FLAT, sectionOf, outline, deepest, gritOf } from '../game/skater/wheel_wear.js';
 import { createBoard } from '../game/render/board.js';
 import { createEntities } from '../game/render/entities.js';
 import { wearTold } from '../game/open/bench.js';
@@ -11,19 +11,22 @@ import { wearOf, gearOf, builtOf } from '../game/open/gear.js';
 import { drawY } from '../game/render/scale.js';
 import { street } from './street.js';
 
-const TICK = 1 / 60, GRADE = 0.05, SPEED = 14, LB = 200;
+const FINE = { good: 0, bad: 0.5 }, TICK = 1 / 60, GRADE = 0.05, SPEED = 14, LB = 200;
 export const DOES = { slides: 'Slides', square: 'Slides near 90°', roll: 'Just rolls' };
 export const PACES = { 1: 'As in the game', 5: '5 times faster', 25: '25 times faster' };
 /** Wheels to begin with: mm gone and mm of flat. */
-export const STARTS = { new: ['New', 0, 0], lips: ['Lips going', 0.25, 0], lippy: ['Lippy', 0.58, 0], flat: ['Flat spotted', 0.12, 2.5], cored: ['Cored', 1, 0] };
+export const STARTS = { new: ['New', 0, 0], lips: ['Lips going', 0.25, 0], lippy: ['Lippy', 0.5, 0], thin: ['Close to the core', 0.76, 0], flat: ['Flat spotted', 0.12, 2.5], cored: ['Cored', 1, 0] };
+/** Roads to wear them on, as world/pave.js knows them. */
+export const ROADS = { good: ['Fine grain', 0x474b50], bad: ['Chunky', 0x5a5750] };
 const COLORS = [['Cream', 0xe9e0c6], ['Teal', 0x5fc9b8], ['Red', 0xe2553b], ['Purple', 0x8d6cf0], ['Black', 0x26262b]];
 
 /** The ride by itself, without a picture. */
 export function createWear() {
-  const W = { does: 'slides', pace: 5, build: freshBuild('single'), body: null, t: 0, slides: 0 }; let th = null, on = false; Object.assign(W.build.wheels, { lip: 'round' }, lipped({ ...W.build.wheels, lip: 'round' }));
-  W.mount = () => { W.body = createBody(street('good', GRADE)); W.body.setPreset(null, { build: W.build, lb: LB }); W.back(); };
+  const W = { does: 'slides', road: 'good', pace: 5, build: freshBuild('single'), body: null, t: 0, slides: 0 }; let th = null, on = false; Object.assign(W.build.wheels, { lip: 'round' }, lipped({ ...W.build.wheels, lip: 'round' }));
+  W.mount = () => { W.body = createBody(street(W.road, GRADE)); W.body.setPreset(null, { build: W.build, lb: LB }); W.back(); };
   W.back = () => { W.body.place(0, 0, 0, SPEED); W.body.s.stance = 1; th = newThumb(); th.stance = 1; th.size(390, 844, 590, 1); on = false; W.t = 0; };
-  W.start = (id) => { const [, share, flat] = STARTS[id], d = share * deepest(sectionOf(W.build.wheels)) * 1000; W.build.worn = newWheels().map(() => ({ in: d, out: d, flat, skin: 0 })); W.mount(); W.slides = 0; };
+  W.start = (id) => { const [, share, flat] = STARTS[id], d = share * deepest(sectionOf(W.build.wheels)) * 1000; W.build.worn = newWheels().map(() => ({ in: d, out: d, flat, skin: d ? 1 : 0, grit: d ? gritOf(FINE[W.road]) : 0 })); W.mount(); W.slides = 0; };
+  W.onto = (road) => { W.keep(); W.road = road; W.mount(); }; // the same wheels on another road
   W.keep = () => { W.build.worn = W.body.wear.worn; return W.build; };
   W.step = () => {
     W.t += TICK; const ms = W.t * 1000, q = ms % 4000, side = Math.floor(ms / 4000) % 2 ? -1 : 1, s = W.body.s, bs = W.body.sim.s, f = W.does === 'roll' ? 0 : Math.min(1, Math.max(0, (q - 900) / 90)), out = q < 2500 ? f : f * Math.max(0, 1 - (q - 2500) / 200);
@@ -42,7 +45,7 @@ export function createWheelsPage({ THREE, root = document.body, onClose }) {
   const pick = (label, list, value, on) => { const s = el('select', { ariaLabel: label, onchange: () => on(s.value) }, ...list.map(([v, t]) => el('option', { value: v, textContent: t }))); s.value = value; return el('label', {}, label, s); }, button = (textContent, onclick) => el('button', { className: 'btn', type: 'button', textContent, onclick });
   const begin = (id) => { W.start(id); wipe(); dirty = true; };
   const panel = el('div', { className: 'panel' }, el('div', { className: 'top' }, cut, told), el('div', { className: 'set starts' }, ...Object.entries(STARTS).map(([id, [name]]) => button(id === 'new' ? 'Put on new wheels' : name, () => begin(id)))),
-    el('div', { className: 'set picks' }, pick('He', Object.entries(DOES), W.does, (v) => { W.does = v; }), pick('Wear', Object.entries(PACES).map(([v, t]) => [v, t]), String(W.pace), (v) => { W.pace = Number(v); }), pick('Lips', WHEELS.find((f) => f.key === 'lip').list, W.build.wheels.lip, (v) => { Object.assign(W.build.wheels, { lip: v }, lipped({ ...W.build.wheels, lip: v })); begin('new'); }), pick('Color', COLORS.map(([n, c]) => [String(c), n]), String(color), (v) => { color = Number(v); wipe(); dirty = true; }), button('Pause', (e) => { playing = !playing; e.target.textContent = playing ? 'Pause' : 'Play'; })));
+    el('div', { className: 'set picks' }, pick('He', Object.entries(DOES), W.does, (v) => { W.does = v; }), pick('Road', Object.entries(ROADS).map(([v, [t]]) => [v, t]), W.road, (v) => { W.onto(v); ground.material.color.setHex(ROADS[v][1]); wipe(); dirty = true; }), pick('Wear', Object.entries(PACES).map(([v, t]) => [v, t]), String(W.pace), (v) => { W.pace = Number(v); }), pick('Lips', WHEELS.find((f) => f.key === 'lip').list, W.build.wheels.lip, (v) => { Object.assign(W.build.wheels, { lip: v }, lipped({ ...W.build.wheels, lip: v })); begin('new'); }), pick('Color', COLORS.map(([n, c]) => [String(c), n]), String(color), (v) => { color = Number(v); wipe(); dirty = true; }), button('Pause', (e) => { playing = !playing; e.target.textContent = playing ? 'Pause' : 'Play'; })));
   const page = el('section', { id: 'wheels', hidden: true, ariaLabel: 'Wheels' }, canvas, el('header', {}, el('strong', { textContent: 'Wheels wearing down' }), speed, button('Other tabs', () => { W.hide(); onClose?.(); })), panel); root.append(page);
 
   let r = null, scene, cam, near, eye, ents, board, wheel, ground, sun; const p = {};
