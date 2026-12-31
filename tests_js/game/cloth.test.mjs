@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gust, noise, LIMB } from '../../site/v3/game/render/cloth.js';
-import { cutOutfit, createGarments, CLOTH, FABRICS } from '../../site/v3/game/render/garments.js';
+import { cutOutfit, createGarments, cutting, CLOTH, FABRICS, FITS, EDGES, FORM, formOf } from '../../site/v3/game/render/garments.js';
 import { TABS } from '../../site/v3/game/open/gear.js';
 import { J } from '../../site/v3/game/render/rig.js';
 import { makeRoom } from '../../site/v3/game/render/room.js';
@@ -12,16 +12,54 @@ const DT = 1 / 60, far = (c, i) => Math.hypot(c.X[3 * i] - c.T[3 * i], c.X[3 * i
 function flutter(top, legs, wind, o = {}) { const { cloth: c } = cutOutfit(top, legs, 1, 0.034, o.fabric); let sum = 0, was; for (let f = 0; f < 240; f++) { was = c.X.slice(); c.step(DT, wind, o); if (f >= 120) sum += Math.sqrt(c.X.reduce((s, x, i) => s + (x - was[i]) ** 2, 0) / c.n); } assert.ok(c.X.every(Number.isFinite)); return (sum / 120) * 1000; }
 
 test('still air leaves the clothes still, and they flap more the harder it blows', () => {
-  assert.deepEqual([...CLOTH].sort(), ['hoodie', 'long', 'open', 'shorts', 'tee']);
+  assert.deepEqual([...CLOTH].sort(), ['hoodie', 'long', 'open', 'shell', 'shorts', 'tee']);
   for (const [t, l] of [['hoodie', 'long'], ['tee', 'shorts'], ['open', 'long']]) { const m = [0, 3, 13].map((x) => flutter(t, l, { x, y: 0, z: 0 })); assert.ok(m[0] < 0.5 && m[1] > 1 && m[2] > 2 * m[1], `${t} ${m}`); }
 });
 
 test('wet cloth is heavier and flaps less', () => { const w = { x: 12, y: 0, z: 0 }; assert.ok(flutter('hoodie', 'long', w, { wet: 1 }) < flutter('hoodie', 'long', w)); });
 
+test('clothes at rest in still air come along when the body moves, however slowly', () => {
+  for (const v of [0.005, 0.012, 0.05]) { const s = cutOutfit('hoodie', 'long'), c = s.cloth, from = s.joints.slice(), still = { x: 0, y: 0, z: 0 }, hz = 120; const off = () => { let m = 0; for (let i = 0; i < c.n; i++) m += Math.hypot(c.X[3 * i] - c.T[3 * i], c.X[3 * i + 1] - c.T[3 * i + 1], c.X[3 * i + 2] - c.T[3 * i + 2]); return m / c.n; };
+    for (let f = 0; f < 3 * hz; f++) c.step(1 / hz, still); const was = c.X.slice(), at = off(); c.step(1 / hz, still); assert.deepEqual(c.X, was, 'at rest');
+    const mid = s.mid[0]; for (let f = 1; f <= 4 * hz; f++) { const d = (v * f) / hz; for (let i = 0; i < 51; i += 3) s.joints[i] = from[i] + d; s.mid[0] = mid + d; c.step(1 / hz, still); } assert.ok(Math.abs(off() - at) < 0.004, `${v} m/s: ${at} to ${off()}`); }
+});
 test('heavier fabric flaps less, thick fabric has a hem with an inside, and still air leaves both still', () => {
   const kinds = Object.keys(FABRICS), list = TABS.flatMap((t) => t.rows).find((r) => r.key === 'fabric').list.map((x) => x[0]); assert.deepEqual(kinds, list);
   const at = (fabric, x) => flutter('hoodie', 'long', { x, y: 0, z: 0 }, { fabric }), m = kinds.map((k) => at(k, 13)); for (let i = 1; i < m.length; i++) assert.ok(m[i] < 0.95 * m[i - 1], `${m}`); assert.ok(at('extra', 0) < 0.5);
   for (const [t, l] of [['hoodie', 'long'], ['tee', 'shorts'], ['open', 'long']]) for (const k of kinds) { const s = cutOutfit(t, l, 1, 0.046, k), n = s.cloth.n, N = n + s.rim.length / 2; assert.equal(s.edge.length > 0, FABRICS[k].bulk > 0); assert.ok(s.edge.every((i) => i >= 0 && i < N)); }
+});
+
+/* how far points swing about where they are on average (mm): the last ring of the sleeves and legs, and the cloth a hand's width above it */
+const HELD = (k) => ({ ...FORM, cuffs: k, hem: k, ankles: k }), CLOSE = (k) => ({ ...FORM, fit: k, legfit: k });
+function swing(form, o = {}) {
+  const { cloth: c } = cutOutfit('hoodie', 'long', 1, 0.034, 'medium', form, o.girth), seen = []; for (let f = 0; f < 260; f++) { c.step(DT, { x: 20, y: 0, z: 0 }); if (f >= 100) seen.push(c.X.slice()); }
+  const end = {}; for (let i = 0; i < c.n; i++) end[c.tube[i]] = Math.max(end[c.tube[i]] ?? -9, c.place[i]);
+  const by = (lo, hi) => { let sum = 0, n = 0; for (let i = 0; i < c.n; i++) { const up = end[c.tube[i]] - c.place[i]; if (c.tube[i] < 0 || up < lo || up > hi) continue; for (let k = 0; k < 3; k++) { const x = seen.map((X) => X[3 * i + k]), m = x.reduce((a, b) => a + b) / x.length; sum += x.reduce((a, b) => a + (b - m) ** 2, 0) / x.length; } n++; } return 1000 * Math.sqrt(sum / n); };
+  return { edge: by(0, 0.02), above: by(0.06, 0.16) };
+}
+
+test('the choices of the skater page are the ones the clothes know, and what is unknown is as it was', () => {
+  const rows = TABS.flatMap((t) => t.rows), list = (k) => rows.find((r) => r.key === k).list.map((x) => x[0]); for (const k in FORM) { assert.deepEqual(list(k), Object.keys(k === 'fit' || k === 'legfit' ? FITS : EDGES)); assert.equal(rows.find((r) => r.key === k).from, FORM[k]); }
+  assert.deepEqual(formOf({ fit: 'constructor', cuffs: 'elastic' }), { ...FORM, cuffs: 'elastic' }); assert.deepEqual(formOf(null), FORM);
+});
+
+test('an elastic edge hardly moves while the cloth above it flaps; beyond a cinched one it flaps freely; close clothes flap less', () => {
+  const open = swing(HELD('open')), elastic = swing(HELD('elastic')), rib = swing(HELD('rib')), cord = swing(HELD('cord')); assert.ok(elastic.edge < 0.3 * open.edge && elastic.above > 0.6 * open.above, JSON.stringify({ open, elastic })); assert.ok(rib.edge < 0.6 * open.edge); assert.ok(cord.edge > 0.7 * open.edge);
+  const [baggy, relaxed, fitted] = Object.keys(FITS).map((k) => swing(CLOSE(k))); assert.ok(relaxed.above < baggy.above && fitted.above < 0.6 * baggy.above, JSON.stringify({ baggy, relaxed, fitted }));
+  for (const girth of [0.85, 1.2]) { const s = swing(HELD('elastic'), { girth }); assert.ok(s.edge < 0.3 * open.edge, `${girth} ${s.edge}`); }
+});
+
+test('every fit, edge and girth is whole: numbers everywhere, one piece a garment, bands drawn on points that exist', () => {
+  for (const top of ['shell', 'open', 'tee']) for (const fit of Object.keys(FITS)) for (const edge of Object.keys(EDGES)) for (const [gap, girth] of [[0.034, 1], [0.046, 1.2]]) {
+    const s = cutOutfit(top, top === 'tee' ? 'shorts' : 'long', 1, gap, 'heavy', { fit, legfit: fit, cuffs: edge, hem: edge, ankles: edge }, girth), c = s.cloth, N = c.n + s.rim.length / 2 + s.fine.length / 2, name = `${top} ${fit} ${edge} ${gap}`;
+    assert.equal(s.fine.length > 0, edge !== 'open', name); assert.ok(s.faces.every((i) => i >= 0 && i < N), name); assert.ok(s.fine.every((i) => i >= 0 && i < c.n), name); for (let f = 0; f < 8; f++) c.step(DT, { x: 18, y: 0, z: 6 }); assert.ok(c.X.every(Number.isFinite), name);
+    const up = Array.from({ length: c.n }, (_, i) => i), root = (i) => { while (up[i] !== i) i = up[i]; return i; }; for (let q = 0; q < c.quads.length; q += 4) for (let k = 1; k < 4; k++) up[root(c.quads[q])] = root(c.quads[q + k]); assert.equal(new Set([...c.quads].map(root)).size, 2, name);
+  }
+});
+
+test('another weave is cut in small steps while he wears the old one, and goes on from how that hangs', () => {
+  const how = ['hoodie', 'long', 1, 0.046, 'medium', HELD('elastic')], work = cutting(...how); let n = 1, r = work.next(); while (!r.done) { n++; r = work.next(); } assert.ok(n > 10); assert.deepEqual([...r.value.cloth.X], [...cutOutfit(...how).cloth.X]);
+  const { g, picture } = rack((f) => (f < 200 ? 4 : 1)); let was = 0, swaps = 0, off = null; for (let f = 0; f < 260; f++) { picture([['me', 4]]); const c = g.of('me').cloth; let d = 0; for (let i = 0; i < c.n; i++) d += far(c, i) ** 2; d = Math.sqrt(d / c.n); if (was && c.n !== was) { swaps++; assert.ok(Math.abs(d - off) < 0.3 * off, `${off} ${d}`); assert.ok(g.level === 1); } was = c.n; off = d; } assert.equal(swaps, 1);
 });
 
 test('nothing tears or leaves the body: in a hurricane, with odd pictures, in either stance, while he folds up and swings his arms', () => {

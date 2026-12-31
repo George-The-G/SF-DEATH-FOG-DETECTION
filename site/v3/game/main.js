@@ -23,7 +23,7 @@ if (LINK) { keepCrew(() => sessionStorage, LINK.code, Date.now()); keepWanted(()
 const ROAD = Q.get('track') && on('ahead') ? openRoad(Q.get('track')).catch(() => null) : null;
 /* opened by the Overworld in a frame, on the way down from the map (../overworld_drop.js) */
 const HOST = (() => { try { const h = window.parent !== window && window.parent.__drop; return h && h.frame === window.frameElement ? h : null; } catch { return null; } })(); HOST?.here();
-addEventListener('popstate', () => { if (!location.pathname.endsWith('/game.html')) location.reload(); }); // reloaded after such a drop: Back only changes the address, and that is the map's
+addEventListener('popstate', () => { if (!/\/game(\.html)?$/.test(location.pathname)) location.reload(); }); // reloaded after such a drop: Back only changes the address, and that is the map's
 /* One trip from the Overworld to the street and one screen for every place: on beta, off with ?feat=-onetrip */
 const ONE = Q.get('beta') === '1' && on('onetrip') && on('map');
 /* The first time a phone opens a level it makes some forty shaders, for five seconds and more, and shows no picture meanwhile. They are made here, beside pictures that nobody sees yet; the time in the game stands still. The next visit has them. The sky's numbers get a moment to arrive, because with a sky all shaders are other ones than without. Where it took long (a first visit), the trees, which come a little later, are waited for as well */
@@ -37,7 +37,7 @@ let RIDES = null; // the ride benchmark (play/bench_ride.js): it brings its own 
 async function boot() {
   RIDES = Q.get('bench') === 'ride' && Q.get('beta') === '1' && Q.get('track') ? await import('../play/bench_ride.js') : null; if (RIDES) await RIDES.prepare();
   /* a level is opened from the Overworld, and leaving it goes back there: to the very page it came from, or to a new one when there is none */
-  const cameFrom = () => { try { const u = new URL(document.referrer); return u.origin === location.origin && u.pathname.endsWith('/overworld.html') && history.length > 1; } catch { return false; } };
+  const cameFrom = () => { try { const u = new URL(document.referrer); return u.origin === location.origin && /\/overworld(\.html)?$/.test(u.pathname) && history.length > 1; } catch { return false; } };
   const onExit = Q.get('from') === 'overworld' ? () => { if (HOST) HOST.leave(); else if (cameFrom()) history.back(); else location.href = `overworld.html${overQuery()}#${encodeURIComponent(Q.get('track') || '')}`; } : null;
   const app = await createGameApp({
     canvas: $('gl'), root: $('ui'), say, quality: ['low', 'med', 'high'].includes(Q.get('q')) ? Q.get('q') : isTouch ? 'low' : 'med',

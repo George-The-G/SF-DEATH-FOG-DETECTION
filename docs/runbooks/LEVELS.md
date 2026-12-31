@@ -142,6 +142,8 @@ Overworld, the map of a place and its street are one flight in both directions, 
 
 Start skating after Explore goes to the top of the run chosen on the Overworld until one picks another run or moves the map (`chosen()` in `game/open/aloft.js`); from the street it is the middle of the map. A new page only opens where the address and the picture would part: Forward in the middle of a flight, and Back after a reload.
 
+A device that asks for no animations (Windows with animation effects off, as George's PC) flies too: `glides()` in `overworld.js` is on with the one trip until the Glide button switches it off, and then every step fades instead. From high up a wide screen shows where the measured trees of a level end; `game/open/woods.js` thins them out there.
+
 ## Roads on the device (beta)
 
 `site/v3/held.js`. The road one chooses on the map is loaded in the background once the map is still and has its pictures: first the scripts of the game (once per version), then the files of that road, 1.1 to 3.6 MB. Choosing another road stops it.
