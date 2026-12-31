@@ -1184,7 +1184,7 @@ if (PERFON) {
 let drive = null, aim = null, pixels = 1; // the benchmark (play/bench.js): drive(ts, draw) decides when a picture is drawn and at what time, aim = where the camera is and what it looks at, pixels = share of the usual width
 /* on the way down from the Overworld it holds the camera until both show the same */
 let led = null, asleep = false; // asleep: ready under the map, nobody looks yet
-addEventListener('popstate', () => { if (!window.__lift && location.pathname.endsWith('/overworld.html')) location.reload(); }); // reloaded after such a drop: Back only changes the address
+addEventListener('popstate', () => { if (!window.__lift && /\/overworld(\.html)?$/.test(location.pathname)) location.reload(); }); // reloaded after such a drop: Back only changes the address
 /* what the pages around this one see of the map: overworld_drop.js holds it when the Overworld opened it, overworld_lift.js when it opened the Overworld */
 let side = null; function aloftSide() {
   if (side) return side; const seen = () => ({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, t: ONETRIP ? controls.target.toArray() : null }), root = document.documentElement.classList; let eye = null, home = null;
