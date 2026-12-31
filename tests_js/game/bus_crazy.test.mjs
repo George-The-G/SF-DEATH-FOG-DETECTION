@@ -15,6 +15,8 @@ import { createNpc } from '../../site/v3/game/stubs/sim.js';
 import * as city from '../../site/v3/game/world/index.js';
 import { EV } from '../../site/v3/game/core/const.js';
 import { driver } from './bus_driver.mjs';
+import { setUnits } from '../../site/v3/game/core/units.js';
+setUnits('metric'); // the words expected here are in metres; units.test.mjs has both
 
 const base = new URL('../../site/v3/', import.meta.url).href;
 const read = async (u) => { const b = readFileSync(fileURLToPath(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };

@@ -1,4 +1,4 @@
-/* From San Francisco's map up to the Overworld without a new page (beta, ?feat=-onetrip switches it off): overworld_drop.js the other way round.
+/* From San Francisco's map up to the Overworld without a new page (?feat=-onetrip switches it off): overworld_drop.js the other way round.
    The page of the Overworld opens unchanged in a frame over the city. It loads the ground of San Francisco, stands it where the city's camera is, and shows itself; from there both go on together (overworld_flyover.js, rise()). The city then rests
    below, with its place on the street and its weather, and going to San Francisco is the same way back. Going to any other place on a device with little memory gives the city's memory back; after that San Francisco opens like every other place.
    Addresses belong to this page, the outermost one: `nav` is what the pages inside use for them. Whatever goes wrong ends in what happened before: the browser opens the Overworld's page.

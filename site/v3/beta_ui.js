@@ -3,6 +3,7 @@
    Every data file is fetched on demand (when its layer is switched on or a street / route needs it); the first paint does not grow.
    Missing data never breaks anything: a layer whose files are absent is shown greyed in settings with a one-line reason.
    Design: the approved "Viewer data layers" mockup. Context (scene, camera, current night, helpers) comes from app.js through init(ctx). */
+import { isMetric, tempNum, tempUnit, fromF, tempStep, speedNum, speedUnit, height, rain } from './game/core/units.js';
 
 const $ = (id) => document.getElementById(id);
 let X = null;                                   // app context (see betaCtx() in app.js)
@@ -11,8 +12,7 @@ const A = {};                                   // availability of the layers fo
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const F2 = (c) => c * 9 / 5 + 32;
-const MPH = 2.23694;
+const F2 = (c) => tempNum(c); // a modelled °C in the chosen unit
 const X_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
 export const slick = () => !!A.film;            // labels say "slick" (film model) instead of "wet" (index)
@@ -49,6 +49,9 @@ export async function init(ctx) {
   if (S.color === 'sun') loadSun().then(() => { colorMode(X.curF, true); });
   if (S.color === 'ts') loadTs().then(() => { colorMode(X.curF, true); });
 }
+
+/** Metric or imperial was changed: the legend and the cards are written again (app.js). */
+export function units() { lastCardKey = ''; if (A.film || A.sun) legend(); syncColorUi(); }
 
 export function openSettings(id) {
   X.setSheet(true);
@@ -173,7 +176,7 @@ function loadTs() {
 }
 function tsNote() { // warm-up note from status.json pavement {days, spin_up}
   const p = X.status && X.status.pavement;
-  return p && p.spin_up ? `warming up: day ${Math.min((p.days | 0) + 1, 3)} of 3` : '°F, modelled';
+  return p && p.spin_up ? `warming up: day ${Math.min((p.days | 0) + 1, 3)} of 3` : `${tempUnit()}, modelled`;
 }
 function colorMode(f, force) {
   const wantTs = S.color === 'ts' && !!tsArr;
@@ -188,8 +191,8 @@ function legend() {
   const rp = $('ramp'), lg = $('legend'), tk = lg.querySelector('.ticks'); if (!rp || !tk) return;
   if (ramp0 == null) ramp0 = rp.style.background;
   if (tsOn) {
-    rp.style.background = TSRAMP; tk.innerHTML = '<span>40°F</span><span>80°F+</span>';
-    lg.setAttribute('aria-label', 'Legend: modelled road temperature, 40 to 80 degrees Fahrenheit and above. Open settings');
+    rp.style.background = TSRAMP; tk.innerHTML = `<span>${Math.round(fromF(40))}${tempUnit()}</span><span>${Math.round(fromF(80))}${tempUnit()}+</span>`;
+    lg.setAttribute('aria-label', `Legend: modelled road temperature, ${Math.round(fromF(40))} to ${Math.round(fromF(80))} ${tempUnit()} and above. Open settings`);
   } else if (modeOn) {
     rp.style.background = SUNRAMP; tk.innerHTML = '<span>0</span><span>900 W/m²</span>';
     lg.setAttribute('aria-label', 'Legend: sunshine on the street, 0 to 900 watts per square metre. Open settings');
@@ -298,9 +301,9 @@ function tipHtml(k, v, when) {
     const ra = roadAir(f, k), dew = X.weather && X.weather.dewpoint_c ? X.weather.dewpoint_c[i] : null;
     if (ra.road == null) return `<div class="bx-tipc"><div class="big"><span>road temperature not available · ${name}</span></div><div class="wh">${tail}</div></div>`;
     let rows = '';
-    if (ra.air != null) rows += `<dt>Air</dt><dd>${Math.round(F2(ra.air))}°F</dd><dt>Road minus air</dt><dd>${Math.round(F2(ra.road) - F2(ra.air)) >= 0 ? '+' : ''}${Math.round(F2(ra.road) - F2(ra.air))}°F</dd>`;
-    if (dew != null) { const d = Math.round(F2(ra.road) - F2(dew)); rows += `<dt>Dew point</dt><dd>${Math.round(F2(dew))}°F</dd><dt>Road above dew point</dt><dd>${d >= 0 ? '+' : ''}${d}°F${d < 0 ? ', dew can form' : ''}</dd>`; }
-    return `<div class="bx-tipc"><div class="big"><b>${Math.round(F2(ra.road))}</b><span>°F road · ${name}</span></div><dl>${rows}</dl><div class="wh">${tail} · not measured</div></div>`;
+    if (ra.air != null) rows += `<dt>Air</dt><dd>${Math.round(F2(ra.air))}${tempUnit()}</dd><dt>Road minus air</dt><dd>${Math.round(F2(ra.road) - F2(ra.air)) >= 0 ? '+' : ''}${Math.round(F2(ra.road) - F2(ra.air))}${tempUnit()}</dd>`;
+    if (dew != null) { const d = Math.round(F2(ra.road) - F2(dew)); rows += `<dt>Dew point</dt><dd>${Math.round(F2(dew))}${tempUnit()}</dd><dt>Road above dew point</dt><dd>${d >= 0 ? '+' : ''}${d}${tempUnit()}${d < 0 ? ', dew can form' : ''}</dd>`; }
+    return `<div class="bx-tipc"><div class="big"><b>${Math.round(F2(ra.road))}</b><span>${tempUnit()} road · ${name}</span></div><dl>${rows}</dl><div class="wh">${tail} · not measured</div></div>`;
   }
   if (modeOn && sunArr) {
     const ST = X.LV.ST, a = Math.floor(f), b = Math.min(a + 1, X.idx.n_frames - 1), u = f - a;
@@ -316,8 +319,8 @@ function tipHtml(k, v, when) {
   rows += `<dt>Water</dt><dd>${Fm == null ? (auxBad(frameDay(i)) ? 'not available' : 'loading…') : fmtMm(Fm) + ' mm' + (wet ? ' film' : '')}</dd>`;
   if (Fm != null) rows += `<dt>Dries in</dt><dd>${wet ? driesTxt(dry) : 'dry now'}</dd>`;
   if (Fm != null && wet && cau !== undefined && causeName(cau)) rows += `<dt>Cause</dt><dd>${causeName(cau)}</dd>`;
-  if (ra.road != null || ra.air != null) rows += `<dt>${ra.road != null ? 'Road' : 'Air'}</dt><dd>${ra.road != null ? Math.round(F2(ra.road)) + '°F' : ''}${ra.road != null && ra.air != null ? ' · air ' : ''}${ra.air != null ? Math.round(F2(ra.air)) + '°F' : ''}</dd>`;
-  if (r24 != null) rows += `<dt>Rain 24 h</dt><dd>${r24 < 0.05 ? '0' : r24.toFixed(1)} mm</dd>`;
+  if (ra.road != null || ra.air != null) rows += `<dt>${ra.road != null ? 'Road' : 'Air'}</dt><dd>${ra.road != null ? Math.round(F2(ra.road)) + tempUnit() : ''}${ra.road != null && ra.air != null ? ' · air ' : ''}${ra.air != null ? Math.round(F2(ra.air)) + tempUnit() : ''}</dd>`;
+  if (r24 != null) rows += `<dt>Rain 24 h</dt><dd>${rain(r24 < 0.05 ? 0 : r24)}</dd>`;
   return `<div class="bx-tipc"><div class="big"><b style="color:${X.rgbCss(X.rampColor(v))}">${Math.round(v)}</b><span>wet · ${name}</span></div><dl>${rows}</dl><div class="wh">${tail}</div></div>`;
 }
 export function tipReset() { const t = $('tip'); if (t) t.classList.remove('bx-tc'); }
@@ -482,23 +485,23 @@ function cardUpdate(focusClose) {
   const { k, exact } = hourIndex(), key = sel + '|' + k + '|' + exact; if (key === lastCardKey) return; lastCardKey = key;
   const r = p.r, ob = r.obs || {}, f = X.curF;
   const hourTxt = X.ptFmt(D.hours_iso[k], { weekday: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', '');
-  const sub = `${KIND[r.kind] || r.kind}${r.hill ? ' · hill' : ''} · sensor about ${Math.round(r.z)} m above sea level`;
+  const sub = `${KIND[r.kind] || r.kind}${r.hill ? ' · hill' : ''} · sensor about ${height(r.z)} above sea level`;
   let body = '';
   if (!p.rep) body = '<div class="none">No report from this station in the observed hours.</div>';
   else {
     const rows = [];
-    const T = (a, b) => (a == null ? null : [Math.round(F2(a)) + '°F', b == null ? '' : Math.round(F2(b)) + '°F', b == null ? '' : sg(F2(b) - F2(a), 1) + '°']);
+    const T = (a, b) => (a == null ? null : [Math.round(F2(a)) + tempUnit(), b == null ? '' : Math.round(F2(b)) + tempUnit(), b == null ? '' : sg(F2(b) - F2(a), 1) + '°']);
     const sg = (v, nd) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(nd);
     const addT = (label, v, key2) => { const o = num(ob[v], k), m = num(modelSeries(r, v), k); if (o != null) { const t = T(o, m); rows.push([label, t[0], t[1], t[2]]); } };
     addT('Air', 'T', 'T'); addT('Dew', 'Td', 'Td');
     const ow = num(ob.wspd, k), mw = num(modelSeries(r, 'wspd'), k), od = num(ob.wdir, k), md = num(modelSeries(r, 'wdir'), k);
-    if (ow != null) rows.push(['Wind', `${od != null ? X.compass(od) + ' ' : ''}${Math.round(ow * MPH)}`, mw == null ? '' : `${md != null ? X.compass(md) + ' ' : ''}${Math.round(mw * MPH)}`, mw == null ? '' : sg((mw - ow) * MPH, 0) + ' mph']);
-    const vk = num(ob.vis_km, k); if (vk != null) rows.push(['Visibility', `${vk >= 10 ? '10+' : vk.toFixed(1)} km`, '', '']);
+    if (ow != null) rows.push(['Wind', `${od != null ? X.compass(od) + ' ' : ''}${Math.round(speedNum(ow))}`, mw == null ? '' : `${md != null ? X.compass(md) + ' ' : ''}${Math.round(speedNum(mw))}`, mw == null ? '' : sg(speedNum(mw - ow), 0) + ` ${speedUnit()}`]);
+    const vk = num(ob.vis_km, k); if (vk != null) rows.push(['Visibility', isMetric() ? `${vk >= 10 ? '10+' : vk.toFixed(1)} km` : `${vk >= 10 ? '6+' : (vk / 1.609344).toFixed(1)} mi`, '', '']);
     const col = D.nudge_anchors ? 1 : 2, er = r.mae_24h || {}, ec = (a) => (a ? (a[col] != null ? a[col] : a[0]) : null);
     const chips = [];
-    if (ec(er.T) != null) chips.push(`air <b>±${(ec(er.T) * 1.8).toFixed(1)}°F</b>`);
-    if (ec(er.Td) != null) chips.push(`dew <b>±${(ec(er.Td) * 1.8).toFixed(1)}°F</b>`);
-    if (ec(er.wspd) != null) chips.push(`wind <b>±${(ec(er.wspd) * MPH).toFixed(1)} mph</b>`);
+    if (ec(er.T) != null) chips.push(`air <b>±${tempStep(ec(er.T)).toFixed(1)}${tempUnit()}</b>`);
+    if (ec(er.Td) != null) chips.push(`dew <b>±${tempStep(ec(er.Td)).toFixed(1)}${tempUnit()}</b>`);
+    if (ec(er.wspd) != null) chips.push(`wind <b>±${speedNum(ec(er.wspd)).toFixed(1)} ${speedUnit()}</b>`);
     const sv = ob.Td ? 'Td' : ob.T ? 'T' : null;
     let spark = '';
     if (sv) {

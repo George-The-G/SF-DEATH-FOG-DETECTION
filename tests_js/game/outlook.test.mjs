@@ -17,11 +17,13 @@ test('real until something is chosen, safe from anything stored, and kept', () =
   assert.equal(outlookWords(REAL), ''); assert.equal(outlookWords({ weather: 'fog', time: 'golden' }), 'Foggy road, golden hour'); assert.equal(outlookWords({ weather: 'real', time: 'night' }), 'Night');
 });
 
-test('Storm is only there on beta; a kept one counts as real elsewhere', () => {
-  const ids = (beta) => weathersOf(beta).map((w) => w.id); assert.ok(ids(true).includes('storm') && !ids(false).includes('storm') && ids(false).length === WEATHERS.length - 1);
-  const s = box(); keepOutlook(s, { weather: 'storm', time: 'dusk' }, true); assert.equal(readOutlook(s, true).weather, 'storm'); assert.deepEqual(readOutlook(s), { weather: 'real', time: 'dusk' });
-  const go = { rain() {}, changed() {}, sunAt: () => 0 }, cards = (beta) => createOutlook({ storage: s, go, beta }).sections()[0]; assert.equal(cards(true).sel, 'storm'); assert.equal(cards(false).sel, 'real'); assert.ok(!cards(false).cards.some((w) => w.id === 'storm'));
-  const o = createOutlook({ storage: s, go }); o.set({ weather: 'storm' }); assert.equal(o.value.weather, 'real');
+test('a weather still on trial is only there on beta; a kept one counts as real elsewhere', () => {
+  assert.ok(weathersOf(false).some((w) => w.id === 'storm'), 'Storm is for everyone'); WEATHERS.push({ id: 'trial', name: 'Trial', beta: true, day: 'rain' });
+  try {
+    const s = box(); keepOutlook(s, { weather: 'trial', time: 'dusk' }, true); assert.equal(readOutlook(s, true).weather, 'trial'); assert.deepEqual(readOutlook(s), { weather: 'real', time: 'dusk' });
+    const go = { rain() {}, changed() {}, sunAt: () => 0 }, cards = (beta) => createOutlook({ storage: s, go, beta }).sections()[0]; assert.equal(cards(true).sel, 'trial'); assert.equal(cards(false).sel, 'real'); assert.ok(!cards(false).cards.some((w) => w.id === 'trial'));
+    const o = createOutlook({ storage: s, go }); o.set({ weather: 'trial' }); assert.equal(o.value.weather, 'real');
+  } finally { WEATHERS.pop(); }
 });
 
 test('each time of day is found by the sun, within the forecast, at any hour, season and place', () => {
