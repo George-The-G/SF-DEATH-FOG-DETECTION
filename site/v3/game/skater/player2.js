@@ -366,7 +366,7 @@ export function createBody(world, kind = 'skater', { falls = false } = {}) {
   function wheelsNow() {
     const W = sim.board.wheels, hw = sim.hw, now = sim.board.used, flats = sim.board.flats; let shake = 0;
     for (let i = 0; i < 4; i++) {
-      const w = W[i], end = i < 2 ? hw.front : hw.rear, f = flats && flats[i].length ? flats[i][0][0] : 0, load = sim.board.bounce[i].load; rolls.at[i][0] = i < 2 ? hw.lf : -hw.lr; rolls.at[i][1] = (i & 1 ? 0.5 : -0.5) * end.trackWidth;
+      const w = W[i], end = i < 2 ? hw.front : hw.rear, f = flats && flats[i].length ? flats[i][0][0] : 0, load = sim.board.bounce[i].load; sim.board.bounce[i].load = 0; /* felt only in a tick in which the board rolls under him, not in a fall or on foot */ rolls.at[i][0] = i < 2 ? hw.lf : -hw.lr; rolls.at[i][1] = (i & 1 ? 0.5 : -0.5) * end.trackWidth;
       rolls.size[i] = 2 * w.radius; rolls.wide[i] = w.patch; rolls.long[i] = Math.max(WEAR.patch, 2 * Math.sqrt(2 * f * w.radius)); rolls.core[i] = w.left ? w.left.core : 0; rolls.shed[i] += sim.board.shed[i]; sim.board.shed[i] = 0; /* taken once: in the air and on foot the board isn't stepped, and what it said last would count again */ rolls.grit[i] = now[WORN_AT + i * EACH + COARSE]; shake += flats && !now[WORN_AT + i * EACH + STOPPED] ? load * load : 0;
     }
     s.rolls = rolls; s.flats = clamp(0.13 * Math.sqrt(shake), 0, 0.6); // how hard he is shaken by wheels that aren't round, at this speed (wheel_round.js): with 1 mm on each at 11 mph, where it is worst, like a rough street [ASSUMED]

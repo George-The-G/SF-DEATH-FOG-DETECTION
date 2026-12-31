@@ -12,7 +12,7 @@ import { sinks } from './grit.js';
 /** m/s that are worked out; between them it is read off a line. */
 export const SPEEDS = [1, 2, 3.5, 5, 7, 10, 14, 19, 25, 33];
 /** moves: kg besides the wheel itself that jump with it: a third of a 0.5 kg hanger, and a quarter of the 1.6 kg of deck, plate and shoe over that truck. bite: at the limit, the way a side force needs to build up is this much of what it is in a straight line. soak: Ns/m, what bushings and shoes take out of the jumping. */
-export const ROUND = { moves: 0.57, n: 192, wait: 3, turns: 7, half: 0.016, parts: 13, bite: 0.4, soak: 60, step: 0.1 * 0.001, turn: 0.1 };
+export const ROUND = { moves: 0.57, n: 192, wait: 3, turns: 7, calm: 5, half: 0.016, parts: 13, bite: 0.4, soak: 60, step: 0.1 * 0.001, turn: 0.1 };
 const TWO = 2 * PI, turnOf = (a) => a - TWO * Math.floor((a + PI) / TWO);
 
 export function dentAt(R, flats, a) { let d = 0; for (const [f, place] of flats) if (f > 0) { const x = turnOf(a - place), q = f - R * x * x / 2; if (q > d) d = q; } return d; }
@@ -24,15 +24,16 @@ export function thumpAt(wheel, flats, N, v, dent = dentsOf(wheel.radius, flats))
   const R = wheel.radius, n = ROUND.n, d0 = Math.max(5e-5, sinks(wheel.duroA, N, wheel.patch, wheel.deep ?? 1)), k = 3 * N / (4 * d0 * Math.sqrt(2 * R * d0)), m = wheel.massEach + ROUND.moves, stiff = 1.5 * N / d0, damp = (wheel.loss ?? 0.3) * Math.sqrt(stiff * m), L = (wheel.relaxLen ?? 0.05) * ROUND.bite;
   const parts = ROUND.parts, dx = 2 * ROUND.half / parts, da = new Float64Array(parts), cup = new Float64Array(parts); for (let j = 0; j < parts; j++) { const x = (j - (parts - 1) / 2) * dx; da[j] = x / R / TWO * n; cup[j] = x * x / (2 * R); }
   const fresh = (y) => { let F = 0; for (let j = 0; j < parts; j++) if (y > cup[j]) F += y - cup[j]; return F * k * dx; }; let still = d0; for (let q = 0; q < 30; q++) still -= (fresh(still) - N) / stiff; // where it stands when round
+  const calm = v < ROUND.calm, wait = calm ? 1 : ROUND.wait, turns = calm ? 1 : ROUND.turns; // slowly every turn is like the last one, and takes far more steps
   const steps = Math.ceil(TWO * R / v / Math.min(1e-4, 5e-4 / v)), h = TWO * R / v / steps; let y = still, u = 0, lat = N, sum = 0, sq = 0, off = 0, lost = 0, held = 0, ys = 0, yy = 0, count = 0, ds = 0, dd = 0;
-  for (let t = 0; t < ROUND.wait + ROUND.turns; t++) for (let i = 0; i < steps; i++) {
+  for (let t = 0; t < wait + turns; t++) for (let i = 0; i < steps; i++) {
     const a = i / steps * n; let F = 0; for (let j = 0; j < parts; j++) { let p = a + da[j]; p -= n * Math.floor(p / n); const i0 = Math.floor(p), w = p - i0, g = y - cup[j] - dent[i0 % n] * (1 - w) - dent[(i0 + 1) % n] * w; if (g > 0) F += g; }
     F *= k * dx; const D = F > 0 ? damp * u * Math.min(1, F / N) : 0, all = Math.max(0, F + D); u += (N - all - ROUND.soak * u) / m * h; y += u * h; // y: how deep the axle is
     lat += (all - lat) * Math.min(1, v * h / L);
-    if (t >= ROUND.wait) { count++; sum += all; sq += all * all; if (all < 0.02 * N) off++; lost += (D + ROUND.soak * u) * u * h; held += Math.min(lat, all); ys += y; yy += y * y; }
+    if (t >= wait) { count++; sum += all; sq += all * all; if (all < 0.02 * N) off++; lost += (D + ROUND.soak * u) * u * h; held += Math.min(lat, all); ys += y; yy += y * y; }
   }
   for (const d of dent) { ds += d / n; dd += d * d / n; } const my = ys / count, mean = sum / count;
-  return { load: Math.sqrt(Math.max(0, sq / count - mean * mean)) / N, off: off / count, drag: Math.max(0, lost) / (ROUND.turns * TWO * R * N), holds: Math.min(1, held / count / N), jumps: Math.sqrt(Math.max(0, yy / count - my * my)), falls: Math.sqrt(Math.max(0, dd - ds * ds)) };
+  return { load: Math.sqrt(Math.max(0, sq / count - mean * mean)) / N, off: off / count, drag: Math.max(0, lost) / (turns * TWO * R * N), holds: Math.min(1, held / count / N), jumps: Math.sqrt(Math.max(0, yy / count - my * my)), falls: Math.sqrt(Math.max(0, dd - ds * ds)) };
 }
 
 /** How much of what a hopping wheel loses at its limit it loses at this share of the limit's slip angle: little while it is barely leaned on, and little once it slides, since a sliding wheel needs no way to build its force up again. */

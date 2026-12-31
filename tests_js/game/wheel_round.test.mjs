@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as W from '../../site/v3/game/skater/workshop.js';
 import { mountBoard } from '../../site/v3/game/skater/hardware.js';
 import { dentAt, thumpAt, thumps, missing, SPEEDS } from '../../site/v3/game/skater/wheel_round.js';
+import { BTN } from '../../site/v3/game/core/const.js';
 import { mount } from '../../site/v3/game/open/rides.js';
 
 const hw = mountBoard(W.specOf(W.freshBuild('single'), 200)), read = thumps(hw.wheel, hw.refWheelLoad), at = (flats, v) => ({ ...read(flats, v, {}) }), one = (f) => [[f, 0]];
@@ -23,6 +24,11 @@ test('slowly the axle follows the flat, on the road all the time; at riding spee
 });
 
 test('the same numbers whoever asks first: a ride picked up half way is the same ride', () => { const f = [[0.00131, 0.4], [0.0008, 2.2]], a = at(f, 9), b = at(f.map(([d, p]) => [d, p + 1]), 9); assert.deepEqual(a, b, 'and where the wheel stands does not matter'); });
+
+test('he feels his flats only while he rolls: not standing after a Reset, nor on foot or in a fall', () => {
+  const go = (what) => { const b = mount({ build: made({ flat: 1.5 }), lb: 200 }, 0, 6), step = (btn = 0) => b.step({ steer: 0, thr: 0, btn }, {}, () => {}); for (let k = 0; k < 60; k++) step(); assert.ok(b.s.flats > 0.1, `${b.s.flats}`); what(b, step); for (let k = 0; k < 30; k++) step(); return b.s; };
+  const reset = go((b, step) => step(BTN.RESPAWN)); assert.ok(reset.speed < 0.1 && reset.flats === 0, `${reset.speed} ${reset.flats}`); const down = go((b) => b.fall(1)); assert.ok(Number.isFinite(down.speed)); assert.equal(down.flats, 0);
+});
 
 test('in the ride: unlike wheels shake the board, all of them slow it, and it lets go sooner in a hard turn', () => {
   const go = (worn, v, steer, n) => { const o = mount({ build: made(worn), lb: 200 }, 0, v), s = o.sim.s; let shake = 0, limit = 0; for (let k = 0; k < n; k++) { const was = s.phiF; o.step({ steer, thr: 0, btn: 0 }, {}, () => {}); if (k > 60) { shake = Math.max(shake, Math.abs(s.phiF - was) * 60); limit = Math.max(limit, s.uFL, s.uFR, s.uRL, s.uRR); } } return { shake, limit, v: s.speed, felt: o.s.flats }; };
