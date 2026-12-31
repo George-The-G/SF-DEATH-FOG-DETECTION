@@ -13,9 +13,12 @@ const BONES = [[J.HIPN, J.KNEEN], [J.KNEEN, J.ANKN], [J.HIPT, J.KNEET], [J.KNEET
 const APART = [[J.HIPN, J.ANKN, 0.34], [J.HIPT, J.ANKT, 0.34], [J.CHEST, J.KNEEN, 0.3], [J.CHEST, J.KNEET, 0.3], [J.KNEEN, J.KNEET, 0.16], [J.ANKN, J.ANKT, 0.14], [J.HEAD, J.HIPS, 0.52], [J.HEAD, J.KNEEN, 0.24], [J.HEAD, J.KNEET, 0.24], [J.HANDN, J.CHEST, 0.18], [J.HANDT, J.CHEST, 0.18], [J.HANDN, J.SHN, 0.2], [J.HANDT, J.SHT, 0.2]];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
+/** How long the bones between these joints are, for tieBones. */
+export const lengthsOf = (at) => BONES.map(([a, b]) => Math.hypot(at[a * 3] - at[b * 3], at[a * 3 + 1] - at[b * 3 + 1], at[a * 3 + 2] - at[b * 3 + 2]));
+
 /** joints: world positions now. vel: { x, y, z } of the body. scale: drawn size of a metre of person. seed: any number, so two people do not fall alike. */
 export function startFall(joints, vel, scale, seed = 0, stance = 1) {
-  const at = Float32Array.from(joints), was = new Float32Array(at.length), len = BONES.map(([a, b]) => Math.hypot(at[a * 3] - at[b * 3], at[a * 3 + 1] - at[b * 3 + 1], at[a * 3 + 2] - at[b * 3 + 2]));
+  const at = Float32Array.from(joints), was = new Float32Array(at.length), len = lengthsOf(at);
   const foot = Math.min(at[J.ANKN * 3 + 1], at[J.ANKT * 3 + 1]), speed = Math.hypot(vel.x, vel.z), h = 1 / 120;
   const wob = (n) => { const x = Math.sin((seed + 1) * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x) - 0.5; }, roll = wob(1) * 1.6;
   const px = speed > 0.1 ? -vel.z / speed : 0, pz = speed > 0.1 ? vel.x / speed : 1; // across the way of travel
