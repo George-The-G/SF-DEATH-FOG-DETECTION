@@ -33,3 +33,16 @@ export const WATER_GLSL = `
     col = mix(col, water, sea);
     return mix(col, surf, shore * .45);
   }`;
+
+/** The same water on a plain map ground (a lit material whose geometry is stretched ex times in height). wet(scene): call it before each picture. */
+export function wetGround(mat, ex) {
+  const night = { value: 1 }, time = { value: 0 };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uNightW: night, uTimeW: time });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWw = (modelMatrix * vec4(position, 1.)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWw; uniform float uNightW, uTimeW;\n${WATER_GLSL}`)
+      .replace('#include <opaque_fragment>', `outgoingLight = waterShade(outgoingLight, vWw, max(vWw.y / ${ex.toFixed(3)}, 0.), uTimeW, uNightW);\n#include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'wetground' + ex;
+  return { wet({ userData: u }) { night.value = u.gameLight ? u.gameLight.night : u.waterNight ?? 1; time.value = u.waterTime || 0; } };
+}

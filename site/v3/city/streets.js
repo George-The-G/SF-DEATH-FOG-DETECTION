@@ -38,11 +38,11 @@ const RAMPS = `
     if (t < .28) return mix(a, b, t / .28); if (t < .52) return mix(b, c, (t - .28) / .24); if (t < .76) return mix(c, d, (t - .52) / .24); return mix(d, e, (t - .76) / .24); }`;
 const frag = (ramp) => `
   precision highp float;
-  uniform float uMode, uLook, uPlain; varying float vAcross; varying vec2 vWet;
+  uniform float uMode, uLook, uPlain, uOut; varying float vAcross; varying vec2 vWet;
   ${ramp}${RAMPS}
   void main(){
-    vec3 c = vWet.y < .5 || uPlain > .5 ? vec3(.25, .28, .34) : uMode > 1.5 ? tempramp(vWet.x) : uMode > .5 ? sunramp(vWet.x) : ramp(vWet.x);
-    gl_FragColor = vec4(c * (.93 - .2 * smoothstep(.7, 1., abs(vAcross))), uLook);
+    vec3 c = vWet.y < .5 ? vec3(.25, .28, .34) : mix(uMode > 1.5 ? tempramp(vWet.x) : uMode > .5 ? sunramp(vWet.x) : ramp(vWet.x), vec3(.25, .28, .34), uPlain);
+    gl_FragColor = vec4(c * (.93 - .2 * smoothstep(.7, 1., abs(vAcross))), uLook); if (uOut > .5) gl_FragColor = linearToOutputTexel(gl_FragColor);
   }`;
 const LINE_VERT = `
   attribute vec2 aOff; attribute vec4 aRun;                          // sideways (half units); half width, bits of the runs, arc length, -
@@ -149,7 +149,7 @@ export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRam
   const red = (d, w, h) => { const t = new THREE.DataTexture(d, w, h, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
   const tiles = red(tileState, nT, 1);
   const uniforms = { ...weather.uniforms, uPx: { value: 0.001 }, uTiles: { value: tiles },
-    uShow: { value: new THREE.Vector2(1, 1) }, uLook: { value: 1 }, uPlain: { value: 0 }, uLines: { value: 1 }, uRun: { value: -1 }, uDash: { value: 30 }, uCols: { value: Array.from({ length: 16 }, () => new THREE.Color(0x5ef2ff)) } };
+    uShow: { value: new THREE.Vector2(1, 1) }, uLook: { value: 1 }, uPlain: { value: 0 }, uOut: { value: 0 }, /* 1: as bright without the fog's pass as with it, so nothing jumps when the fog comes in */ uLines: { value: 1 }, uRun: { value: -1 }, uDash: { value: 30 }, uCols: { value: Array.from({ length: 16 }, () => new THREE.Color(0x5ef2ff)) } };
   const opts = { uniforms, transparent: true, side: THREE.DoubleSide };
   const mat = new THREE.ShaderMaterial({ ...opts, vertexShader: VERT, fragmentShader: frag(glslRamp), depthFunc: THREE.LessDepth }), lineMat = new THREE.ShaderMaterial({ ...opts, vertexShader: LINE_VERT, fragmentShader: LINE_FRAG, depthWrite: false });
   const group = new THREE.Group(); group.name = 'streets'; scene.add(group); const geoms = [];
@@ -175,7 +175,7 @@ export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRam
     }
   }
 
-  let u8 = null, nF = 1, stride = S, road = null, vis = true, look = 1, lineLook = 1;
+  let u8 = null, nF = 1, stride = S, road = null, vis = true, look = 1, lineLook = 1, inK = 1;
   const show = () => { group.visible = vis && (look > 0.001 || lineLook > 0.001); if (lines) lines.visible = lineLook > 0.01; };
   const api = {
     mesh: group, samples, uniforms, weather, lines, stats: { vertices: A.pos.length / 3, triangles: A.blocks.reduce((n, b) => n + b.length / 3, 0), pieces: A.blocks.length },
@@ -186,7 +186,7 @@ export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRam
     /// 0 wetness, 1 sunshine, 2 road temperature.
     setMode(m) { weather.setMode(m); }, get mode() { return uniforms.uMode.value; },
     /// Plain streets: grey, as a street without data, in place of any weather colour. The lines of the runs stay.
-    setPlain(v) { uniforms.uPlain.value = v ? 1 : 0; }, get plain() { return uniforms.uPlain.value > 0; },
+    setPlain(v) { uniforms.uPlain.value = +v; }, get plain() { return uniforms.uPlain.value > 0; },
     setFrame(f) { weather.setFrame(f); },
     /// Weather columns of a run, both sides of its street, by each 20 m of it: the wetness figures of a run come from these. id as in routes.json.
     runColumns(id) { const r = routes.find((q) => q.id === id); return new Map(r ? r.wetCols.map((c, i) => [i, c]).filter(([, c]) => c.length) : []); },
@@ -205,7 +205,9 @@ export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRam
     /// A tile of game/render/roads.js is built (true) or gone (false).
     setTile(t, built) { const v = built ? 255 : 0; if (tileState[t] !== v) { tileState[t] = v; tiles.needsUpdate = true; } },
     /// How much of the map's look is left, 1 from above to 0 on the street: of the streets and of the lines of the runs.
-    setLook(streets, line) { uniforms.uLook.value = Math.min(1, streets * 4); uniforms.uLines.value = line; look = streets; lineLook = line; show(); },
+    /// 0..1: how far they have come up, while the page builds itself (city/rise.js).
+    setIn(k) { inK = k; uniforms.uLook.value = Math.min(1, look * 4) * inK; },
+    setLook(streets, line) { uniforms.uLook.value = Math.min(1, streets * 4) * inK; uniforms.uLines.value = line; look = streets; lineLook = line; show(); },
     setVisible(v) { vis = v; show(); },
     /// The same surface for skate.js, in stretched metres.
     get worldRoad() {
