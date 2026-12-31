@@ -28,3 +28,17 @@ test('his shoes stay on the bent deck', () => {
   for (let i = 0; i < 600; i++) { C.step(1 / 60); const j = own(); if (!j || i < 60 || Math.abs(q.body.s.tilt) > 0.03) continue; for (const t of [J.TOEN, J.TOET]) worst = Math.max(worst, Math.abs(j[t * 3 + 1] - (0.115 + 0.03 + upAt(q.body.s.wood, q.body.s.bent, j[t * 3])))); }
   assert.ok(worst > 0 && worst < 0.012, `a sole is ${worst} m off the wood`);
 });
+
+const three = process.env.THREE_PATH;
+test('back in time the copies of him share one deck: cut once a picture at most, no buffers thrown away', { skip: three ? false : 'needs THREE_PATH' }, async () => {
+  const THREE = await import(three), { createEchoes } = await import('../../site/v3/game/render/echoes.js');
+  const C = ride({ 'deck.flex': 40, 'deck.rocker': -14 }), q = C.riders[0], G = THREE.BufferGeometry.prototype, was = [G.dispose, G.computeVertexNormals]; let gone = 0, cuts = 0, most = 0, copies = 0;
+  const E = createEchoes({ THREE, scene: new THREE.Scene(), groundAt: () => 0 });
+  try {
+    for (let i = 0; i < 200; i++) {
+      C.step(1 / 60); const p = { ...q.body.s, id: 'me', kit: q.kit, pitch: 0 }; if (i === 60) { gone = 0; G.dispose = function () { gone++; return was[0].call(this); }; G.computeVertexNormals = function () { cuts++; return was[1].call(this); }; }
+      cuts = 0; E.begin(); E.aura(p, 'me', 1 / 60, {}); E.end(1 / 60); if (i >= 60) { most = Math.max(most, cuts); copies += cuts; }
+    }
+  } finally { [G.dispose, G.computeVertexNormals] = was; E.dispose(); }
+  assert.ok(copies > 0, 'the deck moved'); assert.ok(most <= 2, `${most} cuts in one picture, wood and grip make 2`); assert.equal(gone, 0);
+});

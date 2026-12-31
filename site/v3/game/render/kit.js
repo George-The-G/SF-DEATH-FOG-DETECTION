@@ -79,8 +79,8 @@ export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, loc
       a.copy(knee).addScaledVector(c, (0.055 + over) * K); b.copy(a); a.addScaledVector(s.subVectors(hip, knee).normalize(), 0.07 * K); b.addScaledVector(s.subVectors(ank, knee).normalize(), 0.1 * K); bone(M.hands, a, b, 0.14 * K, 0.09 * K, kit.pads, c, 0);
     },
     /* the deck of a board that bends has a shape of its own for each rider: up to four in one picture, a fifth takes over the one that wasn't drawn the longest */
-    bent(k, long, wood, sag, id) {
-      let o = bends.find((q) => q.id === id); if (!o) { if (bends.length < 4) bends.push(o = { deck: inst(own(new THREE.BufferGeometry())), grip: inst(own(new THREE.BufferGeometry())) }); else o = bends.reduce((p, q) => (q.at < p.at ? q : p)); o.id = id; o.key = ''; } o.at = ++drawn;
+    bent(k, long, wood, sag) {
+      let o = bends.find((q) => q.wood === wood); if (!o) { if (bends.length < 4) bends.push(o = { deck: inst(own(new THREE.BufferGeometry())), grip: inst(own(new THREE.BufferGeometry())) }); else o = bends.reduce((p, q) => (q.at < p.at ? q : p)); } o.at = ++drawn;
       const key = `${k} ${long}`; if (o.key === key && o.wood === wood && Math.abs(o.sag - sag) < 2e-4) return o; if (o.key !== key) o.along = pointsOf(stretched(SHAPES[k].along, long));
       const l = o.along.map(([x, w, y]) => [x, w, y + upAt(wood, sag, x)]);
       for (const [m, gap] of [[o.deck, 0], [o.grip, 0.05]]) {
@@ -94,11 +94,11 @@ export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, loc
       const l = stretched(SHAPES[k].along, long); for (const [m, gap] of [[M.deck.own, 0], [M.grip.own, 0.05]]) { m.geometry.dispose(); m.geometry.copy(deckOf(THREE, l, gap)); }
     },
     /** board: the deck. under: the same, level: what the wheels hang from. turned: how far an axle steers whose truck stands at 45 degrees. real: on the simulated board, where each steers by its own angle. */
-    board(kit, board, under, turned, deck, real = false, rolls = null, wood = null, sag = 0, id = 'me') { // rolls: the wheels of his own board as they are now (wheelsNow in skater/player2.js); wood, sag: how his deck runs, and how far his feet press it down (bent.js)
+    board(kit, board, under, turned, deck, real = false, rolls = null, wood = null, sag = 0) { // rolls: the wheels of his own board as they are now (wheelsNow in skater/player2.js); wood, sag: how his deck runs, and how far his feet press it down (bent.js)
       if (!M) make(); const k = SHAPES[kit.board] ? kit.board : 'plain', B = SHAPES[k], W = kit.built, [size, wide] = W ? W.wheel : B.wheel, L = B.along;
       /* one from the workshop is as long and wide as he made it, though never so short that his hands miss it in a grab */
       const d = W ? 'own' : k, wz = W ? W.wide / 2 / Math.max(...L.map((q) => q[1])) : 1;
-      const long = W ? Math.min(1.07, Math.max(0.86, W.long)) : 0, soft = W && wood ? this.bent(k, long, wood, sag, id) : null; if (W && !soft) this.cut(k, long);
+      const long = W ? Math.min(1.07, Math.max(0.86, W.long)) : 0, soft = W && wood ? this.bent(k, long, wood, sag) : null; if (W && !soft) this.cut(k, long);
       push(soft ? soft.deck : M.deck[d], board, local.compose(a.set(0, 0, 0), flat, s.set(1, 1, wz)), deck); local.compose(a.set(0, 0.006, 0), flat, s.set(0.985, 1, 0.94 * wz)); push(soft ? soft.grip : M.grip[d], board, local, GRIP);
       for (const sx of [-1, 1]) {
         const T = W && (sx > 0 ? W.front : W.rear), x = sx * (T ? T.x : B.axle), out = T ? T.half : B.wheel[2], turns = Math.atan(Math.tan(turned) * (T ? T.steer : real ? B.turns[sx > 0 ? 0 : 1] : 1)), yaw = -sx * turns, sn = Math.sin(turns) * sx;
