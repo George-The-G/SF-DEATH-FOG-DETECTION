@@ -3,6 +3,7 @@
    down to the street, where the game takes over the camera. It is one scene and one map all the way. */
 import { loadParts } from '../game/wire.js';
 import { createCitySession, WARM_TICKS } from '../game/net/city.js';
+const QUIET = 1500; // ms nobody has touched the map before the street's shaders are made
 import { wetMinute } from '../game/core/clock.js';
 import { makeRoute } from '../game/core/routes.js';
 import { createActivities } from '../game/world/activities.js';
@@ -191,7 +192,13 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   // @sec: detail
   const look = new THREE.Vector3();
   const refine = (f, onStreet = false) => one.update(f, wetMinute(world, running().session, running().tick), weather.update(f.x, f.z), onStreet);
-  above.setVisible(on()); guide.show(on()); host.invalidate(); setTimeout(() => ensureApp().catch((e) => console.warn(e)), 400); // the street is ready before you ask for it
+  above.setVisible(on()); guide.show(on()); host.invalidate(); setTimeout(() => ensureApp().then(getReady).catch((e) => console.warn(e)), 400); // the street is ready before you ask for it
+  /* The first time a phone comes down here it has some forty shaders to make, and the picture stood still for two seconds and more. They are made while the map is up and nobody touches it, one at a time: each holds the picture up for a moment. Whoever goes down earlier gets the rest as before */
+  let touched = 0; for (const t of ['pointerdown', 'pointermove', 'wheel']) canvas.addEventListener(t, () => { touched = performance.now(); }, { passive: true });
+  async function getReady() {
+    const A = renderer.gpu?.ahead?.(scene), nap = (ms) => new Promise((r) => setTimeout(r, ms)); if (!A) return;
+    try { while (state === 'above' && A.found !== 0) { if (!on() || document.hidden || performance.now() - touched < QUIET) { await nap(250); continue; } A.step(); for (let n = 0; n < 40 && (A.found < 0 || A.left); n++) { host.invalidate(1); await nap(25); } } } finally { A.end(); }
+  }
   const life = {
     city, above, levels, guide, join, back, leave, dropIn, sharp: 0 /* pixels for one of the page while a clip is made into a video */,
     /// Where the player is, for city/trail.js: also while still on the way down. null on the map.

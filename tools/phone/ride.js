@@ -1,6 +1,6 @@
 /* Rides for the phone's speed tests: the game runs in its own loop at the screen's own pace, as in play, and every picture is written down. Only the skater's way is given (play/bench_ride.js, rideAlong), so two tests see the same road.
    A level's page (game.html) starts it by itself; San Francisco's hands over its host through play/bench.js, whose place this file's city() takes in the built page (build.mjs).
-   spec: from (m), seconds (longest a pass takes), passes (the second one over the same metres: what is slow only once is then gone), hour (San Francisco: of the recorded weather), start (a level: from its first picture on), cold (a number not used before: shaders the phone has never seen, as on a first visit) */
+   spec: from (m), seconds (longest a pass takes), passes (the second one over the same metres: what is slow only once is then gone), hour (San Francisco: of the recorded weather), start (a level: from its first picture on), look (San Francisco: seconds on the map before going down), cold (a number not used before: shaders the phone has never seen, as on a first visit) */
 import { rideAlong } from '../play/bench_ride.js';
 
 const P = window.__phone, spec = P?.spec || {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)), clock = performance.now.bind(performance), r1 = (v) => Math.round(v * 10) / 10;
@@ -52,7 +52,7 @@ export async function city(host) {
     say('loading the city'); while (!window.__ready || !window.__liveFull) await wait(100);
     const V = await host.view(); if (!V) throw new Error('the city did not load'); await V.laid; const load = Math.round(clock()); host.hour = spec.hour ?? 2.5; host.setPlaying(false);
     const route = V.levels.map((L) => L.route).find((r) => r.id === spec.route); if (!route) throw new Error(`no such run; there are ${V.levels.map((L) => L.route.id).join(', ')}`);
-    say('going down'); await V.join({ modeId: 'roam', route, at: route.start, cut: true }); const app = V.app; app.start({ modeId: 'roam', route }); say('on the street'); await wait(1500); await passes(app, host.renderer, route, { ready: load });
+    if (spec.look) { say('looking at the map'); await wait(spec.look * 1000); } say('going down'); await V.join({ modeId: 'roam', route, at: route.start, cut: true }); const app = V.app; app.start({ modeId: 'roam', route }); say('on the street'); await wait(1500); await passes(app, host.renderer, route, { ready: load });
   } catch (e) { failed(e); }
 }
 async function level() {
