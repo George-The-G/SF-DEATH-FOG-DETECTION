@@ -1,6 +1,6 @@
 /* A board to look at from near, by itself: the skater page's Board tab (open/studio.js). Made from a build of skater/workshop.js, so every measure is where the ride has it: the same lines as the side
    view in open/bench.js, given their width. In the street a board is a few boxes (kit.js); this one is made only while it is on show.
-     b = createBoard(THREE); b.set(build, { deck, wheels, trucks }) as often as you like, it is made again only when something changed; b.lean(rad) tips the deck over and the axles steer as they would
+     b = createBoard(THREE); b.set(build, { deck, grip, wheels, trucks }) as often as you like, it is made again only when something changed; b.lean(rad) tips the deck over and the axles steer as they would
    b.measure(key, end, side) is where that measure of the workshop sits, as lines and places for words; b.apart(end, 0..1) takes the outer bushing off the kingpin; b.ghost(end, z, 0..1) makes one wheel see-through;
    b.hit(ray) is the part a ray meets, { part, end }.
    b.group: nose to +x, up +y, metres, 0 at the middle of the deck. b.end(e): how far ahead the axle of the 'front' or 'rear' truck is. Drawing only. */
@@ -89,7 +89,7 @@ export function createBoard(THREE) {
     const inner = bolt('front'), line = deckLine(lineOf(b)), seat = b.flush - 5.5; tag = { part: 'deck' }; whole = { W, b, bolt, hw, inner, far, line };
     /* how far a baseplate, and the riser over it, reach out along the deck */
     const reach = (e) => { const at = truckPoints(b[e]), C = b[e].cupDia / 2; return Math.max(67, at.to(7 + b[e].cupDepth, (C + 4) * 0.75, at.mouth)[0] + 5, b[e].riser ? at.tip[0] + 13 : 0); }, pads = [[-bolt('rear') - reach('rear') - 1, -bolt('rear') + 15], [bolt('front') - 15, bolt('front') + reach('front') + 1]];
-    const wood1 = (low, high, inset, m) => add(group, deckShape(b, W, far, line, low, high, inset, pads, seat), m); wood1(-5.5, 5.5, 0, mat(c.deck)); wood1(-1.8, 1.4, -0.25, mat(new T.Color(c.deck).multiplyScalar(0.62).getHex())); /* the plies */ wood1(5.6, 6.6, 3, mat(GRIP, 2));
+    const wood1 = (low, high, inset, m) => add(group, deckShape(b, W, far, line, low, high, inset, pads, seat), m); wood1(-5.5, 5.5, 0, mat(c.deck)); wood1(-1.8, 1.4, -0.25, mat(new T.Color(c.deck).multiplyScalar(0.62).getHex())); /* the plies */ wood1(5.6, 6.6, 3, mat(c.grip ?? GRIP, 2));
     tag = { part: 'deck', weight: true }; for (const w of weightsOf(b)) {
       const { x, y } = hung(w), thick = plateOf(w.lb); block(group, x, y, 0, 100, thick, 80, mat(0x8d949b, 40)); for (const n of [-36, 36]) for (const z of [-26, 26]) { rod(group, [x + n, y + w.below, z], [x + n, y - thick / 2 - 2, z], 3, 3, steel, 10); rod(group, [x + n, y - thick / 2, z], [x + n, y - thick / 2 - 3.5, z], 6, 5, steel, 6); }
     }
