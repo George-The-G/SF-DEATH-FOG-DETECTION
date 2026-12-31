@@ -55,7 +55,7 @@ async function boot() {
     const to = new URL(location.href); to.searchParams.delete('clip'); history.replaceState(history.state, '', to); if (app.phase === 'title') app.start({ modeId: 'roam', routeId: Q.get('route') }); app.watch(+Q.get('clip'));
   }
 
-  if (!high) { if (!RIDES && ['title', 'play'].includes(app.phase)) await firstPictures(app); $('load').hidden = true; }
+  if (!high) { if (!RIDES && ['title', 'play'].includes(app.phase)) await firstPictures(app); if (!$('load').classList.contains('bad')) $('load').hidden = true; /* else lost.js or fail() says something there */ }
 
   // @sec: test hook (?test=1): lets tools/game/playtest step the same tick as normal play
   if (testing) {
