@@ -29,3 +29,9 @@ test('a place name is read in the chosen units', () => {
   assert.deepEqual([U.placeName('Road: Pull off at 1.2 km to Bottom'), U.placeName('Tuna Canyon Park (1,580 ft)'), U.placeName(undefined)], ['Road: Pull off at 0.7 mi to Bottom', 'Tuna Canyon Park (1,580 ft)', undefined]);
   U.setUnits('metric'); assert.deepEqual([U.placeName('Pull off at 1.2 km'), U.placeName('Tuna Canyon Park (1,580 ft)')], ['Pull off at 1.2 km', 'Tuna Canyon Park (482 m)']); U.setUnits('imperial');
 });
+
+test('the scores page says its speeds and lengths in the chosen units', async () => {
+  const { rows } = await import('../../site/v3/scores.js'), all = () => rows().flatMap((t) => t.rows.map((r) => r.join(': '))).join('\n');
+  assert.match(all(), / mph/); assert.doesNotMatch(all(), /m\/s|metre/);
+  U.setUnits('metric'); assert.match(all(), / km\/h/); assert.doesNotMatch(all(), /m\/s|mph|foot/); U.setUnits('imperial');
+});
