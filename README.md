@@ -68,11 +68,10 @@ New work goes to the [beta](https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/) fi
 
 **Being worked on**
 
-* The skater's body and slides: speed wobble, gear that feels different to ride, and computer riders that skate like real ones.
-* Generated roads that look like the real place.
-* Fog that spills over hill crests, and clothes that flap in the wind.
+* The skater's body and slides, and computer riders that skate like real ones.
+* Wheels on your own board that warm up and wear.
+* Generated roads that look like the real place, and a way to ask for new ones.
 * Split screen for up to four players on one computer (on trial in the beta).
-* A faster way of drawing (WebGPU), off by default for now.
 
 **Later**
 
@@ -163,6 +162,11 @@ What the models and the skating lean on. Where a model is a guess, its own notes
 * Fog top and live buses: the [Kalman filter](https://en.wikipedia.org/wiki/Kalman_filter) and Rauch-Tung-Striebel smoother.
 * Clouds: a [survey of real-time cloud rendering](https://github.com/George-The-G/SF-DEATH-FOG-DETECTION/blob/v3-dev/docs/fog/cloud_tech_survey.md). The way Horizon's Nubis and Frostbite draw clouds was tried beside our own method in a playground; ours is what runs.
 
+**Night sky**
+
+* Sun and moon: the short series in Meeus, *Astronomical Algorithms*. Planets: Standish's orbits (NASA JPL).
+* Light of the towns: Walker's law (1977), sky glow by a town's people and distance.
+
 **Wheels, road and grip**
 
 * Rubber friction: Persson's theory ([flash temperature](https://arxiv.org/abs/cond-mat/0605273), [tire dynamics](https://arxiv.org/abs/1007.2713)), Grosch (1963), and heat partition after Blok and Jaeger.
@@ -205,6 +209,9 @@ What the models and the skating lean on. Where a model is a guess, its own notes
 | [USGS NAIP](https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer) | Aerial photos for the roads outside the city | US government, public |
 | [LANDFIRE](https://landfire.gov) and [iNaturalist](https://www.inaturalist.org/) | Which plants grow beside those roads (counts and places, no photos) | LANDFIRE public domain |
 | [Mapillary](https://www.mapillary.com/) | Street photos, for signs and for checking against the real place | CC BY-SA 4.0 |
+| [d3-celestial](https://github.com/ofrohn/d3-celestial) (Olaf Frohn), from the Hipparcos and Yale Bright Star catalogues | Stars, constellation figures and names, the outline of the Milky Way | BSD-3 |
+| [NASA JPL, *Approximate Positions of the Planets*](https://ssd.jpl.nasa.gov/planets/approx_pos.html) | Where the planets stand | US government, public |
+| [GeoNames](https://www.geonames.org/) | Towns and their people, for how much light hides the stars at each road | CC BY 4.0 |
 | [ntfy](https://ntfy.sh/), Google Forms | v2 phone alerts and field reports | Their own terms |
 | PurpleAir, a GOES-West image link | v2 optional extras, off by default | Their own terms |
 
