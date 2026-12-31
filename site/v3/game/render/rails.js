@@ -22,7 +22,9 @@ function drawnTop(M, list) {
 }
 
 /** Add the tracks of a tile to a mesh being built. M: the builder; list: world.rails.of(first, count) for its streets; own: the junctions this mesh has. */
-export function buildTracks(M, list, world, first, count, own) {
+export function buildTracks(...a) { for (const _ of layTracks(...a)); }
+/** The same, stopping (yield) after every piece of track, for roads.js, which builds a tile over many pictures. */
+export function* layTracks(M, list, world, first, count, own) {
   if (!list.length) return; const top = drawnTop(M, list), U = {}, g = world.graph, mine = new Set(own), others = new Set(); let e = first, s0 = 0; const done = new Map();
   for (let q = first; q < first + count; q++) for (const n of [g.edgeA[q], g.edgeB[q]]) if (!mine.has(n)) others.add(n); // junctions that the next tile draws
   const pad = (x, z, y) => { let h = -Infinity; for (const n of others) { const dx = x - g.nodeX[n], dz = z - g.nodeZ[n]; if (Math.abs(dx) > g.nodeR[n] || Math.abs(dz) > g.nodeR[n] || world.road.pads.inside(n, dx, dz) < 0) continue; const v = g.nodeY[n] + g.nodeGx[n] * dx + g.nodeGz[n] * dz; if (Math.abs(v - y) < 1) h = Math.max(h, v); } return h; };
@@ -33,7 +35,7 @@ export function buildTracks(M, list, world, first, count, own) {
     for (const o of [0, h, -h]) { const v = high(cx + key * (ex - cx) - dz / L * o, cz + key * (ez - cz) + dx / L * o, dx, dz, y); m = Math.max(m, v - LIFT); grass ||= bare; } const out = grass ? m + BED_UP : null; l.set(key, out); return out;
   };
   const linesOf = (t) => { let l = done.get(t); if (!l) { const g = GAUGE[t.kind] / 2, w = [[g + HEAD, g - GROOVE, 0], [-g - HEAD, -g + GROOVE, 0]]; if (t.kind) w.push([-SLIT, SLIT, 1]); w.push([-BED, BED, 2]); done.set(t, l = w.map(([a, b, k]) => ({ a: beside(t.p, a), b: beside(t.p, b), k }))); } return l; };
-  for (const { t, i } of list) for (const { a, b, k } of linesOf(t)) {
+  for (const { t, i } of list) { yield; for (const { a, b, k } of linesOf(t)) {
     const [ax, az] = a[i], [bx, bz] = b[i], dx = a[i + 1][0] - ax, dz = a[i + 1][1] - az, ex = b[i + 1][0] - bx, ez = b[i + 1][1] - bz, L = Math.hypot(dx, dz) || 1, n = Math.max(1, Math.ceil(L / LOOK)), Y = [], rank = k === 2 ? RANK - 1 : RANK;
     let ya = t.y[i], yb = ya; for (let q = 0; q <= n; q++) { const f = q / n; ya = high(ax + f * dx, az + f * dz, dx, dz, ya); yb = high(bx + f * ex, bz + f * ez, dx, dz, yb); const c = bedAt(t, i, q, n, dx, dz, ya); if (c !== null) ya = yb = c + LIFT; Y.push([ya, yb, e, s0, c !== null]); ya -= LIFT; yb -= LIFT; }
     if (k === 2) { if (!Y.some((y) => y[4])) continue; for (const y of Y) { y[0] -= LIFT; y[1] -= LIFT; } }
@@ -42,5 +44,5 @@ export function buildTracks(M, list, world, first, count, own) {
       let to = from + 1; for (let c = from + 2; c <= n && (c - from) * L / n <= SPAN; c++) { let ok = true; for (let q = from + 1; q < c && ok; q++) { const f = (q - from) / (c - from); ok = Math.abs(Y[from][0] + f * (Y[c][0] - Y[from][0]) - Y[q][0]) < FLAT && Math.abs(Y[from][1] + f * (Y[c][1] - Y[from][1]) - Y[q][1]) < FLAT; } if (!ok) break; to = c; }
       const now = put(to); if (k < 2 || Y.slice(from, to + 1).every((y) => y[4])) M.idx.push(last, last + 1, now, last + 1, now + 1, now); last = now; from = to;
     }
-  }
+  } }
 }

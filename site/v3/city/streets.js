@@ -69,8 +69,9 @@ const LINE_FRAG = `
     if (a * uLines < .02) discard; gl_FragColor = vec4(c, a * uLines);
   }`;
 
-/// Which runs use each street, and the streets of each run in riding order. Bit i is run i.
-export function runStreets(graph, routes) {
+/// Which runs use each street, and the streets of each run in riding order. Bit i is run i. Whole roads only, which come first in the list: their checkpoints lie on the same lines.
+export function runStreets(graph, all) {
+  const routes = all.filter((r) => !r.of);
   const mask = new Map(), list = [];
   routes.forEach((r, i) => { let arc = 0; for (const [e, dir] of r.edges) { if (!mask.has(e)) { mask.set(e, 0); list.push({ e, dir, arc }); } mask.set(e, mask.get(e) | 1 << i); arc += graph.edgeLen[e]; } });
   for (const q of list) q.mask = mask.get(q.e);

@@ -10,7 +10,7 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { boardOf } from './board.mjs';
 import { wobbleOf, linear, terms, worst } from './wobble.mjs';
-import { settings, baseOf } from '../gear-test/settings.mjs';
+import { settings, baseOf } from '../../site/v3/game/open/settings.js';
 import { shapeOf, size } from '../gear-test/moving.mjs';
 const { PI, hypot, cos, sin, abs, max } = Math, DEG = 180 / PI;
 

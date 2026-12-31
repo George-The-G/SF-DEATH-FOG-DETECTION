@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { measure, MOVING, shapeOf, swings, size, against } from '../../tools/gear-test/moving.mjs';
-import { settings, baseOf } from '../../tools/gear-test/settings.mjs';
+import { settings, baseOf } from '../../site/v3/game/open/settings.js';
 import { movingOf, ASKED } from '../../tools/gear-lab/moving_lab.mjs';
 
 test('the moving rides give the same numbers twice, all of them', () => {

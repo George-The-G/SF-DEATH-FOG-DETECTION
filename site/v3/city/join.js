@@ -83,7 +83,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   const { THREE, scene, camera, controls, canvas, renderer } = host, quality = host.quality();
   const city = createCitySession({ F, data, world, minute: localMinute(host.startIso(), host.minutes()), density: 1, seed: host.seed ?? (Math.random() * 4294967296) >>> 0, crowd: CROWD[quality] || CROWD.med, crowds: !!host.crowds });
   const buses = await host.getJSON('data/bus_config.json').then((c) => c.districts || [], () => []);
-  const levels = makeLevels(host.runs(), data.routes, buses), all = createActivities({ world, routes: levels.map((L) => L.route), traffic: city.parts.traffic });
+  const levels = makeLevels(host.runs(), data.routes, buses), stops = data.routes.filter((r) => r.of && levels.some((L) => L.id === r.of)).map(makeRoute) /* between their checkpoints */, all = createActivities({ world, routes: [...levels.map((L) => L.route), ...stops], traffic: city.parts.traffic });
   const places = [...new Set(all.map((a) => a.place))].map((id) => all.filter((a) => a.place === id));
 
   let state = 'above', app = null;
@@ -129,7 +129,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   function ensureApp() {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
-      F: { ...F, cloth: !!host.cloth, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { place: host.place || '', online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, rewind: host.rewind || false, fastCam: !!host.fastCam, pads: !!host.pads, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends, sim2: !!host.sim2 }, others,
+      F: { ...F, cloth: !!host.cloth, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { place: host.place || '', online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, spots: host.spots, rewind: host.rewind || false, fastCam: !!host.fastCam, pads: !!host.pads, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends, sim2: !!host.sim2 }, others,
       sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, graphics: host.graphics, sharp: (k) => { life.sharp = k; host.invalidate(4); },
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }

@@ -9,6 +9,7 @@ import { createStreets } from './city/streets.js';
 import { loadStreets } from './game/world/roads.js';
 import { createFlyover, FLY, smooth } from './city/flyover.js';
 import { onOutward } from './city/outward.js';
+import { spared } from './held.js';
 import { takeLink, keepCrew, readCrew } from './game/net/invite.js';
 import { keepWanted } from './game/net/switch.js';
 import { createTrail, backWords } from './city/trail.js';
@@ -37,6 +38,7 @@ window.__featOn = featOn;
 /* Released to everyone (2026-12-27 and 2026-12-30): on for beta and the public page alike, off with ?feat=-<slug>. A feature still being tried uses featOn. */
 const shipped = (slug) => !FEAT_TOKENS.includes('-' + slug);
 const MENUS = shipped('menus'); // shorter menus, on the map (menus.js) and while skating (game/ui/menu.js); ?feat=-menus keeps the old ones.
+const ONETRIP = featOn('onetrip', true) && shipped('overworld') && shipped('drop') && !spared(); // on beta: between San Francisco and the Overworld without a new page (overworld_drop.js, overworld_lift.js)
 const OVERWORLD = shipped('overworld'); // the Overworld (overworld.html), this map zoomed out until the roads elsewhere show: a button on the right, or zooming out past the end; ?feat=-overworld leaves it out
 const NEWPB = BETA || QP.get('classic') !== '1'; // new playback for everyone: real time by default, chevron speed button, buses on the simulation clock; ?classic=1 brings back the old 1x/4x/16x control
 const FOGV = QP.get('fog') !== 'sheets'; // volumetric fog (and the sky that lights it) for everyone; ?fog=sheets gets the old sheets back
@@ -140,7 +142,8 @@ function lostForGood() {
   if (TRAIL.mayReload()) { location.reload(); return; } if (fallBack('the picture was lost again and again')) return;
   uncover(); setStatus('This device keeps losing the picture. Closing other apps or tabs can help.', true); $('retry').textContent = 'Reload'; document.documentElement.classList.add('df-back'); // over the street too
 }
-canvas.addEventListener('webglcontextlost', () => { TRAIL.lost(true); clearTimeout(TRAIL.wait); TRAIL.wait = setTimeout(() => { if (!document.hidden) lostForGood(); else document.addEventListener('visibilitychange', lostForGood, { once: true }); }, 4000); });
+let freed = false; // given back for another place (overworld_lift.js)
+canvas.addEventListener('webglcontextlost', () => { if (freed) return; TRAIL.lost(true); clearTimeout(TRAIL.wait); TRAIL.wait = setTimeout(() => { if (!document.hidden) lostForGood(); else document.addEventListener('visibilitychange', lostForGood, { once: true }); }, 4000); });
 canvas.addEventListener('webglcontextrestored', () => { clearTimeout(TRAIL.wait); TRAIL.lost(false); TRAIL.fail('picture lost and given back'); invalidate(8); });
 const BASE_PR = Math.min(devicePixelRatio || 1, isTouch ? 2 : 1.75);
 renderer.setPixelRatio(BASE_PR);
@@ -215,6 +218,7 @@ function cityHost() {
     pads: shipped('pads'), // a controller has controls of its own, button names on screen and rumble (game/ui/pad.js); ?feat=-pads brings the plain ones back
     cloth: featOn('cloth', true), // on beta: the clothes of your skater and of friends are real cloth that flaps in the wind and at speed (game/render/garments.js); ?feat=-cloth brings the stiff ones back. storm=1 beside beta=1 lets a storm blow in the streets, to look at it
     rewind: shipped('rewind') && (Number(QP.get('rewind')) || true), // back in time in the middle of a ride (game/open/rewind.js); ?feat=-rewind takes the button away, ?rewind=30 keeps 30 seconds instead of 20
+    spots: featOn('spots', true), // on beta: Save spot while choosing a moment, and the flag that takes you back there at once (game/open/rewind.js); ?feat=-spots leaves it out
     fastCam: shipped('fastcam'), // the lower, wider follow cam, the blur and their sliders (game/render/feel.js); ?feat=-fastcam brings the view before back
     clipCam: shipped('clipcam'), // the Camera button and third person on the clip screen (game/render/lens.js CAM), and your own rides among the clips (game/core/reel.js); ?feat=-clipcam leaves it out.
     poles: shipped('poles'), // the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?feat=-poles shows the ones before.
@@ -263,7 +267,8 @@ if (UI2 && QP.get('street') !== '0') {
 }
 /* The Overworld is this map seen from farther up. Zooming on outward where the camera already stands at its limit leads there, and so does the button. */
 if (OVERWORLD && UI2) {
-  const go = () => { if (HOST) { HOST.leave(); return; } location.href = `overworld.html?${BETA ? 'beta=1&' : ''}${shipped('sim2') ? '' : 'feat=-sim2&'}from=sf`; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
+  const url = `overworld.html?${BETA ? 'beta=1&' : ''}${shipped('sim2') ? '' : 'feat=-sim2&'}from=sf`; let lift = null;
+  const go = () => { if (HOST) { HOST.leave(); return; } if (ONETRIP) { import('./overworld_lift.js').then((m) => (lift ||= m.createLift({ game: aloftSide(), url })).open()).catch(() => { location.href = url; }); return; } location.href = url; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
   const b = document.createElement('button'); b.id = 'worldbtn'; b.type = 'button'; b.innerHTML = `${ICON_WORLD}<span>World</span>`; b.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); b.onclick = go; rail.appendChild(b);
   onOutward(canvas, () => !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, go);
 }
@@ -1179,8 +1184,23 @@ if (PERFON) {
 let drive = null, aim = null, pixels = 1; // the benchmark (play/bench.js): drive(ts, draw) decides when a picture is drawn and at what time, aim = where the camera is and what it looks at, pixels = share of the usual width
 /* on the way down from the Overworld it holds the camera until both show the same */
 let led = null, asleep = false; // asleep: ready under the map, nobody looks yet
-addEventListener('popstate', () => { if (location.pathname.endsWith('/overworld.html')) location.reload(); }); // reloaded after such a drop: Back only changes the address
-if (HOST) { let n = 0; const wait = () => { if (window.__ready && !flight) n++; invalidate(3); if (n < 8) { requestAnimationFrame(wait); return; } const seen = () => ({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov }); let eye = null; HOST.ready({ get eye() { return (eye = seen()); }, land() {}, rest(v) { asleep = v; }, fly(v) { led = v || (eye ||= seen()); if (!v) requestAnimationFrame(() => { led = null; controls.enabled = true; }); invalidate(3); } }); }; requestAnimationFrame(wait); }
+addEventListener('popstate', () => { if (!window.__lift && location.pathname.endsWith('/overworld.html')) location.reload(); }); // reloaded after such a drop: Back only changes the address
+/* what the pages around this one see of the map: overworld_drop.js holds it when the Overworld opened it, overworld_lift.js when it opened the Overworld */
+let side = null; function aloftSide() {
+  if (side) return side; const seen = () => ({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, t: ONETRIP ? controls.target.toArray() : null }), root = document.documentElement.classList; let eye = null, home = null;
+  if (ONETRIP) { const st = document.createElement('style'); st.textContent = 'html.df-led body > :not(#mid, iframe), html.df-led #stage > :not(#gl) { opacity: 0 !important; pointer-events: none !important; transition: opacity .4s; } html.df-lands body > :not(#mid, iframe), html.df-lands #stage > :not(#gl) { animation: df-lands .45s; } @keyframes df-lands { from { opacity: 0; } }'; document.head.append(st); }
+  /* on the way out, while the Overworld gets ready: the camera draws back slowly */
+  const drift = () => { const { p, q, fov, t } = home, d = p.map((v, i) => v - t[i]); let k = 1, was = 0; const step = (now) => { if (led !== mine) return; const dt = was ? Math.min(60, now - was) : 0; was = now; k += k * dt * 6e-5 * Math.min(1, (k - 1) * 40 + .1); led = mine = { p: d.map((v, i) => t[i] + v * k), q, fov }; invalidate(3); requestAnimationFrame(step); }; let mine = led = { p, q, fov }; requestAnimationFrame(step); };
+  return (side = {
+    get eye() { return (eye = seen()); }, unseen() { if (ONETRIP) root.add('df-led'); }, land() { if (!root.contains('df-led')) return; root.remove('df-led'); root.add('df-lands'); setTimeout(() => root.remove('df-lands'), 600); }, rest(v) { asleep = v; },
+    fly(v) { led = v || home || (eye ||= seen()); if (!v) requestAnimationFrame(() => { led = home = null; controls.enabled = true; }); invalidate(3); },
+    /** Up from the street if one is there, and outward. -> true once it does. */
+    async out() { if (!ONETRIP) return false; if (CL?.holds) { CL.leave(); for (let i = 0; i < 120 && CL.holds; i++) await new Promise((ok) => setTimeout(ok, 100)); if (CL.holds) return false; } flight = null; home = seen(); root.add('df-led'); drift(); return true; },
+    back() { if (home) { led = home; follow(home); } }, skate() { cityView().then((c) => { const r = c?.levels?.[0]?.route; if (r) c.join({ modeId: 'roam', route: r, at: r.start }); }); },
+    free() { freed = asleep = true; if (renderer.forceContextLoss) renderer.forceContextLoss(); else renderer.dispose(); },
+  });
+}
+if (HOST) { let n = 0; const wait = () => { if (window.__ready && !flight) n++; invalidate(3); if (n < 8) { requestAnimationFrame(wait); return; } aloftSide().unseen(); HOST.ready(aloftSide()); }; requestAnimationFrame(wait); }
 const follow = (v) => { controls.enabled = false; camera.position.fromArray(v.p); camera.quaternion.fromArray(v.q); camera.fov = v.fov; if (v.off) camera.setViewOffset(...v.off); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
 const STRAWS = straws();
 function frame(ts) { requestAnimationFrame(frame); if (asleep) return; try { if (drive) drive(ts, draw); else draw(ts); } catch (e) { if (!STRAWS.bad(e)) throw e; } }

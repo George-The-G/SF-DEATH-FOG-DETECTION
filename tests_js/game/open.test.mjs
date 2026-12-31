@@ -25,9 +25,9 @@ test('every run has its activities, and everything played starts at the top', ()
   assert.equal(new Set(list.map((a) => a.id)).size, list.length);
   for (const r of routes) {
     const of = list.filter((a) => a.level === r.id); for (const m of ['run', 'race', 'group']) assert.ok(of.some((a) => a.modeId === m), `${r.id} ${m}`);
-    assert.ok(of.some((a) => a.kind === 'ride' && a.line >= 0), `${r.id} has a bus`);
+    if (!r.of) assert.ok(of.some((a) => a.kind === 'ride' && a.line >= 0), `${r.id} has a bus`);
     const at = activitiesAt(list, r.start.x, r.start.z); assert.ok(at.some((a) => a.modeId === 'run' && a.level === r.id), `${r.id}: landing at the top offers its hill run`);
-    const end = activitiesAt(list, r.end.x, r.end.z); assert.ok(end.some((a) => a.kind === 'ride' && a.level === r.id), `${r.id}: the end of the run offers the bus up`);
+    const end = activitiesAt(list, r.end.x, r.end.z); if (!r.of) assert.ok(end.some((a) => a.kind === 'ride' && a.level === r.id), `${r.id}: the end of the run offers the bus up`);
   }
   for (const a of list) { assert.ok([a.x, a.y, a.z, a.h].every(Number.isFinite), a.id); if (a.modeId) assert.ok(mode(a.modeId), a.id); assert.ok(world.surface(a.route.start.x, a.route.start.z, 0, 0, {}).y > world.surface(a.route.end.x, a.route.end.z, 0, 0, {}).y, a.id); }
   for (const m of ['film', 'car', 'bus_line', 'bus_crazy']) assert.ok(list.some((a) => a.modeId === m), m);
@@ -117,7 +117,7 @@ test('and from streets all over the two districts, where some lie almost on top 
 
 test('a hill above you is reached by bus, a place below you by rolling', () => {
   const traffic = city().parts.traffic, list = createActivities({ world, routes, traffic }), way = createWayfinder({ world, buses: busesOf(list, traffic.lines) }), find = (id) => list.find((a) => a.id === id);
-  for (const r of routes) {
+  for (const r of routes.filter((q) => !q.of)) {
     way.aim(find(`run:${r.id}`)); const up = way.from(r.end.x, r.end.z); assert.ok(up.line >= 0, `${r.id}: bus up`); assert.ok(up.dist < 120);
     way.aim(find(`ride:${r.id}`)); const down = way.from(r.start.x, r.start.z); assert.equal(down.line, -1, r.id); assert.ok(down.down > 50); assert.ok(down.climb < 12, `${r.id}: ${down.climb}`);
   }

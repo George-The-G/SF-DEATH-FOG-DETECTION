@@ -23,8 +23,9 @@ It names the playgrounds that cover what your branch changed.
 | [Skating physics and slides](https://claude.ai/artifact/VfTeWh4dZZ9CESBRi7zzJt) (`skating`) | How slides, grip, balance and the thumb feel | Shows the live page's skater (slide.js), not beta's realistic one (sim2.js). Keep George's saved attempts: they are in the page's database (collection `attempts`), which a new version leaves alone. |
 | [Pushing and tricks](https://claude.ai/artifact/KrBNCdCNdLzwH3oAuPtpHE) (`tricks`) | Pushes, ollies, flips, grabs, manuals and falls | Rides on the live page's physics (slide.js), not on beta's (sim2.js). |
 | [Camera and sense of speed](https://claude.ai/artifact/QubaJuDGHDt8mhBsQgvY4k) (`camera`) | The follow camera, blur, wind and shake at speed |  |
-| [Skater animations](https://claude.ai/artifact/Frp8ryWSqNHxbMe6ArVHzy) (`animations`) | Poses, movements and walking of the skaters, and the realistic skater (Physics Lab) | Moves, Clips and Poses show the figure of the other skaters. The player's own skater is in its Physics Lab, and in Trucks and deck and Rough road: the ride before and the new one side by side. |
+| [Skater animations](https://claude.ai/artifact/Frp8ryWSqNHxbMe6ArVHzy) (`animations`) | Poses, movements and walking of the skaters, and the realistic skater (Physics Lab) | Compare: up to four boards or versions side by side, any gear setting from low to high, with beta's code as the old one. Add one in `site/v3/animations/comparisons.js`, try it with `tools/play/compare.mjs` (see Compare boards below). Moves, Clips and Poses show the figure of the other skaters. |
 | [Clothes in the wind](https://claude.ai/artifact/JWRcsyxXvFN2BqY3Zeyre9) (`clothes`) | How the skater's clothes move in wind, at speed and in a storm |  |
+| [Skater form check](https://claude.ai/artifact/FuyRVT71yg6qHua1AyA41x) (`form`) | The skater's form: George marks a body part and a stretch of a ride and says what is off | Beta's realistic skater. George's notes are in the page's database; read them with `tools/play/form.mjs`. Build it from your branch to show him then and now. |
 <!-- /playgrounds -->
 
 The list itself is [`tools/play/playgrounds.json`](../tools/play/playgrounds.json): one entry a playground, with the files it covers and how its page is built. Change it there; `playground.mjs list` checks it and writes this table. Tests, by hand after any change to a playground: `PLAYGROUNDS=1 node --test tests_js/test_playgrounds.mjs`.
@@ -44,6 +45,22 @@ It collects the page in `playground_pages/<id>/` and prints which files to publi
 That makes `spikes/playgrounds/<id>/`, a page that already works, and its entry in the list. In `page.js`, replace the two made-up variants with yours: a name, a sentence, settings, and `make()`, which calls the app's own code. The panel, the A/B line, the sliders, the views and the camera come along (`site/v3/play/stage.js`). Look at it with `python tools/preview.py --serve --root .` at `/spikes/playgrounds/<id>/index.html` of the address that prints, build it, publish it, then `playground.mjs link <id> <address>`.
 
 A feature that only shows on the whole map or on a level belongs in the app's own panel instead: `play/<name>.js`, added to `GROUNDS` in `play.js`.
+
+## Compare boards, or versions of the skater
+
+For anything about gear or how he rides, don't build a page: the Compare tab of `animations` shows up to four sides next to each other, under the same thumb on the same road. George wants different settings beside each other (a stiff board, a flexy one) and the old one as well, not only old against new.
+
+1. **One setting** needs nothing: the list on the page has every setting of the board page, from low to high of what people use, beside the old one. A setting added to `workshop.js` and `game/open/settings.js` is there by itself.
+2. **Find where it shows:** `node tools/play/compare.mjs run deck.wb=17 deck.wb=26,wheels.duro=78 old --ride turns` prints the numbers of each side in seconds, without a browser, and the line to paste. `best` with the same words tries the rides and says where the difference is largest. If nobody would notice it, say so to George instead of asking him to look.
+3. **Put it on the list:** paste the line into `site/v3/animations/comparisons.js` with a name, what to look at, and in `ask` the question he should answer; the first entry opens with the page. Take `ask` out when he has answered.
+4. **Build and publish** as above. `tools/play/compare.mjs run <id>` shows what George will see, in numbers.
+
+- **Old** is beta's code, taken from its branch by `build` (`--old <commit>` for another). Never write the old way by hand again. It covers physics and body (`player2.js` and all it loads); clothes and how the figure is drawn are this checkout's on every side.
+- **A number in the code** on one side alone: `tune: { 'slide_sense.BRACE.on': false }`, for the tables of the files named in `compare.js`.
+- **Work that George hasn't approved** and that shares the page: leave it off by default and turn it on with `tune` in its own entry, or it changes every other comparison too.
+- After a change to the physics, and for a new setting: `node tools/play/compare.mjs best --all` (a minute on 4 cores) writes which ride shows each setting best.
+- "Copy setup" on the page gives George's board and ride as text; `compare.mjs run '<text>'` rides it here.
+- Tests: `node --test tests_js/game/compare_page.test.mjs`.
 
 ## Look at a road, or watch it skated
 
@@ -90,8 +107,9 @@ A private page with one level as beta would have it, for trying how riding feels
 ### The techniques (results: `docs/journal/fog.md`)
 - **classic** (live until 2026-12-25) and **column** (on beta until 2026-12-24): `docs/fog/one-sky.md`.
 - **film** (`clouds/film.js`): the measured field with bulges up and down, frayed edges, a short march toward the sun from every sample, and a history that follows the camera and the wind. A technique of its own is `{ march, fun, uniforms, set, create }`, given to `createFogVol` as `tech`.
-- **column-next** (on beta from 2026-12-24 until **column-glide** took over, there and on the live page, on 2026-12-25, `clouds/steady.js`): the column march, each frame a part of the pixels at their exact places, the rest carried along. A technique without a `march` of its own draws the column march its own way; `even: true` keeps the samples free of a random start.
+- **column-next** (on beta from 2026-12-24 until **column-glide** took over on 2026-12-25; that is still on the live page, `clouds/steady.js`): the column march, each frame a part of the pixels at their exact places, the rest carried along. A technique without a `march` of its own draws the column march its own way; `even: true` keeps the samples free of a random start.
 - **column-haze**, **column-glide**, **column-even**: column with only the weather haze; that plus smooth motion; column-next with fewer visible layers (settings `starts` and `under`). Clouds that run on a page or that George has judged are not changed any more: a later change gets an entry and a journal page of its own.
+- **column-bright** (on beta since 2026-12-30): column-glide, brighter and with soft patches when seen from below by day (settings `bright`, `belly`, `under`, `close`).
 - Software-rendered cost of one picture at 900 x 560, looking up from the street: film 0.78 s, column 0.75 s still and 0.14 s moving, classic 0.86 s still and 0.07 s moving. Film pays its price on every frame. These only compare the techniques with each other; real devices are not measured.
 - Gaps over the city: the column march starts its rays too low where the cloud is thin, so **column** shows clear holes where the data has thin cloud. The setting `close` puts that right (on in **column-next**); film and classic never had it (checked 2026-12-24, 15:00 forecast, from above).
 
@@ -110,3 +128,10 @@ A private page with one level as beta would have it, for trying how riding feels
 - Side-by-side A/B compares `classic` (`createRig(false)`, 27 poses) and `frames` (`createRig(true)`, 84 poses + 21 tracks + 8-frame walk) driven by the same `body.s`.
 - Overlays include 17-joint skeleton, live `human.js` `strain()` limit violations, CoM plumb line over the board, foot angles, onion-skin ghost trail, slope/step test, notes from the footage study, expected-move gap checklist, and journal notes (`site/v3/play/notes.json` under `animation`).
 - Variants live in `docs/journal/animation/<id>.md` and compile via `node tools/play/journal.mjs`.
+
+## Form check: George's notes on the skater
+- Page: `spikes/playgrounds/form/`. He watches a set ride (or rides one himself), stops it, taps a body part, drags his joints to where they should be (or says what is off under Words), and marks a stretch of the timeline. A yellow bar on the timeline is a note, and that part of the body lights up as the ride passes it.
+- The rides are the game's own skater under a made-up thumb, the same every time. A note keeps what the thumb did and how he was drawn, joint by joint, so a page built from a changed skater shows "When marked", "Now" or both.
+- Read the notes: `db_list` with `as_file` for `notes` and for `films` of the page, then `node tools/play/form.mjs <notes> <films>`. It rides each one again with the skater of your checkout and prints the angles then and now. With a pose made by hand it prints was, should be and now for every part at that moment (`want` in the note), and how far each joint has to go. A `*` is what he moved himself; the rest only went along, so don't chase it.
+- After a change: build the page from your branch and publish it at the same address (his notes stay), then write `reply` and `state: "changed"` into the note. He answers there with "Looks right now" or "Still off".
+- Turned and tilted are against the road, never against the board. When the shoulder line is nearly upright, "turned" says little; go by `frontLower`.

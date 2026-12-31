@@ -10,7 +10,7 @@ const GETTERS = ['ready', 'tier', 'data3d', 'travel', 'oneSky', 'params', 'topM'
 export function createSwitch(fog, ctx, id) {
   const said = new Map(), sides = { A: { id, ctl: Object.defineProperties({}, Object.getOwnPropertyDescriptors(fog)), set: {} }, B: null };
   let show = 'A', cut = .5;
-  sides.A.ctl.setParams({ ...DEFAULTS, auto: false }); // not what somebody saved in the old fog menu
+  sides.A.ctl.setParams({ ...DEFAULTS, ...cloudById(id).own, auto: false }); // not what somebody saved in the old fog menu
   const alive = () => ['A', 'B'].map((k) => sides[k]).filter(Boolean), main = () => sides[show === 'B' && sides.B ? 'B' : 'A'];
   const tell = (s, name, args) => {
     if (name === 'setDensity') args = [args[0] * cloudById(s.id).density];
