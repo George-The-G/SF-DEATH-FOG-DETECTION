@@ -173,6 +173,7 @@ body.comparing #left .row .val{width:auto;min-width:52px}
 #wheels .top{display:flex;gap:12px;align-items:center;min-height:128px}
 #wheels .cut{flex:0 0 220px}#wheels .cut small{display:block;font-size:11px;opacity:.75;text-align:center}#wheels .cut svg{width:100%;display:block}
 #wheels .told p{margin:0 0 4px;font:500 13px/1.35 var(--font)}
+#wheels .now{margin:6px 0 0;font:600 13px/1.35 var(--font);min-height:36px}
 #wheels .set{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 #wheels .set .btn{min-height:40px}
 #wheels label{display:flex;align-items:center;gap:6px;font:600 12px/1 var(--font);color:var(--soft)}
