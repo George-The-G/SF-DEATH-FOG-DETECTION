@@ -5,6 +5,10 @@ import * as W from '../../site/v3/game/skater/workshop.js';
 import { mountBoard, PRESETS } from '../../site/v3/game/skater/hardware.js';
 import { useWheel, skinGrip, freshUsed, USED, SKIN, WARM } from '../../site/v3/game/skater/warm_wheels.js';
 import { mount, slide } from '../../site/v3/game/open/rides.js';
+import { BTN } from '../../site/v3/game/core/const.js';
+import { physicsId } from '../../site/v3/game/core/ride.js';
+import { createBody } from '../../site/v3/game/skater/player2.js';
+import { gameFor } from '../../tools/game/playtest/ride.mjs';
 import { build } from '../../tools/gear-lab/summary.mjs';
 import { ride } from '../../tools/gear-lab/warm.mjs';
 import { WHEELS } from '../../tools/gear-lab/reference.mjs';
@@ -41,5 +45,20 @@ test('a ride kept half way goes on the same with its warm, half worn wheels; one
   const one = at(); one.sim.board.used.set([5, 6, 7, 8, 0.2, 0.3, 0.4, 0.5, 1]); go(one, 0, 90); const kept = one.save(), on = at(); on.load(kept); assert.deepEqual([...on.sim.board.used], [...one.sim.board.used]); assert.equal(go(on, 90, 200), go(one, 90, 200));
   const before = kept.slice(0, kept.length - USED - 1); before[before.length - 2] = 0.001; before[before.length - 1] = 0; const two = at(); two.load(before); assert.equal(two.sim.bio.flex.z, 0.001); assert.deepEqual([...two.sim.board.used], Array(USED).fill(0)); // its board had no surface yet
   const ends = W.KEPT.flatMap((n, i) => [n + 2 + USED, ...(i < 5 ? [n + 2] : []), ...(i < 4 ? [n] : [])]); assert.equal(new Set(ends).size, ends.length); assert.throws(() => at().load(kept.slice(0, kept.length - 3)));
-  const bare = at(); bare.load(kept); bare.place(0, 0, 0, 5); assert.deepEqual([...bare.sim.board.used], Array(USED).fill(0), 'a new run has new wheels');
+});
+
+const WORN = [5, 6, 7, 8, 0.7, 0.6, 0.5, 0.4, 1];
+test('a Reset keeps the wheels as they are, in a run, among others and roaming; a new run has new ones', async () => {
+  const W0 = await import('../../site/v3/game/world/index.js'), { readFileSync } = await import('node:fs'), world = await W0.loadWorld({ base: new URL('../../site/v3/', import.meta.url).href, read: async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); } });
+  const session = { v: 1, seed: 77, epochMs: 1760000000000, weatherId: 'none', todStartMin: 1290, todRate: 1, density: 1, worldId: world.worldId }, start = async (modeId) => { const { game } = await gameFor({ session, modeId, route: { id: 'potrero' }, city: false }, undefined, physicsId(createBody)); game.mode.body.setPreset(null, { build: made('double', { skin: 'mold' }), lb: 200 }); return game; };
+  for (const id of ['run', 'group', 'race', 'film_friend', 'roam', 'freeskate']) {
+    const g = await start(id), used = g.mode.body.sim.board.used; assert.deepEqual([...used], Array(USED).fill(0), id); for (let i = 0; i < 400; i++) g.step({ steer: 0, thr: 0, btn: 0 }); used.set(WORN);
+    g.step({ steer: 0, thr: 0, btn: BTN.RESPAWN }); for (let i = 0; i < 4; i++) { assert.ok(used[4 + i] >= WORN[4 + i], `${id}: skin does not grow back`); near(used[i], WORN[i], 0.2, `${id}: the warmth inside`); }
+  }
+});
+
+test('other wheels are new and cold; another deck, other trucks or another weight keep the old ones', () => {
+  const b = mount({ build: made('double', { skin: 'mold' }), lb: 200 }, 0, 5), { used, s } = b.sim.board, wear = () => { used.set(WORN); s.tFL = 30; s.cRR = 9; }, deck = made('double', { skin: 'mold' }); deck.flex = 30; deck.front.angle += 3;
+  wear(); b.setPreset(null, { build: deck, lb: 200 }); b.setPreset(null, { build: deck, lb: 150 }); assert.deepEqual([...used], WORN); assert.equal(s.tFL, 30);
+  for (const o of [{ skin: 'stone' }, { skin: 'mold', duro: 84 }]) { wear(); b.setPreset(null, { build: made('double', o), lb: 200 }); assert.deepEqual([...used], Array(USED).fill(0)); assert.deepEqual([s.tFL, s.cRR], [0, 0]); b.setPreset(null, { build: deck, lb: 200 }); }
 });
