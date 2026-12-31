@@ -3,9 +3,9 @@
 import { NET } from '../core/const.js';
 import { MIND, NO_MIND } from '../core/inputlog.js';
 
-export const PROTO = 9;
+export const PROTO = 10;
 export const FRAME = Object.freeze({ POSES: 1, SNAPSHOT: 2, RUN: 3 }); // first byte of a binary message; one without it, POSE_BYTES or BODY_BYTES long, is one pose
-export const POSE_BYTES = 24, POSE_EVERY = 6;       // a device sends its pose every 6th tick
+export const POSE_BYTES = 25, POSE_EVERY = 6;       // a device sends its pose every 6th tick
 export const FIGURE = 78, FINE = 2000, BODY_BYTES = POSE_BYTES + 4 + 2 * FIGURE; // the new skater sends what his drawing needs too: body.figure (MORE numbers, skater/player.js) in steps of 1 / FINE
 export const RELAY_DELAY = 30;                         // ticks from the relay's now to the moment everyone applies an event: 500 ms, so that one lost packet (200 to 300 ms) is not too late
 export const MAX_NAME = 32, MAX_RUN_TICKS = 72000, MAX_MESSAGE = 512 * 1024, MAX_INPUTS = 400 * 1024; // a run with more inputs than that is not handed in: the relay would drop the connection
@@ -33,7 +33,8 @@ export function cleanName(v, fallback = 'Skater') {
 /// Write one body state (body.s) at byte o of a DataView.
 export function packPose(d, o, tick, s, kind = 'skater') {
   d.setUint16(o, tick & 65535, true); i24(d, o + 2, s.x * 100); i24(d, o + 5, s.z * 100);
-  d.setUint16(o + 8, Math.round(clamp((s.y + 50) * 100, 0, 65535)), true); d.setUint8(o + 10, Math.round(clamp((s.air || 0) * 10, 0, 255)));
+  const y = Math.round(clamp(s.y * 100, -8388607, 8388607)); d.setUint16(o + 8, y & 65535, true); d.setInt8(o + 24, y >> 16); // cm, as far up and down as x and z go (84 km): two bytes end at 655 m, and roads go higher
+  d.setUint8(o + 10, Math.round(clamp((s.air || 0) * 10, 0, 255)));
   d.setInt16(o + 11, wrap16(s.h), true); d.setInt16(o + 13, wrap16(s.yaw === undefined ? s.h : s.yaw), true); d.setUint8(o + 15, Math.round(clamp(s.speed * 4, 0, 255)));
   d.setInt8(o + 16, Math.round(clamp((s.pitch || 0) * 80, -127, 127))); d.setInt8(o + 17, Math.round(clamp((s.lean || 0) * 80, -127, 127)));
   d.setUint8(o + 18, (s.state & 7) | (Math.max(0, KINDS.indexOf(kind)) << 3) | ((s.gesture & 3) << 5) | (s.boosting ? 128 : 0));
@@ -58,7 +59,7 @@ export const isPose = (n) => n === POSE_BYTES || n === BODY_BYTES;
 /// Read a pose. near is any recent tick, used to restore the full tick from its low 16 bits.
 export function unpackPose(d, o, near, p = {}) {
   const t = d.getUint16(o, true); p.tick = near + (((t - near) & 65535) << 16 >> 16);
-  p.x = g24(d, o + 2) / 100; p.z = g24(d, o + 5) / 100; p.y = d.getUint16(o + 8, true) / 100 - 50; p.air = d.getUint8(o + 10) / 10;
+  p.x = g24(d, o + 2) / 100; p.z = g24(d, o + 5) / 100; p.y = (d.getInt8(o + 24) * 65536 + d.getUint16(o + 8, true)) / 100; p.air = d.getUint8(o + 10) / 10;
   p.h = d.getInt16(o + 11, true) / 32767 * PI; p.yaw = d.getInt16(o + 13, true) / 32767 * PI; p.speed = d.getUint8(o + 15) / 4;
   p.pitch = d.getInt8(o + 16) / 80; p.lean = d.getInt8(o + 17) / 80;
   const a = d.getUint8(o + 18), b = d.getUint8(o + 21), c = d.getUint8(o + 22), e = d.getInt8(o + 23) / 127;
