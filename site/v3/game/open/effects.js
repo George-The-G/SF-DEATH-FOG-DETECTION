@@ -13,7 +13,7 @@ export const EFFECTS = {
   'deck.flush': 'Too little to feel up to 5 mm. At 8 mm a turn begun at 31 mph is 30 m instead of 34 m.',
   'deck.concave': 'Deeper is a little calmer on bad pavement, 8 % less shimmy at 20 mm than flat, and slides start a touch sooner. Turns stay the same.',
   'deck.contour': 'Too little to feel by itself. Tub and W hold your feet better, so a slide comes round a touch quicker.',
-  'deck.rocker': 'On a flexy deck 15 mm of camber pops you up 6.6 cm out of quick carves, 12 mm of rocker 1.6 cm. Camber also keeps a very soft deck off the road.',
+  'deck.rocker': 'On a flexy deck 15 mm of camber pops you up 7.5 cm out of quick carves, 12 mm of rocker 1.4 cm. Camber also keeps a very soft deck off the road.',
   'deck.rockAt': 'Too little to feel. Turns get a touch tighter when the lowest point is under a foot.',
   'deck.rockF': 'Too little to feel. A longer reach puts your front foot a little lower, and turns get a touch tighter.',
   'deck.rockR': 'Too little to feel.',
