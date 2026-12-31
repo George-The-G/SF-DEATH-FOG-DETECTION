@@ -10,7 +10,7 @@ if (!out || !/^[a-z0-9-]+$/.test(id || '') || !existsSync(join(V3, TRACKS, id, '
 if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, 'ride.txt'))) { console.error(`${out} is not empty and is not an earlier build`); process.exit(2); }
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true }); writeFileSync(join(out, 'ride.txt'), `${id}\n`);
 const skip = /\/(game\/tracks\/[^/]+|game\/data\/[^/]+|data\/[^/]+|lasercity)$/; // the city's own files are not needed on a level, nor are the map's pages; a page is published with 256 files at most
-for (const f of readdirSync(V3)) if (/\.(js|css)$|^stars\.bin$/.test(f) && !/^(bus|overworld|skate|macro)/.test(f)) cpSync(join(V3, f), join(out, f));
+for (const f of readdirSync(V3)) if (/\.(js|css)$|^(stars|nightsky)\.bin$/.test(f) && !/^(bus|overworld|skate|macro)/.test(f)) cpSync(join(V3, f), join(out, f));
 for (const d of ['game', 'city', 'ui', 'clouds', 'data', 'gpu']) if (existsSync(join(V3, d))) cpSync(join(V3, d), join(out, d), { recursive: true, filter: (p) => !skip.test(slash(p)) || /registry\.js$/.test(p) });
 cpSync(join(V3, TRACKS, id), join(out, TRACKS, id), { recursive: true });
 

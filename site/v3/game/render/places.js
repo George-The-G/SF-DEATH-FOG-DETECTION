@@ -40,6 +40,7 @@ export function createPlaceView({ THREE, scene, world }) {
   const arrowMat = new THREE.MeshBasicMaterial({ color: 0x5ef2ff, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
   const arrows = new THREE.InstancedMesh(arrowGeo, arrowMat, ARROWS); arrows.frustumCulled = false; arrows.count = 0; group.add(arrows);
   group.visible = false; group.name = 'places'; scene.add(group);
+  for (const [g, m] of [[ringGeo, ringMat], [beamGeo, beamMat]]) { const q = new THREE.InstancedMesh(g, m, 1); q.setColorAt(0, c); q.visible = false; q.name = 'sample'; group.add(q); } // for their shaders, before there are any (sample.js)
 
   function label(text, color) {
     const cv = document.createElement('canvas'), g = cv.getContext('2d'), font = '600 48px "Barlow Semi Condensed", system-ui, sans-serif'; g.font = font;

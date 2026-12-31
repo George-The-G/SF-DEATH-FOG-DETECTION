@@ -182,9 +182,14 @@ moon.position.set(-6000, 9000, 5000); scene.add(moon);
 const amb = new THREE.AmbientLight(0x202840, 0.8); scene.add(amb);
 /* Sky (sky.js): live sun, moon, stars for the time on screen; it also lights the volumetric fog. The perf HUD (&hud=1) is beta only. */
 let SKY = null;
+/// Beside the fog in the map's layers: the constellations' lines always, or only after a longer stop (nightsky.js).
+function figureSwitch(F) {
+  const l = document.createElement('label'); l.className = 'bx-tall'; l.innerHTML = '<input type="checkbox" id="figtoggle"><span><i class="bx-tt"><b>Constellation lines</b><small>Off shows them after a longer stop</small></i></span>';
+  const box = l.firstChild; box.checked = F.on; box.addEventListener('change', () => { F.set(box.checked); invalidate(4); }); $('fogtoggle').closest('.tgs').append(l);
+}
 if ((FOGV && QP.get('sky') !== '0') || (BETA && QP.get('hud') === '1')) { // live sky (it also lights the fog); ?sky=0 turns it off
-  import('./sky.js').then((m) => m.createSky({ THREE, scene, camera, renderer, starsUrl: 'stars.bin', sky: QP.get('sky') !== '0', hud: BETA && QP.get('hud') === '1' }))
-    .then((s) => { SKY = s; if (FOGV) s.setExtra(() => fog.info()); if (night) skyTime(curF); }).catch((e) => console.warn('sky unavailable', e));
+  import('./sky.js').then((m) => m.createSky({ THREE, scene, camera, renderer, starsUrl: 'stars.bin', night: featOn('nightsky', true), sky: QP.get('sky') !== '0', hud: BETA && QP.get('hud') === '1' }))
+    .then((s) => { SKY = s; if (s.figures) figureSwitch(s.figures); if (FOGV) s.setExtra(() => fog.info()); if (night) skyTime(curF); }).catch((e) => console.warn('sky unavailable', e));
 }
 /* Live buses (buses.js): the two skate shuttles, bus-stop shelters with pinned arrival popups. Two ways in:
    - beta preview: ?beta=1&buses=1 (works with no feed: simulated MOCK buses, labelled)
@@ -1071,7 +1076,7 @@ function keepCameraAboveGround() {
 
 /* ------------------------------------------------------------------ beta performance (Settings > Performance), see docs/perf/README.md */
 let lastMoveT = 0, camSig = '';
-const keepDrawing = () => playing || (CL && CL.moves(performance.now() - lastRenderT)) || flight || fly || (BUSES && (BUSES.isMoving ? BUSES.isMoving() : true)) || (FOGV ? (fog.busy ? fog.busy() : false) : false) || (!FOGV && $('fogtoggle').checked);
+const keepDrawing = () => playing || (SKY && SKY.busy && SKY.busy(performance.now())) || (CL && CL.moves(performance.now() - lastRenderT)) || flight || fly || (BUSES && (BUSES.isMoving ? BUSES.isMoving() : true)) || (FOGV ? (fog.busy ? fog.busy() : false) : false) || (!FOGV && $('fogtoggle').checked);
 const moving = (ts) => { // the camera moved this frame (orbit, damping, flights, fly-along): compared by value, so it does not depend on events
   const p = camera.position, t = controls.target, sig = p.x.toFixed(1) + p.y.toFixed(1) + p.z.toFixed(1) + t.x.toFixed(1) + t.z.toFixed(1);
   const m = sig !== camSig || !!flight || (fly && !fly.paused); camSig = sig; if (m) invalidate(2); return m;
@@ -1262,7 +1267,7 @@ function draw(ts) {
   if (BUSES && riding) BUSES.street(CL.world); else if (BUSES) BUSES.update(NEWPB && night ? { t: simEpoch(), speed: playing ? speed : 0 } : undefined); // buses follow the simulation clock (replay), public: wall clock
   if (MACRO) { if (night) MACRO.setTime(simEpoch() * 1000); MACRO.update(dist); }
   if (FOGV) fog.renderFrame(renderer, scene, camera, PERFON && PERF.aa ? aaRender : undefined); else if (PERFON && PERF.aa) aaRender(); else renderer.render(scene, camera);
-  STRAWS.good(); if (riding) CL.over?.();
+  STRAWS.good(); CL?.over?.();
   if (PERFON) { lastRenderT = ts; if (dirty > 0) dirty--; }
 }
 
