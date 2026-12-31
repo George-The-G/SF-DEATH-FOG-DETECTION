@@ -18,7 +18,7 @@ const RUBBER = { cone: [1, 0.82, 0.62], barrel: [1, 1, 1], fatcone: [1, 1, 0.8],
 const endAt = (far, x) => (x > 0 ? far.nose : far.tail);
 function kicked(shape, far, x) { if (shape === 'none' || (shape === 'single' && x > 0)) return 0; const [L, flat] = endAt(far, x), span = Math.max(20, L - flat), u = Math.max(0, Math.abs(x) - flat) / span; return (0.4 * span + 15) * u * u * (1.6 - 0.6 * u); }
 
-/** How far out the core sits in its wheel, from the middle (mm). It stays at the end of the hanger, so an inset wheel reaches in over that. */
+/** How far out the core sits in its wheel, from the middle (mm). It stays at the end of the hanger, so an inset wheel reaches in over that; the track (hardware.js) already says where that puts the wheel's middle. */
 const setOf = (w) => { const wide = Math.max(w.width, w.patch); return (-w.core / 100) * Math.max(0, (wide - Math.min(w.coreW, wide - 2)) / 2 - 1); };
 /** How high the wood stands across the deck, over its middle: v from -1 to 1. */
 const across = { radial: (v) => v * v, tub: (v) => Math.max(0, (Math.abs(v) - 0.45) / 0.55) ** 1.6, w: (v) => Math.max(0, (Math.abs(v) - 0.4) / 0.6) ** 1.6 + 0.3 * Math.exp(-((v / 0.16) ** 2)) - 0.3 };
@@ -88,7 +88,7 @@ export function createBoard(THREE) {
       const t = b[e], pad = t.riser * EIGHTH, m = hw[e], dir = e === 'front' ? 1 : -1, x0 = dir * bolt(e), a = (t.angle * Math.PI) / 180, s = Math.sin(a), k = Math.cos(a), P = (x, y, z = 0) => [x0 + dir * x, b.flush - 5.5 - y, z], tall = Math.max(t.bs.high, t.rs.high);
       const at = truckPoints(t), { hub, axle, tip: cup } = at, along = (n) => P(hub[0] + n * s, hub[1] + n * k), kp = [dir * s, -k, 0], nose = (n) => P(...at.to(n, 0, at.mouth)); // nose: along the pivot line, from the mouth of the cup
       ends[e] = dir * 1000 * (e === 'front' ? hw.lf : hw.lr) * MM;
-      geo[e] = { P, at, nose, hub, along, kp, axle, cup, a, s, k, pad, t, tall, dir, x0, zc: (m.trackWidth * 1000) / 2 - Math.max(0, setOf(b.wheels)), R: b.wheels.dia / 2 };
+      geo[e] = { P, at, nose, hub, along, kp, axle, cup, a, s, k, pad, t, tall, dir, x0, zc: (m.trackWidth * 1000) / 2, R: b.wheels.dia / 2 };
       // what is screwed to the deck: riser, plate, the seat of the kingpin, the cup of the pivot
       tag = { part: 'deck', end: e }; if (pad > 0) { const far = Math.max(67, at.tip[0] + 12); block(group, ...P((far - 13) / 2, pad / 2), far + 14, pad, 56, dark); } tag = { part: 'trucks', end: e };
       const C = t.cupDia / 2, rubber1 = (duro, soft, hard1) => new T.Color().setHSL(0.13 - 0.13 * Math.min(1, Math.max(0, (duro - soft) / (hard1 - soft))), 0.85, 0.5).getHex(), body = mat(new T.Color(c.trucks).multiplyScalar(0.8).getHex(), 50);
@@ -120,7 +120,7 @@ export function createBoard(THREE) {
       const eye = new T.Path(); eye.absarc(0, 0, 15.4, 0, 2 * Math.PI, true); yoke.holes.push(eye); if (top - 5 > -16) { yoke.holes.length = 0; }
       const web = slab(inner, yoke, Math.max(8, t.gap + 1), 1.4, metal), u = new T.Vector3(dir * k, s, 0), n1 = new T.Vector3(...kp); web.position.set(mid[0] * MM, mid[1] * MM, 0); web.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(u, n1), u, n1));
       rod(inner, P(...at.to(17, 0)), nose(1), 9, r1, metal); rod(inner, nose(0), nose(t.cupDepth - 1), r1, r1 * 0.8, metal);
-      const w = b.wheels, R = w.dia / 2, wide = Math.max(w.width, w.patch), cut = sectionOf(w), zc = geo[e].zc, core = Math.min(w.coreDia / 2, R - 8), coreW = Math.min(w.coreW, wide - 2), set1 = setOf(w), end = zc + set1 + coreW / 2; rod(inner, [A[0], A[1], -end - 5], [A[0], A[1], end + 5], 4, 4, steel);
+      const w = b.wheels, R = w.dia / 2, wide = Math.max(w.width, w.patch), cut = sectionOf(w), zc = geo[e].zc, core = Math.min(w.coreDia / 2, R - 8), coreW = Math.min(w.coreW, wide - 2), set1 = setOf(w), end = half + coreW; /* the axle is as long wherever the core sits in the wheel */ rod(inner, [A[0], A[1], -end - 5], [A[0], A[1], end + 5], 4, 4, steel);
       tag = { part: 'wheels', end: e }; for (const z of [-1, 1]) {
         const see = (m, part = '') => { const c = kept(`${e}${z} ${m.uuid}`, () => m.clone()); (veil[`${e}${z}${part}`] ||= []).push(c); return c; };
         const o = [A[0], A[1], z * zc], hubs = z * set1, worn = b.worn[(e === 'rear' ? 2 : 0) + (z > 0 ? 1 : 0)], gone = [Math.min(worn.in, 32) * MM, Math.min(worn.out, 32) * MM, STRIP_KEYS.map((k) => worn[k] * MM)], bar = cutOf(cut, ...gone), P = profileOf(cut, ...gone), rc = cut.rc / MM, bare = [bar.road[0][0], bar.road.at(-1)[0]].map((r) => Math.min(core + 0.3, r > rc + 0.05 ? r - 0.25 : r + 0.05)), low = P.radius / MM, flats = flatsIn(worn); // bar: what the rides have left of it. bare: how far out the core is seen at its inner and outer end, just under the urethane until that is gone

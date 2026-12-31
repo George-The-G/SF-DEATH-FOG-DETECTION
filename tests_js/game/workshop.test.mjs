@@ -336,3 +336,14 @@ test('no foot jumps to its place on his own board after a push, an ollie or a st
       if (old && k > 5 && now !== was) top[`${was}>${now}`] = Math.max(top[`${was}>${now}`] || 0, ...[J.ANKN, J.ANKT, J.TOEN, J.TOET].map((a) => 100 * Math.abs(mem.j[a * 3] - old[a * 3]))); old = Float32Array.from(mem.j); was = now; } return top; };
   for (const [what, v] of [['push', 3], ['ollie', 7], ['stop', 1], ['off', 0]]) { const usual = jumps([U, U], what, v); assert.ok(Object.keys(usual).length, what); for (const feet of [[0, 5], [5, 0]]) { const q = jumps(feet, what, v); for (const k in q) assert.ok(q[k] < (usual[k] ?? 0) + 1.5, `${what} ${feet} ${k}: ${q[k]} cm, usual ${usual[k]}`); } }
 });
+
+test('moving the core moves the wheel and nothing else: the core stays at the end of the hanger, and no part of a truck changes', { skip: !process.env.THREE_PATH && 'THREE_PATH is not set' }, async () => {
+  const T = await import(process.env.THREE_PATH), { createBoard } = await import('../../site/v3/game/render/board.js');
+  for (const s of ['none', 'single', 'double']) {
+    const look = (core) => { const b = W.freshBuild(s); b.wheels.core = core; const all = createBoard(T); all.set(b, { deck: 1, wheels: 2, trucks: 3 }); all.group.updateMatrixWorld(true); const v = new T.Vector3(), trucks = [];
+      all.group.traverse((o) => { if (!o.isMesh || (o.userData.part !== 'trucks' && o.userData.part !== 'bushings')) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) trucks.push(...v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).toArray().map((q) => Math.round(q * 1e6))); });
+      const z = (key) => all.measure(key).lines[0].map((p) => p.z * 1000), { hw } = W.facts(b); return { trucks, core: z('core'), wheel: z('wheelW'), track: hw.front.trackWidth * 1000, hw: { ...hw.front, trackWidth: 0 }, hanger: b.front.hanger / 2 }; };
+    const mid = look(0); for (const core of [-100, -50, 50, 100]) { const q = look(core); assert.deepEqual(q.trucks, mid.trucks, `${s} ${core}: the truck as drawn`); assert.deepEqual(q.hw, mid.hw, `${s} ${core}: the truck as ridden`);
+      near(Math.min(...q.core), q.hanger, 1.01, `${s} ${core}: the core at the hanger's end`); near((q.wheel[0] + q.wheel[1]) / 2, q.track / 2, 1e-3, `${s} ${core}: the wheel where the ride has it`); assert.ok(core > 0 ? q.track > mid.track : q.track < mid.track, 'offset stands wider'); }
+  }
+});
