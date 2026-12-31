@@ -54,7 +54,7 @@ function keep(p, rig, hand) {
   const o = new Float32Array(LONG); NUMS.forEach((k, i) => { o[i] = k === 'yaw' ? p.yaw ?? p.h : +p[k] || 0; }); if (hand) o.set([1, ...hand], AT.hand); o[AT.face] = rig.face; if (rig.bow) { o[AT.bow] = 1; o[AT.bow + 1] = rig.bow[0]; o[AT.bow + 2] = rig.bow[1]; } if (rig.top) { o[AT.top] = 1; for (let i = 0; i < 3; i++) o[AT.top + 1 + i] = rig.top[i]; }
   if (p.deckAt) o.set(p.deckAt, AT.deck); o.set(rig.j, AT.j); return o;
 }
-export const get = (f, k) => f[NUMS.indexOf(k)], joints = (f) => f.subarray(AT.j, AT.j + JO), handOf = (f) => (f[AT.hand] ? [f[AT.hand + 1], f[AT.hand + 2]] : null), faceOf = (f) => f[AT.face], topOf = (f) => (f[AT.top] ? f.subarray(AT.top + 1, AT.top + 4) : null);
+export const get = (f, k) => f[NUMS.indexOf(k)], joints = (f) => f.subarray(AT.j, AT.j + JO), handOf = (f) => (f[AT.hand] ? [f[AT.hand + 1], f[AT.hand + 2]] : null), faceOf = (f) => f[AT.face], setFace = (f, v) => { f[AT.face] = v; }, topOf = (f) => (f[AT.top] ? f.subarray(AT.top + 1, AT.top + 4) : null);
 /** What entities.skater() takes, out of a kept tick. */
 export function look(f, pose = {}) {
   NUMS.forEach((k, i) => { pose[k] = f[i]; }); pose.fakie = !!pose.fakie; pose.stance = 1; pose.rawSlide = true; pose.move = undefined; pose.trick = pose.y = pose.pitch = pose.bank = 0; pose.bio = true; pose.deckAt = f.subarray(AT.deck, AT.deck + 7); // bio: the deck is drawn as the simulation has it
