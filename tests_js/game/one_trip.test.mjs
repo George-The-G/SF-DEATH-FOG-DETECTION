@@ -77,3 +77,6 @@ test('the woods of a level thin out where the measured squares end, but not besi
   const count = (T, x0, x1) => { let k = 0; for (let i = 0; i < T.n; i++) if (T.x[i] >= x0 && T.x[i] < x1 && T.z[i] > 900 && T.z[i] < 1100) k++; return k; }, T = softEdge(S, () => false);
   assert.ok(count(T, 500, 520) < 12, `${count(T, 500, 520)}`); assert.ok(count(T, 580, 600) > 40 && count(T, 580, 600) < 130); assert.equal(count(T, 700, 1300), count(S, 700, 1300)); assert.equal(softEdge(S, () => true), S); assert.equal(softEdge(null), null);
 });
+test('a game that starts anew under the map is no other page, also where the server drops .html', () => {
+  const b = map(); b.drop.open('game.html?track=a', 'a', true); globalThis.__drop.here(); const f = b.win.frames[0]; f.contentWindow.location.href = 'http://x/v3/game?track=a&gpu=0'; f.onload(); f.onload(); assert.deepEqual(b.win.went, []); f.contentWindow.location.href = 'http://x/v3/about.html'; f.onload(); assert.deepEqual(b.win.went, ['http://x/v3/about.html']);
+});
