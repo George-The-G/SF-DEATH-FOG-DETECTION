@@ -38,3 +38,20 @@ test('nor has the two-lane-and-two-lane part of HWY 35', { skip }, async () => {
   const d = await loadWorld({ base: site.href, dataDir: 'game/tracks/hwy35-skyline-r4w/', buildings: null, read }), m = bare(createWorld(d), d.graph, null, { sidewalks: false, guardrails: true }, [[1396, -3414, 60], [1375, -2986, 60]]);
   assert.ok(m.every((v) => v <= 3), `bare m2: ${m}`);
 });
+
+test('streets that grow a little in every picture are the same as those made at once, and are there before they are shown, also on a slow phone', { skip }, async () => {
+  const land = await loadLaserGround(read, DEFAULT.live), d = await loadWorld({ base: 'grow|', read: async (u) => { const p = u.split('|')[1]; return land.get(p) || read(p); } }), world = createWorld(d), g = d.graph;
+  const make = () => createRoads({ THREE, scene: new THREE.Scene(), graph: g, world, quality: 'low', far: { weather: none, setTile() {}, mode: 0 }, map: { uniforms: { uMap: { value: 0 } } } }), WALK = 350, from = { x: 5600, z: -6600 }, to = { x: 7600, z: -6600 };
+  const byPlace = (roads) => new Map(roads.group.children.map((m) => { const p = m.geometry.attributes.position.array; return [`${p.length} ${p[0]} ${p[1]} ${p[2]} ${m.geometry.index.count}`, m.geometry]; })), now = performance.now;
+  for (const slower of [1, 4]) {
+    const roads = make(); let late = 0, seen = 0, longest = 0; roads.update(from); performance.now = () => now.call(performance) * slower;
+    try { for (let x = from.x; x <= to.x; x += 0.5) { // 30 m/s at 60 pictures a second
+      const t = now.call(performance); roads.update({ x, z: from.z }); longest = Math.max(longest, now.call(performance) - t);
+      g.tiles.forEach(([tx, tz], i) => { const off = Math.hypot(Math.max(0, Math.abs(x - (tx + 0.5) * 500) - 250), Math.max(0, Math.abs(from.z - (tz + 0.5) * 500) - 250)); if (off < WALK) { seen++; if (!roads.drawn(i)) late++; } });
+    } } finally { performance.now = now; }
+    assert.ok(seen > 1000); assert.equal(late, 0, `${late} times a tile was not there in time, ${slower} times slower`);
+    const once = make(); once.update(to); const A = byPlace(roads), B = byPlace(once); let same = 0;
+    for (const [k, q] of B) { const p = A.get(k); assert.ok(p, `a piece made at once is missing or different: ${k}`); for (const n of Object.keys(q.attributes)) assert.deepEqual(p.attributes[n].array, q.attributes[n].array, n); assert.deepEqual(p.index.array, q.index.array); same++; }
+    assert.ok(same > 10); console.log(`# ${slower} times slower: ${same} pieces the same, longest call ${longest.toFixed(1)} ms`); roads.dispose(); once.dispose();
+  }
+});
