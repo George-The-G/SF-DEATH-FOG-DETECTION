@@ -34,4 +34,5 @@ test('the scores page says its speeds and lengths in the chosen units', async ()
   const { rows } = await import('../../site/v3/scores.js'), all = () => rows().flatMap((t) => t.rows.map((r) => r.join(': '))).join('\n');
   assert.match(all(), / mph/); assert.doesNotMatch(all(), /m\/s|metre/);
   U.setUnits('metric'); assert.match(all(), / km\/h/); assert.doesNotMatch(all(), /m\/s|mph|foot/); U.setUnits('imperial');
+  U.setUnits('metric'); assert.match(all(), /Rank S: 129 a metre/); U.setUnits('imperial'); // points.js's own number, not a rounded one
 });

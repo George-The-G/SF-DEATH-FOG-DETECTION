@@ -5,7 +5,7 @@ import { isMetric, speed, speedNum, speedUnit } from './game/core/units.js';
 
 const n = (v) => v.toLocaleString('en-US'), each = (v) => `×${v}`;
 /* points.js counts in metres and m/s; said in the chosen units (game/core/units.js), so these words are asked for each time */
-const dec = (v) => +v.toPrecision(2), perSpeed = (v) => dec(v / speedNum(1)), perLength = (v) => dec(isMetric() ? v : v * 0.3048), length = () => (isMetric() ? 'metre' : 'foot');
+const dec = (v) => +v.toPrecision(2), perSpeed = (v) => dec(v / speedNum(1)), perLength = (v) => (isMetric() ? v : dec(v * 0.3048)), length = () => (isMetric() ? 'metre' : 'foot');
 export const WORDS = {
   timePts: 'Each second under par', parSpeed: 'Par speed', prize: 'Prize by place', rankByPlace: 'Rank by place', rate: 'Each second in the pack, × its level', home: 'Getting down together', drift: 'Sliding together: share of the drift, each',
   near: 'Each second together, per friend', slide: 'Each second sliding together, per friend', hit: 'Crash', get perMs() { return `More for each ${speedUnit()} of it`; }, waymo: 'Waymo', spin: 'Full spin', air: 'Second in the air', chainMost: 'Longest pile-up',
