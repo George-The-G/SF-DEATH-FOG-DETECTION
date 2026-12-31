@@ -8,7 +8,7 @@ import { pickCloud, startCloud } from './clouds/registry.js'; // the ways to dra
 import { createStreets } from './city/streets.js';
 import { loadStreets } from './game/world/roads.js';
 import { createFlyover, FLY, smooth } from './city/flyover.js';
-import { onOutward } from './city/outward.js';
+import { onOutward, reachOf } from './city/outward.js';
 import { spared } from './held.js';
 import { takeLink, keepCrew, readCrew } from './game/net/invite.js';
 import { keepWanted } from './game/net/switch.js';
@@ -39,6 +39,7 @@ window.__featOn = featOn;
 const shipped = (slug) => !FEAT_TOKENS.includes('-' + slug);
 const MENUS = shipped('menus'); // shorter menus, on the map (menus.js) and while skating (game/ui/menu.js); ?feat=-menus keeps the old ones.
 const ONETRIP = featOn('onetrip', true) && shipped('overworld') && shipped('drop') && !spared(); // on beta: between San Francisco and the Overworld without a new page (overworld_drop.js, overworld_lift.js)
+const REACH = ONETRIP && UI2 ? () => reachOf(innerWidth / innerHeight) : null; // how far out this map goes before the Overworld takes over (city/outward.js)
 const OVERWORLD = shipped('overworld'); // the Overworld (overworld.html), this map zoomed out until the roads elsewhere show: a button on the right, or zooming out past the end; ?feat=-overworld leaves it out
 const NEWPB = BETA || QP.get('classic') !== '1'; // new playback for everyone: real time by default, chevron speed button, buses on the simulation clock; ?classic=1 brings back the old 1x/4x/16x control
 const FOGV = QP.get('fog') !== 'sheets'; // volumetric fog (and the sky that lights it) for everyone; ?fog=sheets gets the old sheets back
@@ -270,7 +271,8 @@ if (OVERWORLD && UI2) {
   const url = `overworld.html?${BETA ? 'beta=1&' : ''}${shipped('sim2') ? '' : 'feat=-sim2&'}from=sf`; let lift = null;
   const go = () => { if (HOST) { HOST.leave(); return; } if (ONETRIP) { import('./overworld_lift.js').then((m) => (lift ||= m.createLift({ game: aloftSide(), url })).open()).catch(() => { location.href = url; }); return; } location.href = url; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
   const b = document.createElement('button'); b.id = 'worldbtn'; b.type = 'button'; b.innerHTML = `${ICON_WORLD}<span>World</span>`; b.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); b.onclick = go; rail.appendChild(b);
-  onOutward(canvas, () => !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, go);
+  onOutward(canvas, () => !led && !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, go, () => ONETRIP && (!HOST || !!HOST.soft));
+  if (REACH) { const fit = () => { controls.maxDistance = REACH(); }; fit(); addEventListener('resize', fit); }
 }
 /* after the page came back on its own: down to the same street, under the cover */
 async function goBack() {
@@ -767,7 +769,7 @@ else { ({ cloud: CLOUD, fog } = await startCloud(CLOUD, BETA, fogCtx)); SOFT = C
 let macroAsked = false;
 function wideView() { // the land and clouds around the city: on beta always, on the public page when its build has the wide clouds
   if (macroAsked || !FOGV || !fog.params) return; macroAsked = true;
-  import('./macro.js').then((m) => { MACRO = m.createMacro({ THREE, scene, camera, controls, EX, getMeta: () => meta, getFogGrid: () => fogGrid, getTerrainH: () => terrainH, fog, invalidate }); if (MACROSRC) MACRO.setSource(MACROSRC); if (SKY && SKY.light) MACRO.setLight(SKY.light); invalidate(); }).catch((e) => console.warn('macro view unavailable', e));
+  import('./macro.js').then((m) => { MACRO = m.createMacro({ reach: REACH, THREE, scene, camera, controls, EX, getMeta: () => meta, getFogGrid: () => fogGrid, getTerrainH: () => terrainH, fog, invalidate }); if (MACROSRC) MACRO.setSource(MACROSRC); if (SKY && SKY.light) MACRO.setLight(SKY.light); invalidate(); }).catch((e) => console.warn('macro view unavailable', e));
 }
 if (BETA) wideView();
 if (LAB) window.__fogLab = { fog, renderer, scene, camera, get macro() { return MACRO; } }; // benchmark handle (tools/fogbench.cjs)

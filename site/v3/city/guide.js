@@ -28,6 +28,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   const bar = el('div', 'cl-bar', `<button type="button" class="cl-drop"><b>${ICON_SKATER}Start skating</b><small></small></button><button type="button" class="cl-all">${level ? 'Back' : 'All modes'}</button><button type="button" class="cl-x" aria-label="Hide skaters and traffic">×</button>`);
   const card = el('div', 'cl-card'), pins = el('div', 'cl-pins'), [drop, allBtn, off] = bar.children, sub = drop.lastElementChild;
   bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Street life'); document.body.append(pins, bar, card); card.hidden = true;
+  pins.addEventListener('wheel', (e) => { e.preventDefault(); host.controls?.domElement?.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false }); // a name under the mouse does not stop the zoom
   let acts = [], shown = true, me = null, sel = -2, timer = 0;
 
   const picked = () => (level ? level.picked?.() : levels.find((L) => L.index === host.selected())) || null;
