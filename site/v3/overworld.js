@@ -1074,8 +1074,8 @@ async function sink() {
 /** Up from there: this page begins where the city's camera is. */
 async function riseHere() {
   const wrap = $('ow-wrap'); wrap.classList.add('dropping'); Object.assign(state, viewOf(SF_ENTRY.areaBounds)); state.selectedId = 'sf'; renderTrackList(); LIFT.home = sink;
-  const ready = async () => { const s = await needStage(); return s && await s.load(SF_ENTRY) ? s : null; }; let s = null; if (LIFT.waits) { s = await ready(); if (!s) { LIFT.failed(); return; } LIFT.ready(); s.prime(); } // nobody has asked yet: it gets ready, unseen
-  await LIFT.out; s = await ready(); if (!s) { LIFT.failed(); return; } s.choose(null);
+  const ready = async () => { const s = await needStage(); return s && await s.load(SF_ENTRY) ? s : null; }; let s = null; const early = LIFT.waits; if (early) { s = await ready(); if (!s) { LIFT.failed(); return; } LIFT.ready(); s.prime(); } // nobody has asked yet: it gets ready, unseen
+  await LIFT.out; if (early) setTimeout(askRegion, 600); s = await ready(); if (!s) { LIFT.failed(); return; } s.choose(null);
   const there = (ok) => { if (!ok) { LIFT.failed(); return; } wrap.classList.add('rising'); wrap.classList.remove('dropping'); setTimeout(() => wrap.classList.remove('rising'), 700); LIFT.up(); show3d(); queueDraw(); };
   if (!s.rise(LIFT.game.eye, (v) => LIFT.game.fly(v), (ms) => LIFT.show(ms), there, !glides())) LIFT.failed();
 }
