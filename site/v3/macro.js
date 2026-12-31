@@ -135,7 +135,7 @@ const FRAG = `
     vec4 cp = projectionMatrix * viewMatrix * vec4(ro + rd * a, 1.); gl_FragDepth = clamp(cp.z / cp.w * .5 + .5, 0., 1.); // depth of the nearest point of the layer, so terrain and buildings in front hide it
   }`;
 
-export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFogGrid, getTerrainH, fog, invalidate, reach = null, soon = null }) {
+export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFogGrid, getTerrainH, fog, invalidate, reach = null, soon = null, land = null }) { // land: a promise of data/terrain_wide.bin, where the page has asked for it already
   const st = { src: null, base: '', srcGen: 0, idx: null, idxAt: 0, fetching: false, wide: null, wideBuild: false, wideMesh: null, apron: null, slab: null, on: false, edgeBackup: null, tMs: 0, lim: null, near: 8, light: null, prevDist: -1, settleTimer: null };
   const texCache = new Map(); // file -> { tex, bmp, used } | 'loading' | 'failed'
   const sample = new THREE.Vector3();
@@ -153,8 +153,8 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
   async function loadWide() {
     if (st.wide || st.wideBuild) return; st.wideBuild = true;
     try {
-      const r = await fetch('data/terrain_wide.bin'); if (!r.ok) throw new Error('http ' + r.status);
-      st.wide = parseWide(await r.arrayBuffer()); buildWide(); buildSlab(); invalidate && invalidate();
+      let file = await land?.catch(() => null); if (!file) { const r = await fetch('data/terrain_wide.bin'); if (!r.ok) throw new Error('http ' + r.status); file = await r.arrayBuffer(); }
+      st.wide = parseWide(file); buildWide(); buildSlab(); invalidate && invalidate();
     } catch (e) { console.warn('macro: wide terrain failed', e); st.wideBuild = false; st.failed = true; }
   }
   const lo = new THREE.Color().setRGB(.060, .068, .088), hi = new THREE.Color('#5f7563'), sea = new THREE.Color('#10263f'); // low land as in the city's map (mapGround in game/render/city.js); it was the blue of water
@@ -368,6 +368,8 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
   return {
     update, setLight,
     /* the macro folder index (macro/index.json) of the live output, or null */
+    /// Does the land around lie there (or will it never)?
+    get landed() { return !!st.wideMesh || !!st.failed; },
     /// The city's ground was laid anew: the strip that joins it to the wide land is made again.
     relay() { if (st.apron) { scene.remove(st.apron); st.apron.geometry.dispose(); st.apron.material.dispose(); st.apron = null; } },
     setSource(url) { st.srcGen++; st.src = url || null; st.base = url ? url.replace(/[^/]*$/, '') : ''; st.idx = null; st.idxAt = 0; for (const v of texCache.values()) disposeEntry(v); texCache.clear(); },

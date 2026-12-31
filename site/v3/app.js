@@ -266,7 +266,7 @@ function cityHost() {
 }
 const lifePref = (v) => { if (BENCH) return true; try { if (v !== undefined) localStorage.setItem('df-skaters', v ? '1' : '0'); return localStorage.getItem('df-skaters') !== '0'; } catch { return true; } };
 function cityView() {
-  if (RISE && !GROUND && UI2 && QP.get('street') !== '0') { hurry = true; next(); return STANDS.then(() => (GROUND ? cityView() : null)); } // the finer ground is still on its way: now it goes first
+  if (RISE && !GROUND && UI2 && QP.get('street') !== '0') { hurry = true; next(); const say = 'Getting the street ready…', on = setTimeout(() => { if (!covered) toast(say); }, 400); return STANDS.then(() => (GROUND ? cityView() : null)).finally(() => { clearTimeout(on); if ($('badge').textContent === say) $('badge').hidden = true; }); } // the finer ground is still on its way: now it goes first
   if (!GROUND || !UI2 || QP.get('street') === '0') return Promise.resolve(null); // the old look (?ui=1) has no place for its controls
   return clBusy || (clBusy = import('./city/join.js').then((m) => m.createCityView(cityHost(), { show: lifePref() })).then((c) => { CL = c; c.setOn(lifePref()); return c.awake; }).catch((e) => { console.error(e); clBusy = null; toast('Part of the city could not load. Check the connection and reload.'); }));
 }
@@ -306,9 +306,10 @@ if (OVERWORLD && UI2) {
   }
 }
 /* after the page came back on its own: down to the same street, under the cover */
+const coverWords = () => (!covered ? '' : INVITED ? 'Joining your friend…' : SHOW ? 'Opening your clip…' : 'Back to your street…');
 async function goBack() {
   let at = GOBACK && TRAIL.back; const how = TRAIL.exit;
-  if (at || INVITED || SHOW) $('status').textContent = INVITED ? 'Joining your friend…' : SHOW ? 'Opening your clip…' : 'Back to your street…';
+  if (at || INVITED || SHOW) $('status').textContent = coverWords();
   try { const c = await cityView(); if (!at && (INVITED || SHOW) && c) at = c.first; if (at && c && (covered || INVITED)) { const there = await c.back(at, INVITED ? 'Joining your friend' : SHOW ? '' : backWords(how)); if (there && SHOW) await c.app.watch(SHOW); await new Promise((ok) => setTimeout(ok, 250)); } } catch (e) { console.error(e); }
   if (SHOW) { const u = new URL(location.href); u.searchParams.delete('clip'); history.replaceState(history.state, '', u); } // only now: the page may load itself again on the way
   TRAIL.settled(); uncover();
@@ -376,9 +377,10 @@ let PARTLY = null; // enough stands for a first look
 
 async function loadMeshes() {
   let early = null; if (RISE && BUILT.laser) { NEXT = new Promise((ok) => { next = ok; }); FIRST = new Promise((ok) => { early = ok; }); }
+  const inTime = (p) => (FIRST ? Promise.race([p, withTimeout(FIRST, 25000, 'ground').then(() => new Promise(() => {}))]) : p); // the ground itself is given no longer than before
   let drawn; DRAWN = new Promise((r) => { drawn = r; }); // the laser city once it stands in the picture, or null: the streets get its walls only then
   const LASER = BUILT.laser ? withTimeout(Promise.resolve(FIRST).then(() => import('./city/laser.js')).then((m) => m.loadLaser(HOST && RISE ? firstCalm() : getBuf, BUILT.name)), RISE ? 120000 : 60000, 'laser city').catch((e) => { console.warn('laser city left out:', e); return null; }) : null; // the city measured by laser; without it, the old one
-  LAND = BUILT.laser ? withTimeout(import('./city/laser.js').then((m) => m.loadLaserGround(getBuf, BUILT.name, RISE ? { first: early, before: NEXT } : {})), RISE ? 180000 : 25000, 'laser ground').catch((e) => { console.warn('laser ground left out:', e); return null; }) : null; // and its streets and ground, else today's
+  LAND = BUILT.laser ? withTimeout(inTime(import('./city/laser.js').then((m) => m.loadLaserGround(getBuf, BUILT.name, RISE ? { first: early, before: NEXT, limit: 25000 } : {}))), RISE ? 180000 : 25000, 'laser ground').catch((e) => { console.warn('laser ground left out:', e); return null; }) : null; // and its streets and ground, else today's
   LAND?.then((own) => early?.(own)); // nothing finer comes, or nothing at all
   const bld = Promise.resolve(LASER).then((l) => (l ? null : withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'))); bld.catch(() => {});
   let laid; const ground = new Promise((r) => { laid = r; }), first = FIRST ? FIRST.then((files) => (files ? firstGround(files) : ground)).catch((e) => { console.warn('no early ground', e); next(); return ground; }) : ground, up = RISE ? houses() : null; // building in view, the houses don't wait for the finer ground
@@ -808,6 +810,7 @@ $('flyspeed').addEventListener('click', () => { flySpeed = flySpeed === 1 ? 2 : 
 async function initRoutes() {
   try { buildRoutes(await withTimeout(getJSON('data/routes.json'), 15000, 'routes')); } catch (e) { console.warn(e); toast('Routes failed to load'); $('rbtn').disabled = true; }
 }
+let opened = false; const openRoute = () => { if (!opened) { opened = true; applyUrlRoute(); } }; // with the menus: whoever has picked something since is not pulled away
 function applyUrlRoute() { // ?route=<id> selects and flies to it, &fly=1 starts the fly-along at once
   if (!ROUTES.length) return;
   const q = new URLSearchParams(location.search), id = q.get('route'), i = ROUTES.findIndex((r) => r.def.id === id);
@@ -825,10 +828,10 @@ let MACRO = null, MACROSRC = null; // beta (guide 09): the wide-area view; loade
 const fogCtx = { THREE, scene, EX, isTouch, getMeta: () => meta, getTerrainH: () => terrainH, toast };
 let fog; if (!FOGV) fog = createFog(fogCtx); else if (!CLOUD.load) fog = CLOUD.create({ ...fogCtx, params: labParams || undefined });
 else { ({ cloud: CLOUD, fog } = await startCloud(CLOUD, BETA, fogCtx)); SOFT = CLOUD.id !== 'classic'; } // code of its own: fetched only by the pages that use it
-let macroAsked = false;
+let macroAsked = false; const AROUND = RISE && LIVE ? getBuf('data/terrain_wide.bin') : null; AROUND?.catch(() => {}); // the land around the city: asked for with the first files, or the city stands in white
 function wideView() { // the land and clouds around the city: on beta always, on the public page when its build has the wide clouds
   if (macroAsked || !FOGV || !fog.params) return; macroAsked = true;
-  import('./macro.js').then((m) => { MACRO = m.createMacro({ reach: REACH, soon: () => RISE && LIVE && !!terrainH, THREE, scene, camera, controls, EX, getMeta: () => meta, getFogGrid: () => fogGrid, getTerrainH: () => terrainH, fog, invalidate }); if (MACROSRC) MACRO.setSource(MACROSRC); if (SKY && SKY.light) MACRO.setLight(SKY.light); invalidate(); }).catch((e) => console.warn('macro view unavailable', e));
+  import('./macro.js').then((m) => { MACRO = m.createMacro({ reach: REACH, land: AROUND, soon: () => RISE && LIVE && !!terrainH, THREE, scene, camera, controls, EX, getMeta: () => meta, getFogGrid: () => fogGrid, getTerrainH: () => terrainH, fog, invalidate }); if (MACROSRC) MACRO.setSource(MACROSRC); if (SKY && SKY.light) MACRO.setLight(SKY.light); invalidate(); }).catch((e) => console.warn('macro view unavailable', e));
 }
 if (BETA) wideView();
 if (LAB) window.__fogLab = { fog, renderer, scene, camera, get macro() { return MACRO; } }; // benchmark handle (tools/fogbench.cjs)
@@ -955,7 +958,7 @@ async function loadNight(i, late) {
   wetRib = ru8; if (useR) rib.setNight(ru8, n.n_frames, ru8.length / n.n_frames);
   wetDirty = true;
   $('slider').max = n.n_frames - 1; $('wx-note').hidden = !n.approx_direction;
-  const show = () => { tNow = clamp(tNow, 0, n.n_frames - 1); applyTime(true); colorStreets(); UP.done(); overlay.classList.add('hide'); $('status').textContent = ''; }; // hidden overlay must not keep a stale 'Loading' text
+  const show = () => { tNow = clamp(tNow, 0, n.n_frames - 1); applyTime(true); colorStreets(); UP.done(); overlay.classList.add('hide'); $('status').textContent = RISE ? coverWords() : ''; if (RISE) openRoute(); }; // hidden overlay must not keep a stale 'Loading' text
   if (RISE) { UP.veil(); show(); next(); await still(); if (late()) return; } else setStatus('Loading fog…');
   const ok = n.fog && fogGrid ? await fog.build(base + n.fog, fogGrid) : false; if (late()) return;
   $('fogtoggle').disabled = !ok; $('fogdens').disabled = !ok; if (!ok) $('fogtoggle').checked = false;
@@ -1265,7 +1268,7 @@ let side = null; function aloftSide() {
     free() { freed = asleep = true; if (renderer.forceContextLoss) renderer.forceContextLoss(); else renderer.dispose(); },
   });
 }
-if (HOST) { let n = 0; const wait = () => { if ((window.__ready || (RISE && rib && LV)) && !flight) n++; invalidate(3); if (n < 8) { requestAnimationFrame(wait); return; } offered = performance.now(); aloftSide().unseen(); HOST.ready(aloftSide()); }; requestAnimationFrame(wait); }
+if (HOST) { let n = 0, since = 0; const landed = () => { since ||= performance.now(); return !LIVE || !BETA || MACRO?.landed || performance.now() - since > 2500; }; const wait = () => { if ((window.__ready || (RISE && rib && LV && landed())) && !flight) n++; invalidate(3); if (n < 8) { requestAnimationFrame(wait); return; } offered = performance.now(); aloftSide().unseen(); HOST.ready(aloftSide()); }; requestAnimationFrame(wait); }
 const follow = (v) => { controls.enabled = false; if (v.far) { camera.near = Math.max(8, v.p[1] * .03); camera.far = Math.max(90000, v.far); } camera.position.fromArray(v.p); camera.quaternion.fromArray(v.q); camera.fov = v.fov; if (v.off) camera.setViewOffset(...v.off); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
 const STRAWS = straws();
 function frame(ts) { requestAnimationFrame(frame); if (asleep) return; try { if (drive) drive(ts, draw); else draw(ts); } catch (e) { if (!STRAWS.bad(e)) throw e; } }
@@ -1466,7 +1469,7 @@ async function bootLive() {
   applyRange();
   if (NEWPB && !BENCH) { LV.rtPending = true; LV.rtT0 = t0; liveRealTime(); } // beta opens at the real current time and plays at real time (x1) ...
   applyTime(true); ui2Track();
-  colorStreets(); UP.done(); overlay.classList.add('hide'); $('status').textContent = '';
+  colorStreets(); UP.done(); overlay.classList.add('hide'); $('status').textContent = RISE ? coverWords() : ''; if (RISE) openRoute();
   next(); if (RISE) { await still(); await bringFog().catch((e) => console.warn('no fog', e)); applyTime(true); UP.fog(); } // the menus don't wait for the fog
   liveRest(idx, d0, f0, nF, ST); // background: days 1-2 (not awaited)
 }
@@ -1672,7 +1675,7 @@ async function initBeta() {
     run(); if (!covered) await UP.show(); if (RISE) ensureStreets().catch(() => {}); // whoever needs them next asks again and hears why
     if (LIVE) {
       initSheet();
-      try { await bootLive(); if (RISE) await STANDS; applyUrlRoute(); lifeReady(); window.__ready = true; return; } catch (e) { // live files missing or unreadable: reload into the past-night replay
+      try { await bootLive(); if (RISE) await STANDS; openRoute(); lifeReady(); window.__ready = true; return; } catch (e) { // live files missing or unreadable: reload into the past-night replay
         if (BENCH) throw e;
         if (HOST && offered) { console.warn('no live weather', e); next(); UP.done(); overlay.classList.add('hide'); toast('Live weather is unavailable right now.'); await STANDS; lifeReady(); window.__ready = true; return; } // the Overworld is flying in or has arrived: never a reload under it
         console.warn('live failed, falling back to the replay', e); const q = new URLSearchParams(location.search); q.set('live', '0'); q.set('liveerr', '1'); location.replace('?' + q.toString()); return;
@@ -1698,7 +1701,7 @@ async function initBeta() {
     await selectNight(firstFog);
     await initBeta(); buildPerfUI(); await tidyMenus(); // past night with the beta channel flag: tag and regrouped settings only (no beta data for a replay)
     if (QP.get('liveerr')) toast('Live data is unavailable right now. Showing a past night.');
-    if (RISE) { next(); await STANDS; } applyUrlRoute(); lifeReady();
+    if (RISE) { next(); await STANDS; } openRoute(); lifeReady();
     window.__ready = true;
   } catch (e) {
     console.error(e); setStatus('Could not load the 3-D data: ' + e.message, true);

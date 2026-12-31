@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRise, inSteps, stillMoment } from '../../site/v3/city/rise.js';
 import { groundGeometry } from '../../site/v3/city/ground.js';
+import { loadLaserGround } from '../../site/v3/city/laser.js';
+import { readFile } from 'node:fs/promises';
 
 const page = (on) => {
   const css = new Set(), log = []; let t = 0; const queue = [];
@@ -66,4 +68,12 @@ test('the coarse ground does not dip into the sea along its edge', () => {
   const nx = 61, terrain = { nx, nz: nx, cell: 10 }, W = 600, at = (x, z) => (x < 0 || x > W || z > 0 || z < -W ? 0 : 90);
   const { geometry } = groundGeometry({ BufferAttribute, BufferGeometry }, { terrain, at }, 1.5), p = geometry.attributes.position.array;
   for (let i = 0; i < p.length; i += 3) assert.ok(p[i + 1] > 130, `${p[i]} ${p[i + 2]}: ${p[i + 1]}`);
+});
+
+test('finer ground that never answers is left out after its time, counted from when it is asked for', { timeout: 20000 }, async () => {
+  const dir = new URL('../../site/v3/', import.meta.url), asked = []; let go; const before = new Promise((ok) => { go = ok; });
+  const read = async (path) => { asked.push(path); if (/lasercity\/near/.test(path)) return new Promise(() => {}); const b = await readFile(new URL(path, dir)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+  let first = null; const all = loadLaserGround(read, 'whole', { first: (f) => { first = f; }, before, limit: 60 });
+  await new Promise((ok) => setTimeout(ok, 1500)); assert.ok(first, 'the ground itself is in'); assert.ok(!asked.some((p) => /near/.test(p)), 'not asked for yet');
+  go(); const files = await all; assert.ok(files.plain && !files.has('near')); assert.ok(asked.some((p) => /near/.test(p)));
 });
