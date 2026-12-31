@@ -1,7 +1,8 @@
 /* The next corner in words: an arrow, the street and how far off it is. Shown from a few seconds before the corner, and all the while after a wrong turn. */
+import { away } from '../core/units.js';
 const SECS = 6, LEAST = 60;  // how long before a corner it shows (s, m)
 const side = (a) => (a > 0 ? 'right' : 'left'), cap = (t) => t[0].toUpperCase() + t.slice(1);
-const far = (m) => (m < 8 ? 'now' : `${Math.round(m / 10) * 10 || 10} m`);
+const far = (m) => (m < 8 ? 'now' : away(m));
 
 /// What to say for c (createLead().look()) at speed (m/s): { angle, name, note } or null. canReset: the reset button takes the rider back to the run.
 export function leadWords(c, speed, canReset) {
