@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mount } from '../../site/v3/game/open/rides.js';
-import { settings, baseOf } from '../../tools/gear-test/settings.mjs';
+import { settings, baseOf } from '../../site/v3/game/open/settings.js';
 
 const at = (key, v, way) => settings().find((s) => s.key === key).ways.find((w) => !way || w.way === way).at.find((q) => q.v === v);
 /** A nudge at `mph`, hands off, the speed held: the turning left of it after 2.5 s over what it was at first. `thr`: how low he stands. */
