@@ -116,6 +116,8 @@ Needs an infrared thermometer (the cheap kitchen or workshop kind). Without one,
 3. Right after a long fast run without slides.
 4. If you can: the same after hard carving without slides.
 
+5. With new wheels that still shine: how many slides until the shine is gone, and whether the first ones held more. The game assumes four big slides and 10 % more grip.
+
 Says whether wheels run 10 or 40 C warm, which the model turns into 6 to 25 % of sliding grip, and whether carving warms them as the model claims.
 
 ## 15. How hard a wheel pulls sideways when it rolls a little off its path

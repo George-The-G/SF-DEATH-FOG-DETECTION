@@ -57,8 +57,8 @@ function grip(setup) {
 }
 /** Slides by thumb: swipe, hold out there, let go. 20 of them: five speeds, a short and a long swipe, standing and with a hand down, to either side in turn (both sides came out alike). */
 export const SWIPES = [9, 11.5, 14, 16.5, 19].flatMap((v, i) => [70, 105].flatMap((px, j) => [0, 60].map((up, k) => ({ v, side: (i + j + k) % 2 ? -1 : 1, px, up }))));
-export function slide(setup, q) {
-  const b = mount(setup, 0.06, q.v), bs = b.sim.s, th = newThumb(); th.stance = 1; th.size(390, 844, 590, 1); th.down(1, 195, 690, 0);
+export function slide(setup, q, b = mount(setup, 0.06, q.v)) { // b: a board that is rolling already
+  const bs = b.sim.s, th = newThumb(); th.stance = 1; th.size(390, 844, 590, 1); th.down(1, 195, 690, 0);
   let on = -1, peak = 0, sum = 0, n = 0, v0 = 0, v1 = 0, t0 = 0, t1 = 0, back = NaN, lost = 0;
   const from = 400, held = 1500;
   for (let k = 1; k < 330; k++) {
@@ -73,6 +73,11 @@ export function slide(setup, q) {
   const ok = on >= 0 && n > 20; return { slid: ok ? 100 : 0, startMs: ok ? on : NaN, peakDeg: ok ? peak : NaN, holdDeg: ok ? sum / n : NaN, slowG: ok ? (v0 - v1) / ((t1 - t0) / 1000) / 9.81 : NaN, backMs: ok ? (Number.isNaN(back) ? 3900 : back) : NaN, lostPct: lost > 45 ? 100 : 0 };
 }
 function slides(setup) { const all = SWIPES.map((q) => slide(setup, q)), o = {}; for (const k in all[0]) o[k] = all.map((q) => q[k]); return o; }
+/** Six slides one after the other on the same wheels, each begun at 14 m/s, 5.5 s apart: how much less the last two slow him than the first two. Warm wheels hold less, and new ones lose their skin. */
+function again(setup) {
+  const b = mount(setup, 0.06, 14), bs = b.sim.s, g = [0, 1, 2, 3, 4, 5].map((i) => { const f = 14 / Math.max(1, bs.speed); bs.vx *= f; bs.vz *= f; bs.speed = 14; return slide(setup, { side: i % 2 ? -1 : 1, px: 95, up: 0 }, b).slowG; });
+  return { fadePct: 100 * (1 - (g[4] + g[5]) / (g[0] + g[1])) };
+}
 /** A tiny nudge at speed, standing still on the board, the speed held as a hill does. What is left of the swing after three seconds, as a share of the first quarter second: over 100 % it grows. wobbleMph: from which speed it grows, tried upward from 30 in steps of 10 and then halved twice; 100 when it doesn't below that. */
 function nudged(setup, mph) {
   const b = mount(setup, 0, mph / MPH), bs = b.sim.s; for (let k = 0; k < 40; k++) keys(b, 0, 0.5);
@@ -90,7 +95,7 @@ function shimmy(setup) {
 /** Half a minute down a dirt road, from 13 mph: how fast he has become. */
 function dirt(setup) { const b = mount(setup, 0.07, 6, 'dirt'); for (let k = 0; k < 1800; k++) keys(b, 0, 0.5); return { dirtMph: b.s.speed * MPH }; }
 
-const RIDES = [top, coast, legs, carve('slow', 4, 0.5), carve('mid', 8, 0.5), carve('fast', 14, 0.5), grip, slides, wobble, shimmy, dirt];
+const RIDES = [top, coast, legs, carve('slow', 4, 0.5), carve('mid', 8, 0.5), carve('fast', 14, 0.5), grip, slides, again, wobble, shimmy, dirt];
 /** Everything about one setup. */
 export const measure = (setup) => Object.assign({}, ...RIDES.map((f) => f(setup)));
 
@@ -107,7 +112,7 @@ export const MEASURES = [
   ['midRadiusM', 'Turn begun at 18 mph, half lean', 'm', 1], ['midLeanDeg', 'Deck lean there', 'deg', 0.7], ['midInMs', 'Time into that turn', 'ms', 40], ['midUprightMs', 'Upright again after it', 'ms', 80], ['midOverPct', 'Swings past the middle after it', '%', 8],
   ['fastRadiusM', 'Turn begun at 31 mph, half lean', 'm', 3], ['fastLeanDeg', 'Deck lean there', 'deg', 0.7], ['fastInMs', 'Time into that turn', 'ms', 40], ['fastUprightMs', 'Upright again after it', 'ms', 80],
   ['gripG', 'Hardest turn at full lean', 'g', 0.04], ['carveSlidPct', 'Full lean turns that break into a slide', '%', 15],
-  ['slid', 'Swipes that become a slide', '%', 8], ['startMs', 'Swipe to slide', 'ms', 25], ['peakDeg', 'Widest slide angle', 'deg', 4], ['holdDeg', 'Slide angle held', 'deg', 3], ['slowG', 'Slows him in a slide', 'g', 0.03], ['backMs', 'Straight again after letting go', 'ms', 60], ['lostPct', 'Slides far off balance', '%', 10],
+  ['slid', 'Swipes that become a slide', '%', 8], ['startMs', 'Swipe to slide', 'ms', 25], ['peakDeg', 'Widest slide angle', 'deg', 4], ['holdDeg', 'Slide angle held', 'deg', 3], ['slowG', 'Slows him in a slide', 'g', 0.03], ['backMs', 'Straight again after letting go', 'ms', 60], ['lostPct', 'Slides far off balance', '%', 10], ['fadePct', 'Sixth slide in a row weaker than the first', '%', 5],
   ['shimmyDeg', 'Shimmy on bad pavement, about 22 mph', 'deg/s', 0.6], ['dirtMph', 'After 30 s down a dirt road, 7 % hill', 'mph', 0.5],
   ['wobble45Pct', 'Wobble left after 3 s at 45 mph', '%', 10], ['wobbleMph', 'Wobbles by itself from', 'mph', 5],
 ].map(([key, name, unit, feel]) => ({ key, name, unit, feel }));

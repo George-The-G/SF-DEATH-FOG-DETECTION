@@ -5,10 +5,13 @@
      ride, road    what he does and on what (RIDES and ROADS in compare.js); mph, lb, shape: how fast, his weight, the board everyone starts from
      watch         the number that matters (MEASURES), if not the one the ride usually shows
      wide, every, up, hold, steep   finer: the thumb, the slide and the hill (RIDES)
+     keep          every slide begins at the same speed, so that slides in a row can be compared
      sides         up to four: { name, set, shape, lb, tune, old }, described in compare.js. `old` is beta's code, on the start board unless it has a `set` too
    Try one first: node tools/play/compare.mjs run <id>. An entry whose settings or numbers this checkout doesn't have is left out, so one for a branch that isn't merged does no harm. */
 const OLD = { name: 'Old', old: true };
 export const COMPARISONS = [
+  { id: 'warm', name: 'Wheels: fresh, worn in and warm', ask: 'Does it look right how much the slides let go as the wheels warm up?', look: 'Five slides in a row, each from 25 mph. New skin grabs more at first and is gone after about four. Then tap All numbers: the last slide slows everyone less than the first did, as the wheels get warm. The old wheels hardly change.', ride: 'slides', watch: 'warm', lb: 200, shape: 'single', steep: 0.08, keep: true,
+    sides: [{ name: 'Stone ground', set: { 'wheels.skin': 'stone' } }, { name: 'New skin', set: { 'wheels.skin': 'mold' } }, { name: 'Low rebound', set: { 'wheels.reb': 50 } }, OLD] },
   { id: 'flex', name: 'Deck flex: stiff or flexy', look: 'Watch his hips as he comes out of each carve: on the flexy board he should rise more. On Straight and Bad pavement you see what flex costs.', ride: 'carves', watch: 'rise',
     sides: [{ name: 'Stiff board', set: { 'deck.flex': 0 } }, { name: 'Flexy board', set: { 'deck.flex': 40 } }, OLD] },
   { id: 'shoulders', name: 'Shoulders in a carve', ask: 'Should he hold his shoulders squarer to the road?', look: 'Look at the line from shoulder to shoulder: before, it tips over with the board.', ride: 'carves', watch: 'tilt', mph: 22, lb: 180, shape: 'none', wide: 70, every: 3.6, steep: 0.035,

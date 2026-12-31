@@ -13,6 +13,7 @@ import { pow, PI, sin, tan, cos, atan, log, clamp } from '../core/dmath.js';
 import { BENCH, benchUrethane } from './bench_wheels.js';
 import { benchTruck, along, USUAL } from './bench_trucks.js';
 import { deckRide } from './deck_ride.js';
+import { layersOf } from './warm_wheels.js';
 
 const DEG = PI / 180;
 const IN = 0.0254;
@@ -308,6 +309,7 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
 /** Compile a complete HardwareSpec into a ready-to-simulate physical board assembly with exact mounted axle-to-axle wheelbase. */
 export function mountBoard(spec) {
   const wheel = compileWheel(spec.wheels, spec.bearings);
+  if (spec.wheels.used) { wheel.layers = layersOf(wheel, lossOf(0.72)); wheel.skin = !!spec.wheels.skin; } // a workshop board's
   const front = mountTruck(spec.front, spec.wheels);
   const rear = mountTruck(spec.rear, spec.wheels);
   const deck = spec.deck, ride = deckRide(spec, front, rear); // null on a ready-made board
