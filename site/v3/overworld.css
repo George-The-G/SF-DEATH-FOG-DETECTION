@@ -397,6 +397,10 @@ html, body {
 /* on the way down into the street: only the ground is left */
 #ow-wrap:is(.dropping, .rising) > *, #ow-wrap:is(.dropping, .rising)::before { transition: opacity .5s; }
 #ow-wrap.dropping > :not(#ow-ground, .ow-stay), #ow-wrap.dropping::before { opacity: 0; pointer-events: none; }
+/* between the high map and a place the flat map is a sheet over the ground, which overworld_flyover.js makes thinner or thicker */
+#ow-wrap.dropping.sheet > #ow-map { opacity: 1; transition: none; }
+#ow-wrap.unseen.dropping > *, #ow-wrap.unseen.dropping::before { transition: none; } /* it opens over a place: nothing of it was seen yet */
+html.see, html.see body { background: none; } /* the place itself shows through the map */
 .ow-stay { position: absolute; z-index: 9; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
 .ow-stay[hidden] { display: none; }
 /* what one may set before going down stays folded: a place needs none of it */

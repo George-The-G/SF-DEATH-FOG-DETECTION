@@ -8,7 +8,7 @@ import { truckPoints } from '../skater/truck_points.js';
 import { deckLine } from '../skater/deck_line.js';
 import { sectionOf, cutOf, profileOf } from '../skater/wheel_wear.js';
 import { sandedMap, sandedUv, TILE } from './sanded.js';
-import { STRIP_KEYS, EIGHTH, beyond, facts, flatTo, footIn, lineOf, plateOf, weightsOf } from '../skater/workshop.js';
+import { STRIP_KEYS, flatsIn, EIGHTH, beyond, facts, flatTo, footIn, lineOf, plateOf, weightsOf } from '../skater/workshop.js';
 
 const MM = 0.001, BOLTS = [0, 54], GRIP = 0x20242c, STEEL = 0xb9c0c9, DARK = 0x15181e, CORE = 0x2b3038, SPOKE = 0x4a525e;
 /* a ring of rubber: how wide it is at the end by the hanger, in the middle and at the washer */
@@ -132,11 +132,11 @@ export function createBoard(THREE) {
       const w = b.wheels, R = w.dia / 2, wide = Math.max(w.width, w.patch), cut = sectionOf(w), zc = geo[e].zc, core = Math.min(w.coreDia / 2, R - 5), coreW = Math.min(w.coreW, wide - 2), set1 = setOf(w), end = half + coreW; /* the axle is as long wherever the core sits in the wheel */ rod(inner, [A[0], A[1], -end - 5], [A[0], A[1], end + 5], 4, 4, steel);
       tag = { part: 'wheels', end: e }; for (const z of [-1, 1]) {
         const see = (m, part = '') => { const c = kept(`${e}${z} ${m.uuid}`, () => m.clone()); (veil[`${e}${z}${part}`] ||= []).push(c); return c; };
-        const o = [A[0], A[1], z * zc], hubs = z * set1, worn = b.worn[(e === 'rear' ? 2 : 0) + (z > 0 ? 1 : 0)], gone = [Math.min(worn.in, 32) * MM, Math.min(worn.out, 32) * MM, STRIP_KEYS.map((k) => worn[k] * MM)], bar = cutOf(cut, ...gone), P = profileOf(cut, ...gone), rc = cut.rc / MM, bare = [bar.road[0][0], bar.road.at(-1)[0]].map((r) => Math.min(core + 0.3, r > rc + 0.05 ? r - 0.25 : r + 0.05)), low = P.radius / MM - worn.flat; // bar: what the rides have left of it. bare: how far out the core is seen at its inner and outer end, just under the urethane until that is gone
+        const o = [A[0], A[1], z * zc], hubs = z * set1, worn = b.worn[(e === 'rear' ? 2 : 0) + (z > 0 ? 1 : 0)], gone = [Math.min(worn.in, 32) * MM, Math.min(worn.out, 32) * MM, STRIP_KEYS.map((k) => worn[k] * MM)], bar = cutOf(cut, ...gone), P = profileOf(cut, ...gone), rc = cut.rc / MM, bare = [bar.road[0][0], bar.road.at(-1)[0]].map((r) => Math.min(core + 0.3, r > rc + 0.05 ? r - 0.25 : r + 0.05)), low = P.radius / MM, flats = flatsIn(worn); // bar: what the rides have left of it. bare: how far out the core is seen at its inner and outer end, just under the urethane until that is gone
         /* the core, wherever it is set: open to both sides of it */
         if (P.core < 0.98) {
-          const sides = worn.flat > 0 ? 120 : 48, parts = worn.grit > 0.02 ? [[bar.inner], [bar.road, 1], [bar.outer]].filter(([l]) => l.length) : [[[...bar.inner, ...bar.road, ...bar.outer]]]; // what the road touches is a surface of its own: the walls keep the smooth skin of the mold
-          for (const [line, road] of parts) { const wheel = turned(inner, line, o, [0, 0, z], see(road ? sanded(c.wheels, worn.grit) : mat(c.wheels, 30)), sides); if (worn.flat > 0) burn(wheel.geometry, low, -z); /* turned up and to the front, where it is seen */ if (road) sandedUv(wheel.geometry, line, sides, TILE(worn.grit)); }
+          const sides = flats.length ? 120 : 48, parts = worn.grit > 0.02 ? [[bar.inner], [bar.road, 1], [bar.outer]].filter(([l]) => l.length) : [[[...bar.inner, ...bar.road, ...bar.outer]]]; // what the road touches is a surface of its own: the walls keep the smooth skin of the mold
+          for (const [line, road] of parts) { const wheel = turned(inner, line, o, [0, 0, z], see(road ? sanded(c.wheels, worn.grit) : mat(c.wheels, 30)), sides); for (const [f, place] of flats) burn(wheel.geometry, low - f, -z + place * Math.PI / 180); /* turned up and to the front, where it is seen */ if (road) sandedUv(wheel.geometry, line, sides, TILE(worn.grit)); }
         } const cz = z * zc + hubs, at1 = (n) => [A[0], A[1], cz + z * n]; coreOf(inner, w, bare, core, coreW, at1, z, P.core < 0.98, see(mat(CORE), 'c'), see(mat(SPOKE), 'c'), { turned, add }); rod(inner, at1(-coreW / 2 + 2), at1(coreW / 2 - 2), 11.2, 11.2, see(steel, 'c'), 24); /* the bearings */ rod(inner, at1(coreW / 2 - 2), at1(coreW / 2 + 4), 6.5, 6.5, steel, 6);
       }
       under(group, e, b.flush - 5.7 - pad);

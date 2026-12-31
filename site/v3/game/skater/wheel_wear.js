@@ -11,7 +11,7 @@
      leading lips     a sliding wheel leans on the lip that leads: in a hard slide a third to a half of the load sits on it and the few mm beside it, and the other lip is off the road (lip_load.js). So lips go long before the middle does, by which way he slides and how his trucks lean, and a wheel that was slid one way only becomes a cone. What a worn part no longer carries, its neighbor does, which is why wheels don't wear into any shape
    Its surface. New it is smooth. Slides sand it, as coarse as the road is: a fine road leaves it nearly smooth, broken pavement and dirt leave it pitted. The newest wear covers what was there. For the eye only: what it does to grip nobody measured.
    Flat spots. A wheel stops turning when the road's pull round its axle is too weak to roll it: near 90 degrees. All the wear then goes into one place. Once it has a flat, it has to climb over the flat's edge to roll, so it catches on it at a smaller angle than a round one stops at, and lets go again later: a flat asks for more of the same. It thumps with every turn, tips the axle, and goes only as the rest of the wheel is slid down to it.
-   One flat a wheel is kept: a round one that stops anywhere starts one there, one with a flat stops on it.
+   Several flats a wheel: one that stops near a flat settles on it and makes it deeper; one that stops elsewhere, held dead square, starts another one there, up to FLATS. What they do to the ride: wheel_round.js.
    [ASSUMED] all of WEAR: nobody measured how fast. At `pace` 1 it is meant to be true to life: a few hundred big slides from new to the core. */
 import { PI, sin, pow, clamp } from '../core/dmath.js';
 import { STRIPS, LIP, lipStrips, lipLoad, stiffOf } from './lip_load.js';
@@ -38,7 +38,7 @@ export const FLAT = {
   still: 0.02,         // J, the spin a round one can have and still be stopped
   spin: 0.62,          // of mass times radius squared: how heavy a wheel is to turn
   lets: 1.15,          // times the pull that stops it sets it rolling again
-  lost: 0.5,           // of the energy of each thump that is gone
+  apart: 0.1,          // rad from a flat's edge from which it still settles on it
   most: 6 * MM,
 };
 /** What the plastic core holds on pavement. */
@@ -99,39 +99,47 @@ export function profileOf(S, din, dout, strips = null, at = 0) {
 export const kindOf = (S, p) => (p.core > 0.95 ? 'cored' : p.core > 0.02 ? 'core' : p.ring < 5 * MM ? 'thin' : p.gone < 0.2 * MM ? 'new' : p.lipR > Math.max(1, 0.2 * S.round / MM) ? 'lips' : 'sharp');
 
 // @sec: what a ride keeps, wheel by wheel
-/** What a wheel keeps: m gone at the inner and the outer edge from before wear was kept by strips, or as it was given; how deep the flat is (m), how far past it the wheel stands (rad), 1 while it does not turn, how coarse its surface is, 0 smooth to 1 pitted; and from STRIP on the m gone off each strip since. */
-export const IN = 0, OUT = 1, DEPTH = 2, TURN = 3, STOPPED = 4, COARSE = 5, STRIP = 6, EACH = 18; // STRIP + STRIPS
+/** What a wheel keeps: m gone at the inner and the outer edge from before wear was kept by strips, or as it was given; how deep the flat is (m), how far the wheel has turned (rad: the place on it that is on the road), 1 while it does not turn, how coarse its surface is, 0 smooth to 1 pitted; from STRIP on the m gone off each strip since; from MORE on the place of the first flat, and depth and place of the others. */
+export const IN = 0, OUT = 1, DEPTH = 2, TURN = 3, STOPPED = 4, COARSE = 5, STRIP = 6, MORE = 18, FLATS = 5, EACH = MORE + 1 + 2 * (FLATS - 1); // STRIP + STRIPS is MORE
 /** How coarse a road sands a wheel, by its short bumps (`fine` in world/pave.js) [ASSUMED]. */
 export const gritOf = (fine) => clamp(0.22 + 1.1 * fine, 0, 1);
+/** Where a wheel keeps the depth and the place of its flat k. */
+export const deepOf = (k) => (k ? MORE + 2 * k - 1 : DEPTH), placeOf = (k) => (k ? MORE + 2 * k : MORE);
+const turned = (a) => a - 2 * PI * Math.floor((a + PI) / (2 * PI));
+/** The flats of the wheel whose numbers begin at used[o]: [[deep m, place rad], ...], the deepest first. */
+export function flatsOf(used, o) { const L = []; for (let k = 0; k < FLATS; k++) if (used[o + deepOf(k)] > 0) L.push([used[o + deepOf(k)], used[o + placeOf(k)]]); return L.sort((a, b) => b[0] - a[0]); }
 /** Half the angle a flat of depth f takes up on a wheel of radius r. */
 const halfFlat = (f, r) => Math.sqrt(2 * f / r);
-/** m that the axle is lower than on a round wheel, on average while the wheel turns from a to a + da (rad past the middle of its flat). */
-export function lowered(f, r, a, da) {
-  if (!(f > 0)) return 0; const h = halfFlat(f, r), whole = (x) => { const n = Math.floor((x + PI) / (2 * PI)), y = clamp(x - n * 2 * PI, -h, h); return n * (4 / 3) * h + y - y * y * y / (3 * h * h); }; // the area under 1 - (x/h)^2, once each time round
-  return Math.abs(da) < 1e-6 ? f * Math.max(0, 1 - clamp(a, -h, h) * clamp(a, -h, h) / (h * h)) * (Math.abs(a) < h ? 1 : 0) : f * (whole(a + da) - whole(a)) / da;
+/** m that the axle is lower than on a round wheel, on average while the wheel turns from a to a + da (rad). */
+export function lowered(flats, r, a, da) {
+  let low = 0, deep = 0; for (const [f, place] of flats) {
+    const h = halfFlat(f, r), x = turned(a - place), whole = (x) => { const n = Math.floor((x + PI) / (2 * PI)), y = clamp(x - n * 2 * PI, -h, h); return n * (4 / 3) * h + y - y * y * y / (3 * h * h); }; // the area under 1 - (x/h)^2, once each time round
+    low += Math.abs(da) < 1e-6 ? f * Math.max(0, 1 - x * x / (h * h)) : f * (whole(x + da) - whole(x)) / da; deep = Math.max(deep, f);
+  }
+  return Math.min(low, deep);
 }
-/** How much harder a wheel with a flat of depth f rolls, of its load. */
-export const dragOf = (f, r) => FLAT.lost * f / (2 * PI * r);
 /** One step of h seconds for one wheel. w: its numbers begin at used[o]. S, p: its cut and what is left of it. rub: W rubbed off on the road. share: what part of the load each strip carries (lipLoad).
     slides: past its limit. mu: what it holds there. roll, v: m/s along the way it rolls and in all. n: N. mass: kg. warm: C. Gives back the m3 it left on the road. */
 export function wearWheel(used, o, S, p, { rub, share, slides, mu, roll, v, n, mass, warm, duro, fine, h }) {
-  const r = Math.max(S.rc, p.radius), f = used[o + DEPTH], plastic = p.core, rolls = v > 0.1 ? Math.abs(roll) / v : 1, energy = 0.5 * FLAT.spin * mass * roll * roll;
+  const r = Math.max(S.rc, p.radius), plastic = p.core, rolls = v > 0.1 ? Math.abs(roll) / v : 1, energy = 0.5 * FLAT.spin * mass * roll * roll;
   /* does it turn? */
-  const edge = f > 0 ? halfFlat(f, r) : 0, hold = FLAT.stop + edge, pull = mu * rolls;
+  const a = used[o + TURN]; let on = -1, gap = 1e9; for (let k = 0; k < FLATS; k++) { const f = used[o + deepOf(k)], d = f > 0 ? Math.abs(turned(a - used[o + placeOf(k)])) - halfFlat(f, r) : 1e9; if (d < gap) { gap = d; on = k; } } if (gap > FLAT.apart) on = -1; // the flat it lies on, or is about to
+  const f = on < 0 ? 0 : used[o + deepOf(on)], hold = FLAT.stop + (f > 0 ? halfFlat(f, r) : 0), pull = mu * rolls;
   if (used[o + STOPPED]) { if (!slides || v < 0.4 || pull > hold * FLAT.lets) used[o + STOPPED] = 0; }
   else if (slides && v > 0.8 && pull < hold && energy < FLAT.still + n * f) {
-    const a = used[o + TURN]; if (Math.abs(a) < edge + 0.1 || pull < FLAT.stop) { used[o + STOPPED] = 1; used[o + TURN] = 0; } // one with a flat rolls on until it lies on it, and one that hardly rolls is dragged round to it
+    if (on < 0) { let k = 0; while (k < FLATS && used[o + deepOf(k)] > 0) k++; if (k < FLATS) { on = k; used[o + deepOf(k)] = 1e-7; used[o + placeOf(k)] = a; } } // a new one; with no room for another it is dragged on
+    if (on >= 0) { used[o + STOPPED] = 1; used[o + TURN] = used[o + placeOf(on)]; }
   }
   const still = used[o + STOPPED] === 1;
   /* what comes off */
   const lost = WEAR.rate * Math.max(0.3, 1 + WEAR.soft * (80 - duro)) * (1 + WEAR.heat * Math.max(0, warm)) * (1 + WEAR.rough * fine) * (1 - plastic * (1 - WEAR.core)) * rub * h, most = deepest(S);
   if (still) {
-    const long = Math.max(WEAR.patch, 2 * edge * r), room = Math.min(FLAT.most, Math.max(0, p.ring + WEAR.spare));
-    used[o + DEPTH] = Math.min(room, f + FLAT.pace * lost / (p.wide * long));
+    const f = used[o + deepOf(on)], long = Math.max(WEAR.patch, 2 * halfFlat(f, r) * r), room = Math.min(FLAT.most, Math.max(0, p.ring + WEAR.spare));
+    used[o + deepOf(on)] = Math.min(room, f + FLAT.pace * lost / (p.wide * long));
   } else {
     const L = stripsOf(S), all = WEAR.pace * lost / (2 * PI * r); for (let i = 0; i < STRIPS; i++) if (share[i] > 0) { const at = o + STRIP + i, u = 0.5 - 0.5 * L.y[i] * MM / S.half, base = Math.max(0, used[o + IN] + (used[o + OUT] - used[o + IN]) * u - L.drop[i] * MM); used[at] = Math.min(Math.max(used[at], most - L.drop[i] * MM - base), used[at] + all * share[i] / (L.w[i] * MM)); }
-    if (f > 0) used[o + DEPTH] = Math.max(0, f - all / p.wide); // its floor stays where it is while the rest comes down to it
-    let t = used[o + TURN] + roll / r * h; t -= 2 * PI * Math.floor((t + PI) / (2 * PI)); used[o + TURN] = t;
+    for (let k = 0; k < FLATS; k++) { const q = o + deepOf(k); if (used[q] > 0) used[q] = Math.max(0, used[q] - all / p.wide); } // their floors stay where they are while the rest comes down to them
+    used[o + TURN] = turned(a + roll / r * h);
   }
   const off = lost * (still ? 1 : WEAR.pace) / (2 * PI * r * p.wide), k = off / (off + WEAR.sand); used[o + COARSE] += (gritOf(fine) - used[o + COARSE]) * k; // what came off, spread over the whole wheel
   return lost;
