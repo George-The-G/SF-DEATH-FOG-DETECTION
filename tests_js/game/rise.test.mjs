@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRise, inSteps, stillMoment } from '../../site/v3/city/rise.js';
+import { groundGeometry } from '../../site/v3/city/ground.js';
 
 const page = (on) => {
   const css = new Set(), log = []; let t = 0; const queue = [];
@@ -57,4 +58,12 @@ test('heavy work waits until nobody drags and nothing flies, but not forever, an
 test('work in small steps leaves room for pictures and does all of it', async () => {
   let t = 0, pauses = 0, done = 0; function* work() { for (let i = 0; i < 20; i++) { t += 3; done++; yield; } }
   await inSteps(work(), 7, () => t, async () => { pauses++; }); assert.equal(done, 20); assert.ok(pauses >= 6 && pauses <= 7, String(pauses));
+});
+
+test('the coarse ground does not dip into the sea along its edge', () => {
+  class BufferAttribute { constructor(a, n) { this.array = a; this.itemSize = n; } }
+  class BufferGeometry { constructor() { this.attributes = {}; } setAttribute(k, v) { this.attributes[k] = v; } setIndex(i) { this.index = i; } computeVertexNormals() {} }
+  const nx = 61, terrain = { nx, nz: nx, cell: 10 }, W = 600, at = (x, z) => (x < 0 || x > W || z > 0 || z < -W ? 0 : 90);
+  const { geometry } = groundGeometry({ BufferAttribute, BufferGeometry }, { terrain, at }, 1.5), p = geometry.attributes.position.array;
+  for (let i = 0; i < p.length; i += 3) assert.ok(p[i + 1] > 130, `${p[i]} ${p[i + 2]}: ${p[i + 1]}`);
 });

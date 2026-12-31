@@ -41,7 +41,7 @@ const frag = (ramp) => `
   uniform float uMode, uLook, uPlain, uOut; varying float vAcross; varying vec2 vWet;
   ${ramp}${RAMPS}
   void main(){
-    vec3 c = vWet.y < .5 || uPlain > .5 ? vec3(.25, .28, .34) : uMode > 1.5 ? tempramp(vWet.x) : uMode > .5 ? sunramp(vWet.x) : ramp(vWet.x);
+    vec3 c = vWet.y < .5 ? vec3(.25, .28, .34) : mix(uMode > 1.5 ? tempramp(vWet.x) : uMode > .5 ? sunramp(vWet.x) : ramp(vWet.x), vec3(.25, .28, .34), uPlain);
     gl_FragColor = vec4(c * (.93 - .2 * smoothstep(.7, 1., abs(vAcross))), uLook); if (uOut > .5) gl_FragColor = linearToOutputTexel(gl_FragColor);
   }`;
 const LINE_VERT = `
@@ -186,7 +186,7 @@ export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRam
     /// 0 wetness, 1 sunshine, 2 road temperature.
     setMode(m) { weather.setMode(m); }, get mode() { return uniforms.uMode.value; },
     /// Plain streets: grey, as a street without data, in place of any weather colour. The lines of the runs stay.
-    setPlain(v) { uniforms.uPlain.value = v ? 1 : 0; }, get plain() { return uniforms.uPlain.value > 0; },
+    setPlain(v) { uniforms.uPlain.value = +v; }, get plain() { return uniforms.uPlain.value > 0; },
     setFrame(f) { weather.setFrame(f); },
     /// Weather columns of a run, both sides of its street, by each 20 m of it: the wetness figures of a run come from these. id as in routes.json.
     runColumns(id) { const r = routes.find((q) => q.id === id); return new Map(r ? r.wetCols.map((c, i) => [i, c]).filter(([, c]) => c.length) : []); },
