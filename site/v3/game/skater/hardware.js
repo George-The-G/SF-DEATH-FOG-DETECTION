@@ -46,8 +46,13 @@ const LIP_PROFILES = {
   round: [0.89, 9.5, 1.12, 0.84],
 };
 
-/** mm round each of them is as sold (workshop.js ROUND). An edge radius of its own (`lipR`, mm) moves a wheel along the line through them, so sharper grips more and lets go quicker [ASSUMED: straight between the four]. */
+/** mm round each of them is as sold (workshop.js ROUND). An edge radius of its own (`lipR`, mm) moves a wheel along the line through them, so sharper grips more and lets go quicker, on a ready-made board [ASSUMED: straight between the four]. */
 const LIP_AT = [['square', 1.5], ['beveled', 5], ['round', 9]], LIP_MM = { square: 1.5, thin_square: 2.5, beveled: 5, round: 9 };
+/** The same for a board of his own, from the gear bench (George, 2026-12-31: "if the model confirms your numbers, just go with that"). The table above was set by hand and says a square lip holds 21 % more than a round one; solved as whole wheels
+    (tools/gear-lab/lips_lab.mjs) they are within 4 %, let go at the same angle and slide alike, so a lip is worth what it adds to the wheel's width and little else. As for hardness and size (bench_wheels.js) only how a lip DIFFERS from the
+    beveled one is taken, which rides as it always did. The bench can't show a lip that folds over or an edge that bites the road. Ready-made boards keep the hand-set table until the next training of the body, which learned on it. */
+const SOLVED = { square: { grip: 0.97, slide: 1.01, middle: 0.99 }, thin_square: { grip: 1.005, slide: 0.99, middle: 1.045 }, beveled: { grip: 1, slide: 1, middle: 1 }, round: { grip: 1.01, slide: 1, middle: 0.93 } }; // against beveled lips on the same contact patch: the most it holds, what it holds sliding, load on the middle third
+const [HOLDS, LETS_GO, FALLS, SLIDES] = LIP_PROFILES.beveled, OWN_LIPS = Object.fromEntries(Object.entries(SOLVED).map(([k, q]) => [k, [HOLDS * q.grip, LETS_GO * q.grip, FALLS, SLIDES * q.slide / q.grip]])); // no lip is stiffer near straight than another, so one that holds more lets go that much later
 function lipOf(table, name, mm, thin = 0) {
   const lip = lipBy(table, name, mm); return thin ? lip.map((v, k) => v + thin * (table.thin_square[k] - table.square[k])) : lip; // a worn wheel's edge, undercut by its side wall (wheel_wear.js), is a square one on its way to a thin one
 }
@@ -226,6 +231,7 @@ const LIP_SPREAD = {
   beveled: [0.27, 0.46, 0.27],
   round: [0.22, 0.56, 0.22],
 };
+const OWN_SPREAD = Object.fromEntries(Object.entries(SOLVED).map(([k, q]) => { const m = LIP_SPREAD.beveled[1] * q.middle; return [k, [(1 - m) / 2, m, (1 - m) / 2]]; })); // and as solved: a round lip still carries load outside the contact patch
 /** Share of energy urethane loses each cycle (tan delta), from its rebound: a ball gives back exp(-pi tan delta). */
 export const lossOf = (rebound) => -log(clamp(rebound, 0.2, 0.98)) / PI;
 const LOSS_REF = lossOf(0.80); // the rebound the grip table was written for
@@ -248,7 +254,7 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
   const patch = wheel.contactPatch ?? 0.052;
   const duroA = clamp(wheel.duroA ?? 78, 65, 101);
   const reb = clamp(wheel.rebound ?? 0.72, 0.2, 0.98);
-  const lip = lipOf(LIP_PROFILES, wheel.lipProfile, wheel.lipR, wheel.thin);
+  const lip = lipOf(wheel.section ? OWN_LIPS : LIP_PROFILES, wheel.lipProfile, wheel.lipR, wheel.thin);
   // How much the urethane between core and road gives sideways, and how deep it is there, times what is usual for a wheel of this size and contact (workshop.js wheelShape)
   const flex = wheel.flex ?? 1, deep = wheel.deep ?? 1;
   const ov = wheel.urethane || {};
@@ -302,7 +308,7 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
     duroA,
     rebound: reb,
     loss,
-    spread: lipOf(LIP_SPREAD, wheel.lipProfile, wheel.lipR, wheel.thin),
+    spread: lipOf(wheel.section ? OWN_SPREAD : LIP_SPREAD, wheel.lipProfile, wheel.lipR, wheel.thin),
     deep,
     lipProfile: wheel.lipProfile || 'beveled',
     massEach: wheel.massEach ?? 0.18,
