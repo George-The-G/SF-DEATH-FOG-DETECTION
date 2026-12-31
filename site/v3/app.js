@@ -209,6 +209,7 @@ let BUSES = null;
     .then((b) => { BUSES = b; if (dbgEl) { const show = () => { dbgEl.textContent = 'buses: loaded\n' + JSON.stringify(b.debug(), null, 1).replace(/[{}\\"]/g, ''); }; show(); setInterval(show, 1500); } });
 })().catch((e) => { console.warn('buses unavailable', e); const d = document.getElementById('busdbg'); if (d) d.textContent = 'buses: FAILED ' + (e && e.message); });
 /* The city view (city/join.js): the game's look and detail on this map, the running city over it, and joining it at street level. Made on every visit once the first picture is up; ?street=0 leaves it out. */
+let led = null, asleep = false; // led: the Overworld holds this page; asleep: ready under the map, nobody looks yet. Defined early: timers and the wheel ask for it while the page still loads
 let CL = null, clBusy = null, wetRib = null, marks = true; // wetRib: street wetness of a past night, as loaded (the live one is in LV)
 function cityHost() {
   const tq = (f) => Math.min(f, night.n_frames - 1);
@@ -287,7 +288,7 @@ if (OVERWORLD && UI2) {
     const roomy = !matchMedia('(pointer: coarse)').matches && !(navigator.deviceMemory < 8), rest = watchRest(window), way = () => camera.position.distanceTo(controls.target) / controls.maxDistance; let asking = false, opened = 0, points = false;
     b.addEventListener('pointerenter', () => { points = true; }); b.addEventListener('pointerleave', () => { points = false; });
     setInterval(() => {
-      if (document.hidden || led || asking || !window.__ready) return; if (CL && CL.holds) { lift?.cool(); return; }
+      if (document.hidden || !window.__ready || led || asking) return; if (CL && CL.holds) { lift?.cool(); return; }
       const d = way(); opened ||= d; if (d < EARLY.in && !points) { lift?.cool(); return; }
       if (flight || !(points || d > Math.max(EARLY.out, opened * EARLY.more) ? rest.for(points ? 0 : EARLY.hand) : roomy && rest.for(EARLY.long))) return; asking = true; liftOf().then((l) => { if (rest.for(0)) l.warm(); }).catch(() => {}).finally(() => { asking = false; });
     }, 300);
@@ -1211,7 +1212,6 @@ if (PERFON) {
 /* ------------------------------------------------------------------ main loop */
 let drive = null, aim = null, pixels = 1; // the benchmark (play/bench.js): drive(ts, draw) decides when a picture is drawn and at what time, aim = where the camera is and what it looks at, pixels = share of the usual width
 /* on the way down from the Overworld it holds the camera until both show the same */
-let led = null, asleep = false; // asleep: ready under the map, nobody looks yet
 addEventListener('popstate', () => { if ((!window.__lift || window.__lift.waits) && /\/overworld(\.html)?$/.test(location.pathname)) location.reload(); }); // reloaded after such a drop: Back only changes the address
 /* what the pages around this one see of the map: overworld_drop.js holds it when the Overworld opened it, overworld_lift.js when it opened the Overworld */
 let side = null; function aloftSide() {
