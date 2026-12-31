@@ -86,6 +86,7 @@ export const EFFECTS = {
   'gear.front': 'The ride stays the same.',
   'gear.back': 'The ride stays the same.',
   'gear.wind': 'The ride stays the same.',
+  'gear.graze': 'The ride stays the same.',
   'gear.kick': 'The ride stays the same.',
   'gear.strength': 'Stronger pushes harder: 18.5 mph after 4 s, against 16.7. Your slides also start sooner.',
   'gear.height': 'The ride stays the same.',

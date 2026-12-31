@@ -244,6 +244,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         pts.push({ x: px, z: pz, y: py, ox, oz, s: ss[i], yBot: py + 0.45, yTop: py + 0.45 + beamH, flare: 0 });
       }
       if (pts.length < 2) return;
+      world.solids?.add(`rail${e}:${Math.round(pts[0].s)}:${Math.round(pts[0].ox * 9)}:${Math.round(pts[0].oz * 9)}`, pts.map((p) => [p.x, p.z, p.y / VIEW_EX]), 0.45 + beamH);
       // Prepend & append 2.4 m flared buried end-terminals sloping cleanly down into the dirt shoulder
       const addTerminal = (pA, pB, atStart) => {
         const dx = pA.x - pB.x, dz = pA.z - pB.z, L = Math.hypot(dx, dz) || 1, ext = 2.4;

@@ -2,6 +2,7 @@
 import { loadStreets, createRoadSurface, SIDEWALK_M, KERB_M } from './roads.js';
 import { parseTerrain, makeTerrain, patchwork } from './terrain.js';
 import { withNear } from './near.js';
+import { createSolids, addBarriers } from './solids.js';
 import { parseWalls, createWalls, createNearWalls, groundWalls } from './walls.js';
 
 const fetchRead = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
@@ -40,7 +41,7 @@ export function createWorld({ graph, terrain, walls = null, wet = null, barriers
   const ground = (x, z) => { const y = terrain ? terrain.at(x, z) : 0; return y === y ? y : 0; };
   const W = {}, hit = walls && walls.find ? createNearWalls(walls, terrain ? ground : null) : walls ? createWalls(terrain ? groundWalls(walls, ground) : walls, g.passages) : null;
 
-  const world = { graph, terrain, kerbs: true /* sidewalks beside the streets? A mountain road has none (app.js) */, barriers, brush, poles: overhead, lamps, paint, minute: 0, road, hasWalls: !!hit, real: true }; // real speeds (REAL in sim/body.js), for everyone; a saved ride sets what it was ridden with (core/game.js)
+  const world = { graph, terrain, kerbs: true /* sidewalks beside the streets? A mountain road has none (app.js) */, barriers, solids: addBarriers(createSolids(), barriers) /* what stands along a road, for his hand; whoever draws rails and fences adds them */, brush, poles: overhead, lamps, paint, minute: 0, road, hasWalls: !!hit, real: true }; // real speeds (REAL in sim/body.js), for everyone; a saved ride sets what it was ridden with (core/game.js)
 
   /// Wetness 0..100 of a street at distance s, at a minute from the start of the wetness file. Mixes neighbours in space and time. none: the answer where the file has no data.
   world.wetAt = (edge, s, minute, none = 0) => {

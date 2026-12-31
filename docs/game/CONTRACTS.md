@@ -97,6 +97,7 @@ world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: groun
 - `terrain.at` also answers outside its grid, from a 20 m city grid (`terrain.city`) that is pressed under the streets too.
 - Buildings stand on the drawn ground: `createWorld` sets each base to the mean of `terrain.at` under its corners and moves the roof with it, the same rule as `render/city.js`. Change both together. `walls.base` and `walls.top` from `loadWorld` stay as surveyed.
 - `loadWorld({ district })` takes `'all'` (default: both districts' fine ground, with `terrain.h` null, so use `at`), one district, or null.
+- **Long solid things beside a road** (`world/solids.js`): `world.solids.near(x, z, y, out)` gives the closest line (`gap`, `x`, `z`, `y`, `high`) of rock walls, barriers, guardrails and fences on that road's level. Only for the eye: nobody rides into them here. Whoever draws a new kind adds it with `world.solids.add(key, pts, high)`, and the skater's hand glides along it (`skater/graze.js`).
 - `loadWorld({ drawn: true })` also returns what a level has only for the eye: `barriers`, `brush`, `overhead`, `paint`, each null when the level has none or the file cannot be read. The page asks for them; servers, checks and bots do not, and `server/cloud/files.mjs` does not copy them.
 - `loadWorld` also returns `routes`: the six runs as `edges: [[edge, +1 or -1], ...]` from `s0` on the first to `s1` on the last, with `poly` in the `routes.json` shape.
 
@@ -342,7 +343,7 @@ net.peers(tick, out)         // interpolated remote players, 150 ms behind
 ```
 
 - The relay stamps `seq` and `tick = now + 30` (500 ms, `RELAY_DELAY`). Everyone applies the event at that tick.
-- Pose packet: 24 bytes, and 144 for a body with `s.figure` (the new skater; `packBody` in `net/protocol.js`). A figure that grows needs a new `FIGURE` and `PROTO`. Between two of them `F.blend` mixes the figure; `F.dress(p)` turns it into a pose. A finished run says which skater rode it (`skater`), and the server replays it with him. Nearest 20 players at 10 Hz, the rest at 2 Hz.
+- Pose packet: 24 bytes, and 194 for a body with `s.figure` (the new skater; `packBody` in `net/protocol.js`). A figure that grows needs a new `FIGURE` and `PROTO`. Between two of them `F.blend` mixes the figure; `F.dress(p)` turns it into a pose. A finished run says which skater rode it (`skater`), and the server replays it with him. Nearest 20 players at 10 Hz, the rest at 2 Hz.
 - Late joiners get a traffic and NPC snapshot plus the events since. `hash()` is compared every 10 s and a mismatch reloads the snapshot.
 - Online, traffic and NPCs belong to the session and outlive a mode. A mode may start at any tick, so it counts its own time and never assumes tick 0.
 - `net.player` is 0 offline and 1 or more online. `net.peers` fills in what drawing needs, with `id` 3e6 + player and `name`.
