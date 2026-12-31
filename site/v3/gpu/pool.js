@@ -32,8 +32,8 @@ export function createPools(W, renderer) {
     const fresh = (a, n) => { const q = new (per ? W.InstancedBufferAttribute : W.BufferAttribute)(new a.array.constructor(n * wide(a)), wide(a), a.normalized); if (a.gpuType) q.gpuType = a.gpuType; return q; };
     /// A longer line: the old numbers move over, and whoever draws from it takes the new one (version).
     const longer = (room, need, put) => { const was = room.size, to = Math.max(1024, Math.ceil((was + need) * 1.5)); put(was, to); room.grow(to); S.version++; };
-    const take = (n) => { let at = S.room.take(n); if (at < 0) { longer(S.room, n, (was, to) => { for (const [k, a] of list) { const q = fresh(a, to); if (S.at[k]) { q.array.set(S.at[k].array); drop(S.at[k]); } S.at[k] = q; } }); at = S.room.take(n); } return at; };
-    const takeIndex = (n) => { let at = S.ir.take(n); if (at < 0) { longer(S.ir, n, (was, to) => { const q = new W.BufferAttribute(new Uint32Array(to), 1); if (S.index) { q.array.set(S.index.array); drop(S.index); } S.index = q; }); at = S.ir.take(n); } return at; };
+    const take = (n) => { let at = S.room.take(n); if (at < 0) { longer(S.room, n, (was, to) => { for (const [k, a] of list) { const old = S.at[k]; let q = old && grown(old, to, 1); if (!q) { q = fresh(a, to); if (old) { q.array.set(old.array); drop(old); } } S.at[k] = q; } }); at = S.room.take(n); } return at; };
+    const takeIndex = (n) => { let at = S.ir.take(n); if (at < 0) { longer(S.ir, n, (was, to) => { let q = S.index && grown(S.index, to, 2); if (!q) { q = new W.BufferAttribute(new Uint32Array(to), 1); if (S.index) { q.array.set(S.index.array); drop(S.index); } } S.index = q; }); at = S.ir.take(n); } return at; };
     const lay = (s, parts, index) => {
       for (const [k, a] of parts) { const q = S.at[k], w = q.itemSize, n = a.itemSize, from = a.array; if (w === n) q.array.set(from.subarray(0, s.n * n), s.at * w); else for (let i = 0; i < s.n; i++) for (let j = 0; j < n; j++) q.array[(s.at + i) * w + j] = from[i * n + j]; if (q.version) q.addUpdateRange(s.at * w, s.n * w); q.needsUpdate = true; }
       if (index) { S.index.array.set(index.array.subarray(0, s.ni), s.iat); if (S.index.version) S.index.addUpdateRange(s.iat, s.ni); S.index.needsUpdate = true; }
@@ -42,6 +42,15 @@ export function createPools(W, renderer) {
     S.free = (s) => { if (s.store !== S) return; S.room.give(s.at, s.n); if (s.ni) S.ir.give(s.iat, s.ni); s.store = null; S.all.delete(s); }; return S;
   }
   const drop = (a) => { renderer._attributes.delete(a); }; // the graphics card's copy goes at once
+  /// A longer line for one that the graphics card has already: the card copies the old numbers itself. Sending them all again was 46 MB in one picture when a street was added in San Francisco. kind: 1 points, 2 indices, as three counts them. null: the card does not have it yet.
+  function grown(old, n, kind) {
+    const A = renderer._attributes, B = renderer.backend, device = B.device, from = device && B.get(old).buffer; if (!from) return null;
+    A.update(old, kind); /* what was laid since the last picture */ const was = old.array, bytes = n * old.itemSize * was.BYTES_PER_ELEMENT, T = was.constructor; let array;
+    if (was.buffer.transfer && was.byteLength === was.buffer.byteLength) array = new T(was.buffer.transfer(bytes)); else { array = new T(n * old.itemSize); array.set(was); }
+    const q = new old.constructor(array, old.itemSize, old.normalized); if (old.gpuType) q.gpuType = old.gpuType;
+    const to = device.createBuffer({ label: old.name, size: Math.ceil(bytes / 4) * 4, usage: from.usage }), E = device.createCommandEncoder(); E.copyBufferToBuffer(from, 0, to, 0, Math.min(from.size, to.size)); device.queue.submit([E.finish()]);
+    B.get(q).buffer = to; q.version = 1; A.update(q, kind); drop(old); return q; // three finds a buffer and sends nothing
+  }
 
   // @sec: which things
   /// The numbers of a thing that go into a store, or null when it is not one of those.
