@@ -15,13 +15,10 @@ import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
 import { createParking, PARKED_ID } from './world/parking.js';
 import { shortName } from './world/activities.js';
-import { endZones, inEndZone, offRoad, stranded, wayHome, STRANDED, clearTrees } from './world/endzone.js';
-import { readyLevel } from './world/level.js';
-import { clearTurnouts } from './world/edge.js';
-import { softEdge } from './open/woods.js';
+import { endZones, inEndZone, offRoad, stranded, wayHome, STRANDED } from './world/endzone.js';
+import { plantLevel, readyLevel } from './world/level.js';
 import { createEdgeView } from './render/edge.js';
 import { createSigns } from './world/signs.js';
-import { clearLines } from './world/power.js';
 import { createPowerView } from './render/power.js';
 import { createFenceView } from './render/fence.js';
 import { createMessage, driveHint, OFF, STUCK, FREED, SAVED } from './ui/message.js';
@@ -134,12 +131,13 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     !ownWorld || F.stubRoutes || trackDir ? null : optional(getData(NIGHT.file, 'arrayBuffer')),
   ]);
   if (useLaserCity) data.walls = trackLaser.walls();
+  if (trackDir) data.dressing = meta && meta.dressing;
   if (trackDir && ownWorld && !F.stubRoutes) ({ F, world } = readyLevel(F, data)); // the relay makes the same level (server/relay/city.mjs)
   else if (ownWorld) { world = F.createWorld(data); if (setup.parking) { world.endZones = endZones(world, data.routes); createParking(world, data.routes, null, world.endZones); data.worldId += PARKED_ID; data.solo = true; } }
   if (meta && meta.biome) world.biome = meta.biome; if (meta && meta.near_color) world.leafHue = meta.near_color.brush;
   if (trackLaser && laserManifest.trees) {
     world.greens = true;
-    world.trees = await optional(trackLaser.trees(world)); if (world.trees && world.trees.stand) world.trees.stand = softEdge(clearLines(clearTurnouts(clearTrees(world.trees.stand, world.endZones || []), world), world, data.power), (x, z, r) => !!world.nearestRoad(x, z, r));
+    world.trees = await optional(trackLaser.trees(world)); const own = !!world.hard && !!laserManifest.stand, stand = world.trees && world.trees.stand; if (own) { const t = plantLevel(world, data, stand, !stand); if (t) world.trees.stand = t; }
   }
   const routes = (F.stubRoutes || data.routes).map(makeRoute);
   routes.sort((a, b) => (b.id === FIRST_HILL) - (a.id === FIRST_HILL)); // the rest keep their order

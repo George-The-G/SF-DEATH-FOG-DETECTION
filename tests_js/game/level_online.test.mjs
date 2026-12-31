@@ -19,7 +19,7 @@ import { createPath, createRider, onNewSkater } from '../../tools/game/playtest/
 
 const ids = await levels(true), level = 'jamison-creek', open = (o = {}) => loadCity({ level, walls: false, ...o });
 const city = await open(), whole = await open({ walls: true }), route = [...city.routes.values()].reduce((a, r) => (r.length < a.length ? r : a)), modeOf = (id) => city.F.modes.find((m) => m.meta.id === id);
-const lab = labOn({ city, load: open, mode: modeOf('roam'), route }), room = (o = {}) => lab({ more: { todStartMin: LEVEL_ROOM.todStartMin }, ...o, limit: { ...LEVEL_ROOM.limit, ...o.limit } });
+const lab = labOn({ city, load: (o) => open({ walls: true, ...o }), /* a phone has all that stops its rider, the relay does not */ mode: modeOf('roam'), route }), room = (o = {}) => lab({ more: { todStartMin: LEVEL_ROOM.todStartMin }, ...o, limit: { ...LEVEL_ROOM.limit, ...o.limit } });
 const skate = (kind = 'drifter') => { const bot = onNewSkater(createRider(kind, createPath(route.px.map((x, i) => ({ x, z: route.pz[i] }))), 1)); return (g) => bot.next(g.mode.body.s); };
 const cars = (d) => d.online.parts.traffic, CREW = '0123456789abcdef';
 /* do they all have the same cars at the same tick, for the next two seconds? */

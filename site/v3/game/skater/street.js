@@ -3,6 +3,7 @@
    Both come from the rider's saved numbers, so nothing here has to be saved. */
 import { cos, sin } from '../core/dmath.js';
 import { newSurface } from '../sim/body.js';
+import { bump } from '../world/hard.js';
 
 /** createStreet(world): world as in docs/game/CONTRACTS.md section 4, or anything with surface(), collide() and nearestRoad(). */
 export function createStreet(world) {
@@ -22,8 +23,8 @@ export function createStreet(world) {
     /** The grooves of the rails near a board, or null (world/rails.js near). */
     grooves: (x, z) => (world.rails && world.rails.near(x, z, 1.8, rails).length ? rails : null),
     keep: () => false, // nothing holds him on the road: houses and cars are met once a tick, in rider.js
-    /** Houses, and parked cars where they are solid (world/parking.js). up: how far he is off the road, m. */
-    walls: (x, z, r, up = 0) => { if (world.meet) world.meet(x, z, r, hit, high, up); else world.collide(x, z, r, hit); return hit; },
+    /** Houses, parked cars, barriers and trees where they are solid (world/hard.js). up: how far he is off the road, m; (ox, oz): where he came from in this tick. */
+    walls: (x, z, r, up = 0, ox = x, oz = z) => bump(world, ox, oz, x, z, r, hit, high, up),
     nearest: (x, z) => world.nearestRoad(x, z, 400),
   };
 }

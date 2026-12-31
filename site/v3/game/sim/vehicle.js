@@ -131,7 +131,11 @@ export function createVehicle(world, kind) {
   function walls(ox, oz) {
     let worst = 0;
     for (let i = 0; i < P.circles.length; i++) {
-      const off = P.circles[i], cx = s.x + cos(s.h + s.slide) * off, cz = s.z + sin(s.h + s.slide) * off;
+      const off = P.circles[i]; let cx = s.x + cos(s.h + s.slide) * off, cz = s.z + sin(s.h + s.slide) * off;
+      if (world.hard) { // barriers and trees; a bus rolls along a rail, it does not go through it
+        world.hard.push(cx - (s.x - ox), cz - (s.z - oz), cx, cz, P.halfW, hit, s.y, s.air);
+        if (hit.hits) { s.x += hit.x - cx; s.z += hit.z - cz; cx = hit.x; cz = hit.z; const vn = -(s.vx * hit.nx + s.vz * hit.nz); if (vn > 0) { shove(off, hit.nx, hit.nz, vn); if (vn > worst) worst = vn; } }
+      }
       world.collide(cx, cz, P.halfW, hit, world.walks ? s.y : undefined);
       if (hit.wedged) { s.x = ox; s.z = oz; s.vx *= -0.2; s.vz *= -0.2; return; }
       if (!hit.hits) continue;

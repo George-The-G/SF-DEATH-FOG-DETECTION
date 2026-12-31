@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clockOf, readWeather, runsOf, weatherAt } from '../../site/v3/game/open/mapframe.js';
 import { createDrop } from '../../site/v3/overworld_drop.js';
-import { softEdge } from '../../site/v3/game/open/woods.js';
+import { softEdge } from '../../site/v3/game/world/woods.js';
 import { createLift, onward } from '../../site/v3/overworld_lift.js';
 
 const road = (id, more = {}) => ({ id, name: `${id} (test)`, length: 1609.344, drop: 100, color: '#fff', ...more });

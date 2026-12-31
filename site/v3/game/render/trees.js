@@ -1,4 +1,4 @@
-/* The vegetation of the laser city: every measured tree at every height and distance, in nine kinds. Scenery only, nothing collides with it.
+/* The vegetation of the laser city: every measured tree at every height and distance, in nine kinds. Its trunks are solid (trunkOf, world/hard.js), crowns and bushes are not.
      const greens = createTrees({ THREE, parent, world, quality });  greens.update(eye, camera) once a frame -> true while something is still to be built or fading in
    world.trees = { stand } (made ahead of time by spikes/pointcloud/trees_stand.mjs, see readStand) or plantTrees() of city/laser.js. eye = the camera in drawn space.
    How much of a tree is drawn follows from its size on the screen, and nothing is switched where one could see it (the idea of Nanite, with what a phone's browser can do):
@@ -49,6 +49,10 @@ const LOOK = [
   { leaf: [0.190, 0.230, 0.095], bark: [.10, .09, .05], shape: [0, .3, 1, .8, .6] },
   { leaf: [0.070, 0.150, 0.066], bark: [.52, .30, .40], shape: [0, .3, 1, .8, .6] },
 ];
+/// How thick a trunk is at its foot, in trunk widths (thick() in the shaders), as the models below draw it; 0: a bush, which nobody runs into.
+export const TRUNK = [1, 1, 1.15, 1.3, 1.2, 1, .8, 1, 0, 1.35, 1.15, 0, 2.15], SAPLING = 2.5;
+/// Its radius (m) for a tree of this kind and height, 0 where there is nothing solid: a tree less than SAPLING metres high gives way.
+export const trunkOf = (kind, h) => (h < SAPLING ? 0 : (.07 + .011 * h) * TRUNK[kind]);
 /// Where each kind's crown starts, a share of its height.
 export const FEET = LOOK.map((k) => k.shape[0]);
 const UNDER = ['fern', 'grass', 'shrub'], FERN = KINDS.length, GRASS = FERN + 1, SHRUB = FERN + 2, EACH = 12, KERB = 4.5; // EACH: plants under one tree. KERB: they keep this far from a street, or they stand on the sidewalk (m)
@@ -121,11 +125,20 @@ export function packStand(S, anywhere = !!S.rgb) {
     if (use4) { put(9, k, S.foot[i]); put(10, k, S.taper[i]); put(11, k, S.rgb[i * 3]); put(12, k, S.rgb[i * 3 + 1]); put(13, k, S.rgb[i * 3 + 2]); }
   }); return out;
 }
-export function readStand(buffer) {
+/** Calls fn(x, z, kind, height) for every tree of that file, the same numbers as readStand() gives, and keeps nothing. */
+export function eachTree(buffer, fn) {
+  const { u8, n, hdr, x0, z0, q } = standHead(buffer), at = (c, k) => u8[hdr + c * n + k]; let x = 0, z = 0;
+  for (let k = 0; k < n; k++) { x = x + (at(0, k) | at(1, k) << 8) & 65535; z = z + (at(2, k) | at(3, k) << 8) & 65535; fn(Math.fround(x0 + x * q), Math.fround(z0 + z * q), at(8, k) & 15, at(6, k) / 4); }
+}
+/// The beginning of the file: how many trees, where the columns begin, the corner and the steps of the places.
+function standHead(buffer) {
   const u8 = new Uint8Array(buffer), dv = new DataView(buffer), magic = u8.length >= 8 ? dv.getUint32(0, true) : 0;
   const is4 = magic === MAGIC4, is3 = is4 || magic === MAGIC3, hdr = is3 ? 24 : 8, row = is4 ? ROW4 : ROW, n = u8.length > hdr ? dv.getUint32(4, true) : 0;
   if (!n || (magic !== MAGIC && !is3) || u8.length !== hdr + n * row) throw new Error('standing trees: not the right file');
-  const bx0 = is3 ? dv.getFloat32(8, true) : X0, bz0 = is3 ? dv.getFloat32(12, true) : Z0, xyQ = is3 ? dv.getFloat32(16, true) : 0.25, by0 = is3 ? dv.getFloat32(20, true) : 0;
+  return { u8, n, hdr, is4, x0: is3 ? dv.getFloat32(8, true) : X0, z0: is3 ? dv.getFloat32(12, true) : Z0, q: is3 ? dv.getFloat32(16, true) : 0.25, y0: is3 ? dv.getFloat32(20, true) : 0 };
+}
+export function readStand(buffer) {
+  const { u8, n, hdr, is4, x0: bx0, z0: bz0, q: xyQ, y0: by0 } = standHead(buffer);
   const F = () => new Float32Array(n), S = { n, x: F(), z: F(), y: F(), h: F(), r: F(), kind: new Uint8Array(n), wood: new Uint8Array(n), room: new Uint8Array(n), ...(is4 ? { foot: new Uint8Array(n), taper: new Uint8Array(n), rgb: new Uint8Array(n * 3) } : {}) }, at = (c, k) => u8[hdr + c * n + k]; let x = 0, y = 0, z = 0;
   for (let k = 0; k < n; k++) {
     x = x + (at(0, k) | at(1, k) << 8) & 65535; z = z + (at(2, k) | at(3, k) << 8) & 65535; y = y + (at(4, k) | at(5, k) << 8) & 65535; const b = at(8, k); if ((b & 15) >= KINDS.length) throw new Error('standing trees: no such kind');

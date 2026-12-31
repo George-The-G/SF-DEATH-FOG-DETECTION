@@ -1,5 +1,5 @@
 /* Fences beside a level's road (fences.json, written by tools/tracks/fences.py): ranch wire on steel posts, boards, chain link, and pipe gates. No DOM, no three.js, deterministic.
-   Each is described by the build rules (build.js): its posts are objects with holds, its wires and rails are links between them, so nothing hangs in the air. Scenery only, like the walls.
+   Each is described by the build rules (build.js): its posts are objects with holds, its wires and rails are links between them, so nothing hangs in the air. They stop a rider like the walls (hard.js).
 
      file: { v: 1, fences: [[kind, street, side, from, to, out, turn?], ...] }     side -1 left, 1 right; from and to: metres along the street; out: metres beyond the edge of its asphalt; turn: degrees a gate is turned from the street's way, to its right */
 import { ROOT } from './build.js';
@@ -9,6 +9,8 @@ import { cos, hypot, PI, sin } from '../core/dmath.js';
 export const KINDS = ['wire', 'boards', 'chain', 'gate'];
 const BAY = { wire: 3, boards: 2.4, chain: 3 }, WOOD_EVERY = 6; // m between posts; a wire fence has a wooden post every so many steel ones
 const WIRES = [0.35, 0.6, 0.85, 1.12], BOARD_H = 1.8, BOARD_W = 0.15, CHAIN_H = 1.8, GATE_H = 1.15;
+/// m, how high each is.
+export const TOP = { wire: WIRES.at(-1), boards: BOARD_H, chain: CHAIN_H, gate: GATE_H };
 const STEEL = [0.05, 0.075, 0.05], TIP = [0.62, 0.62, 0.58], WOOD = [0.16, 0.125, 0.09], PLANK = [0.2, 0.125, 0.075], ZINC = [0.34, 0.35, 0.35], PIPE = [0.3, 0.31, 0.3];
 /// 0 to 1, the same for the same place on every device.
 const chance = (x, z, k) => { const v = sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
@@ -52,10 +54,14 @@ export function buildFence(kind, line, ground) {
   return { objects, links, sheets };
 }
 
-/** All fences of a level: [{ kind, line, objects, links, sheets }]. The ground is what is drawn (world.foot), so call it when that is there. After world.endZones: beside a parked car there is no fence. */
+/** All fences of a level: [{ kind, line, objects, links, sheets }]. The ground is what is drawn (world.foot), so call it when that is there. */
 export function createFences(world, file) {
-  const g = world.graph, P = {}, sf = {}, parked = roomy(world), out = [], low = (x, z) => { const y = (world.foot || world.terrain.at)(x, z); return y === y ? y : world.terrain.at(x, z); };
-  const stand = (x, z, near, side) => ({ x, z, y: world.surface(x, z, 0, 0, sf, near).y, foot: low(x, z), side });
+  const low = (x, z) => { const y = (world.foot || world.terrain.at)(x, z); return y === y ? y : world.terrain.at(x, z); };
+  return fenceLines(world, file).map(({ kind, line }) => { for (const p of line) p.foot = low(p.x, p.z); return { kind, line, ...buildFence(kind, line, low) }; });
+}
+/** Where they stand: [{ kind, line: [{ x, y, z, side }] }], posts a bay apart. After world.endZones: beside a parked car there is no fence. */
+export function fenceLines(world, file) {
+  const g = world.graph, P = {}, sf = {}, parked = roomy(world), out = [], stand = (x, z, near, side) => ({ x, z, y: world.surface(x, z, 0, 0, sf, near).y, side });
   for (const [kind, e, side, from, to, off, turn = 0] of file.fences) {
     if (!KINDS.includes(kind)) continue; // of a newer version
     const at = (s) => { world.along(e, s, side * (g.edgeHalfW[e] + off), P); return stand(P.x, P.z, P.y, side); };
@@ -69,7 +75,7 @@ export function createFences(world, file) {
       const n = Math.max(1, Math.round(far.at(-1) / BAY[kind])); lines = [[]]; let k = 0;
       for (let i = 0; i <= n; i++) { const d = far.at(-1) * i / n; while (k < far.length - 2 && far[k + 1] < d) k++; const p = at(fine[k][2] + (fine[k + 1][2] - fine[k][2]) * Math.min(1, (d - far[k]) / (far[k + 1] - far[k] || 1))); if (parked(p)) { if (lines.at(-1).length) lines.push([]); } else lines.at(-1).push(p); }
     }
-    for (const line of lines) if (line.length > 1) out.push({ kind, line, ...buildFence(kind, line, low) });
+    for (const line of lines) if (line.length > 1) out.push({ kind, line });
   }
   return out;
 }

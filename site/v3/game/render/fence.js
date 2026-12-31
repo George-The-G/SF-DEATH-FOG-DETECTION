@@ -1,7 +1,7 @@
-/* Draws the fences beside a level's road (world/fence.js): one mesh for what stands, one for its wires, one for the netting. Each goes at a distance at which it is thinner than a pixel, so nobody sees it go. Scenery only. */
+/* Draws the fences beside a level's road (world/fence.js): one mesh for what stands, one for its wires, one for the netting. Each goes at a distance at which it is thinner than a pixel, so nobody sees it go. */
 import { VIEW_EX } from './scale.js';
 import { partsMesh } from './parts.js';
-import { createFences } from '../world/fence.js';
+import { createFences, TOP } from '../world/fence.js';
 
 const SHOW = { wire: 420, gate: 500, chain: 700, boards: 1100 }, THIN = 160, MESH = 0.5; // m; wires; and how much fence one tile of the netting picture covers
 
@@ -11,8 +11,6 @@ function netting(THREE, N = 128) {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const a = (x + y) % c, b = (x - y + N) % c, o = (y * N + x) * 4; d[o] = d[o + 1] = d[o + 2] = 160; d[o + 3] = a < 1.6 || b < 1.6 ? 255 : 0; }
   const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
-
-const TOP = { wire: 1.12, boards: 1.8, chain: 1.8, gate: 1.15 }; // m, how high each is (world/fence.js)
 
 export function createFenceView({ THREE, scene, world, file }) {
   const group = new THREE.Group(), own = []; group.name = 'fences'; scene.add(group); let net = null, ax = Infinity, az = Infinity;
