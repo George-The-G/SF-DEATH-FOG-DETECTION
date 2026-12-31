@@ -141,7 +141,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   }
   function atTop(q) {
     const on = go.run(), a = (on && (q.find((o) => o.level === on.id) || q.find((o) => o.route.of && (o.route.to?.id || 'bottom') === (on.to?.id || 'bottom')))) || q.find((o) => !o.route.of) || q[0], c = family(a.route); if (!c) { choose(q, false); return; }
-    go.run(a.route); offer('');
+    if (!both.has(q[0].place)) go.run(a.route); offer(''); // who only looks at a checkpoint's cars stays on the run they came down
     const ends = c.ends.filter((o) => q.some((e) => e.level === o.run.id)), others = [...new Set(q.map((o) => roadOf(o.route)))].map((id) => q.find((o) => o.route.id === id) || q.find((o) => o.route.of === id)); // roads that begin at this very place
     const sections = [...dropCards(a.route), ...(!go.away && others.length > 1 ? [{ title: 'Road', kind: 'road', sel: roadOf(a.route), cards: others.map((o) => ({ id: roadOf(o.route), name: shortName(routes.find((r) => r.id === roadOf(o.route)).name), blurb: wayOf(o.route) })) }] : []), ...(ends.length > 1 ? [{ title: 'Ride down to', kind: 'end', sel: c.to, cards: spotCards(ends) }] : []), { title: '', kind: 'act', cards: q.filter((o) => o.level === a.level).map(cardOf) }];
     const cars = both.get(q[0].place); if (cars) { const up = { title: 'Drive up to', kind: 'act', cards: upCards(cars.up) }; if (atCar) sections.unshift(up); else sections.push(up); } // the car one stands at comes first
