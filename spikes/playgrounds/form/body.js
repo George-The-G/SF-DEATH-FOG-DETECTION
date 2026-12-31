@@ -38,6 +38,7 @@ export function measure(f) {
   for (const [k, e] of [['armF', F], ['armR', R]]) { const s = at('SH' + e), h = at('HAND' + e); o[k] = { elbow: near(bend(s, at('ELB' + e), h)), handOverShoulder: cm(h[1] - s[1]), reach: cm(Math.hypot(h[0] - s[0], h[2] - s[2])), ahead: cm(h[0] - s[0]), side: cm(h[2] - s[2]) }; }
   for (const [k, e] of [['legF', F], ['legR', R]]) { const h = at('HIP' + e), n = at('KNEE' + e), a = at('ANK' + e), y = get(f, 'yaw'), t = at('TOE' + e), foot = Math.atan2(t[2] - a[2], t[0] - a[0]), knee = Math.atan2(n[2] - a[2], n[0] - a[0]); o[k] = { knee: near(bend(h, n, a)), kneeFromFoot: cm(Math.hypot(n[0] - a[0], n[2] - a[2]) * Math.sin(wrap(knee - foot))), foot: near(Math.abs(wrap(foot - y - (fakie ? Math.PI : 0))) * DEG) }; }
   o.feet = { front: o.legF.foot, back: o.legR.foot, apart: cm(Math.hypot(at('ANKN')[0] - at('ANKT')[0], at('ANKN')[2] - at('ANKT')[2])) };
+  { const j = joints(f); for (const [k, e] of [['front', F], ['back', R]]) { const a = J['ANK' + e] * 3, t = J['TOE' + e] * 3; o.feet[k + 'Turn'] = near(Math.atan2(j[t + 2] - j[a + 2], j[t] - j[a]) * DEG); o.feet[k + 'Along'] = cm(j[a]); o.feet[k + 'Across'] = cm(j[a + 2]); } } // on the board itself
   o.board = { slide: near(get(f, 'slide') * DEG), leans: near(get(f, 'tilt') * DEG), path: near(path), mph: near(get(f, 'speed') * 2.23694) }; return o;
 }
 const side = (d) => (Math.abs(d) < 3 ? 'square to the road' : `${Math.abs(d)}° ${d > 0 ? 'right' : 'left'} of the road`), tilt = (d) => (Math.abs(d) < 3 ? 'level' : `${d > 0 ? 'front' : 'back'} side ${Math.abs(d)}° lower`);
@@ -59,7 +60,7 @@ export const TELL = {
   back: { bent: ['Bend', '°', just], ahead: ['Chest forward of his hips', ' cm', AB], side: ['Chest sideways', ' cm', RL] },
   armF: ARMS, armR: ARMS, legF: LEGS, legR: LEGS,
   hips: { high: ['Height over the board', ' cm', just], ahead: ['Forward', ' cm', AB], side: ['Sideways', ' cm', RL], turned: ['Turn from the road', '°', RL], frontLower: ['Tilt', '°', lean('front lower', 'back lower')] },
-  feet: { front: ['Front foot from the board', '°', just], back: ['Back foot from the board', '°', just], apart: ['Apart', ' cm', just] },
+  feet: { ...Object.fromEntries([['front', 'Front foot'], ['back', 'Back foot']].flatMap(([k, n]) => [[`${k}Turn`, [`${n}, toes from the nose`, '°', RL]], [`${k}Along`, [`${n}, along the board`, ' cm', lean('to the nose', 'to the tail')]], [`${k}Across`, [`${n}, across the board`, ' cm', RL]]])), apart: ['Apart', ' cm', just] },
 };
 /** What differs between two kept ticks: { part: { number: [was, should be] } }, from 3 degrees or 2 cm on. */
 export function differs(was, want) { const a = measure(was), b = measure(want), out = {}; for (const p in TELL) for (const k in TELL[p]) { const u = TELL[p][k][1], d = u === '°' ? wrap((b[p][k] - a[p][k]) / DEG) * DEG : b[p][k] - a[p][k]; if (Math.abs(d) >= (u === '°' ? 3 : 2) - 1e-6) (out[p] ||= {})[k] = [a[p][k], b[p][k]]; } return out; }

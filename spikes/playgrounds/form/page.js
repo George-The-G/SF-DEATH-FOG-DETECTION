@@ -57,11 +57,11 @@ async function ready(ride, key) {
   for (let i = 0; i < all; i++) { r.step(); if (r.over) break; if (performance.now() - t > 14) { await new Promise((f) => setTimeout(f)); if (mine !== turn) return null; t = performance.now(); } }
   const q = filmOf(r); films.set(key, q); return q;
 }
-async function open(id, tick = 0) { S.mode = 'watch'; S.parts = []; S.note = S.then = null; S.side = 'now'; S.pickRide = id; draw(); const q = await ready(id === 'mine' ? S.mine : rideOf(id), id === 'mine' ? S.mine : id); if (!q) return; S.wait = false; S.film = q; S.tick = tick; cut = true; draw(); }
+async function open(id, tick = 0) { S.mode = 'watch'; S.parts = []; S.note = S.then = S.wish = null; S.side = 'now'; S.pickRide = id; draw(); const q = await ready(id === 'mine' ? S.mine : rideOf(id), id === 'mine' ? S.mine : id); if (!q) return; S.wait = false; S.film = q; S.tick = tick; cut = true; draw(); }
 
 // @sec: marking
 function pick(part, more = true) {
-  if (S.wait || !S.film || S.mode === 'ride') return; if (S.mode !== 'mark') { S.told = ''; S.newId = null; S.mark = {}; Object.assign(S, { mode: 'mark', win: null, parts: [], per: {}, much: '', say: '', wordy: false, pose: null, note: null, then: null, side: 'now', from: Math.max(0, Math.round(S.tick) - 24), to: Math.min(last(), Math.round(S.tick) + 24), at: Math.round(S.tick), playing: false }); }
+  if (S.wait || !S.film || S.mode === 'ride') return; if (S.mode !== 'mark') { S.told = ''; S.newId = null; S.mark = {}; Object.assign(S, { mode: 'mark', win: null, parts: [], per: {}, much: '', say: '', wordy: false, pose: null, note: null, then: null, wish: null, side: 'now', from: Math.max(0, Math.round(S.tick) - 24), to: Math.min(last(), Math.round(S.tick) + 24), at: Math.round(S.tick), playing: false }); }
   const i = S.parts.indexOf(part); if (i < 0) S.parts.push(part); else if (more) S.parts.splice(i, 1); for (const p in S.per) if (p !== 'all' && !S.parts.includes(p)) delete S.per[p]; draw();
 }
 /* the pose he makes by hand, at one moment of the stretch: { at, f: the kept tick as it should be, hand: the parts he moved, past: for Undo } */
@@ -69,10 +69,10 @@ const still = () => S.mode === 'mark' && !S.playing && (!grip || grip === 'time'
 const wanted = () => { if (!S.pose) return null; const d = differs(was(), S.pose.f), hand = [...new Set(S.pose.hand)].filter((p) => d[p]); return hand.length ? { at: S.pose.at, hand, parts: d, j: Array.from(joints(S.pose.f), (v) => Math.round(v * 1000)), face: Math.round(faceOf(S.pose.f) * 1000), top: topOf(S.pose.f) ? Array.from(topOf(S.pose.f), (v) => Math.round(v * 1000)) : null } : null; };
 /* the wish of a kept note as a tick that can be drawn, on the skater as he was then */
 const wishOf = (n, then) => { const w = n?.want; if (!w || !then) return null; const f = filmAt(then, w.at).slice(); joints(f).set(w.j.map((v) => v / 1000)); setFace(f, w.face / 1000); if (w.top && topOf(f)) topOf(f).set(w.top.map((v) => v / 1000)); return f; };
-const undo = () => { const q = S.pose?.past.pop(); if (!q) return; S.pose.f = q.f; S.pose.hand = q.hand; if (!S.pose.past.length) S.pose = null; draw(); };
+const undo = () => { pulled = null; const q = S.pose?.past.pop(); if (!q) return; S.pose.f = q.f; S.pose.hand = q.hand; if (!S.pose.past.length) S.pose = null; draw(); };
 /* he is no longer waited for: the film shown before stays */
 const leave = () => { if (S.wait) { turn++; S.wait = false; } if (S.film) S.pickRide = S.film.ride.id; };
-const stop = () => { leave(); if (!S.film) { open(RIDES[0].id); return; } Object.assign(S, { mode: 'watch', parts: [], per: {}, say: '', pose: null, note: null, then: null, side: 'now' }); cut = true; draw(); };
+const stop = () => { leave(); if (!S.film) { open(RIDES[0].id); return; } Object.assign(S, { mode: 'watch', parts: [], per: {}, say: '', pose: null, note: null, then: null, wish: null, side: 'now' }); cut = true; draw(); };
 async function save(status, b) {
   if (!db) { status.textContent = dbSaid; return; } b.disabled = true; status.textContent = 'Saving'; const mark = S.mark, mine = () => S.mark === mark && S.mode === 'mark', id = (S.newId ||= `n${Date.now()}`), { points, size, ...ride } = S.film.ride;
   const want = wanted(), per = Object.fromEntries(Object.entries(S.per).filter(([, w]) => w.length)), told = Object.keys(per).filter((p) => p !== 'all'), named = [...new Set([...(want?.hand || []), ...told])], marked = named.length ? named : [...S.parts];
@@ -96,11 +96,11 @@ const side = (k) => { S.side = k; cut = true; if (S.wish) { S.playing = false; S
 function moved(q, then) { let most = 0; for (let i = 0; i < then.frames.length; i++) { const b = q.frames[then.from + i * then.every]; if (!b) return Infinity; most = Math.max(most, ...['tilt', 'slide'].map((k) => { const d = get(then.frames[i], k) - get(b, k); return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * 0.4; })); const a = joints(then.frames[i]), c = joints(b); for (let k = 0; k < 51; k += 3) most = Math.max(most, Math.hypot(a[k] - c[k], a[k + 1] - c[k + 1], a[k + 2] - c[k + 2])); } return most * 100; }
 async function answer(n, change) { if (!db) return; try { await db.doc(`notes/${n.id}`).update(change); Object.assign(n, change); put(n); show(n); } catch (e) { console.warn(e); flash('It did not save. Try again.'); } }
 async function drop(n, b) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; return; } try { await db.doc(`notes/${n.id}`).delete(); await db.doc(`films/${n.id}`).delete().catch(() => {}); notes = notes.filter((q) => q.id !== n.id); stop(); list(); } catch (e) { console.warn(e); flash('It could not be deleted. Try again.'); } }
-const list = () => { leave(); S.told = ''; S.mode = 'list'; S.parts = []; S.note = S.then = null; S.side = 'now'; draw(); };
+const list = () => { leave(); S.told = ''; S.mode = 'list'; S.parts = []; S.note = S.then = S.wish = null; S.side = 'now'; draw(); };
 
 // @sec: riding it himself
 const hand = createHand({ line: true }); let t0 = 0, thumb = null, shown = { x: 0, y: 0, down: false, n: 0 };
-function mount() { turn++; const size = [innerWidth, innerHeight, Math.round(innerHeight * 0.7)]; S.mode = 'ride'; S.wait = false; S.parts = []; S.note = S.then = null; S.pickRide = 'mine'; live = start({ id: 'mine', name: 'My ride', mph: 18, grade: 0.06, seconds: LONGEST, size, points: [] }); live.step(); t0 = 0; thumb = null; shown = { x: 0, y: 0, down: false, n: 0 }; cut = true; draw(); }
+function mount() { turn++; const size = [innerWidth, innerHeight, Math.round(innerHeight * 0.7)]; S.mode = 'ride'; S.wait = false; S.parts = []; S.note = S.then = S.wish = null; S.pickRide = 'mine'; live = start({ id: 'mine', name: 'My ride', mph: 18, grade: 0.06, seconds: LONGEST, size, points: [] }); live.step(); t0 = 0; thumb = null; shown = { x: 0, y: 0, down: false, n: 0 }; cut = true; draw(); }
 /* a touch counts from the next tick on, and is written down as that, so that playing it back gives the same ride */
 const touch = (kind, e) => { if (!t0) t0 = performance.now() - (live.frames.length * 1000) / HZ; live.ride.points.push([Math.max(Math.round(performance.now() - t0), Math.ceil((live.frames.length * 1000) / HZ)), kind, Math.round(e.clientX), Math.round(e.clientY)]); shown.x = e.clientX; shown.y = e.clientY; shown.down = kind !== 2; if (!kind) shown.n++; };
 function rolled() { const now = performance.now(); if (now - t0 - (live.frames.length * 1000) / HZ > 200) t0 = now - (live.frames.length * 1000) / HZ - 200; let over = false; while ((live.frames.length * 1000) / HZ < now - t0 && !over) { live.step(); over = live.over || live.frames.length >= LONGEST * HZ; } if (over) done(); }
@@ -133,7 +133,7 @@ function marking() {
 }
 const STATE = { open: '', changed: 'Changed, have a look', done: 'Settled' };
 function noted() {
-  const n = S.note, out = [el('h2', { textContent: n.want ? `${parts(n)}${words(n) ? `: ${words(n)}` : ''}` : words(n) ? brief(n) : parts(n) })]; if (n.say) out.push(el('p', { textContent: n.say })); if (n.by !== 'George') out.push(el('p', { textContent: `Put here by ${n.by}.` })); if (n.reply) out.push(el('p', { textContent: `Claude: ${n.reply}` })); if (S.lost === n.id) { out.push(el('p', { textContent: 'The picture of this note could not be loaded.' })); }
+  const n = S.note, out = [el('h2', { textContent: n.want ? `${parts(n)}${words(n) ? `: ${words(n)}` : ''}` : words(n) ? brief(n) : parts(n) })]; if (n.say) out.push(el('p', { textContent: n.say })); if (n.by !== 'George') out.push(el('p', { textContent: `Put here by ${n.by}.` })); if (n.reply) out.push(el('p', { textContent: `Claude: ${n.reply}` })); if (S.lost === n.id) { out.push(el('p', { textContent: 'The picture of this note could not be loaded.' })); if (n.want) out.push(...moves(n.want)); }
   else if (!S.wait && S.then) {
     if (S.wish) out.push(el('div', { className: 'row', role: 'group', ariaLabel: 'Which skater' }, ...[['want', 'Should be'], ['then', 'When marked'], ...(S.moved > 1 ? [['now', 'Now']] : [])].map(([k, t]) => button(t, () => side(k), S.side === k))), el('p', { textContent: S.side === 'want' ? 'The orange lines are how he rode it.' : 'The yellow lines are how he should be.' }), ...moves(n.want), ...(S.moved > 1 ? [] : [el('p', { textContent: 'He still rides this just as he did when it was marked.' })]));
     else if (S.moved > 1) { out.push(el('div', { className: 'row', role: 'group', ariaLabel: 'Which skater' }, ...[['then', 'When marked'], ['now', 'Now'], ['both', 'Both']].map(([k, t]) => button(t, () => { S.side = k; cut = true; draw(); }, S.side === k)))); if (S.side === 'both') out.push(el('p', { textContent: 'Orange is when it was marked, on the left. Green is now.' })); }
@@ -197,7 +197,7 @@ function dotAt(x, y) { if (live || S.wait || !still()) return null; const F = fr
 /* held: the grip, its place when it was taken, and the tick it is pulled from, so that going back puts him back */
 function hold(grip1, x, y) { const f = frame().slice(); pulled = { grip: grip1, part: null, f, x, y, at: worldOf(f, grabbed(f, grip1), new THREE.Vector3()) }; }
 function drag(x, y) {
-  const p = pulled, F = free(); if (!p.part) { if (Math.hypot(x - p.x, y - p.y) < 6) return; p.part = partOf(p.grip, p.f); if (!S.pose) { S.tick = Math.max(S.from, Math.min(S.to, Math.round(S.tick))); p.f = S.film.frames[S.tick].slice(); worldOf(p.f, grabbed(p.f, p.grip), p.at); S.pose = { at: S.tick, f: p.f, hand: [], past: [] }; } S.pose.past.push({ f: p.f, hand: S.pose.hand }); S.pose.hand = [...S.pose.hand.filter((q) => q !== p.part), p.part]; }
+  const p = pulled, F = free(); if (!p.part) { if (Math.hypot(x - p.x, y - p.y) < 6) return; p.part = partOf(p.grip, p.f); if (!S.pose) { S.tick = Math.min(S.film.frames.length - 1, Math.round(S.tick)); S.from = Math.min(S.from, S.tick); S.to = Math.max(S.to, S.tick); S.win = null; p.f = S.film.frames[S.tick].slice(); worldOf(p.f, grabbed(p.f, p.grip), p.at); S.pose = { at: S.tick, f: p.f, hand: [], past: [] }; } S.pose.past.push({ f: p.f, hand: S.pose.hand }); S.pose.hand = [...S.pose.hand.filter((q) => q !== p.part), p.part]; }
   va.copy(p.at).project(camera); va.x += ((x - p.x) / F.w) * 2; va.y -= ((y - p.y) / F.h) * 2; const d = stepIn(p.f, va.unproject(camera).sub(p.at)), g = grabbed(p.f, p.grip); S.pose.f = pull(p.f, p.grip, g.map((v, i) => v + d[i]));
 }
 const letGo = () => { const p = pulled; pulled = null; if (p?.part) draw(); };
