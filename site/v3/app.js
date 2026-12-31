@@ -1254,7 +1254,7 @@ function draw(ts) {
   if (BUSES && riding) BUSES.street(CL.world); else if (BUSES) BUSES.update(NEWPB && night ? { t: simEpoch(), speed: playing ? speed : 0 } : undefined); // buses follow the simulation clock (replay), public: wall clock
   if (MACRO) { if (night) MACRO.setTime(simEpoch() * 1000); MACRO.update(dist); }
   if (FOGV) fog.renderFrame(renderer, scene, camera, PERFON && PERF.aa ? aaRender : undefined); else if (PERFON && PERF.aa) aaRender(); else renderer.render(scene, camera);
-  STRAWS.good(); if (riding) CL.over?.();
+  STRAWS.good(); CL?.over?.();
   if (PERFON) { lastRenderT = ts; if (dirty > 0) dirty--; }
 }
 

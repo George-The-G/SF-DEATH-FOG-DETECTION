@@ -60,7 +60,7 @@ export async function createCityView(host, { show = true } = {}) {
     get street() { return !!life && life.state === 'street'; },
     get world() { return world; },
     /// Once the page has drawn the picture: the blur of speed goes over it.
-    over() { if (life && life.state === 'street') life.app?.smear(); },
+    over() { if (life && life.state === 'street') life.app?.smear(); else if (life?.blur) { life.blur = false; life.app?.early(); } },
     get state() { return life ? life.state : 'above'; }, get app() { return life && life.app; },
     /// Camera height over the ground (m).
     get height() { return one.height; },
@@ -197,7 +197,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   let touched = 0; for (const t of ['pointerdown', 'pointermove', 'wheel']) canvas.addEventListener(t, () => { touched = performance.now(); }, { passive: true });
   async function getReady() {
     const A = renderer.gpu?.ahead?.(scene), nap = (ms) => new Promise((r) => setTimeout(r, ms)); if (!A) return;
-    try { while (state === 'above' && A.found !== 0) { if (!on() || document.hidden || performance.now() - touched < QUIET) { await nap(250); continue; } A.step(); for (let n = 0; n < 40 && (A.found < 0 || A.left); n++) { host.invalidate(1); await nap(25); } } } finally { A.end(); }
+    try { while (state === 'above' && A.found !== 0) { if (!on() || document.hidden || performance.now() - touched < QUIET) { await nap(250); continue; } A.step(); for (let n = 0; n < 40 && (A.found < 0 || A.left); n++) { host.invalidate(1); await nap(25); } } if (state === 'above') { life.blur = true; host.invalidate(1); } } finally { A.end(); }
   }
   const life = {
     city, above, levels, guide, join, back, leave, dropIn, sharp: 0 /* pixels for one of the page while a clip is made into a video */,

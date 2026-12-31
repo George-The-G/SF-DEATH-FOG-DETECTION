@@ -7,6 +7,7 @@
      world.overhead = await L.overhead(world);             drawing only: the measured wires and their poles, like the trees
      L.walls()                                             for createWorld(), in the form of game/world/walls.js parseWalls()
    Near the camera every part is drawn; farther out a building is one block, unless its parts differ in height; far away only the roofs, as before. */
+import { sample } from '../game/render/sample.js';
 import { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_BYTES, GROUND, GROUND_BYTES } from './laser_files.js';
 import { Files } from './ground.js';
 import { STAND, STAND_BYTES, STAND_FOR } from './stand_files.js';
@@ -270,7 +271,9 @@ export function build(squares, { THREE, far: lod = true, farTint = .92, warm = f
     return changed;
   };
   const wear = (a, b, c) => { wall = a; slope = b; solid = c; for (const t of tiles) for (const m of [...t.plain, ...(t.fine || [])]) m.material = m.userData.solid ? solid : m.userData.pitched ? slope : wall; }, bare = [wall, slope, solid]; let worn = bare, model = null;
-  group.userData.dress = (boxMat) => { worn = [together(boxMat), together(boxMat, true), together(boxMat, false, true)]; if (squares.some((q) => q.roof)) worn.forEach(paintRoofs); if (!model) wear(...worn); };
+  /// Pitched roofs are only drawn near the street. For their shaders, before anyone comes near (sample.js).
+  let samples = []; const early = () => { for (const o of samples) { group.remove(o); o.geometry.dispose(); o.dispose(); } const at = { position: 3, normal: 3, aHome: [2, 'each'] }; samples = [at, { position: 3, normal: 3, aRoof: [3, 'each', Uint8Array, true], aHome: [2, 'each'] }].map((l) => sample(THREE, slope, l, { index: true, many: true, tint: true })); group.add(...samples); };
+  group.userData.dress = (boxMat) => { worn = [together(boxMat), together(boxMat, true), together(boxMat, false, true)]; if (squares.some((q) => q.roof)) worn.forEach(paintRoofs); if (!model) wear(...worn); early(); };
   /// Only the shapes: a bright model without paint and windows, to judge them by (play/world.js).
   group.userData.plain = (on) => { if (!!model === !!on) return; if (on) { model = [bare[0].clone(), null, bare[2].clone()]; model[1] = model[0]; model[0].onBeforeCompile = bare[0].onBeforeCompile; model[2].onBeforeCompile = bare[2].onBeforeCompile; for (const m of [model[0], model[2]]) { m.color.setScalar(2.1); m.emissive.set(0x1c2230); } wear(...model); } else { const old = model; model = null; wear(...worn); old[0].dispose(); old[2].dispose(); } };
   group.userData.lod = tiles;
