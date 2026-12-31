@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as W from '../../site/v3/game/skater/workshop.js';
 import { mountBoard, wornWheel, PRESETS } from '../../site/v3/game/skater/hardware.js';
-import { sectionOf, profileOf, deepest, kindOf, outline, lowered, loadOn, STRIP, EACH, IN, OUT, DEPTH, STOPPED } from '../../site/v3/game/skater/wheel_wear.js';
+import { WALL, sectionOf, profileOf, deepest, kindOf, outline, lowered, loadOn, STRIP, EACH, IN, OUT, DEPTH, STOPPED } from '../../site/v3/game/skater/wheel_wear.js';
 import { WORN_AT } from '../../site/v3/game/skater/warm_wheels.js';
 import { createGarage } from '../../site/v3/game/open/garage.js';
 import { BTN } from '../../site/v3/game/core/const.js';
@@ -68,6 +68,8 @@ test('the lip that leads goes first: which way he slides cones the wheels; a cor
   const mean = (l) => l.reduce((n, v) => n + v, 0) / 4; assert.ok(mean(both) < mean(go([1, -1], { core: 0 })) - 0.05, 'core in the middle: evener');
   const S = sectionOf(made().wheels), used = new Float64Array(EACH), share = new Float64Array(12), lead = (mm) => { used[STRIP] = used[STRIP + 1] = mm * MM; loadOn(S, used, 0, 80, 250, -0.9, 0, share); return share[0] + share[1]; }; const fresh = lead(0); assert.ok(lead(1) < fresh, `${fresh} ${lead(1)}`); assert.ok(Math.abs(share.reduce((n, v) => n + v, 0) - 1) < 1e-9);
 });
+
+test('every kind of lip one can pick has a side wall of its own', () => { for (const [lip] of W.WHEELS.find((f) => f.key === 'lip').list) assert.ok(WALL[lip] > 0, lip); assert.equal(sectionOf(made({ lip: 'thin_square' }).wheels).wall, WALL.thin_square); });
 
 test('ready-made boards do not wear', () => { for (const p in PRESETS) { const b = mount({ preset: p }, 0.07, 14); slide(b); assert.equal(b.wear, null); assert.equal(b.s.rolls, null); assert.ok([...b.sim.board.used].every((v) => v === 0)); } });
 

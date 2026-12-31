@@ -46,7 +46,7 @@ export const CORE = { muPeak: 0.40, muSlideBase: 0.30, alphaPeakRad: 0.075, load
 
 // @sec: the cut
 /** How the side runs from lip to core: 1 straight, so thin right behind the lip; more, a full shoulder that turns in late [ASSUMED from pictures of such wheels]. */
-const WALL = { square: 1.5, thonsquare: 1.15, beveled: 1.9, round: 2.3 };
+export const WALL = { square: 1.5, thin_square: 1.15, beveled: 1.9, round: 2.3 };
 /** From the board page's wheel (mm) to its cut (m), sides counted from the middle of the wheel. core: where its core reaches to on the inner and the outer side. */
 export function sectionOf(w) {
   const wide = Math.max(w.width, w.patch), R = w.dia / 2, rc = Math.min(w.coreDia / 2, R - 5), cw = Math.min(w.coreW, wide - 2), off = -(w.core / 100) * Math.max(0, (wide - cw) / 2 - 1);
