@@ -29,7 +29,7 @@ test('without beta\'s code the old side stays away; what is not here is named', 
 test('every setting of the board page can be compared by itself: its sides differ in it, and it rides at both ends', () => {
   for (const q of offered()) {
     const c = oneSetting(q.key); assert.deepEqual(missing(c), [], q.key); assert.ok(RIDES[c.ride] && ROADS[c.road]); const C = createCompare().load(c), v = C.set.sides.map((s) => valueOf(C.boardOf(s), q.key)); assert.equal(new Set(v).size, v.length, `${q.key} ${v}`);
-    for (const x of q.list ? [] : [q.min, q.max]) { const b = baseOf('double'); put(b, q.key, x); if (q.key !== 'deck.length') /* never shorter than its trucks need */ assert.ok(Math.abs(valueOf(b, q.key) - x) < 0.6, `${q.key} ${x} ${valueOf(b, q.key)}`); const R = go({ ride: 'carves', sides: [{ name: 'A', set: { [q.key]: x } }] }, 0.5); assert.ok(Number.isFinite(xs(R)[0]), `${q.key} ${x}`); }
+    for (const x of q.list ? [] : [q.min, q.max]) { const b = baseOf('double'); put(b, q.key, x); if (!['deck.length', 'deck.dropLen', 'deck.dropAt'].includes(q.key)) /* the trucks set a limit to these */ assert.ok(Math.abs(valueOf(b, q.key) - x) < 0.6, `${q.key} ${x} ${valueOf(b, q.key)}`); const R = go({ ride: 'carves', sides: [{ name: 'A', set: { [q.key]: x } }] }, 0.5); assert.ok(Number.isFinite(xs(R)[0]), `${q.key} ${x}`); }
   }
   for (const k in SHOWS) assert.ok(settingOf(k) && RIDES[SHOWS[k][0]] && ROADS[SHOWS[k][1]] && MEASURES[SHOWS[k][2]], `${k}: run node tools/play/compare.mjs best --all`);
 });

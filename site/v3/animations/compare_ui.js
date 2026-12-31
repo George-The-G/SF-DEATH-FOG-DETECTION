@@ -59,10 +59,10 @@ export function createCompareUi({ THREE, scene, camera, C, el, again, pause, vie
   }
   let cells = null;
   function tell() {
-    if (!C.riders.length) return; const k = C.watch(), rows = C.riders.map((q) => C.numbers(q)), shown = full ? [k, ...Object.keys(MEASURES).filter((q) => q !== k)] : [k], key = `${C.set.sides.map((s) => s.name)}|${shown}|${solo}`;
+    if (!C.riders.length) return; const k = C.watch(), rows = C.riders.map((q) => C.numbers(q)), wideTable = full && C.set.ride !== 'steer' /* the thumb needs the room */, shown = wideTable ? [k, ...Object.keys(MEASURES).filter((q) => q !== k)] : [k], key = `${C.set.sides.map((s) => s.name)}|${shown}|${solo}`;
     if (was !== key) { // names stay the same buttons while the numbers run, or a tap would miss them
-      was = key; cells = []; told.style.gridTemplateColumns = `${full ? 'minmax(84px,1.2fr) ' : ''}repeat(${rows.length},1fr)`; const cell = (c = '') => { const e = el('span', { className: c }); cells.push(e); return e; }; cells = [];
-      told.replaceChildren(...(full ? [el('i')] : []), ...rows.map((_, i) => { const b = el('button', { textContent: C.set.sides[i].name, title: 'Tap: this one alone, in the middle', ariaPressed: String(solo === i), onclick: () => { solo = solo === i ? -1 : i; tell(); } }); b.style.color = colorOf(i)[0]; if (solo === i) b.classList.add('on'); return b; }), ...(full ? [el('i', { textContent: 'Speed' })] : []), ...rows.map(() => cell('soft')), ...shown.flatMap((q) => [...(full ? [el('i', { textContent: MEASURES[q].name })] : []), ...rows.map(() => cell())]));
+      was = key; cells = []; told.style.gridTemplateColumns = `${wideTable ? 'minmax(84px,1.2fr) ' : ''}repeat(${rows.length},1fr)`; const cell = (c = '') => { const e = el('span', { className: c }); cells.push(e); return e; }; cells = [];
+      told.replaceChildren(...(wideTable ? [el('i')] : []), ...rows.map((_, i) => { const b = el('button', { textContent: C.set.sides[i].name, title: 'Tap: this one alone, in the middle', ariaPressed: String(solo === i), onclick: () => { solo = solo === i ? -1 : i; tell(); } }); b.style.color = colorOf(i)[0]; if (solo === i) b.classList.add('on'); return b; }), ...(wideTable ? [el('i', { textContent: 'Speed' })] : []), ...rows.map(() => cell('soft')), ...shown.flatMap((q) => [...(wideTable ? [el('i', { textContent: MEASURES[q].name })] : []), ...rows.map(() => cell())]));
     }
     [...C.riders.map((q) => `${q.mph.toFixed(1)} mph`), ...shown.flatMap((q) => rows.map((r) => one(q, r[q])))].forEach((t, i) => { if (cells[i].textContent !== t) cells[i].textContent = t; }); says.textContent = sentence(rows, k); draw(k);
   }
