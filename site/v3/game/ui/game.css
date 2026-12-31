@@ -109,6 +109,8 @@
 .df-wear small { font-size: var(--ui-t1); font-weight: 500; color: var(--ui-soft); }
 .df-wear[data-tone="warn"] { color: var(--ui-warn); }
 .df-wear[data-tone="bad"] { color: var(--ui-bad); }
+@media (orientation: portrait) and (max-height: 660px) { body:has(.df-ask:not([hidden]) small) .df-wear { display: none; } } /* a short phone: what is offered at the top of a level lies over it */
+@media (min-height: 461px) { body:has(.df-wear:not([hidden])) .df-mates-left { top: calc(env(safe-area-inset-top, 0px) + 192px); } } /* friends' markers, below it */
 
 /* ---------- in-run display */
 .df-hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }

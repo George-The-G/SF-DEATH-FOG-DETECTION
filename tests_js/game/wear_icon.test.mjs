@@ -51,3 +51,8 @@ test('the board page offers it only where asked to', () => {
   const bench = createBench({ garage: g, redraw() {}, wearOption: true }); assert.ok(bench.html().includes('Wheel wear'));
   bench.click({ dataset: { do: 'wear', v: 'off' } }); assert.equal(g.wears, false); assert.ok(bench.html().includes('always new'));
 });
+
+test('where the choice is not offered wheels wear, and the choice stays kept', () => {
+  const g = createGarage(null); g.begin('single'); g.setWears(false); g.offer(false);
+  assert.ok(g.wears && !g.own.fresh); assert.equal(g.data.fresh, true); g.offer(true); assert.equal(g.own.fresh, true);
+});

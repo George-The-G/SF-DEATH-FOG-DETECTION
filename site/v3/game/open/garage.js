@@ -15,6 +15,7 @@ export function createGarage(o, changed = () => {}) {
   const has = (id) => boards.find((b) => b.id === id), bench = o?.bench?.build ? { build: cleanBuild(o.bench.build), of: has(o.bench.of) ? o.bench.of : null, was: cleanBuild(o.bench.was || o.bench.build) } : null;
   const data = { lb: lbOf(o?.lb), boards, on: o?.on === 'bench' && bench ? 'bench' : has(o?.on) ? o.on : '', bench };
   if (o?.fresh === true) data.fresh = true;
+  let offered = true; const off = () => offered && !!data.fresh; // where the choice isn't offered it doesn't count, and stays kept
   const all = () => [...data.boards, ...(data.bench ? [data.bench.build, data.bench.was] : [])];
   /* new wheels on a board, with a number no other set has */
   const reshod = (b) => { b.sets = 1 + all().reduce((n, q) => Math.max(n, q.sets), 0); b.worn = newWheels(); return b; };
@@ -30,12 +31,14 @@ export function createGarage(o, changed = () => {}) {
     /// The build being ridden, or null.
     get riding() { return data.on === 'bench' ? data.bench.build : has(data.on) || null; },
     /// For setPreset of skater/player2.js.
-    get own() { const build = api.riding; return build || data.lb !== null ? { build: build && api.shown(build), lb: build ? api.lb : data.lb, ...(build && data.fresh && { fresh: true }) } : null; },
+    get own() { const build = api.riding; return build || data.lb !== null ? { build: build && api.shown(build), lb: build ? api.lb : data.lb, ...(build && off() && { fresh: true }) } : null; },
     /// Do wheels wear? Off: always new ones.
-    get wears() { return !data.fresh; },
+    get wears() { return !off(); },
+    /// The page without the choice (no beta): wheels wear there, whatever was chosen on the other.
+    offer(v) { offered = !!v; },
     setWears(on) { if (on === !data.fresh) return; if (on) delete data.fresh; else data.fresh = true; changed(); },
     /// A board as it is ridden and shown: with new wheels where they don't wear.
-    shown(b) { return data.fresh ? { ...b, worn: newWheels() } : b; },
+    shown(b) { return off() ? { ...b, worn: newWheels() } : b; },
     /// A new board on the bench. What lay there and was not saved is gone.
     begin(shape) { const build = freshBuild(shape); build.name = called(); if (api.weighed) Object.assign(build, bushingsFor(build, api.lb)); reshod(build); data.bench = { build, of: null, was: copy(build) }; data.on = 'bench'; changed(); },
     /// A saved one onto the bench, as a copy.
@@ -46,7 +49,7 @@ export function createGarage(o, changed = () => {}) {
     /// Other wheels are new ones.
     put(build) { const was = data.bench.build, b = cleanBuild(build); data.bench.build = b; if (rolls(b) !== rolls(was)) reshod(b); changed(); },
     /// How worn the wheels are that he rides, body.wear of skater/player2.js. True when that is news.
-    wear(w) { let news = false; if (w?.worn && !data.fresh) for (const b of all()) if (b.sets === w.set) for (let i = 0; i < 4; i++) for (const k in b.worn[i]) { const v = Math.round(w.worn[i][k] * 1e4) / 1e4; if (b.worn[i][k] !== v) { b.worn[i][k] = v; news = true; } } return news; },
+    wear(w) { let news = false; if (w?.worn && !off()) for (const b of all()) if (b.sets === w.set) for (let i = 0; i < 4; i++) for (const k in b.worn[i]) { const v = Math.round(w.worn[i][k] * 1e4) / 1e4; if (b.worn[i][k] !== v) { b.worn[i][k] = v; news = true; } } return news; },
     /// New wheels like the old ones, on the board that is ridden, also where it lies on the bench or was saved.
     reshoe() { const b = api.riding || data.bench?.build; if (!b) return; const old = b.sets, on = all().filter((q) => q.sets === old); reshod(b); for (const q of on) { q.sets = b.sets; q.worn = newWheels(); } changed(); },
     back() { data.bench.build = copy(data.bench.was); changed(); },
