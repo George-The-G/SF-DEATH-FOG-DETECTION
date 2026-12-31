@@ -502,7 +502,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* Map at the upper right of the street, as in San Francisco (../city/join.js) */
   const upBtn = trips && setup.oneMap ? doc.createElement('button') : null; if (upBtn) { mapLooks(); Object.assign(upBtn, { type: 'button', className: 'cl-back', textContent: 'Map', hidden: true, onclick: () => goUp(upBtn) }); root.append(upBtn); undo.push(() => upBtn.remove()); }
   /* what stands on the screen while one rides, for a controller: the cross up leads there (../ui/padnav.js) */
-  undo.push(padNav(win).layer({ el: () => root, open: () => phase === 'play', z: 1, strip: true, only: '.df-done button, .df-practise button, .df-way button, .df-regroup, .df-name-tag.mate.go, .cl-back', first: '.df-done .df-again, .df-done .df-more, .df-practise button', calls: () => menu.passing,
+  undo.push(padNav(win).layer({ el: () => root, open: () => phase === 'play', z: 1, strip: true, only: '.df-done button, .df-wear, .df-practise button, .df-way button, .df-regroup, .df-name-tag.mate.go, .cl-back', first: '.df-done .df-again, .df-done .df-more, .df-practise button', calls: () => menu.passing,
     press: (e) => { if (!e.closest('.df-done, .df-way')) return false; e.dispatchEvent(new win.PointerEvent('pointerup', { bubbles: true, cancelable: true })); return true; } })); // these listen for a finger, not a click
   const offerMap = (on) => { if (upBtn) { upBtn.hidden = !on; upBtn.textContent = 'Map'; if (on) mapScript().catch(() => {}); } };
   /// From the street or the pause menu, which stay until the map is there. button: the one that was tapped; it says how it goes, and the map comes only while it is still on the screen.

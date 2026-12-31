@@ -7,7 +7,7 @@ export function cityPad(h) {
   const above = () => !h.led() && !body.classList.contains('cl-on-street') && !body.classList.contains('cl-going') && !body.classList.contains('skating') && (!$('overlay') || $('overlay').classList.contains('hide')), seen = (q) => !!one(q)?.getClientRects().length;
   const map = orbitPad({ camera: h.camera, controls: h.controls, canvas: h.canvas, what: 'Choose', may: () => !h.flying(), moved: () => h.invalidate(3), pick: (x, y) => h.city()?.guide?.point(x, y) });
   nav.layer({
-    el: () => body, open: above, z: 0, map, ordered: true, zones: ['#top', '.cl-pins', '#rail', '.cl-bar', '#dock'], not: '#rpop, .cl-card, .bspop, #foglab, .ab-root, .df-menu, .df-ward', first: '.cl-drop', lift: 6, again: () => one('.cl-drop'),
+    el: () => body, open: above, z: 0, map, ordered: true, zones: ['#top', '.cl-pins', '#rail', '.cl-bar', '#dock'], not: '#rpop, .cl-card, .bspop, #foglab, .ab-root, .df-menu, .df-ward', first: '.cl-drop', lift: 6, room: () => innerWidth - $('dock').getBoundingClientRect().right - 24, again: () => one('.cl-drop'),
     back: () => { if (h.flying()) h.endFly(); }, menu: () => press('#gear'), keys: { X: [() => one('.cl-drop span')?.textContent || 'Start skating', () => press('.cl-drop'), () => seen('.cl-drop')], Y: ['Runs', () => press('#rbtn'), () => seen('#rbtn')] },
   });
   /* what opens over the map has the controller to itself; B closes it */
