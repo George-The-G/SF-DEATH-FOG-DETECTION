@@ -129,7 +129,7 @@ Nothing of it holds up the first picture. With data saver or a slow connection i
 - Cost: from above the level draws about half the triangles of the street, because the haze is thinner but nothing new is built above `DETAIL` m. Far up and still, it draws about ten pictures a second. The road lines are two draws a road.
 - Off: `&feat=-map`.
 
-## One trip, one map screen (beta)
+## One trip, one map screen
 
 Overworld, the map of a place and its street are one flight in both directions, for San Francisco and every level alike. A level needs nothing extra. Off: `&feat=-onetrip`, which leaves everything above as it was.
 - Down: Explore on a card, or zooming in on a road, goes to the map of that place at the view one has (`overlook()` and `dive()` in `overworld_flyover.js`, `above()` in `game/app.js`, `arrive()` in `aloft.js`). Start skating goes on to the street. `above=1` in the address of a level opens its map first, so a reload stays there.
