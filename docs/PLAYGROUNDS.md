@@ -114,8 +114,8 @@ A private page with one level as beta would have it, for trying how riding feels
 - Variants live in `docs/journal/animation/<id>.md` and compile via `node tools/play/journal.mjs`.
 
 ## Form check: George's notes on the skater
-- Page: `spikes/playgrounds/form/`. He watches a set ride (or rides one himself), stops it, taps a body part, marks a stretch of the timeline and says what is off. A yellow bar on the timeline is a note, and that part of the body lights up as the ride passes it.
+- Page: `spikes/playgrounds/form/`. He watches a set ride (or rides one himself), stops it, taps a body part, drags his joints to where they should be (or says what is off under Words), and marks a stretch of the timeline. A yellow bar on the timeline is a note, and that part of the body lights up as the ride passes it.
 - The rides are the game's own skater under a made-up thumb, the same every time. A note keeps what the thumb did and how he was drawn, joint by joint, so a page built from a changed skater shows "When marked", "Now" or both.
-- Read the notes: `db_list` with `as_file` for `notes` and for `films` of the page, then `node tools/play/form.mjs <notes> <films>`. It rides each one again with the skater of your checkout and prints the angles then and now.
+- Read the notes: `db_list` with `as_file` for `notes` and for `films` of the page, then `node tools/play/form.mjs <notes> <films>`. It rides each one again with the skater of your checkout and prints the angles then and now. With a pose made by hand it prints was, should be and now for every part at that moment (`want` in the note), and how far each joint has to go. A `*` is what he moved himself; the rest only went along, so don't chase it.
 - After a change: build the page from your branch and publish it at the same address (his notes stay), then write `reply` and `state: "changed"` into the note. He answers there with "Looks right now" or "Still off".
 - Turned and tilted are against the road, never against the board. When the shoulder line is nearly upright, "turned" says little; go by `frontLower`.

@@ -1,13 +1,15 @@
 /* George's notes on the skater's form (playground "form", docs/PLAYGROUNDS.md), for agents.
      node tools/play/form.mjs <notes> [<films>]      what he marked, and with the films the angles of each marked part when he marked it and now, on the same ride with the skater of this checkout
          notes, films: what db_list gives for the collections "notes" and "films" of the page, saved with as_file (one JSON document a line), or a folder's worth of them in one file
+     A note with a pose he made by hand prints that first: at one moment, for each part he moved, what it was, what it should be, and what it is now; then how far each joint has to go.
      node tools/play/form.mjs new <folder> <ride> <from s> <to s> <parts> <what is off> [--say "..."] [--by "..."]
          writes note.json and film.json, to put a note there yourself with db_write_files: notes/<id> and films/<id>, the same id. --say is quoted from him or is yours: say so in --by
    To answer a note: db_write, op update, notes/<id>, { reply: "one or two plain sentences", state: "changed" }, after a page built from the changed skater is up. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { HZ, RIDES, rideOf, shoot, packed, unpacked } from '../../spikes/playgrounds/form/ride.js';
-import { PARTS, over } from '../../spikes/playgrounds/form/body.js';
+import { J } from '../../site/v3/game/render/rig.js';
+import { HZ, RIDES, rideOf, shoot, packed, unpacked, filmAt, joints, get } from '../../spikes/playgrounds/form/ride.js';
+import { PARTS, TELL, over, measure } from '../../spikes/playgrounds/form/body.js';
 
 /// The documents in a saved answer of db_list: lines of JSON with id and data, whatever stands around them.
 export function documents(text) { const out = []; for (const line of text.split('\n')) { const t = line.trim(); if (!t.startsWith('{')) continue; try { const d = JSON.parse(t); if (d.id && d.data) out.push({ id: d.id, ...d.data }); else if (Array.isArray(d.docs)) for (const q of d.docs) if (q.data) out.push({ id: q.id, ...q.data }); } catch { /* not a document */ } } return out; }
@@ -15,6 +17,13 @@ export function documents(text) { const out = []; for (const line of text.split(
 export const rideFrom = (film) => ({ ...film.ride, points: film.ride.points.split(';').map((p) => p.split(',').map(Number)) });
 /// The angles of a note's parts, [least, middle, most], when it was marked and now.
 export function compare(note, film) { const then = unpacked(film.kept), now = shoot(rideFrom(film)).frames.slice(note.from, note.to + 1); return Object.fromEntries(note.parts.filter((p) => PARTS[p]).map((p) => [p, { then: then ? over(then.frames)[p] : note.angles?.[p] || {}, now: now.length ? over(now)[p] : {} }])); }
+/// The pose he made by hand: at, the parts he moved (hand) and those that went along, each number [was, should be, now], and how far each joint has to go from then, cm: down the road, up, right. Null without one.
+export function wish(note, film) {
+  const w = note.want; if (!w) return null; const then = film && unpacked(film.kept), f = film && shoot(rideFrom(film)).frames[w.at], now = f && measure(f), out = { at: w.at, hand: w.hand, parts: {}, joints: {} };
+  for (const p in w.parts) { out.parts[p] = {}; for (const k in w.parts[p]) if (TELL[p]?.[k]) out.parts[p][k] = [...w.parts[p][k], now ? now[p][k] : null]; }
+  if (then) { const was = filmAt(then, w.at), j = joints(was), a = get(was, 'yaw'), c = Math.cos(a), s = Math.sin(a); for (const n in J) { const d = [0, 1, 2].map((i) => w.j[J[n] * 3 + i] / 10 - j[J[n] * 3 + i] * 100), v = [d[0] * c - d[2] * s, d[1], d[0] * s + d[2] * c].map(Math.round); if (Math.hypot(...v) >= 2) out.joints[n] = v; } }
+  return out;
+}
 /// A note as the page writes it.
 export function make(id, from, to, parts, off, { say = '', by = 'Claude' } = {}) {
   const ride = rideOf(id), { points, size, ...rest } = ride, film = shoot(ride), end = Math.min(film.frames.length - 1, to), angles = over(film.frames.slice(from, end + 1));
@@ -32,7 +41,9 @@ if (import.meta.url === new URL(`file://${process.argv[1]}`).href || process.arg
     const notes = documents(readFileSync(args[0], 'utf8')), films = args[1] ? new Map(documents(readFileSync(args[1], 'utf8')).map((f) => [f.id, f])) : new Map(); if (!notes.length) console.log('No notes in there.');
     for (const n of notes) {
       console.log(`\n${n.id}  ${n.state}${n.again ? `, still off ${n.again} times` : ''}  ${n.by}, ${n.made}\n  ${n.ride.name}, ${(n.from / HZ).toFixed(1)} to ${(n.to / HZ).toFixed(1)} s: ${n.parts.join(', ')}: ${n.off.join(', ') || '-'}${n.much ? ` (${n.much})` : ''}`); if (n.say) console.log(`  "${n.say}"`); if (n.reply) console.log(`  answered: ${n.reply}`);
-      const f = films.get(n.id); if (!f) { if (args[1]) console.log('  no film'); for (const p of n.parts) console.log(`  ${p}: ${JSON.stringify(n.angles?.[p])}`); continue; }
+      const f = films.get(n.id), w = wish(n, f); if (n.per) for (const p in n.per) console.log(`  ${p === 'all' ? 'all of him' : p}: ${n.per[p].join(', ')}`);
+      if (w) { console.log(`  SHOULD BE, at ${(w.at / HZ).toFixed(2)} s (tick ${w.at}). He moved: ${w.hand.join(', ')}`); for (const p of [...w.hand, ...Object.keys(w.parts).filter((q) => !w.hand.includes(q))]) for (const k in w.parts[p] || {}) { const [a, b, c] = w.parts[p][k]; console.log(`  ${w.hand.includes(p) ? '*' : ' '} ${p}.${k}`.padEnd(30), `was ${a}`.padEnd(10), `should be ${b}`.padEnd(16), c === null ? '' : `now ${c}`); } if (Object.keys(w.joints).length) console.log(`  joints, cm down the road / up / right: ${Object.entries(w.joints).map(([k, v]) => `${k} ${v.join('/')}`).join(', ')}`); console.log('  * moved by hand, the others went along'); }
+      if (!f) { if (args[1]) console.log('  no film'); for (const p of n.parts) console.log(`  ${p}: ${JSON.stringify(n.angles?.[p])}`); continue; }
       for (const [p, q] of Object.entries(compare(n, f))) for (const k in q.now) console.log(`  ${p}.${k}`.padEnd(30), `then ${(q.then[k] || []).join(' / ')}`.padEnd(26), `now ${q.now[k].join(' / ')}`);
     }
     console.log('\nleast / middle / most over the stretch, degrees or cm. turned: from the road, + right. frontLower: how far the leading side is lower. What each means: spikes/playgrounds/form/body.js');
