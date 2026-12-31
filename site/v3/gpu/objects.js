@@ -9,7 +9,7 @@ export function fitObjects(W, renderer) {
   function squares(o) {
     let q = made.get(o);
     if (!q) {
-      q = new W.Mesh(new W.InstancedBufferGeometry(), o.material); q.isPointSquares = true; q.from = new Map(); q.geometry.setIndex(index); q.geometry.setAttribute('gpuCorner', corner); q.matrixWorld = o.matrixWorld; made.set(o, q); // the place is shared
+      q = new W.Mesh(new W.InstancedBufferGeometry(), o.material); q.isPointSquares = true; q.points = o; q.from = new Map(); q.geometry.setIndex(index); q.geometry.setAttribute('gpuCorner', corner); q.matrixWorld = o.matrixWorld; made.set(o, q); // the place is shared
       if (own(o, 'onBeforeRender')) q.onBeforeRender = (...x) => o.onBeforeRender(...x); const mine = q.geometry; o.geometry.addEventListener('dispose', () => mine.dispose());
     }
     const g = o.geometry, at = g.attributes;

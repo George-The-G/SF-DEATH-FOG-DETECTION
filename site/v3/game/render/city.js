@@ -3,6 +3,7 @@
    (without it, from data/terrain.glb with the roads bedded in here);
    buildings = one instanced mesh per 250 m tile, built when first needed, small ones dropped beyond the detail distance;
    lamps = three instanced meshes refilled when the player has moved 40 m. Heights are true metres in, VIEW_EX applied here. */
+import { sample } from './sample.js'; import { createBrush } from './brush.js';
 import { VIEW_EX } from './scale.js';
 import { createDressing, LAMP_OUT } from './dress.js';
 import { placeLamps, lampObject } from '../world/lamps.js';
@@ -996,6 +997,11 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   const dress = world && world.road && world.road.along ? createDressing({ THREE, parent: group, above: scene, woods, world, quality, dressing: drs }) : null;
   const signs = world && world.signs ? createSigns({ THREE, parent: group, world, quality }) : null; // stop signs and traffic lights (world/signs.js)
 
+  if (hosted) { // for their shaders, before anyone comes near
+    const wall = { position: 3, normal: 3, aSeed: [1, 'each'] };
+    group.add(sample(THREE, layers[0].near, { position: 3, aRoad: 1, normal: 3, aFar: 4 }, { index: true }), sample(THREE, boxMat, wall, { many: true, tint: true }), sample(THREE, polyMat, { position: 3, normal: 3, aCol: 3, aSeed: 1, aUv: 2, aTop: 1 }));
+    if (world && world.photo) group.add(createBrush({ THREE, data: { n: 1, side: 1, squares: [{ x: 0, z: 0, from: 0, count: 1 }], x: [0], y: [0], z: [0], r: [0], h: [0] }, quality, moist: true }).group); // a bush without a size, as dress.js makes them
+  }
   return {
     parts: { ground: layers[0].far, grounds: layers, addGround, dropGround, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
     light() { setLight(scene.userData.gameLight); }, // alone, for a view too far away for update()

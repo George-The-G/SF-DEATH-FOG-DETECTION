@@ -142,7 +142,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
     call, update, refresh, thing, message, close,
     /// Shown while the city is seen from above.
     show(on) { shown = on; bar.hidden = pins.hidden = !on; document.body.classList.toggle('cl-live', on); close(); if (on) { me = lastSpot(); if (level) allBtn.hidden = !me; refresh(); } },
-    get shown() { return shown; },
+    get shown() { return shown; }, /** Has a skater of this device been on the street here? */ get been() { return !!lastSpot(); },
     dispose() { clearTimeout(timer); for (const e of [pins, bar, card]) e.remove(); document.body.classList.remove('cl-live'); },
   };
 }
