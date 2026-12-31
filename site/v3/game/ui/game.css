@@ -397,6 +397,33 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-ward .df-btn.primary { background: var(--ui-ink); color: rgb(var(--ui-deep)); }
 @media (min-width: 700px), (orientation: landscape) { .df-ward { flex-direction: row; } .df-ward .df-ward-side { width: min(400px, 48%); height: auto; padding-top: env(safe-area-inset-top, 0px); } .df-ward-view { padding-right: 0; } .df-ward :is(.df-ward-head, .df-ward-rows, .df-ward-foot) { padding-left: 18px; } }
 /* without the picture */
+/* the clothes editor (open/rack.js): the garments in a bar that stays, then one garment, its settings under headings */
+.df-rack-parts { position: sticky; top: -6px; z-index: 2; display: grid; grid-template-columns: repeat(5, 1fr); margin: -6px calc(-1 * var(--ui-edge)) 4px; background: rgb(var(--ui-deep)); border-bottom: 1px solid var(--ui-line); }
+.df-rack-parts button { min-width: 0; min-height: 66px; padding: 8px 2px 6px; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--ui-soft); }
+.df-rack-parts svg { width: 26px; height: 26px; }
+.df-rack-parts span { font-size: var(--ui-t2); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.df-rack-parts button[aria-pressed="true"] { background: var(--ui-ink); color: rgb(var(--ui-deep)); }
+.df-ward-rows:has(.df-rack) { scroll-padding-top: 80px; }
+.df-rack-group + .df-rack-group { margin-top: 10px; border-top: 1px solid var(--ui-line); }
+.df-rack-group h4 { margin: 12px 0 0; padding: 0; border: 0; font-size: var(--ui-t4); font-weight: 600; }
+.df-rack .df-ward-row { margin: 0 calc(-1 * var(--ui-edge)); padding-left: var(--ui-edge); padding-right: var(--ui-edge); }
+.df-rack .df-ward-row.at { background: var(--ui-hush); }
+.df-rack-cut { min-height: 28px; margin: -4px 0; padding: 0 4px; font-size: var(--ui-t2); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.df-rack-cut[hidden] { display: none; }
+.df-rack-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 8px 0; }
+.df-rack-card { position: relative; display: flex; box-shadow: var(--ui-ring); border-radius: var(--ui-round); }
+.df-rack-card > button:first-child { flex: 1; min-width: 0; min-height: 52px; padding: 0 10px; display: flex; align-items: center; gap: 10px; text-align: left; font-weight: 600; }
+.df-rack-card i { flex: none; width: 24px; height: 34px; border-radius: var(--ui-round); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4); }
+.df-rack-card span { overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
+.df-rack-card:has([aria-pressed="true"]) { box-shadow: var(--ui-ring-on); background: var(--ui-hush); }
+.df-rack-drop { flex: none; width: 44px; font-size: var(--ui-t4); }
+.df-rack-say { margin: 4px 0; font-size: var(--ui-t2); color: var(--ui-soft); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.df-rack-say:empty { display: none; }
+.df-rack-ask { display: flex; gap: 6px; padding: 6px 0; }
+.df-rack-ask input { flex: 1; min-width: 0; min-height: var(--ui-tap); padding: 0 12px; font: 500 16px var(--ui-font); color: inherit; background: none; border: 0; border-radius: var(--ui-round); box-shadow: var(--ui-ring); }
+.df-rack-ask button { min-height: var(--ui-tap); padding: 0 12px; box-shadow: var(--ui-ring); border-radius: var(--ui-round); font-weight: 600; }
+@media (min-width: 700px), (orientation: landscape) { .df-ward .df-rack-parts { margin-left: -18px; } .df-ward .df-rack .df-ward-row { margin-left: -18px; padding-left: 18px; } }
+.df-ward.full .df-rack { grid-column: 1 / -1; width: 100%; max-width: 760px; margin: 0 auto; }
 .df-ward.full .df-ward-view { display: none; }
 .df-ward.full .df-ward-side { flex: 1; min-width: 0; min-height: 0; width: auto; height: auto; padding-top: env(safe-area-inset-top, 0px); }
 .df-ward.full :is(.df-ward-head, .df-ward-rows, .df-ward-foot) { padding-left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); }

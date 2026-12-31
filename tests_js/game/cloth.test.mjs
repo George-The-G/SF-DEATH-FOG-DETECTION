@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gust, noise, LIMB } from '../../site/v3/game/render/cloth.js';
-import { cutOutfit, createGarments, cutting, CLOTH, FABRICS, FITS, EDGES, FORM, formOf } from '../../site/v3/game/render/garments.js';
-import { TABS } from '../../site/v3/game/open/gear.js';
+import { cutOutfit, createGarments, cutting, CLOTH, FABRICS, FITS, EDGES, FORM, formOf, NECKS, SPOTS, endsOf } from '../../site/v3/game/render/garments.js';
+import { TABS, shownAs, FRESH } from '../../site/v3/game/open/gear.js';
 import { J } from '../../site/v3/game/render/rig.js';
 import { makeRoom } from '../../site/v3/game/render/room.js';
 
@@ -39,7 +39,7 @@ function swing(form, o = {}) {
 }
 
 test('the choices of the skater page are the ones the clothes know, and what is unknown is as it was', () => {
-  const rows = TABS.flatMap((t) => t.rows), list = (k) => rows.find((r) => r.key === k).list.map((x) => x[0]); for (const k in FORM) { assert.deepEqual(list(k), Object.keys(k === 'fit' || k === 'legfit' ? FITS : EDGES)); assert.equal(rows.find((r) => r.key === k).from, FORM[k]); }
+  const rows = TABS.flatMap((t) => t.rows), list = (k) => rows.find((r) => r.key === k).list.map((x) => x[0]); for (const k in FORM) { if (FORM[k] === null && k !== 'neck') assert.equal(rows.find((r) => r.key === k).kind, 'range'); else assert.deepEqual(list(k), Object.keys(k === 'neck' ? NECKS : k === 'fit' || k === 'legfit' ? FITS : EDGES)); assert.equal(rows.find((r) => r.key === k).from, FORM[k]); }
   assert.deepEqual(formOf({ fit: 'constructor', cuffs: 'elastic' }), { ...FORM, cuffs: 'elastic' }); assert.deepEqual(formOf(null), FORM);
 });
 
@@ -55,6 +55,13 @@ test('every fit, edge and girth is whole: numbers everywhere, one piece a garmen
     assert.equal(s.fine.length > 0, edge !== 'open', name); assert.ok(s.faces.every((i) => i >= 0 && i < N), name); assert.ok(s.fine.every((i) => i >= 0 && i < c.n), name); for (let f = 0; f < 8; f++) c.step(DT, { x: 18, y: 0, z: 6 }); assert.ok(c.X.every(Number.isFinite), name);
     const up = Array.from({ length: c.n }, (_, i) => i), root = (i) => { while (up[i] !== i) i = up[i]; return i; }; for (let q = 0; q < c.quads.length; q += 4) for (let k = 1; k < 4; k++) up[root(c.quads[q])] = root(c.quads[q + k]); assert.equal(new Set([...c.quads].map(root)).size, 2, name);
   }
+});
+
+test('every neckline and length is whole, on every garment, and what the page shows is how the garment is cut', () => {
+  const whole = (top, legs, o, side) => { const s = cutOutfit(top, legs, side, 0.046, 'medium', { ...FORM, ...o }), c = s.cloth, name = `${top} ${legs} ${JSON.stringify(o)}`; for (let f = 0; f < 6; f++) c.step(DT, { x: 18, y: 0, z: 6 }); assert.ok(c.X.every(Number.isFinite), name); assert.ok(s.spot.every((x) => x < SPOTS.length), name); const up = Array.from({ length: c.n }, (_, i) => i), root = (i) => { while (up[i] !== i) i = up[i]; return i; }; for (let q = 0; q < c.quads.length; q += 4) for (let k = 1; k < 4; k++) up[root(c.quads[q])] = root(c.quads[q + k]); assert.equal(new Set([...c.quads].map(root)).size, 2, name); return s; };
+  for (const top of ['hoodie', 'tee', 'shell', 'open']) for (const neck of Object.keys(NECKS)) whole(top, 'long', { neck }, neck === 'vee' ? -1 : 1); for (const top of ['tee', 'open']) for (const v of [0, 0.5, 1]) for (const edge of ['open', 'cord']) whole(top, v ? 'long' : 'shorts', { sleeves: v, toplen: v, rise: v, leglen: v, shape: v, cuffs: edge, hem: edge, ankles: edge, fit: v ? 'baggy' : 'fitted' }, 1);
+  const at = (g) => { const o = {}; for (const r of TABS[0].rows) if (r.usual && r.kind === 'range') o[r.key] = shownAs(g, r); return o; }; for (const top of ['hoodie', 'tee', 'shell', 'open']) for (const legs of ['long', 'shorts']) { const g = { ...FRESH, top, legs }, own = endsOf(top, legs, FORM), said = endsOf(top, legs, { ...FORM, ...at(g) }); for (const k of ['sleeves', 'toplen', 'rise', 'leglen']) assert.ok(Math.abs(own[k] - said[k]) < 0.09, `${top} ${legs} ${k}: cut to ${own[k]}, shown as ${said[k]}`); }
+  assert.deepEqual(formOf({ sleeves: 7, toplen: 'long', neck: 'toString' }), FORM);
 });
 
 test('another weave is cut in small steps while he wears the old one, and goes on from how that hangs', () => {

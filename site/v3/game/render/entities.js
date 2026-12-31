@@ -31,7 +31,7 @@ import { HOLDS, MOVES } from './moves.js';
 import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
 import { STATE } from '../core/const.js';
 import { createKit } from './kit.js';
-import { createGarments, formOf } from './garments.js';
+import { createGarments, endsOf, formOf } from './garments.js';
 import { makeRoom } from './room.js';
 
 export const SOCK = 0xe6e3da, HOODIES = [0xff7a2f, 0x35c7b8, 0xe0527a, 0x8d6cf0, 0xf2c531, 0x55b347, 0x4a8fe8, 0xd8453a];
@@ -452,13 +452,13 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   /* how much each hand holds the board, 0..1, by how near to it it is while he grabs */
   function holds(w, mem, p) { gripped[0] = gripped[1] = 0; if (!p.grab) return null; toBoard.copy(mem.boardAt).invert(); for (let i = 0; i < 2; i++) { jointAt(palm, w, J.HANDN + i); palm.applyMatrix4(toBoard); const d = Math.hypot(Math.max(0, Math.abs(palm.x) - 0.45), palm.y, Math.max(0, Math.abs(palm.z) - 0.12)); gripped[i] = 1 - ease01((d - 0.12) / 0.1); } return gripped; }
   function figure(w, mem, p, name, facing, hoodie, pants, away = 0, jumped = false) {
-    const K = mem.scale, SKIN = p.skin ?? 0xe2a77a, kit = mem.kit, suit = kit && kit.top === 'suit', shins = kit && !suit && kit.legs === 'shorts' ? SKIN : null, sleeves = kit && kit.top === 'tee' ? SKIN : null, gloves = (kit && kit.gloves) ?? SKIN, G = kit ? own1.shapes() : P; if (suit) pants = hoodie; const cloth1 = !!(wear && kit && !suit) && wear.takes(p.id ?? 'me', kit, away); if (cloth1) { roomy.set(w); makeRoom(w = roomy, mem.fall ? null : mem.rig.bow, stanceOf(p), K, mem.sy, { by: mem.roomBy ||= new Float64Array(51), k: jumped ? 1 : 1 - Math.exp(-dtLast / 0.07), turn: facing }, holds(w, mem, p)); } for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
-    const worn = cloth1 && clothe(w, mem, p, away, hoodie, pants, jumped), T = worn ? (kit.top === 'open' ? 0.74 : 0.6) : 1, LOW = worn ? (kit.top !== 'open' ? 0.12 : kit.legfit === 'fitted' ? 0.09 : 0.05) : 0.05, HIGH = worn ? (kit.top === 'open' ? 0.045 : sleeves ? 0.035 : 0) : 0.09, A = worn ? (sleeves === null ? 0.5 : 0.9) : 1; if (worn && kit.top === 'open') hoodie = 0xe4e2dc; // under cloth the body is slimmer; under an open jacket, a shirt
+    const K = mem.scale, SKIN = p.skin ?? 0xe2a77a, kit = mem.kit, suit = kit && kit.top === 'suit', ends = kit && !suit ? (mem.endsOf === kit ? mem.ends : (mem.endsOf = kit, mem.ends = endsOf(kit.top, kit.legs, mem.form = formOf(kit)))) : null, shins = ends && ends.leglen < (fabric ? 1.7 : 1.3) ? SKIN : null, sleeves = ends && ends.sleeves < (fabric ? 1.75 : 1.2) ? SKIN : null, /* how long his clothes are says what of him is bare */ gloves = (kit && kit.gloves) ?? SKIN, G = kit ? own1.shapes() : P; if (suit) pants = hoodie; const cloth1 = !!(wear && kit && !suit) && wear.takes(p.id ?? 'me', kit, away); if (cloth1) { roomy.set(w); makeRoom(w = roomy, mem.fall ? null : mem.rig.bow, stanceOf(p), K, mem.sy, { by: mem.roomBy ||= new Float64Array(51), k: jumped ? 1 : 1 - Math.exp(-dtLast / 0.07), turn: facing }, holds(w, mem, p)); } for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
+    const worn = cloth1 && clothe(w, mem, p, away, hoodie, pants, jumped), shirt = worn && (kit.top === 'open' || ends.toplen > -0.3), bareNeck = worn && ends.neck.skin && kit.top !== 'open', T = worn ? (shirt ? (kit.legfit === 'fitted' && ends.rise > 0.5 ? 0.7 : 0.74) : 0.6) : 1, LOW = worn ? (shirt ? Math.max(-0.02, ends.rise * 0.24 - (kit.legfit === 'fitted' ? (ends.rise > 0.5 ? 0.012 : 0.02) : 0.058)) : 0.12) : 0.05, belly = shirt && kit.top !== 'open' ? (kit.fit === 'fitted' ? 0.82 : 0.92) : T, HIGH = worn ? (kit.top === 'open' ? (ends.neck.hood ? 0.015 : 0.045) : bareNeck ? 0.085 : sleeves ? 0.035 : 0) : 0.09, A = worn ? (sleeves === null ? 0.5 : 0.9) : 1; if (shirt) hoodie = 0xe4e2dc; const chest = bareNeck ? SKIN : hoodie, wideUp = bareNeck ? 0.6 : T; // under cloth the body is slimmer; under an open jacket, a shirt
     const L = (from, to, w0, hex, mesh = G.limbs) => bone(mesh, at[from], at[to], w0 * K, w0 * K, hex);
     const part = (from, to, u, w0, hex) => bone(G.limbs, a.copy(at[from]).lerp(at[to], u), at[to], w0 * K, w0 * K, hex); // in clothes of cloth only what can be seen at the hem: what isn't there can't come through
     for (const [hip, knee, ank, toe] of LEGS) {
       if (!worn) { L(hip, knee, suit ? 0.17 : 0.185, pants); L(knee, ank, shins === null ? (suit ? 0.13 : 0.145) : 0.115, shins ?? pants); }
-      else if (shins === null) { const f = formOf(kit), sock = f.ankles !== 'open' || f.legfit === 'fitted'; part(knee, ank, sock ? 0.74 : 0.45, sock ? 0.088 : 0.075, sock ? SOCK : pants); } /* a leg that ends above the shoe shows a sock */ else { part(hip, knee, 0.55, 0.105, SKIN); L(knee, ank, 0.115, SKIN); }
+      else if (shins === null) { const f = mem.form, sock = f.ankles !== 'open' || f.legfit === 'fitted' || ends.leglen < 1.9; part(knee, ank, sock ? 0.74 : 0.45, sock ? 0.088 : 0.075, sock ? SOCK : pants); } /* a leg that ends above the shoe shows a sock */ else { if (ends.leglen < 1.15) part(hip, knee, Math.max(0.1, ends.leglen - 0.4), 0.105, SKIN); part(knee, ank, Math.max(0, ends.leglen - 1.1), 0.115, SKIN); }
       if (kit) own1.leg(kit, at[hip], at[knee], at[ank], K, pants, shins !== null && !worn, worn ? 0.045 : 0);
       a.copy(at[toe]).sub(at[ank]).normalize(); b.copy(at[ank]).addScaledVector(a, -0.05 * K); b.y -= 0.02 * K; c.copy(at[toe]).addScaledVector(a, 0.03 * K); // the shoe, heel to toe
       Z.copy(up); bone(G.shoes, b, c, 0.105 * K, 0.095 * K, (kit && kit.shoes) ?? 0xf2f2f2, up);
@@ -468,12 +468,12 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const bow = mem.fall ? null : mem.rig.bow;
     if (bow) { // a back that bends in the middle: two halves that overlap there
       fwd.crossVectors(spine, out).multiplyScalar(stanceOf(p)).normalize(); mid.copy(at[J.HIPS]).add(at[J.CHEST]).multiplyScalar(0.5).addScaledVector(out, bow[0] * K).addScaledVector(fwd, bow[1] * K); Z.subVectors(mid, at[J.HIPS]).normalize(); spine.subVectors(at[J.CHEST], mid).normalize();
-      a.copy(at[J.HIPS]).addScaledVector(Z, LOW * K); b.copy(mid).addScaledVector(Z, 0.09 * K); low.copy(Z); bone(G.torso, a, b, 0.235 * K * T, 0.4 * K * T, hoodie, out);
-      a.copy(mid).addScaledVector(spine, -0.09 * K); b.copy(at[J.CHEST]).addScaledVector(spine, HIGH * K); bone(G.torso, a, b, 0.25 * K * T, 0.45 * K * T, hoodie, out);
-    } else { low.copy(spine); a.copy(at[J.HIPS]).addScaledVector(spine, 0.10 * K); b.copy(at[J.CHEST]).addScaledVector(spine, HIGH * K); bone(G.torso, a, b, 0.25 * K * T, 0.45 * K * T, hoodie, out); }
+      a.copy(at[J.HIPS]).addScaledVector(Z, LOW * K); b.copy(mid).addScaledVector(Z, 0.09 * K); low.copy(Z); bone(G.torso, a, b, 0.235 * K * belly, 0.4 * K * Math.min(belly, 0.84), hoodie, out);
+      a.copy(mid).addScaledVector(spine, -0.09 * K); b.copy(at[J.CHEST]).addScaledVector(spine, HIGH * K); bone(G.torso, a, b, 0.25 * K * wideUp, 0.45 * K * wideUp, chest, out);
+    } else { low.copy(spine); if (bareNeck) { a.copy(at[J.CHEST]).addScaledVector(spine, -0.12 * K); b.copy(at[J.CHEST]).addScaledVector(spine, HIGH * K); bone(G.torso, a, b, 0.25 * K * wideUp, 0.45 * K * wideUp, SKIN, out); } a.copy(at[J.HIPS]).addScaledVector(spine, (shirt ? LOW : 0.10) * K); b.copy(at[J.CHEST]).addScaledVector(spine, (bareNeck ? -0.1 : HIGH) * K); bone(G.torso, a, b, 0.25 * K * T, 0.45 * K * T, hoodie, out); }
     c.subVectors(at[J.HIPN], at[J.HIPT]).normalize(); a.copy(at[J.HIPS]).addScaledVector(low, -0.10 * K); b.copy(at[J.HIPS]).addScaledVector(low, 0.16 * K); if (!worn) bone(G.hips, a, b, 0.235 * K, 0.35 * K, pants, c); // trousers of cloth have a seat of their own
     const arm = (sleeves === null ? 0.135 : 0.105) * A, fore = sleeves === null ? 0.115 * (worn ? 0.72 : 1) : 0.095 * A, armC = sleeves ?? (worn ? p.color ?? hoodie : hoodie);
-    for (const [sh, elb, hand] of [[J.SHN, J.ELBN, J.HANDN], [J.SHT, J.ELBT, J.HANDT]]) if (!worn) { L(sh, elb, arm, armC); L(elb, hand, fore, armC); } else if (sleeves === null) part(elb, hand, 0.45, fore, armC); else { part(sh, elb, 0.3, arm, armC); L(elb, hand, fore, armC, G.bare); }
+    for (const [sh, elb, hand] of [[J.SHN, J.ELBN, J.HANDN], [J.SHT, J.ELBT, J.HANDT]]) if (!worn) { L(sh, elb, arm, armC); L(elb, hand, fore, armC); } else if (sleeves === null) part(elb, hand, 0.45, fore, armC); else { if (ends.sleeves < 1.1) part(sh, elb, Math.max(0, ends.sleeves - 0.44), arm, armC); bone(G.bare, a.copy(at[elb]).lerp(at[hand], Math.max(0, ends.sleeves - 1.2)), at[hand], fore * K, fore * K, armC); }
 
     // the raised hand of the blocking gesture is the front one
     const gesture = name === 'block' ? gestureOf(p) || 'palm' : null, front = p.fakie ? J.HANDT : J.HANDN;
@@ -541,7 +541,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     from(x, z) { eye.x = x; eye.z = z; eye.on = true; },
     begin() { nS = 0; nF = 0; nK = 0; nV = 0; for (const x of meshes) x.userData.n = 0; wear?.begin(dtLast); },
     /** The weather that moves the clothes (createEntities fabric), as fx.setWeather takes it: { wx, wz, rain }, read every picture; null for a light breeze. */
-    setAir(w) { wear?.setAir(w); }, clothesOf: (id) => wear?.of(id),
+    setAir(w) { wear?.setAir(w); }, clothesOf: (id) => wear?.of(id), clothesAt: (id) => wear?.at(id) || null, glow: (id, names, amount) => wear?.glow(id, names, amount), hit: (id, ray) => wear?.hit(id, ray) || null,
     skater, vehicle,
     /// The height of the middle of a skater as drawn last, between head and board: low in a slide. NaN when they were not drawn.
     middleOf: (id) => { const m1 = memory.get(id); return m1 ? (m1.joints[J.HEAD * 3 + 1] + 0.12 + Math.min(m1.joints[J.ANKN * 3 + 1], m1.joints[J.ANKT * 3 + 1])) / 2 : NaN; },

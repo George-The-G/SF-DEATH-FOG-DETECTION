@@ -126,6 +126,8 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
 
   // @sec: camera
   let held = 0, lift = 0, near2 = 1, goal = null, mine = false; const under = () => (tab === 'board' ? -1.2 : 0.02);
+  /* the clothes editor: the picture goes to what is being changed, and back to all of him */
+  const part = { ...VIEWS.look }; function dressing(dt) { const r = api.rack; if (!r) return; const { names, amount } = r.frame(dt), o = ents.clothesAt('you'), l = o && r.look(o.joints, o.K); ents.glow('you', names, amount); if (l) { part.tall = l.tall; part.at = l.y; part.wide = 0.75; } const to = l ? part : VIEWS.look; if (view !== to) { view = to; near2 = 1; } }
   /* it goes over to the new place, the short way round */
   function look(v, over) { view = v; const y = tab === 'board' && api.bench?.end === 'rear' && v.near ? Math.PI - v.yaw : v.yaw; if (over && !cut) goal = { yaw: yaw + Math.atan2(Math.sin(y - yaw), Math.cos(y - yaw)), up: v.up }; else { goal = null; yaw = y; up = v.up; } }
   function aim(over) { const b = tab === 'board' && api.bench; if (b?.shapes || b?.key === 'lean') { near2 = 1; look(b.shapes ? VIEWS.shapes : { tall: 4, at: 0, yaw: 0.9, up: 0.7, wide: 1.15 }, over); return; } if (b && FROM[b.key]) { look(VIEWS[FROM[b.key]], over); return; } if (b?.side) { look(VIEWS.rubber, over); return; }
@@ -140,6 +142,8 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
 
   let shown = ''; const api = {
     bench: null,
+    /// The clothes editor (rack.js) while its tab is open: what of him lights up, and where the picture goes.
+    rack: null,
     /// Which tab is open.
     show(id) { tab = id; key = null; list = ['mix']; start(); body = null; cut = true; tip = open = 0; near2 = 1; mine = false; ents.clear(); if (board) board.group.visible = shade.visible = id === 'board'; if (three) choice(false); path = null; api.bench = null; shown = ''; aim(); },
     /// The row of the Skater tab that is being set, or null for a bit of everything. He goes over to its moves from where he is.
@@ -149,7 +153,7 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
     zoom(times) { near2 = Math.max(0.5, Math.min(3.5, near2 * times)); mine = true; held = 4; },
     /// What of the board is under this point of the window: { part, end }, { shape }, or null.
     pick(x, y) {
-      if (tab !== 'board' || !board) return null; const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((x / size.x) * 2 - 1, 1 - (y / size.y) * 2), camera); if (api.bench?.shapes) { const far = (o) => Math.abs((flat(v0.set(0, -0.05, 0), o.group.matrixWorld)?.[1] ?? 1e6) - y), o = three && [...three].sort((p, q) => far(p) - far(q))[0]; return o && far(o) < 60 ? { shape: o.shape } : null; } // the nearest: a finger is not exact
+      if (tab === 'skater' || (tab === 'board' && !board)) return null; const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((x / size.x) * 2 - 1, 1 - (y / size.y) * 2), camera); if (tab === 'look') return ents.hit('you', ray)?.spot || null; // of him: the name of a part of his clothes, or head, hands, feet if (api.bench?.shapes) { const far = (o) => Math.abs((flat(v0.set(0, -0.05, 0), o.group.matrixWorld)?.[1] ?? 1e6) - y), o = three && [...three].sort((p, q) => far(p) - far(q))[0]; return o && far(o) < 60 ? { shape: o.shape } : null; } // the nearest: a finger is not exact
       return board.hit(ray);
     },
     get marks() { return measure(); },
@@ -157,7 +161,7 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
     /// Moves everything on and draws it over whatever is on the screen. Call it once the page has drawn everything else.
     frame(dt, free) {
       clock += dt; held = Math.max(0, held - dt); if (tab === 'board') { const b = api.bench, place1 = b ? (b.shapes ? 'shapes' : b.key === 'lean' ? 'lean' : `${b.part} ${b.end}`) : '', now = b?.key ? `${place1} ${b.key} ${b.side}` : place1; if (now !== shown) { const same = shown.split(' ', 2).join(' ') === place1; shown = now; if (!same) { mine = false; near2 = 1; } if (!mine) aim(true); } }
-      ents.begin(); if (tab === 'board') hover(dt); else if (tab === 'look') stand(); else ride(dt); ents.end(dt); place(free, dt);
+      ents.begin(); if (tab === 'board') hover(dt); else if (tab === 'look') { stand(); dressing(dt); } else ride(dt); ents.end(dt); place(free, dt);
       const tone = renderer.toneMapping, clear = renderer.autoClear, target = renderer.getRenderTarget(); renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = true; renderer.setRenderTarget(null); renderer.render(scene, camera); renderer.toneMapping = tone; renderer.autoClear = clear; renderer.setRenderTarget(target);
     },
     dispose() { ents.dispose(); dispose(); for (const b of three || []) b.dispose(); if (board) { board.dispose(); shade.geometry.dispose(); shade.material.map.dispose(); shade.material.dispose(); } },
