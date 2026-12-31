@@ -110,5 +110,5 @@ export function wearWheel(used, o, S, p, { rub, outer, slides, mu, roll, v, n, m
 /** Points of the cut for drawing, mm: [radius, how far out], from the inner side of the core over the running surface to the outer side. n: steps a side. */
 export function outline(S, din = 0, dout = 0, n = 14) {
   const side = (i, d) => { const top = Math.max(S.rc - WEAR.spare, S.R - d), lip = S.R - S.lip, at = []; for (let k = 0; k <= n; k++) at.push(S.rc + (Math.min(lip, top) - S.rc) * k / n); if (top > lip) for (let k = 1; k <= n; k++) at.push(lip + (top - lip) * sin(PI / 2 * k / n)); if (top < S.rc) at.length = 0, at.push(top); return at.map((r) => [r / MM, (i ? 1 : -1) * reachAt(S, i, r) / MM]); };
-  return [...side(0, din), ...side(1, dout).reverse()];
+  const inner = side(0, din); return Object.assign([...inner, ...side(1, dout).reverse()], { half: inner.length }); // half: where the outer side begins; a cone has more points on one side than on the other
 }
