@@ -31,6 +31,7 @@ import { HOLDS, MOVES } from './moves.js';
 import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
 import { STATE } from '../core/const.js';
 import { createKit } from './kit.js';
+import { sample } from './sample.js';
 import { createGarments, formOf } from './garments.js';
 import { makeRoom } from './room.js';
 
@@ -100,7 +101,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const own = (x) => { owned.push(x); return x; };
 
   /* ------------------------------------------------------------------ people */
-  const wear = fabric ? createGarments({ THREE, group, material: () => (clothes ||= lit({ vertexColors: true, side: THREE.DoubleSide }, 'behind', 'attribute float behind;\n')), ...(fabric === true ? {} : fabric) }) : null; let clothes = null;
+  const wear = fabric ? createGarments({ THREE, group, material: () => cut(), ...(fabric === true ? {} : fabric) }) : null; let clothes = null; const cut = () => (clothes ||= lit({ vertexColors: true, side: THREE.DoubleSide }, 'behind', 'attribute float behind;\n'));
   const cube = own(new THREE.BoxGeometry(1, 1, 1));
   const ball = own(new THREE.SphereGeometry(0.5, 10, 8));
   const shell = own(new THREE.SphereGeometry(0.5, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.6)); // helmet
@@ -497,7 +498,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     if (bow) { out.subVectors(at[J.SHN], at[J.SHT]).normalize(); spine.subVectors(at[J.CHEST], at[J.HIPS]).normalize(); fwd.crossVectors(spine, out).multiplyScalar(side).normalize(); mid.addScaledVector(out, bow[0] * K).addScaledVector(fwd, bow[1] * K); }
     return wear.wear(p.id ?? 'me', mem.kit, w, mid, side, K, p, mem.sy, dtLast, away, top, legs, jumped);
   }
-  let inside = null; const own1 = createKit({ THREE, own, inst: (geo, body) => inst(geo, body && fabric ? (inside ||= lit({}, '0.045')) : cloth, 14 * KITS), soft, limbOf, bone, box, push, local }); // what only a skater with a kit has, up to 13 of one shape each; its shapes are made when the first one is drawn
+  let inside = null; if (fabric) group.add(sample(THREE, cut(), { position: 3, normal: 3, color: 3, behind: 1 }, { index: true }), sample(THREE, inside = lit({}, '0.045'), { position: 3, normal: 3, uv: 2 }, { index: true, many: true, tint: true })); // for their shaders, before anyone wears them
+  const own1 = createKit({ THREE, own, inst: (geo, body) => inst(geo, body && fabric ? (inside ||= lit({}, '0.045')) : cloth, 14 * KITS), soft, limbOf, bone, box, push, local }); // what only a skater with a kit has, up to 13 of one shape each; its shapes are made when the first one is drawn
   const hood = {};
   function vehicle(p) {
     const wanted = p.kind === 'bus' ? KIND.BUS : p.kind === 'car' ? KIND.CAR : p.kind; // a driven body names its kind, traffic numbers it

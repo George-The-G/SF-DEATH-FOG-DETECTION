@@ -5,6 +5,7 @@
    goal, for 'roam': the `place` of an activity to be guided to ('' for none; left out, the last one stays). street: this game was picked from the open world and ends back in it.
    It never asks for frames itself. Whatever is passed in (renderer, F, data, world, buildings, meta, session) is used as it is and never freed here; what is left out is loaded or made.
    Rendering reads the simulation and never writes it. */
+import { earlyTraffic } from './render/traffic.js';
 import * as THREE from 'three';
 import { loadParts } from './wire.js';
 import { createGame } from './core/game.js';
@@ -182,6 +183,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const edgeView = world.edge ? own(createEdgeView({ THREE, scene, world })) : null; // curbs, marker posts and turnouts of a level
   if (data.power) own(createPowerView({ THREE, scene, world, file: data.power })); // its high-voltage lines
   let fenceView = null; try { if (data.fences) fenceView = own(createFenceView({ THREE, scene, world, file: data.fences })); } catch (e) { console.warn('fences left out:', e); } // its fences and gates; a damaged file never keeps a level from opening
+  if (hostCamera) own(earlyTraffic({ THREE, scene })); // the map is up already, and nobody waits
   const fx = own(F.createFx({ THREE, scene, camera, renderer, quality }));
   if (Number.isFinite(trackFog) && fx.setFog) fx.setFog(trackFog);
   const entities = own(F.createEntities({ THREE, scene, groundAt, morePoses: !!setup.poses, fabric: F.cloth ??= !!setup.cloth })), gateView = own(createGateView({ THREE, scene, groundAt })), trips = trackDir && setup.aloft && !hostCamera ? createTrips({ THREE, camera, heightAt: (x, z) => groundAt(x, z) * VIEW_EX }) : null, cam = (trips ? trips.wrap(F.createChaseCamera) : F.createChaseCamera)({ THREE, camera, groundAt, roofAt, bendAt: setup.fastCam ? createBend(world) : null });
