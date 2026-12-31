@@ -19,13 +19,32 @@ function solved(table, L, load, q) {
 
 test('stiffness by hardness is the bench\'s', () => { for (const a of [70, 78, 92]) assert.ok(Math.abs(stiffOf(a) * 1e6 / youngOf(a) - 1) < 1e-9); });
 
-test('each strip carries what the 3D solves give it, within 2.5 % of the load on average, and the leading third within 13 %', () => {
+test('each strip carries what the 3D solves give it, within 2.5 % of the load on average, and the leading third within 11 %', () => {
   let e = 0, n = 0, worst = 0;
   for (const t of TABLES) {
     const s = t.shape, w = wheel({ dia: 2 * s.R, patch: s.patch, width: s.width, lipR: s.lipR, coreDia: s.coreDia, coreW: s.coreW }), S = sectionOf(w), yc = s.set * (s.width - s.coreW) / 2; S.core = [(yc + s.coreW / 2 + 0.5) / 1e3, (s.coreW / 2 - yc + 0.5) / 1e3]; const L = lipStrips(S);
     for (const load of [90, 233, 450]) for (const q of [-0.9, -0.4, 0, 0.4, 0.9]) { const a = shares(L, null, q, load), b = solved(t, L, load, q); for (let i = 0; i < STRIPS; i++) { e += (a[i] - b[i]) ** 2; n++; } worst = Math.max(worst, Math.abs(q > 0 ? sum(a, 8) - sum(b, 8) : sum(a, 0, 4) - sum(b, 0, 4))); }
   }
-  assert.ok(Math.sqrt(e / n) < 0.025, `off by ${Math.sqrt(e / n)}`); assert.ok(worst < 0.13, `leading third off by ${worst}`);
+  assert.ok(Math.sqrt(e / n) < 0.025, `off by ${Math.sqrt(e / n)}`); assert.ok(worst < 0.11, `leading third off by ${worst}`);
+});
+
+/** Load on points across the wheel (y falling or rising), as shares of the strips. */
+function pointsIn(L, y, load) { const s = new Array(STRIPS).fill(0), all = sum(load); y.forEach((v, j) => { let i = L.y.findIndex((m, k) => Math.abs(v - m) <= L.w[k] / 2 + 1e-6); if (i < 0) i = v > 0 ? 0 : STRIPS - 1; s[i] += load[j] / all; }); return s; }
+const lead = (a, b, q) => (q > 0 ? sum(a, 8) - sum(b, 8) : sum(a, 0, 4) - sum(b, 0, 4)), table = (name) => JSON.parse(readFileSync(new URL(`../../tools/gear-lab/tables/${name}.json`, import.meta.url), 'utf8'));
+
+test('cores of other sizes and places move the load as they do in the solves', () => {
+  let worst = 0; const on = {};
+  for (const c of table('core_strips').wheels) {
+    const S = sectionOf(wheel({ width: 56, lip: 'square', lipR: 1.5, coreDia: c.dia, coreW: c.width })), yc = c.set * (54.58 - c.width) / 2; S.core = [(yc + c.width / 2 + 0.5) / 1e3, (c.width / 2 - yc + 0.5) / 1e3]; const L = lipStrips(S);
+    for (const [q, load] of Object.entries(c.at)) { const a = shares(L, null, +q, c.N), b = pointsIn(L, c.y, load); worst = Math.max(worst, Math.abs(lead(a, b, +q))); if (q === '0.8' && c.N === 233 && c.lipThick === 8) on[`${c.dia} ${c.width} ${c.set}`] = sum(a, 8); }
+  }
+  assert.ok(worst < 0.1, `leading third off by ${worst}`); assert.ok(on['36 46 0'] > on['52 46 0'] && on['36 28 0'] > on['52 28 0'], 'on a small core it leans on its lip more'); assert.ok(on['52 28 0'] > on['52 28 1'], 'the lip away from the core carries less');
+});
+
+test('worn wheels, which nothing here was fitted to, share their load as the solves say', () => {
+  const T = table('worn_strips'); let worst = 0; const third = [];
+  for (const c of T.wheels) { const S = sectionOf(wheel({ patch: 44, width: 57, coreDia: c.coreDia })), L = lipStrips(S), gone = Float64Array.from(L.drop, (d) => Math.max(0, c.gone - d) / 1e3); for (const { q, load } of c.at) { const a = shares(L, gone, q, T.N), b = pointsIn(L, c.y, load); worst = Math.max(worst, Math.abs(lead(a, b, q))); } if (c.coreDia === 34) third.push(sum(shares(L, gone, 0.8), 8)); }
+  assert.ok(worst < 0.09, `leading third off by ${worst}`); for (let i = 1; i < third.length; i++) assert.ok(third[i] < third[i - 1], 'the thinner the urethane, the less he leans on the leading lip');
 });
 
 test('the lip that leads carries more the harder the corner, and it is the outer one where the road pushes toward the board', () => {
