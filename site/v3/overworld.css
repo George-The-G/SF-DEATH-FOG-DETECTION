@@ -395,7 +395,13 @@ html, body {
 }
 
 /* on the way down into the street: only the ground is left */
-#ow-wrap.dropping > *, #ow-wrap.dropping::before { transition: opacity .5s; }
+#ow-wrap:is(.dropping, .rising) > *, #ow-wrap:is(.dropping, .rising)::before { transition: opacity .5s; }
 #ow-wrap.dropping > :not(#ow-ground, .ow-stay), #ow-wrap.dropping::before { opacity: 0; pointer-events: none; }
 .ow-stay { position: absolute; z-index: 9; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
 .ow-stay[hidden] { display: none; }
+/* what one may set before going down stays folded: a place needs none of it */
+.ow-more summary { min-height: var(--ui-tap); display: flex; align-items: center; gap: 6px; color: var(--ui-soft); font-size: var(--ui-t2); cursor: pointer; list-style: none; }
+.ow-more summary::-webkit-details-marker { display: none; }
+.ow-more summary::after { content: "▾"; }
+.ow-more[open] summary::after { content: "▴"; }
+.ow-card-actions [data-action="explore"] { min-height: 48px; padding: 0 16px; font-size: var(--ui-t3); color: var(--ui-ink); }

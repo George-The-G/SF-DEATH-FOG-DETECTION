@@ -22,7 +22,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
     conditions(route) -> words. land(route, goal), dropIn(), play(modeId, route): the ways down. goal() -> the place being guided to, or ''.
     crew() -> the friends one is online with (game/open/crew.js) or null, visit(id): down to one of them.
     offer() -> the event one of them has offered, or null.
-    level = { name(q), word(q), words(q): what a place is called, on its pin and in its card; land(q): down to it; last(): where your skater is; here(): what lies in the middle of the map, in words; back(): down to your skater } or null in the city. */
+    level = { name(q), word(q), words(q): what a place is called, on its pin and in its card; land(q): down to it; last(): where your skater is; here(): what lies in the middle of the map, in words; back(): down to your skater; picked() -> { index, name, route }: the run picked at the top, or null } or null in the city. */
 export function createGuide({ host, world, levels, places, above, conditions, land, dropIn, play, modes, goal, crew = () => null, visit = () => {}, offer = () => null, level = null }) {
   const { THREE, camera, controls } = host, v = new THREE.Vector3();
   const bar = el('div', 'cl-bar', `<button type="button" class="cl-drop"><b>${ICON_SKATER}Start skating</b><small></small></button><button type="button" class="cl-all">${level ? 'Back' : 'All modes'}</button><button type="button" class="cl-x" aria-label="Hide skaters and traffic">×</button>`);
@@ -30,13 +30,13 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Street life'); document.body.append(pins, bar, card); card.hidden = true;
   let acts = [], shown = true, me = null, sel = -2, timer = 0;
 
-  const picked = () => levels.find((L) => L.index === host.selected()) || null;
+  const picked = () => (level ? level.picked?.() : levels.find((L) => L.index === host.selected())) || null;
   const nearest = (x, z) => levels.reduce((b, L) => { const p = L.route.project(x, z); return p.d < b.d ? { d: p.d, L } : b; }, { d: Infinity, L: null });
   /* where your skater was left, as the open world saved it on this device */
   const lastSpot = () => { if (level) return level.last(); let s = null; try { s = localStorage; } catch { /* blocked */ } return createMe({ storage: s }).data.at; };
 
   // @sec: the bar
-  function refresh() { const L = picked(); sel = host.selected(); const t = level ? level.here() : L ? `Top of ${L.name}: ${conditions(L.route)}` : 'Middle of the map'; if (sub.textContent !== t) sub.textContent = t; measure(); }
+  function refresh() { const L = picked(); sel = host.selected(); const t = level ? (L ? L.name : level.here()) : L ? `Top of ${L.name}: ${conditions(L.route)}` : 'Middle of the map'; if (sub.textContent !== t) sub.textContent = t; measure(); }
   drop.onclick = () => { const L = picked(); if (L) land(L.route); else dropIn(); };
   off.onclick = () => document.getElementById('lifebtn').click();
   allBtn.onclick = () => {
@@ -139,7 +139,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
     /// About once a second while the map is up and nobody is on the way down.
     call, update, refresh, thing, message, close,
     /// Shown while the city is seen from above.
-    show(on) { shown = on; bar.hidden = pins.hidden = !on; document.body.classList.toggle('cl-live', on); close(); if (on) { me = lastSpot(); refresh(); } },
+    show(on) { shown = on; bar.hidden = pins.hidden = !on; document.body.classList.toggle('cl-live', on); close(); if (on) { me = lastSpot(); if (level) allBtn.hidden = !me; refresh(); } },
     get shown() { return shown; },
     dispose() { clearTimeout(timer); for (const e of [pins, bar, card]) e.remove(); document.body.classList.remove('cl-live'); },
   };
