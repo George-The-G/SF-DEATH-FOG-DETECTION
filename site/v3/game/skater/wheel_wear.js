@@ -133,6 +133,7 @@ export function wearWheel(used, o, S, p, { rub, share, slides, mu, roll, v, n, m
   const still = used[o + STOPPED] === 1;
   /* what comes off */
   const lost = WEAR.rate * Math.max(0.3, 1 + WEAR.soft * (80 - duro)) * (1 + WEAR.heat * Math.max(0, warm)) * (1 + WEAR.rough * fine) * (1 - plastic * (1 - WEAR.core)) * rub * h, most = deepest(S);
+  if (S.fresh) return lost; // wheels that don't wear: they leave their lines and stay as they are
   if (still) {
     const f = used[o + deepOf(on)], long = Math.max(WEAR.patch, 2 * halfFlat(f, r) * r), room = Math.min(FLAT.most, Math.max(0, p.ring + WEAR.spare));
     used[o + deepOf(on)] = Math.min(room, f + FLAT.pace * lost / (p.wide * long));

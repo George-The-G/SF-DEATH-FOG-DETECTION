@@ -61,7 +61,7 @@ const FOV = 30, HOVER = 0.42, ease = (x) => x * x * (3 - 2 * x);
 
 /** The board he has on the page, as a build: his own, or the ready-made one or the sliders taken apart. */
 export function boardShown(me, real) {
-  if (real && me.garage?.riding) return me.garage.riding; const setup = me.chosen('setup'); if (real && PRESETS[setup]) return pictureOf(PRESETS[setup], SHAPE_OF[setup]);
+  if (real && me.garage?.riding) return me.garage.shown(me.garage.riding); const setup = me.chosen('setup'); if (real && PRESETS[setup]) return pictureOf(PRESETS[setup], SHAPE_OF[setup]);
   const g = Object.fromEntries(['board', 'trucks', 'rebound', 'wheels'].map((k) => [k, me.chosen(k)])); return pictureOf(hardwareForGear(g), Object.keys(DRAWN_AS).find((k) => DRAWN_AS[k] === g.board) || 'double');
 }
 
