@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { onOutward, reachOf } from '../../site/v3/city/outward.js';
-import { onTap } from '../../site/v3/city/above.js';
+import { onTap, reachAt } from '../../site/v3/city/above.js';
 import { setUnits } from '../../site/v3/game/core/units.js';
 setUnits('metric'); // the words expected here are in metres
 
@@ -53,3 +53,4 @@ test('a run that is picked fills the picture: up and down a tall one, across a w
 test('the run chosen on the Overworld holds until the map is moved: sliding or coming closer, not turning', { skip }, () => {
   const at = { x: 10, z: 20, d: 4000 }; assert.ok(M.unmoved(at, { x: 10, z: 20, d: 4000 }) && M.unmoved(at, { x: 12, z: 21, d: 3990 })); assert.ok(!M.unmoved(at, { x: 60, z: 20, d: 4000 })); assert.ok(!M.unmoved(at, { x: 10, z: 20, d: 3000 }));
 });
+test('from far away a tap on a road with skaters on it means the road', () => { assert.ok(reachAt(300) >= 24, 'a finger near a skater close by means the skater'); assert.ok(reachAt(4000) < 24, 'less than what a road takes'); });

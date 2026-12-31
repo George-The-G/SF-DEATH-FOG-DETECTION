@@ -9,8 +9,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mapCamera } from '../../play/camera.js';
 import { createLanding, poseOf, DROP, REARM } from '../../city/arrive.js';
-import { createAbove, onTap } from '../../city/above.js';
-import { createGuide } from '../../city/guide.js';
+import { createAbove, onTap, reachAt } from '../../city/above.js';
+import { createGuide, unmoved } from '../../city/guide.js';
 import { onOutward } from '../../city/outward.js';
 import { spotRoute } from '../../city/levels.js';
 import { createFlyover, FLY, smooth as swing } from '../../city/flyover.js';
@@ -44,8 +44,7 @@ export function landOf(roads, box) {
   const far = Math.min(7500, Math.max(3000, 1.55 * Math.max(x1 - x0, z1 - z0)));
   return { inside: { x0: Math.max(box.x0, x0 - MARGIN), z0: Math.max(box.z0, z0 - MARGIN), x1: Math.min(box.x1, x1 + MARGIN), z1: Math.min(box.z1, z1 + MARGIN) }, far };
 }
-/** Is the map still where one came to it? a, b = { x, z, d }: the spot in the middle and how far away the camera is. Turning around that spot does not count. */
-export const unmoved = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < 5 && Math.abs(a.d - b.d) < .05 * a.d;
+export { unmoved };
 /** How much of the street's haze is left at a height over the ground (m): from high up it would hide the land. */
 export const hazeAt = (h) => 1 - 0.8 * smooth(200, 2600, h);
 /** A place on the level's roads in words. */
@@ -73,21 +72,24 @@ export function createAloft({ canvas, camera, scene, renderer, world, routes, bo
   const back = () => { const route = me && spotRoute(world, me.x, me.z, me.h); if (route) down(route); else dropIn(); };
   const middle = () => ({ x: controls.target.x, z: controls.target.z, d: camera.position.distanceTo(controls.target) });
   const chosen = () => { if (first && !led && !fly && !unmoved(first.at, middle())) first = null; /* while the Overworld holds the camera, or on a flight, nobody has moved it */ return first && { index: -1, name: first.name, route: first.route }; };
+  const from = (r) => `${r.of || r.id}|${r.from?.id || 'top'}`, runAt = (q) => { const r = go.top(q); return r ? runs.findIndex((o) => from(o.route) === from(r)) : -1; }; // the run of the list that begins at a place
   const level = {
     name: go.name, words: go.words, picked: () => (sel < 0 ? chosen() : { index: sel, name: runs[sel].name, route: runs[sel].route }), word: (q) => (q[0].kind === 'up' ? 'Cars' : go.name(q)), last: () => me, back,
     land: (q) => { const run = go.top(q), route = run || spotRoute(world, q[0].x, q[0].z); if (route) down(route); },
-    here() { const t = controls.target, r = spotNear(t.x, t.z); return r ? whereabouts(roads, r.start.x, r.start.z).words : ''; },
+    at(x, z) { const route = spotNear(x, z); return { route, words: route ? whereabouts(roads, route.start.x, route.start.z).words : '' }; },
+    pick(q) { const i = runAt(q); if (i < 0) return false; first = null; sel = i === sel ? -1 : i; stopFly(); frame1?.pick(sel, false); return true; }, unpick() { first = null; if (sel >= 0) { sel = -1; stopFly(); frame1?.pick(-1, false); } },
+    starts: (run, q) => q[0].kind === 'hill' && from(run.route) === from(q[0].route),
   };
-  const host = { THREE, camera, controls, heightAt, spotCards: true, selected: () => sel, select() {}, invalidate() {}, flyTo: (p, t, ms) => look.fly(p.toArray(), t.toArray(), ms) };
+  const host = { THREE, camera, controls, heightAt, selected: () => sel, select() {}, invalidate() {} };
   const out = document.createElement('button'); out.type = 'button'; out.className = 'cl-out'; out.innerHTML = `${ICON_WORLD}<span>World</span>`; out.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); out.onclick = () => go.leave(); out.hidden = true;
   const wide = () => innerWidth / innerHeight, whole = () => viewOfRun(roads.reduce((a, b) => (b.length > a.length ? b : a)), wide(), fov(), heightAt);
   const frame1 = go.frame ? createMapFrame({ name: go.frame.name, runs, go: { ...go.frame, world: () => go.leave(), fly: (on) => (on ? startFly() : endFly()),
-    pick(i) { sel = i; first = null; stopFly(); const v = i < 0 ? whole() : viewOfRun(runs[i].route, wide(), fov(), heightAt); look.fly(v.p, v.t, 1600); guide?.refresh(); }, skaters(v) { if (v !== undefined) crowd = v; return crowd; } } }) : null;
+    pick(i) { sel = i; first = null; stopFly(); const v = i < 0 ? whole() : viewOfRun(runs[i].route, wide(), fov(), heightAt); look.fly(v.p, v.t, 1600); guide?.choose(null); }, skaters(v) { if (v !== undefined) crowd = v; return crowd; } } }) : null;
   function open() {
     city = go.city(); document.body.classList.add('cl-level'); if (!frame1) document.body.append(out);
     above = createAbove({ THREE, scene, entities: people, city, heightAt, covered, pixelRatio: () => renderer.getPixelRatio() });
     guide ||= createGuide({ host, world, levels: roads.map((r, index) => ({ id: r.id, index, name: shortName(r.name), zone: '', color: r.color, route: r })), places: go.places(), above, conditions: () => '', land: (route) => down(route), dropIn, play() {}, modes: [], goal: () => '', crew: go.crew, visit, offer: go.offer, level });
-    undo = [onTap(canvas, () => state === 'above' && !fly, (x, y) => { const o = above.pick(x, y, innerWidth, innerHeight, camera); if (o) guide.thing({ ...o }); else guide.close(); }),
+    undo = [onTap(canvas, () => state === 'above' && !fly, (x, y) => { const o = above.pick(x, y, innerWidth, innerHeight, camera, reachAt(camera.position.distanceTo(controls.target))); if (o) guide.thing({ ...o }); else guide.tap(x, y); }),
       onOutward(canvas, () => state === 'above' && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, () => { if (state === 'above' && !led) go.leave(); }, () => !!go.soon)];
     const key = (e) => { if (e.code !== 'Escape' || state !== 'above') return; e.preventDefault(); if (frame1?.open) frame1.shut(); else if (fly) endFly(); else if (me) back(); }; addEventListener('keydown', key); undo.push(() => removeEventListener('keydown', key));
   }
@@ -114,11 +116,11 @@ export function createAloft({ canvas, camera, scene, renderer, world, routes, bo
     me = { x: at.x, z: at.z, h: at.h }; sel = -1; first = null; frame1?.pick(-1, false); open(); state = 'leaving'; show(false); armed = false;
     const t = new THREE.Vector3(at.x, heightAt(at.x, at.z), at.z), from = home || new THREE.Vector3(-Math.cos(at.h) * BACK, UP, -Math.sin(at.h) * BACK), pos = t.clone().add(from); pos.y = Math.max(pos.y, heightAt(pos.x, pos.z) + 60);
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, t, new THREE.Vector3(0, 1, 0))); body = { ...at, y: groundAt(at.x, at.z) };
-    trip = trips.trip({ p: pos, q, fov: fov() }, poseOf(camera), false); trip.done = () => { state = 'above'; body = null; controls.target.copy(t); look.here(); controls.enabled = true; if (then) then(); else show(true); };
+    trip = trips.trip({ p: pos, q, fov: fov() }, poseOf(camera), false); trip.done = () => { state = 'above'; body = null; controls.target.copy(t); look.here(); controls.enabled = true; if (then) then(); else { show(true); guide.came(); } };
   }
   /// The map without having been on the street: one comes from the Overworld. view = { p, t }: where the camera stands and what it looks at there; without it all of the level's road; run: where Start skating leads until one picks another or moves the map. -> the view it is in then, as the Overworld needs it.
   function arrive(view = null, run = null) {
-    me = null; sel = -1; first = null; frame1?.pick(-1, false); open(); state = 'above'; armed = false; body = trip = null; camera.fov = fov(); camera.clearViewOffset(); camera.updateProjectionMatrix();
+    me = null; sel = -1; first = null; frame1?.pick(-1, false); open(); guide.choose(null); state = 'above'; armed = false; body = trip = null; camera.fov = fov(); camera.clearViewOffset(); camera.updateProjectionMatrix();
     const v = view || whole(); camera.position.set(...v.p); controls.target.set(...v.t); look.here(); controls.enabled = true; camera.lookAt(controls.target); look.frame(performance.now());
     if (run) first = { route: run, name: whereabouts(roads, run.start.x, run.start.z).words, at: middle() }; show(true); return seen();
   }

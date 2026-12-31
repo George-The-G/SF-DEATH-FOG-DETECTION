@@ -225,7 +225,7 @@ function cityHost() {
   const tq = (f) => Math.min(f, night.n_frames - 1);
   return {
     morePoses: shipped('poses'), // the skaters' new movement, every key frame (game/render/frames.js) and the lean into turns; ?feat=-poses shows the ones before.
-    spotCards: shipped('spotcards'), // a place's card on the map only takes you there or flies the camera there, and the two cars have no pin of their own (city/guide.js); ?feat=-spotcards shows the ones before.
+    get tapStreets() { return longPress(); }, // a short tap on a street chooses it as the start (city/guide.js); on the plain page that tap opens the card of the street
     newSkater: shipped('newskater'), // the skater whose slides and body are worked out by physics and rules (game/skater/) as the player; ?feat=-newskater brings today's back
     sim2: shipped('sim2'), // the realistic skater, four wheels and a body with weight (game/skater/player2.js); ?feat=-sim2 brings the one before back
     falls: featOn('falls', true), // beta: a fall is worked out, a body with weight that tries to save itself and can be steered (game/skater/fallen.js); ?feat=-falls brings the ones before back
