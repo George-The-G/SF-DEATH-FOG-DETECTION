@@ -35,10 +35,10 @@ function featOn(slug, defaultInBeta = false) {
   return defaultInBeta;
 }
 window.__featOn = featOn;
-/* Released to everyone (2026-12-27 and 2026-12-30): on for beta and the public page alike, off with ?feat=-<slug>. A feature still being tried uses featOn. */
+/* Released to everyone (since 2026-12-27): on for beta and the public page alike, off with ?feat=-<slug>. A feature still being tried uses featOn. */
 const shipped = (slug) => !FEAT_TOKENS.includes('-' + slug);
 const MENUS = shipped('menus'); // shorter menus, on the map (menus.js) and while skating (game/ui/menu.js); ?feat=-menus keeps the old ones.
-const ONETRIP = featOn('onetrip', true) && shipped('overworld') && shipped('drop') && !spared(); // on beta: between San Francisco and the Overworld without a new page (overworld_drop.js, overworld_lift.js)
+const ONETRIP = shipped('onetrip') && shipped('overworld') && shipped('drop') && !spared(); // between San Francisco and the Overworld without a new page (overworld_drop.js, overworld_lift.js)
 const OVERWORLD = shipped('overworld'); // the Overworld (overworld.html), this map zoomed out until the roads elsewhere show: a button on the right, or zooming out past the end; ?feat=-overworld leaves it out
 const NEWPB = BETA || QP.get('classic') !== '1'; // new playback for everyone: real time by default, chevron speed button, buses on the simulation clock; ?classic=1 brings back the old 1x/4x/16x control
 const FOGV = QP.get('fog') !== 'sheets'; // volumetric fog (and the sky that lights it) for everyone; ?fog=sheets gets the old sheets back
@@ -187,7 +187,7 @@ function figureSwitch(F) {
   const box = l.firstChild; box.checked = F.on; box.addEventListener('change', () => { F.set(box.checked); invalidate(4); }); $('fogtoggle').closest('.tgs').append(l);
 }
 if ((FOGV && QP.get('sky') !== '0') || (BETA && QP.get('hud') === '1')) { // live sky (it also lights the fog); ?sky=0 turns it off
-  import('./sky.js').then((m) => m.createSky({ THREE, scene, camera, renderer, starsUrl: 'stars.bin', night: featOn('nightsky', true), sky: QP.get('sky') !== '0', hud: BETA && QP.get('hud') === '1' }))
+  import('./sky.js').then((m) => m.createSky({ THREE, scene, camera, renderer, starsUrl: 'stars.bin', night: shipped('nightsky'), sky: QP.get('sky') !== '0', hud: BETA && QP.get('hud') === '1' }))
     .then((s) => { SKY = s; if (s.figures) figureSwitch(s.figures); if (FOGV) s.setExtra(() => fog.info()); if (night) skyTime(curF); }).catch((e) => console.warn('sky unavailable', e));
 }
 /* Live buses (buses.js): the two skate shuttles, bus-stop shelters with pinned arrival popups. Two ways in:
@@ -221,9 +221,9 @@ function cityHost() {
     tidyMenus: MENUS, // a shorter pause menu, with the settings behind one button
     graphics: { get: () => $('tm-picture')?.value ?? null, set: (v) => { const s = $('tm-picture'); if (s) { s.value = v; s.dispatchEvent(new Event('change')); } } }, // the map's own choice (menus.js), so the two cannot differ
     pads: shipped('pads'), // a controller has controls of its own, button names on screen and rumble (game/ui/pad.js); ?feat=-pads brings the plain ones back
-    cloth: featOn('cloth', true), // on beta: the clothes of your skater and of friends are real cloth that flaps in the wind and at speed (game/render/garments.js); ?feat=-cloth brings the stiff ones back. storm=1 beside beta=1 lets a storm blow in the streets, to look at it
+    cloth: shipped('cloth'), // the clothes of your skater and of friends are real cloth that flaps in the wind and at speed (game/render/garments.js); ?feat=-cloth brings the stiff ones back. storm=1 lets a storm blow in the streets, to look at it
     rewind: shipped('rewind') && (Number(QP.get('rewind')) || true), // back in time in the middle of a ride (game/open/rewind.js); ?feat=-rewind takes the button away, ?rewind=30 keeps 30 seconds instead of 20
-    spots: featOn('spots', true), // on beta: Save spot while choosing a moment, and the flag that takes you back there at once (game/open/rewind.js); ?feat=-spots leaves it out
+    spots: shipped('spots'), // Save spot while choosing a moment, and the flag that takes you back there at once (game/open/rewind.js); ?feat=-spots leaves it out
     fastCam: shipped('fastcam'), // the lower, wider follow cam, the blur and their sliders (game/render/feel.js); ?feat=-fastcam brings the view before back
     clipCam: shipped('clipcam'), // the Camera button and third person on the clip screen (game/render/lens.js CAM), and your own rides among the clips (game/core/reel.js); ?feat=-clipcam leaves it out.
     poles: shipped('poles'), // the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?feat=-poles shows the ones before.

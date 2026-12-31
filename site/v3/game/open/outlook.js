@@ -6,7 +6,7 @@ const KEY = 'deathfog.outlook';
 export const WEATHERS = [
   { id: 'real', name: 'Real' }, { id: 'clear', name: 'Clear', day: 'bare' }, { id: 'fair', name: 'Small clouds', day: 'fair' }, { id: 'broken', name: 'Cloudy', day: 'broken' },
   { id: 'sea', name: 'Sea of fog', day: 'sea' }, { id: 'fog', name: 'Foggy road', day: 'gray', fog: 0.68 }, { id: 'rain', name: 'Rain', day: 'rain', fog: 0.4, rain: { wx: 3, wz: 1.5, rain: 3, real: 0.4 } },
-  { id: 'storm', name: 'Storm', beta: true, day: 'rain', fog: 0.45, rain: { wx: 13, wz: 7, rain: 7, real: 0.45 } },
+  { id: 'storm', name: 'Storm', day: 'rain', fog: 0.45, rain: { wx: 13, wz: 7, rain: 7, real: 0.45 } },
 ];
 /* sun: the height it stands at (degrees), up: while it rises; after: hours later than that */
 export const TIMES = [

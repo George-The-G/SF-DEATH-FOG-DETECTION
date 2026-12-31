@@ -554,7 +554,7 @@ const air = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : loadTile(LAYE
 const flatTile = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : getTile(state.layer, z, x, y)?.coming ?? Promise.resolve(null));
 /** The picture as the ground's camera needs it, see createStage(). */
 function groundView() { const f = free(), w = canvas.clientWidth, h = canvas.clientHeight, m = phone() ? 16 : 40; return { w, h, cx: (f.x0 + f.x1) / 2, cy: (f.y0 + f.y1) / 2, wide: Math.max(120, f.x1 - f.x0 - 2 * m), high: Math.max(90, f.y1 - f.y0 - 2 * m), seen: phone() ? { x: 0, y: 0, w, h: Math.max(1, Math.min(h, $('ow-panel').getBoundingClientRect().top + 1)) } : null }; }
-const DROPS = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-drop') && !spared(); const ONE = BETA && DROPS && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-onetrip');
+const DROPS = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-drop') && !spared(); const ONE = DROPS && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-onetrip');
 /* opened over San Francisco's map by overworld_lift.js: the city rests below, and addresses are that page's */
 const LIFT = (() => { try { const h = window.parent !== window && window.parent.__lift; return h && h.frame === window.frameElement ? h : null; } catch { return null; } })(), NAV = LIFT ? LIFT.nav : window;
 const BUILDS = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-buildup'); // a place builds itself while one flies there (overworld_build.js); ?feat=-buildup shows the map's own ground only
@@ -1039,7 +1039,7 @@ const intoCity = (px, py) => {
 let leaving = false;
 /* Skate goes down into the street without a new page: overworld_drop.js */
 let drop = null, going = null, heading = false; // heading: this page itself goes to the place first
-/* One trip: every place opens on its own map first (Explore, or zooming in), and the way back up is flown too. On beta, off with ?feat=-onetrip */
+/* One trip: every place opens on its own map first (Explore, or zooming in), and the way back up is flown too. Off with ?feat=-onetrip */
 const DROPPING = 'Dropping in…', stayUp = () => { if (heading || !going || drop?.state?.in) return; going = null; drop?.cancel(); leaving = false; if ($('ow-coords').textContent === DROPPING) $('ow-coords').textContent = 'Pick a road'; }; // another place was chosen meanwhile, or none
 /** The light of the hour one drops into, for the ground on the way there: that of the sky above it (game/render/sky.js). San Francisco keeps its own. */
 const hourAt = (t) => (!t || (t.id === 'sf' && !ONE) || !Number.isFinite(t.lat) ? null : Promise.all([import('./sky.js'), import('./game/render/light.js')]).then(([{ ephemeris }, { lightFor }]) => {
