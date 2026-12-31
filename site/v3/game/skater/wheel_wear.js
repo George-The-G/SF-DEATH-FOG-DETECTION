@@ -1,18 +1,20 @@
 /* A workshop board's wheels as they wear down: how many mm are gone, from which edge, the flat spots, and what kind of wheel is left. Pure arithmetic, deterministic, no DOM.
+     A wheel's wear is kept in twelve strips across it, finer at the edges (lip_load.js), so each part of a lip goes by the load it carried.
      sectionOf(wheels)            the wheel cut through its axle: how far its urethane reaches to either side at each height over the axle
-     profileOf(section, in, out)  what is left with so much gone at the inner and the outer edge: radius, contact width, how round and how undercut the edges are, how deep the urethane is over the core
+     profileOf(section, in, out, strips)  what is left: radius, contact width, how round and how undercut the edges are, how deep the urethane is over the core
      wearWheel(...)               one step of the ride: scrapes urethane off where the load presses, stops a wheel that slides square to its path, and burns a flat into it
    Why a worn wheel rides otherwise: nothing here says "worn wheels grip less". hardware.js (wornWheel) makes a wheel of the measures that are left and rides that. George, 2026-12-31: "Some wheels get very lippy when you finish the round lip and the curve down into the core becomes similar to a small diameter sharp lipped wheel". So:
      round lips       wear away first, and while they do the contact gets wider: up to the whole width of the wheel
      past the lips    the running surface cuts the side wall. Its edge is sharp, and the wall runs back under it to the core: a thin lip. From there the contact gets narrower again, on an ever smaller wheel
      thin urethane    gives less and warms faster (warm_wheels.js), and wears faster for it. Its lips have too little left under them to bend and bite. From about 6 mm down it can no longer sink round the stones of the road: it holds less with every mm, slides like ice and lets go at a smaller angle, more suddenly
      the core         hard plastic: it hardly holds at all, and hardly wears
-     coning           a leaning truck presses one edge harder, so that edge goes first, until the cone it makes carries less there
+     leading lips     a sliding wheel leans on the lip that leads: in a hard slide a third to a half of the load sits on it and the few mm beside it, and the other lip is off the road (lip_load.js). So lips go long before the middle does, by which way he slides and how his trucks lean, and a wheel that was slid one way only becomes a cone. What a worn part no longer carries, its neighbor does, which is why wheels don't wear into any shape
    Its surface. New it is smooth. Slides sand it, as coarse as the road is: a fine road leaves it nearly smooth, broken pavement and dirt leave it pitted. The newest wear covers what was there. For the eye only: what it does to grip nobody measured.
    Flat spots. A wheel stops turning when the road's pull round its axle is too weak to roll it: near 90 degrees. All the wear then goes into one place. Once it has a flat, it has to climb over the flat's edge to roll, so it catches on it at a smaller angle than a round one stops at, and lets go again later: a flat asks for more of the same. It thumps with every turn, tips the axle, and goes only as the rest of the wheel is slid down to it.
    One flat a wheel is kept: a round one that stops anywhere starts one there, one with a flat stops on it.
    [ASSUMED] all of WEAR: nobody measured how fast. At `pace` 1 it is meant to be true to life: a few hundred big slides from new to the core. */
 import { PI, sin, pow, clamp } from '../core/dmath.js';
+import { STRIPS, LIP, lipStrips, lipLoad, stiffOf } from './lip_load.js';
 
 const MM = 0.001;
 export const WEAR = {
@@ -23,7 +25,7 @@ export const WEAR = {
   rough: 1.5,          // more on bad pavement, times its short bumps
   core: 0.12,          // the plastic wears this much as fast
   spare: 3 * MM,       // of the core that can be skated away before the bearing seat
-  cone: 2 * MM,        // that much more gone at one edge takes all the extra load off it
+  sinks: 0.6 * MM,     // how far a new wheel goes in under him: what stands back less than that from the part that stands out most still touches the road
   bite: 1.5 * MM,      // urethane thinner than this lets the core be felt
   thin: 6 * MM,        // urethane thinner than this can no longer sink round the stones of the road (George, 2026-12-31: close to the core "less controllable and a bit more icy")
   ice: 0.75,           // that much of the way to the bare core's grip it gets by that alone
@@ -44,7 +46,7 @@ export const CORE = { muPeak: 0.40, muSlideBase: 0.30, alphaPeakRad: 0.075, load
 
 // @sec: the cut
 /** How the side runs from lip to core: 1 straight, so thin right behind the lip; more, a full shoulder that turns in late [ASSUMED from pictures of such wheels]. */
-const WALL = { square: 1.5, thin_square: 1.15, beveled: 1.9, round: 2.3 };
+const WALL = { square: 1.5, thonsquare: 1.15, beveled: 1.9, round: 2.3 };
 /** From the board page's wheel (mm) to its cut (m), sides counted from the middle of the wheel. core: where its core reaches to on the inner and the outer side. */
 export function sectionOf(w) {
   const wide = Math.max(w.width, w.patch), R = w.dia / 2, rc = Math.min(w.coreDia / 2, R - 5), cw = Math.min(w.coreW, wide - 2), off = -(w.core / 100) * Math.max(0, (wide - cw) / 2 - 1);
@@ -58,19 +60,47 @@ export function reachAt(S, side, r) {
 }
 /** Most that can go at an edge, m. */
 export const deepest = (S) => S.R - S.rc + WEAR.spare;
-/** What is left with `din` and `dout` m gone at the inner and outer edge.
+/** The strips of a cut, worked out once. */
+export const stripsOf = (S) => (S.strips ||= lipStrips(S));
+/** m gone off each strip of a wheel: what was worn straight across before there were strips, `din` at the inner and `dout` at the outer edge from its full height, and what went since, strip by strip (`strips`, m, from `at`). Fills `gone`. */
+export function goneOf(S, din, dout, strips, at, gone) {
+  const L = stripsOf(S), half = S.half / MM, most = deepest(S); for (let i = 0; i < STRIPS; i++) { const u = 0.5 - 0.5 * L.y[i] / half; gone[i] = Math.max(0, Math.min(most - L.drop[i] * MM, Math.max(0, din + (dout - din) * u - L.drop[i] * MM) + (strips ? strips[at + i] : 0))); } return gone;
+}
+const goneA = new Float64Array(STRIPS), NEW = new WeakMap();
+/* how firm each strip still stands and how far back, mm: a lip with little urethane left and no core under it folds, and one worn past the side wall is gone */
+const firm = new Float64Array(STRIPS), back = new Float64Array(STRIPS), NEEDS = new WeakMap();
+function standing(L, gone) { let top = 1e9; for (let i = 0; i < STRIPS; i++) { const off = L.drop[i] + gone[i] / MM, hang = L.over[i] / Math.max(0.3, L.ring[i] - gone[i] / MM); back[i] = off; firm[i] = off > L.wall[i] ? 0 : L.w[i] / (1 + LIP.hang * hang * hang); if (firm[i] > 0 && off < top) top = off; } return top; }
+/* mm it sinks in until it carries what a new wheel does: a cone or a ridge goes in deeper than a flat wheel */
+const carried = (d) => { let sum = 0; for (let i = 0; i < STRIPS; i++) { const h = d - back[i]; if (h > 0) sum += firm[i] * h * Math.sqrt(h); } return sum; };
+/* the contact of a wheel whose strips stand back by drop + gone: from where to where (mm, inner side +), how far back that is (mm), and what is left of a rounding at either edge, as the radius it would have (mm) */
+function contactOf(S, gone) {
+  const L = stripsOf(S), n = STRIPS, half = S.half / MM; let F = NEEDS.get(L); if (!F) NEEDS.set(L, F = (standing(L, new Float64Array(n)), carried(WEAR.sinks / MM)));
+  const top = standing(L, gone); let lo = 0, sinks = 25; for (let k = 0; k < 24; k++) { const m = (lo + sinks) / 2; if (carried(top + m) < F) lo = m; else sinks = m; }
+  const on = (i) => firm[i] > 0 && back[i] - top < sinks; let mean = 0, sum = 0, first = -1, last = -1; for (let i = 0; i < n; i++) if (on(i)) { mean += firm[i] * (back[i] - top); sum += firm[i]; if (first < 0) first = i; last = i; }
+  const end = (i, step) => { const sign = step < 0 ? 1 : -1, next = i + step; let y = half; if (next >= 0 && next < n) y = firm[next] > 0 ? sign * (L.y[i] + (L.y[next] - L.y[i]) * clamp((sinks - back[i] + top) / Math.max(1e-6, back[next] - back[i]), 0, 1)) : sign * L.y[i] + L.w[i] / 2; return Math.min(y, reachAt(S, step < 0 ? 0 : 1, S.R - back[i] * MM) / MM); };
+  /* a circle that has fallen by D at x from its end, seen from the strips beside it: a cone is no rounding */
+  const round = (i) => { const s = i ? -1 : 1, D = Math.max(0, back[i] - Math.min(back[i + s], back[i + 2 * s], back[i + 3 * s])), x = L.w[i] / 2; return D < 1e-6 || !(firm[i] > 0) ? 0 : D + Math.sqrt(2 * D * x) + x * Math.min(1, 5 * D / x); };
+  return { a: end(first, -1), b: end(last, 1), back: top + mean / sum, top, sinks, touches: Array.from({ length: n }, (_, i) => (on(i) ? firm[i] : 0)), round: [round(0), round(n - 1)] };
+}
+/** What is left of a wheel worn as goneOf tells it.
     radius: in the middle of the contact. wide: the contact. lipR: how round its edges still are (mm). thin: 0 a square edge, 1 one as undercut as a thin race lip. ring: urethane left over the core. icy: 0 to 1, how much of that is too thin to grip as urethane does. core: 0 to 1, how much of the contact is plastic or as good as. */
-export function profileOf(S, din, dout) {
-  const d = [din, dout], r = d.map((v) => S.R - v), ring = r.map((v) => Math.max(0, v - S.rc)), reach = r.map((v, i) => reachAt(S, i, v)), left = d.map((v) => clamp(1 - v / S.lip, 0, 1));
-  const under = r.map((v, i) => (left[i] > 0 ? 0 : clamp((reach[i] - reachAt(S, i, v - 1 * MM)) / MM / 0.7, 0, 1))), less = (over) => ring.map((v) => { const u = clamp(1 - v / over, 0, 1); return u * u * (3 - 2 * u); }), felt = less(WEAR.bite), icy = less(WEAR.thin), bends = clamp((ring[0] + ring[1]) / 2 / WEAR.thin, 0, 1);
-  return { radius: (r[0] + r[1]) / 2, wide: reach[0] + reach[1], lipR: S.round / MM * (left[0] + left[1]) / 2, thin: (under[0] + under[1]) / 2 * bends, icy: (icy[0] + icy[1]) / 2, ring: (ring[0] + ring[1]) / 2, core: (felt[0] + felt[1]) / 2, reach, gone: (din + dout) / 2, cone: dout - din };
+export function profileOf(S, din, dout, strips = null, at = 0) {
+  const L = stripsOf(S), gone = goneOf(S, din, dout, strips, at, goneA); let was = NEW.get(S); if (!was) NEW.set(S, was = contactOf(S, new Float64Array(STRIPS)));
+  const c = contactOf(S, gone), lip = S.lip > 0 ? clamp(1 - c.top * MM / S.lip, 0, 1) : 0, /* what the cut has not reached yet of the rounding it was made with; or rounded off by the slides since */ edge = [0, 1].map((k) => (was.round[k] > 0.3 ? Math.max(lip, Math.min(1, c.round[k] / was.round[k])) : Math.min(1, c.round[k] / 9))), left = (edge[0] + edge[1]) / 2, square = was.round[0] <= 0.3;
+  const lipR = square ? Math.max(S.round / MM * lip, 9 * left) : S.round / MM * left, more = square ? 0 : left; // how much of what a new wheel's rounding takes from its contact it still takes
+  const radius = S.R - (c.back - was.back * more) * MM, wide = (c.a + c.b - (was.a + was.b) * more) * MM + 2 * (S.half - S.side) * more, inner = Math.max(S.rc - WEAR.spare, S.R - c.back * MM);
+  const under = [0, 1].map((k) => { const v = Math.max(S.rc, inner); return clamp((reachAt(S, k, v) - reachAt(S, k, v - 1 * MM)) / MM / 0.7, 0, 1) * (1 - edge[k]) * (S.R - v > S.lip * 0.98 || square ? 1 : 0); });
+  let ring = 0, icy = 0, felt = 0, sum = 0; const less = (v, over) => { const u = clamp(1 - v / over, 0, 1); return u * u * (3 - 2 * u); };
+  for (let i = 0; i < STRIPS; i++) { const w = c.touches[i], v = Math.max(0, S.R - S.rc - (L.drop[i] * MM + gone[i])); if (!w) continue; sum += w; ring += w * v; icy += w * less(v, WEAR.thin); felt += w * less(v, WEAR.bite); }
+  ring = Math.max(0, Math.min(S.R - S.rc, radius - S.rc)); const bends = clamp(ring / WEAR.thin, 0, 1), half = STRIPS / 2; let a = 0, b = 0; for (let i = 0; i < half; i++) { a += gone[i] * L.w[i]; b += gone[STRIPS - 1 - i] * L.w[i]; }
+  return { radius, wide: Math.max(4 * MM, wide), lipR, thin: (under[0] + under[1]) / 2 * bends, icy: icy / sum, ring, core: felt / sum, reach: [c.a * MM, c.b * MM], gone: S.R - radius, cone: (b - a) / (S.half), round: left };
 }
 /** The same in words for a page: what kind of wheel it has become. */
-export const kindOf = (S, p) => (p.core > 0.95 ? 'cored' : p.core > 0.02 ? 'core' : p.ring < 5 * MM ? 'thin' : p.gone < 0.2 * MM ? 'new' : p.gone < S.lip ? 'lips' : 'sharp');
+export const kindOf = (S, p) => (p.core > 0.95 ? 'cored' : p.core > 0.02 ? 'core' : p.ring < 5 * MM ? 'thin' : p.gone < 0.2 * MM ? 'new' : p.lipR > Math.max(1, 0.2 * S.round / MM) ? 'lips' : 'sharp');
 
 // @sec: what a ride keeps, wheel by wheel
-/** Six numbers a wheel: m gone at the inner and the outer edge, how deep the flat is (m), how far past it the wheel stands (rad), 1 while it does not turn, and how coarse its surface is, 0 smooth to 1 pitted. */
-export const EACH = 6, IN = 0, OUT = 1, DEPTH = 2, TURN = 3, STOPPED = 4, COARSE = 5;
+/** What a wheel keeps: m gone at the inner and the outer edge from before wear was kept by strips, or as it was given; how deep the flat is (m), how far past it the wheel stands (rad), 1 while it does not turn, how coarse its surface is, 0 smooth to 1 pitted; and from STRIP on the m gone off each strip since. */
+export const IN = 0, OUT = 1, DEPTH = 2, TURN = 3, STOPPED = 4, COARSE = 5, STRIP = 6, EACH = 18; // STRIP + STRIPS
 /** How coarse a road sands a wheel, by its short bumps (`fine` in world/pave.js) [ASSUMED]. */
 export const gritOf = (fine) => clamp(0.22 + 1.1 * fine, 0, 1);
 /** Half the angle a flat of depth f takes up on a wheel of radius r. */
@@ -82,12 +112,12 @@ export function lowered(f, r, a, da) {
 }
 /** How much harder a wheel with a flat of depth f rolls, of its load. */
 export const dragOf = (f, r) => FLAT.lost * f / (2 * PI * r);
-/** One step of h seconds for one wheel. w: its six numbers begin at used[o]. S, p: its cut and what is left of it. rub: W rubbed off on the road. outer: 0 to 2, how much of the load is at the outer edge, 1 is even.
+/** One step of h seconds for one wheel. w: its numbers begin at used[o]. S, p: its cut and what is left of it. rub: W rubbed off on the road. share: what part of the load each strip carries (lipLoad).
     slides: past its limit. mu: what it holds there. roll, v: m/s along the way it rolls and in all. n: N. mass: kg. warm: C. Gives back the m3 it left on the road. */
-export function wearWheel(used, o, S, p, { rub, outer, slides, mu, roll, v, n, mass, warm, duro, fine, h }) {
-  const r = Math.max(S.rc, p.radius), f = used[o + DEPTH], plastic = p.core, share = v > 0.1 ? Math.abs(roll) / v : 1, energy = 0.5 * FLAT.spin * mass * roll * roll;
+export function wearWheel(used, o, S, p, { rub, share, slides, mu, roll, v, n, mass, warm, duro, fine, h }) {
+  const r = Math.max(S.rc, p.radius), f = used[o + DEPTH], plastic = p.core, rolls = v > 0.1 ? Math.abs(roll) / v : 1, energy = 0.5 * FLAT.spin * mass * roll * roll;
   /* does it turn? */
-  const edge = f > 0 ? halfFlat(f, r) : 0, hold = FLAT.stop + edge, pull = mu * share;
+  const edge = f > 0 ? halfFlat(f, r) : 0, hold = FLAT.stop + edge, pull = mu * rolls;
   if (used[o + STOPPED]) { if (!slides || v < 0.4 || pull > hold * FLAT.lets) used[o + STOPPED] = 0; }
   else if (slides && v > 0.8 && pull < hold && energy < FLAT.still + n * f) {
     const a = used[o + TURN]; if (Math.abs(a) < edge + 0.1 || pull < FLAT.stop) { used[o + STOPPED] = 1; used[o + TURN] = 0; } // one with a flat rolls on until it lies on it, and one that hardly rolls is dragged round to it
@@ -96,19 +126,28 @@ export function wearWheel(used, o, S, p, { rub, outer, slides, mu, roll, v, n, m
   /* what comes off */
   const lost = WEAR.rate * Math.max(0.3, 1 + WEAR.soft * (80 - duro)) * (1 + WEAR.heat * Math.max(0, warm)) * (1 + WEAR.rough * fine) * (1 - plastic * (1 - WEAR.core)) * rub * h, most = deepest(S);
   if (still) {
-    const long = Math.max(WEAR.patch, 2 * edge * r), room = Math.min(FLAT.most, Math.max(0, most - Math.max(used[o + IN], used[o + OUT])));
+    const long = Math.max(WEAR.patch, 2 * edge * r), room = Math.min(FLAT.most, Math.max(0, p.ring + WEAR.spare));
     used[o + DEPTH] = Math.min(room, f + FLAT.pace * lost / (p.wide * long));
   } else {
-    const d = WEAR.pace * lost / (2 * PI * r * p.wide), q = clamp(outer - p.cone / WEAR.cone, 0, 2), a = used[o + IN], b = used[o + OUT]; used[o + IN] = Math.min(most, a + d * (2 - q)); used[o + OUT] = Math.min(most, b + d * q);
-    if (f > 0) used[o + DEPTH] = Math.max(0, f - (used[o + IN] - a + used[o + OUT] - b) / 2); // its floor stays where it is while the rest comes down to it
+    const L = stripsOf(S), all = WEAR.pace * lost / (2 * PI * r); for (let i = 0; i < STRIPS; i++) if (share[i] > 0) { const at = o + STRIP + i, u = 0.5 - 0.5 * L.y[i] * MM / S.half, base = Math.max(0, used[o + IN] + (used[o + OUT] - used[o + IN]) * u - L.drop[i] * MM); used[at] = Math.min(Math.max(used[at], most - L.drop[i] * MM - base), used[at] + all * share[i] / (L.w[i] * MM)); }
+    if (f > 0) used[o + DEPTH] = Math.max(0, f - all / p.wide); // its floor stays where it is while the rest comes down to it
     let t = used[o + TURN] + roll / r * h; t -= 2 * PI * Math.floor((t + PI) / (2 * PI)); used[o + TURN] = t;
   }
   const off = lost * (still ? 1 : WEAR.pace) / (2 * PI * r * p.wide), k = off / (off + WEAR.sand); used[o + COARSE] += (gritOf(fine) - used[o + COARSE]) * k; // what came off, spread over the whole wheel
   return lost;
 }
 
-/** Points of the cut for drawing, mm: [radius, how far out], from the inner side of the core over the running surface to the outer side. n: steps a side. */
-export function outline(S, din = 0, dout = 0, n = 14) {
-  const side = (i, d) => { const top = Math.max(S.rc - WEAR.spare, S.R - d), lip = S.R - S.lip, at = []; for (let k = 0; k <= n; k++) at.push(S.rc + (Math.min(lip, top) - S.rc) * k / n); if (top > lip) for (let k = 1; k <= n; k++) at.push(lip + (top - lip) * sin(PI / 2 * k / n)); if (top < S.rc) at.length = 0, at.push(top); return at.map((r) => [r / MM, (i ? 1 : -1) * reachAt(S, i, r) / MM]); };
-  const inner = side(0, din); return Object.assign([...inner, ...side(1, dout).reverse()], { half: inner.length }); // half: where the outer side begins; a cone has more points on one side than on the other
+/** The cut for drawing, mm: [radius, how far out] from the inner side of the core over the running surface to the outer side, in three parts: { inner, road, outer }, road being what slides have worn or can. n: steps a side. */
+export function cutOf(S, din = 0, dout = 0, strips = null, at = 0, n = 14) {
+  const L = stripsOf(S), gone = Array.from({ length: STRIPS }, (_, i) => (strips ? strips[at + i] : 0)), half = S.half / MM, least = (S.rc - WEAR.spare) / MM;
+  const goneAt = (y) => { let i = 0; while (i < STRIPS - 2 && y < L.y[i + 1]) i++; return (gone[i] + (gone[i + 1] - gone[i]) * clamp((L.y[i] - y) / (L.y[i] - L.y[i + 1]), 0, 1)) / MM; };
+  const high = (y) => { const u = clamp((Math.abs(y) - (S.half - S.side) / MM) / (S.side / MM), 0, 1); return Math.max(least, Math.min(S.R - S.lip * (1 - Math.sqrt(1 - u * u)), S.R - din - (dout - din) * (0.5 - 0.5 * y / half)) / MM - goneAt(y)); };
+  const end = (side) => { const sign = side ? -1 : 1; if (high(sign * half) >= (S.R - S.lip) / MM - 1e-6) return half; let lo = 0, hi = half; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (reachAt(S, side, high(sign * m) * MM) / MM >= m) lo = m; else hi = m; } return lo; };
+  const a = end(0), b = end(1), m = 4 * n, road = Array.from({ length: m + 1 }, (_, i) => { const y = (a - b) / 2 + (a + b) / 2 * (sin(PI / 2 * clamp(1 - 2 * i / m, -1, 1))); return [high(y), -y]; }); // finer at the edges
+  const wall = (side) => { const top = side ? road[m][0] : road[0][0], to = Math.min(top, (S.R - S.lip) / MM), rc = S.rc / MM; return top <= rc ? [] : Array.from({ length: n + 1 }, (_, k) => { const r = rc + (to - rc) * k / n; return [r, (side ? 1 : -1) * reachAt(S, side, r * MM) / MM]; }); };
+  return { inner: wall(0), road, outer: wall(1).reverse() };
 }
+/** The same in one line. */
+export const outline = (...a) => { const c = cutOf(...a); return [...c.inner, ...c.road, ...c.outer]; };
+/** Fills `share` for a wheel of this cut worn as its numbers at used[o] say. load: N, q: the side force over it, + toward the board, out: m the leaning truck moves the load outward. */
+export const loadOn = (S, used, o, duro, load, q, out, share) => lipLoad(stripsOf(S), goneOf(S, used[o + IN], used[o + OUT], used, o + STRIP, goneA), stiffOf(duro), load, q, out, share);

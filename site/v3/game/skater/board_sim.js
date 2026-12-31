@@ -18,7 +18,7 @@ import { wallOn } from './groove.js';
 import { persistence } from '../sim/body.js';
 import { gritUnder } from './grit.js';
 import { useWheel, skinGrip, freshUsed, WORN_AT } from './warm_wheels.js';
-import { wearWheel, lowered, dragOf, EACH, IN, OUT, DEPTH, TURN, STOPPED, COARSE } from './wheel_wear.js';
+import { wearWheel, loadOn, lowered, dragOf, EACH, IN, OUT, DEPTH, TURN, STOPPED, COARSE, STRIP } from './wheel_wear.js';
 import { mountBoard, wornWheel, bushingTorque, bushingSlope, bushingDamp, truckSteer, PRESETS } from './hardware.js';
 
 // @sec: constants & deterministic scalar state
@@ -199,14 +199,18 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
   const s = fresh(), KEYS = Object.keys(s);
   const persist = persistence(s, KEYS), wall = [0, 0], used = freshUsed(); let held = 0;
   /* the wheels as they are worn, one by one: made anew when one has lost another 0.05 mm, so that what they are follows from what is saved and from nothing else */
-  const own4 = [null, null, null, null], cuts = [0, 0, 0, 0], shed = [0, 0, 0, 0], low = [0, 0, 0, 0], CUT = 5e-5;
+  const own4 = [null, null, null, null], shed = [0, 0, 0, 0], low = [0, 0, 0, 0], CUT = 5e-5, N12 = EACH - STRIP, cutTo = new Float64Array(4 * EACH), shares = [0, 1, 2, 3].map(() => new Float64Array(N12)), told = [false, false, false, false];
   function wheels() {
     if (!hw.wheel.left) { for (let i = 0; i < 4; i++) own4[i] = hw.wheel; return own4; }
-    for (let i = 0; i < 4; i++) { const a = Math.round(used[WORN_AT + i * EACH + IN] / CUT), b = Math.round(used[WORN_AT + i * EACH + OUT] / CUT), k = a * 4096 + b; if (own4[i] && cuts[i] === k) continue; cuts[i] = k; own4[i] = k ? wornWheel(hw.spec, a * CUT, b * CUT) : hw.wheel; }
+    for (let i = 0; i < 4; i++) {
+      const o = WORN_AT + i * EACH, to = i * EACH; let same = own4[i] !== null, any = false;
+      for (let k = 0; k < EACH; k++) { if (k > OUT && k < STRIP) continue; const v = Math.round(used[o + k] / CUT) * CUT; if (v !== cutTo[to + k]) { cutTo[to + k] = v; same = false; } if (v > 0) any = true; }
+      if (!same) own4[i] = any ? wornWheel(hw.spec, cutTo[to + IN], cutTo[to + OUT], cutTo, to + STRIP) : hw.wheel;
+    }
     return own4;
   }
   /** The wheels the board came with: worn as far as its owner has ridden them, and cold. */
-  function putOn() { used.fill(0); own4.fill(null); shed.fill(0); low.fill(0); const w = hw.spec.wheels.worn; if (w) for (let i = 0; i < 4; i++) { const o = WORN_AT + i * EACH; used[o + IN] = w[i][0]; used[o + OUT] = w[i][1]; used[o + DEPTH] = w[i][2]; used[4 + i] = w[i][3]; used[o + COARSE] = w[i][4] ?? 0; } }
+  function putOn() { used.fill(0); own4.fill(null); shed.fill(0); low.fill(0); const w = hw.spec.wheels.worn; if (w) for (let i = 0; i < 4; i++) { const o = WORN_AT + i * EACH; used[o + IN] = w[i][0]; used[o + OUT] = w[i][1]; used[o + DEPTH] = w[i][2]; used[4 + i] = w[i][3]; used[o + COARSE] = w[i][4] ?? 0; for (let k = 0; k < N12; k++) used[o + STRIP + k] = w[i][5 + k] ?? 0; } }
 
   function setHardware(newSpec) {
     hw = mountBoard(newSpec); putOn(); hw.holds = holds;
@@ -270,7 +274,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     const warms = !!hw.wheel.layers, W = wheels(); // a workshop board's wheels (warm_wheels.js, wheel_wear.js)
     if (warms) used[8] = (used[8] + s.speed * cos(s.slide) / 60 / hw.wheel.radius) % (2 * PI);
     const patchLen = 0.022, around = PI * hw.wheel.diameter; // m, contact length and tread length
-    let lame = false; if (warms) for (let i = 0; i < 4; i++) { const o = WORN_AT + i * EACH; shed[i] = 0; if (used[o + DEPTH] > 0 || used[o + IN] + used[o + OUT] > 0) lame = true; }
+    let lame = false; if (warms) for (let i = 0; i < 4; i++) { const o = WORN_AT + i * EACH; shed[i] = 0; told[i] = false; if (used[o + DEPTH] > 0 || used[o + IN] + used[o + OUT] > 0 || W[i] !== hw.wheel) lame = true; }
     const lessF = lame ? hw.wheel.radius - 0.5 * (W[0].radius + W[1].radius) : 0, lessR = lame ? hw.wheel.radius - 0.5 * (W[2].radius + W[3].radius) : 0; // small wheels stand lower
 
     let lastLatA = 0, lastLonA = 0;
@@ -401,7 +405,8 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
 
         if (wear) {
           const util = aAbs / peakA, rub = useWheel(wear, used, tWheel, tCore, idx, { power: Math.abs(fLat * vLat) + (stuck ? Math.abs(fRoll * vRoll) : 0), util, roll: stuck ? 0 : vRoll, v: vWheel, n: Nw, h: H, fine, skin: wheel.skin });
-          shed[idx] += wearWheel(used, at5, hw.spec.wheels.section, wheel.left, { rub, outer: 1 + (idx & 1 ? 6 : -6) * arm / wheel.patch, slides: util > 1, mu: Math.abs(muLat), roll: vRoll, v: vWheel, n: Nw, mass: wheel.massEach, warm: tWheel[idx], duro: wheel.duroA, fine, h: H });
+          if (rub > 0 && !told[idx]) { told[idx] = true; const way = idx & 1 ? 1 : -1; loadOn(hw.spec.wheels.section, used, at5, wheel.duroA, Nw, -way * fLat / Math.max(1, Nw), way * arm, shares[idx]); } // which lip leads, once a tick
+          shed[idx] += wearWheel(used, at5, hw.spec.wheels.section, wheel.left, { rub, share: shares[idx], slides: util > 1, mu: Math.abs(muLat), roll: vRoll, v: vWheel, n: Nw, mass: wheel.massEach, warm: tWheel[idx], duro: wheel.duroA, fine, h: H });
         }
         else {
         // Sliding heats a thin skin. A rolling wheel spreads that around its tread; one held square to its path burns a single spot.
@@ -577,7 +582,9 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     /** Its four wheels as they are now (front left, front right, rear left, rear right), and the urethane each left on the road in the last tick, m3. */
     get wheels() { return wheels(); }, shed,
     /** The same as mm gone, for the board's owner to keep (WORN in workshop.js), or null on a ready-made board. */
-    get worn() { return hw.wheel.left ? [0, 1, 2, 3].map((i) => { const o = WORN_AT + i * EACH; return { in: used[o + IN] * 1000, out: used[o + OUT] * 1000, flat: used[o + DEPTH] * 1000, skin: used[4 + i], grit: used[o + COARSE] }; }) : null; },
+    /** Where a sliding wheel carries its load right now, strip by strip from the board's side out, or null while it doesn't slide. For pages. */
+    leans: (i) => (told[i] ? shares[i] : null),
+    get worn() { return hw.wheel.left ? [0, 1, 2, 3].map((i) => { const o = WORN_AT + i * EACH; return { in: used[o + IN] * 1000, out: used[o + OUT] * 1000, flat: used[o + DEPTH] * 1000, skin: used[4 + i], grit: used[o + COARSE], ...Object.fromEntries(Array.from({ length: N12 }, (_, k) => [`s${k}`, used[o + STRIP + k] * 1000])) }; }) : null; },
     setHardware,
     place,
     step,
