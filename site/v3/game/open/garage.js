@@ -17,6 +17,8 @@ export function createGarage(o, changed = () => {}) {
   /* new wheels on a board, with a number no other set has */
   const reshod = (b) => { b.sets = 1 + all().reduce((n, q) => Math.max(n, q.sets), 0); b.worn = newWheels(); return b; };
   boards.forEach((b, i) => { if (boards.findIndex((q) => q.sets === b.sets) !== i) { const { sets, worn } = b; reshod(b); b.worn = worn; if (bench?.of === b.id) for (const q of [bench.build, bench.was]) if (q.sets === sets) q.sets = b.sets; } }); // kept before sets had numbers
+  if (bench) { const { build, was } = bench, of = has(bench.of), theirs = (q, b) => q.sets === b.sets && rolls(q) === rolls(b), taken = (q) => boards.some((b) => b.sets === q.sets && !(b === of && theirs(q, b))), renumber = (q) => { const { worn } = q; reshod(q); q.worn = worn; };
+    const pair = theirs(build, was); if (taken(build)) { renumber(build); if (pair) was.sets = build.sets; } if (taken(was) || was.sets === build.sets && !theirs(build, was)) renumber(was); } // nor does one on the bench wear a saved board's wheels, but for those it shares with the board it came from
   const fresh = () => { let n = 1; while (has(`b${n}`)) n++; return `b${n}`; };
   const called = () => { let n = boards.length + 1; while (boards.some((b) => b.name === `Board ${n}`)) n++; return `Board ${n}`; };
   const api = {

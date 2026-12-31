@@ -154,7 +154,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const skidGeo = own(new THREE.BufferGeometry());
   skidPos.setUsage(THREE.DynamicDrawUsage); skidCol.setUsage(THREE.DynamicDrawUsage);
   skidGeo.setAttribute('position', skidPos); skidGeo.setAttribute('color', skidCol); skidGeo.setAttribute('normal', new THREE.BufferAttribute(skidUp, 3)); skidGeo.setDrawRange(0, 0);
-  const skidMat = lit({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); // lit like the road, or light urethane would glow at night
+  const film = { vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }, skidMat = ghost ? new THREE.MeshBasicMaterial(film) : lit(film); // an echo leaves no lines, and its own cloth reads things this mesh doesn't have; lit like the road, or light urethane would glow at night
   const skids = new THREE.Mesh(skidGeo, skidMat); skids.name = 'skids'; skids.frustumCulled = false; skids.renderOrder = 1; group.add(skids);
   const tracks = new Map(); // body -> where its two marking wheels were last
   let skidNext = 0, skidUsed = 0, skidNew = 0;

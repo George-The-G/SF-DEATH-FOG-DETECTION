@@ -361,7 +361,7 @@ export function createBody(world, kind = 'skater') {
     const W = sim.board.wheels, hw = sim.hw, now = sim.board.used; let flat = 0;
     for (let i = 0; i < 4; i++) {
       const w = W[i], end = i < 2 ? hw.front : hw.rear, f = now[WORN_AT + i * EACH + DEPTH]; rolls.at[i][0] = i < 2 ? hw.lf : -hw.lr; rolls.at[i][1] = (i & 1 ? 0.5 : -0.5) * end.trackWidth;
-      rolls.size[i] = 2 * w.radius; rolls.wide[i] = w.patch; rolls.long[i] = Math.max(WEAR.patch, 2 * Math.sqrt(2 * f * w.radius)); rolls.core[i] = w.left ? w.left.core : 0; rolls.shed[i] += sim.board.shed[i]; rolls.grit[i] = now[WORN_AT + i * EACH + COARSE]; flat += now[WORN_AT + i * EACH + STOPPED] ? 0 : f;
+      rolls.size[i] = 2 * w.radius; rolls.wide[i] = w.patch; rolls.long[i] = Math.max(WEAR.patch, 2 * Math.sqrt(2 * f * w.radius)); rolls.core[i] = w.left ? w.left.core : 0; rolls.shed[i] += sim.board.shed[i]; sim.board.shed[i] = 0; /* taken once: in the air and on foot the board isn't stepped, and what it said last would count again */ rolls.grit[i] = now[WORN_AT + i * EACH + COARSE]; flat += now[WORN_AT + i * EACH + STOPPED] ? 0 : f;
     }
     s.rolls = rolls; s.flats = clamp(flat * 60, 0, 0.6); // how hard he is shaken by his flats: 1 mm on each wheel is felt like a rough street [ASSUMED]
   }

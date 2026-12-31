@@ -6,6 +6,7 @@ import { mountBoard, wornWheel, PRESETS } from '../../site/v3/game/skater/hardwa
 import { sectionOf, profileOf, deepest, kindOf, outline, lowered, EACH, IN, OUT, DEPTH, STOPPED } from '../../site/v3/game/skater/wheel_wear.js';
 import { WORN_AT } from '../../site/v3/game/skater/warm_wheels.js';
 import { createGarage } from '../../site/v3/game/open/garage.js';
+import { BTN } from '../../site/v3/game/core/const.js';
 import { newThumb } from '../../site/v3/game/ui/hand.js';
 import { mount } from '../../site/v3/game/open/rides.js';
 
@@ -96,4 +97,20 @@ test('a road leaves its grain in the wheels: fine ones nearly smooth, broken one
   const on = (kind, build = made()) => { const b = createBody(street(kind, 0.05)); b.setPreset(null, { build, lb: 200 }); b.place(0, 0, 0, 14); b.s.stance = 1; return b; }, grit = (b) => b.wear.worn.reduce((n, q) => n + q.grit, 0) / 4;
   const good = on('good'), bad = on('bad'); assert.equal(grit(good), 0); for (let n = 0; n < 3; n++) { slide(good); slide(bad); } assert.ok(grit(good) > 0.05 && grit(good) < 0.23, `${grit(good)}`); assert.ok(grit(bad) > 2 * grit(good), `${grit(bad)}`);
   const was = grit(bad), next = on('good', { ...made(), worn: bad.wear.worn }); assert.ok(Math.abs(grit(next) - was) < 1e-3); for (let n = 0; n < 6; n++) slide(next); assert.ok(grit(next) < was - 0.05, 'a fine road smooths it again');
+});
+
+test('boards kept before sets had numbers: the one on the bench never wears a saved one, unless they still share wheels', () => {
+  const old = (o = {}) => { const b = made(o); delete b.sets; delete b.worn; return b; }, worn = (n) => W.newWheels().map((q) => ({ ...q, in: n, out: n }));
+  const load = (bench) => createGarage(JSON.parse(JSON.stringify({ boards: [{ id: 'b1', ...old() }, { id: 'b2', ...old() }], on: 'bench', bench }))), rides = (g) => g.wear({ set: g.riding.sets, worn: worn(4) });
+  for (const [name, bench, shares] of [['a new one', { build: old(), of: null, was: old() }, false], ['a copy with other wheels', { build: old({ duro: 84 }), of: 'b1', was: old() }, false], ['a copy with the same wheels', { build: old(), of: 'b1', was: old() }, true]]) {
+    const g = load(bench); assert.notEqual(g.boards[0].sets, g.boards[1].sets); rides(g); assert.equal(g.bench.build.worn[0].in, 4, name); assert.deepEqual(g.boards.map((b) => b.worn[0].in), [shares ? 4 : 0, 0], name); assert.equal(g.bench.was.worn[0].in, bench.of && !shares ? 0 : 4, name);
+    const again = createGarage(JSON.parse(JSON.stringify(g.data))); assert.deepEqual([...again.boards, again.bench.build, again.bench.was].map((b) => b.sets), [...g.boards, g.bench.build, g.bench.was].map((b) => b.sets), `${name}: the numbers stay`);
+  }
+});
+
+test('urethane is counted once: nothing is left on the road while the board is in the air or he is off it', () => {
+  const b = at(made()); slide(b); const sum = () => b.s.rolls.shed.reduce((n, v) => n + v, 0), was = sum(); assert.ok(was > 0);
+  b.sim.board.shed.fill(1e-9); b.place(0, 0, 0, 0); const now = sum(); for (let k = 0; k < 30; k++) b.step({ steer: 0, thr: 0, btn: 0 }, {}, () => {}); assert.ok(sum() - now < 1e-12, 'standing with a foot down');
+  let last = sum(), up = 0; const j = at(made()); slide(j, { v: 14 }); last = j.s.rolls.shed[0];
+  for (let k = 0; k < 90; k++) { const before = [...j.sim.board.used], s0 = j.s.rolls.shed.reduce((n, v) => n + v, 0); j.step({ steer: 0, thr: 0, btn: k === 5 ? BTN.JUMP : 0 }, {}, () => {}); const wore = j.sim.board.used.some((v, i) => i >= WORN_AT && (i - WORN_AT) % EACH < 3 && v !== before[i]); if (!wore) { up++; assert.equal(j.s.rolls.shed.reduce((n, v) => n + v, 0), s0, `tick ${k}`); } } assert.ok(up > 0 && last > 0);
 });
