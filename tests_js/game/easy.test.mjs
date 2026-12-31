@@ -39,3 +39,14 @@ test('a crew and the people at a start are strangers too, other players are not'
   assert.ok(isStranger({ id: 2e6, street: true })); assert.ok(isStranger({ id: 4e6 + 9 })); assert.ok(!isStranger({ id: 3e6 })); assert.ok(!isStranger({ id: 2e6, figure: [] }));
   const low = (sit) => run(() => ({ sit, slide: 1, state: STATE.SLIDE })).at(-1).j[J.HIPS * 3 + 1]; assert.ok(low(0) > low(0.5) && low(0.5) > low(1.5)); // rivals squat by any amount
 });
+const jumps = (all, ks) => Math.max(...all.slice(1).flatMap((q, f) => ks.map((k) => Math.hypot(...[0, 1, 2].map((n) => q.j[k * 3 + n] - all[f].j[k * 3 + n])))));
+test('the runs\' skaters push smoothly, though their kick moves on only ten times a second', () => {
+  const at = (f) => { const s = Math.floor(f / 6), a = (f % 6) / 6; return { low: undefined, kick: (s % 7) / 7, stroke: ((s + 6) % 7 + a) / 7 }; }; // as npc/skaters.js says it
+  const all = run(at, 300).slice(60), hands = [J.ANKT, J.HANDN, J.HANDT]; assert.ok(jumps(all, hands) < 0.25, `${jumps(all, hands)}`);
+  let still = 0; for (let f = 1; f < all.length; f++) if (jumps(all.slice(f - 1, f + 1), [J.ANKT]) < 0.001) still++; assert.ok(still < all.length * 0.2, `${still} of ${all.length} pictures stand still`);
+});
+test('seen first standing, in the air or on foot, he goes over little by little', () => {
+  for (const before of [{ state: STATE.STOPPED, speed: 0 }, { state: STATE.AIR, air: 0.3 }]) { const w = run((f) => (f < 30 ? before : {}), 60).map((q) => q.w); assert.equal(w[29], 0); assert.ok(w[30] < 0.1 && w[36] > 0.1 && w[36] < 0.9 && w[50] === 1, `${w.slice(29, 45)}`); }
+  const rig = createRig(true), body = createEasy(), w = []; for (let f = 0; f < 60; f++) { const p = row(); stepRig(rig, p, 'ride', 1 / 60, 0); rig.onFoot = Math.max(0, 1 - Math.max(0, f - 10) / 15); w.push(body(rig, p, 1 / 60, 0)); } // stepping on: only once both feet are up
+  assert.equal(w[24], 0); assert.ok(w[27] < 0.2 && w[50] === 1, `${w.slice(24, 45)}`);
+});

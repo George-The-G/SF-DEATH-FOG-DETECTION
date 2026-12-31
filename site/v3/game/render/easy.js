@@ -48,12 +48,12 @@ const by = (list, x) => { const v = clamp(x || 0, 0, 2), i = Math.min(1, Math.fl
 export const isStranger = (p) => !p.body && !p.figure && (p.npc != null || !!p.street || (p.id >= 4e6 && p.id < 5e6));
 
 export function createEasy() {
-  const low = [0, 0], lean = [0, 0], turn = [0, 0], put = new Float32Array(JOINTS * 3), bow = [0, 0], top = [0, 1, 0]; let on = 0, pushing = 0, clock = 0, fresh = true, own = null, stood = 0;
+  const low = [0, 0], lean = [0, 0], turn = [0, 0], put = new Float32Array(JOINTS * 3), bow = [0, 0], top = [0, 1, 0]; let on = 0, pushing = 0, clock = 0, fresh = true, own = null, stood = 0, met = false;
   const spring = (s, to, w, dt) => { const n = Math.max(1, Math.ceil(dt * 60)), h = dt / n; for (let i = 0; i < n; i++) { s[1] += ((to - s[0]) * w * w - 1.7 * w * s[1]) * h; s[0] += s[1] * h; } };
   return function body(mem, p, dt, slide = p.slide || 0) {
     ride ||= read(RIDE); push ||= read(PUSH); clock += dt;
-    const still = fresh || mem.still, rides = p.state === STATE.RIDE || p.state === STATE.SLIDE, to = rides && !p.air && !p.trick ? 1 : 0;
-    on = !own || mem.still ? to : clamp(on + Math.sign(to - on) * dt / 0.22, 0, 1); const w = ease(0, 1, on) * (1 - (mem.onFoot || 0)); if (w <= 0) { fresh = true; mem.bow = mem.top = null; return 0; }
+    const first = !met || mem.still, still = fresh || mem.still; met = true; const rides = p.state === STATE.RIDE || p.state === STATE.SLIDE, to = rides && !p.air && !p.trick && !(mem.onFoot > 0) ? 1 : 0;
+    on = first ? to : clamp(on + Math.sign(to - on) * dt / 0.22, 0, 1); const w = ease(0, 1, on) * (1 - (mem.onFoot || 0)); if (w <= 0) { fresh = true; mem.bow = mem.top = null; return 0; }
     if (!own) { const n = typeof p.id === 'number' ? p.id : 0, r = (k) => ((Math.sin(n * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1; own = Array.from({ length: 6 }, (_, k) => r(k + 1) * 2 - 1); clock = r(9) * 20; } // nobody stands quite like the next one
     const st = stanceOf(p), zs = st === -1 ? 1 : -1, slides = p.state === STATE.SLIDE || Math.abs(slide) > 0.2, tuck = p.tuck || 0;
     /* the runs' own skaters (npc/skaters.js) don't say how low they are; sit: 0 standing slide, 1 squatting, 2 with a glove down */
@@ -61,8 +61,8 @@ export function createEasy() {
     const round = -zs * slide, over = slides ? -by(LAID, p.sit) * round : zs * (p.lean || 0); // sideways the wheels hold him back, and he leans against that
     if (still) { low[0] = down; lean[0] = over; turn[0] = round; low[1] = lean[1] = turn[1] = 0; } else { spring(low, down, 6, dt); spring(lean, over, 9, dt); spring(turn, round, 22, dt); }
     look(0.31 + 0.7 * clamp(low[0], -0.1, 1) + 0.05 * own[0] * (1 - tuck) + breath + clamp(mem.dip || 0, -0.05, 0.2) * 0.8, lean[0], turn[0]);
-    // a push: k is how far through it he is
-    const k = p.kick && !slides ? p.kick : 0; pushing = still ? (k ? 1 : 0) : clamp(pushing + (k ? dt : -dt) / 0.12, 0, 1);
+    // a push: k is how far through it he is. stroke: the same without steps, from skaters whose kick moves on ten times a second
+    const k = slides ? 0 : p.stroke ?? p.kick ?? 0; pushing = still ? (k ? 1 : 0) : clamp(pushing + (k ? dt : -dt) / 0.12, 0, 1);
     if (k) stood = k; if (pushing > 0) { const f = clamp(stood, 0, 1) * (KEYS - 1), i = Math.min(KEYS - 2, Math.floor(f)), t = f - i; for (let n = 0; n < KEY; n++) stroke[n] = push[i * KEY + n] * (1 - t) + push[(i + 1) * KEY + n] * t; const h = pushing * ease(0, 0.25, stroke[WIDE]); for (let n = 0; n < WIDE; n++) mix[n] += (stroke[n] - mix[n]) * h; }
     // arms: a little of his own, and never quite at rest
     const loose = (1 - 0.7 * tuck) * (1 - pushing); for (let s = 0; s < 2; s++) { const h = SETS[s][6] * 3, e = SETS[s][5] * 3, a = (0.05 * own[1 + s] + 0.018 * Math.sin(clock * (1.1 + 0.2 * own[3]) + s * 2)) * loose, b = (0.05 * own[3 + s] + 0.015 * Math.sin(clock * 0.8 + s)) * loose; mix[h + 1] += a; mix[h + 2] += b; mix[e + 1] += a * 0.5; mix[e + 2] += b * 0.5; }
