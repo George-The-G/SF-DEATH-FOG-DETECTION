@@ -17,6 +17,7 @@ import { SEAT } from './farground.js';
 /// lumps: up to here the finest model, plain: from here on the plain one, most: close trees at most, in the whole circle: more than stand anywhere within `plain` metres (a test counts them), or big plain crowns would hang over the streets beside a wood. flat: from here on the outline. hold: a tree w metres wide (see sizeOf) is drawn in full up to w * hold metres. under: how far the undergrowth goes. All in metres.
 export const QUALITY = { low: { lumps: 55, plain: 240, most: 2400, flat: 450, hold: 190, under: 70 }, med: { lumps: 90, plain: 400, most: 5000, flat: 750, hold: 320, under: 110 }, high: { lumps: 130, plain: 550, most: 8000, flat: 1050, hold: 450, under: 150 } };
 const CELL = 400, WIDE = 1600, SPLIT = 12; // m: a square, and the larger ones for the trees that are seen from far (sizeOf / sqrt(rank) over SPLIT)
+const PATIENCE = 600, UNSEEN = 6;         // pictures the trees wait for their shaders at most, and for the first sign that somebody makes them ahead
 const APPEAR = 1.2;                        // s in which the finished vegetation comes up, once a visit
 const OPEN = 1.5, CARPET = 4;               // in a level: how much longer trees in the open are drawn than in the city, how many times `under` its undergrowth reaches
 export const LUSH = 1.12, WIDEN = 1.15, RISE = .55; // in a wood: crowns close up a little; how the ones that stay grow in width and height with distance (see grown)
@@ -391,8 +392,8 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
   const mats = { fine: material(THREE, 'trees-fine', U, lumps(true), { leaves: true, wild }), lump: material(THREE, 'trees-lumps', U, lumps(false), { leaves: wild, dither: true, wild }), plain: material(THREE, 'trees-plain', U, PLAIN, { wild }), flat: material(THREE, 'trees-flat', U, FLAT, { wild }), low: material(THREE, 'trees-under', U, LOW, { wild }) }; if (touch) Object.values(mats).forEach(touch);
   const plain = plainModel(THREE), flat = flatModel(THREE);
   const put = (g, tree, more, tintA, morphA, lowA) => { g.setAttribute('aTree', tree); g.setAttribute('aMore', more); if (wild) { g.setAttribute('aTint', tintA); g.setAttribute('aMorph', morphA); g.setAttribute('aLow', lowA); } return g; };
-  /// Room for so many trees: their numbers, and in a level their colours and shapes.
-  const rows = (cap) => { const A = THREE.InstancedBufferAttribute; return [new A(new Float32Array(cap * 4), 4), new A(new Uint8Array(cap * 4), 4), ...(wild ? [new A(new Uint8Array(cap * 4), 4, true), new A(new Uint8Array(cap * 2), 2, true), new A(new Float32Array(cap), 1)] : [])]; };
+  /// Room for so many trees: their numbers, and in a level their colours and shapes (of aMorph two of four: the graphics card takes no fewer than 4 bytes, and a list that is wider in one place than in another has its shaders made twice).
+  const rows = (cap) => { const A = THREE.InstancedBufferAttribute; return [new A(new Float32Array(cap * 4), 4), new A(new Uint8Array(cap * 4), 4), ...(wild ? [new A(new Uint8Array(cap * 4), 4, true), new A(new Uint8Array(cap * 4), 4, true), new A(new Float32Array(cap), 1)] : [])]; };
   const draws = (level, names, k0 = 0) => names.map((name, i) => { // a draw for each kind and level, filled anew with what is in view
     const g = put(modelOf(THREE, k0 + i, level === 'fine', wild), ...rows(64)); g.instanceCount = 0;
     const mesh = new THREE.Mesh(g, mats[level]); mesh.name = `tree-${name}-${level}`; mesh.frustumCulled = false; mesh.visible = false; group.add(mesh); return mesh;
@@ -406,9 +407,19 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
   /// Those it leaves out are lower than this (m, BRUSH_M in tools/tracks/brush.py): that is how high a made-up fern may be there.
   const UNSEEN = .35, small = (x, z, h) => (h > UNSEEN && surveyed(x, z) ? UNSEEN / h : 1);
   /* squares: { x0, z0, size, n, reach: when each tree goes, as sizeOf / sqrt(rank), the largest first, tree, more, tint, morph, solid, card, mesh } */
+  /* The first time a phone sees these materials it needs about a second to make their shaders, and until then no picture comes. So before the trees begin to grow, one thing of each material is drawn with nothing in it, one more a picture, and WebGPU makes the shaders beside the pictures (gpu/renderer.js). Where nobody does that, as on WebGL, they grow at once */
+  const bare = (model, m) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(model.index); g.setAttribute('position', model.attributes.position); g.setAttribute('normal', model.attributes.normal); put(g, ...rows(1)); g.instanceCount = 0; const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.visible = false; group.add(mesh); return mesh; };
+  let ahead = null; function* prepare() {
+    const own = [bare(plain, mats.plain), bare(flat, mats.flat)], all = [...own, close[0][0], close[1][0], low[0]], list = all.map((m) => m.material.userData.ahead = { left: 0, seen: false });
+    try {
+      for (let k = 1; k <= all.length; k++) { all.forEach((m, i) => { m.visible = i < k; }); yield; }
+      for (let k = 0; k < UNSEEN && !list.some((a) => a.seen); k++) yield; if (!list.some((a) => a.seen)) return;
+      for (let k = 0; k < PATIENCE && list.some((a) => a.left || !a.seen); k++) { for (const m of all) m.visible = true; yield; }
+    } finally { for (const m of all) { m.visible = false; delete m.material.userData.ahead; } for (const m of own) { group.remove(m); m.geometry.dispose(); } }
+  }
   let cells = [], shown = null, job = null, bornAt = -1, S = null, near = [], floor = []; // S: the numbers while building; near: see gather()
   function square(x0, z0, size, ids) {
-    const n = ids.length, reach = new Float32Array(n), tree = new Float32Array(n * 4), more = new Uint8Array(n * 4), tintA = wild ? new Uint8Array(n * 4) : null, morphA = wild ? new Uint8Array(n * 2) : null, lowA = wild ? new Float32Array(n) : null; let lo = 1e9, hi = -1e9;
+    const n = ids.length, reach = new Float32Array(n), tree = new Float32Array(n * 4), more = new Uint8Array(n * 4), tintA = wild ? new Uint8Array(n * 4) : null, morphA = wild ? new Uint8Array(n * 4) : null, lowA = wild ? new Float32Array(n) : null; let lo = 1e9, hi = -1e9;
     const hasP = wild && !!(S.rgb && S.foot && S.taper);
     const rank = (i) => Math.floor(hash(Math.round(S.x[i] * 4), Math.round(S.z[i] * 4)) * 256), goes = (i) => sizeOf(S.h[i], Math.round(S.r[i] * 25) / 25) / Math.sqrt((rank(i) + 1) / 256);
     const list = ids.map((i) => [goes(i), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
@@ -416,10 +427,10 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
       reach[k] = g; tree.set([S.x[i], (S.y[i] - (LOOK[S.kind[i]].shape[0] ? 0 : intoBank(S.x[i], S.z[i], S.r[i], .4 * S.h[i]))) * VIEW_EX, S.z[i], S.h[i]], k * 4);
       more.set([Math.round(S.r[i] * 25), S.kind[i] + 16 * S.wood[i] + 32 * S.room[i], Math.floor(hash(Math.round(S.z[i] * 4), Math.round(S.x[i] * 4)) * 256), rank(i)], k * 4);
       if (lowA) lowA[k] = low0(S.x[i], S.z[i]);
-      if (hasP) { tintA.set([S.rgb[i * 3], S.rgb[i * 3 + 1], S.rgb[i * 3 + 2], 255], k * 4); morphA.set([S.foot[i], S.taper[i]], k * 2); }
+      if (hasP) { tintA.set([S.rgb[i * 3], S.rgb[i * 3 + 1], S.rgb[i * 3 + 2], 255], k * 4); morphA.set([S.foot[i], S.taper[i]], k * 4); }
       lo = Math.min(lo, S.y[i] * VIEW_EX); hi = Math.max(hi, (S.y[i] + S.h[i]) * VIEW_EX);
     });
-    const T = new THREE.InstancedBufferAttribute(tree, 4), M = new THREE.InstancedBufferAttribute(more, 4), C = wild && new THREE.InstancedBufferAttribute(tintA, 4, true), P = wild && new THREE.InstancedBufferAttribute(morphA, 2, true), L = wild && new THREE.InstancedBufferAttribute(lowA, 1);
+    const T = new THREE.InstancedBufferAttribute(tree, 4), M = new THREE.InstancedBufferAttribute(more, 4), C = wild && new THREE.InstancedBufferAttribute(tintA, 4, true), P = wild && new THREE.InstancedBufferAttribute(morphA, 4, true), L = wild && new THREE.InstancedBufferAttribute(lowA, 1);
     const ball = new THREE.Sphere(new THREE.Vector3(x0 + size / 2, (lo + hi) / 2, z0 + size / 2), Math.hypot(size * .7072 + 25, (hi - lo) / 2 + 40));
     const geo = (model) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(model.index); g.setAttribute('position', model.attributes.position); g.setAttribute('normal', model.attributes.normal); put(g, T, M, C, P, L); g.instanceCount = 0; g.boundingSphere = ball; return g; };
     const c = { x0, z0, size, lo, hi, n, reach, tree, more, tint: tintA, morph: morphA, low: lowA, solid: geo(plain), card: geo(flat) }; c.mesh = new THREE.Mesh(c.card, mats.flat); c.mesh.matrixAutoUpdate = false; c.mesh.name = 'trees'; c.mesh.visible = false; group.add(c.mesh); return c;
@@ -504,7 +515,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
       if (n > T.count) { for (const a of [T, B, C, P, L]) if (a && a.onDispose) a.onDispose(); g.dispose(); [T, B, C, P, L] = rows(Math.ceil(n * 1.5)); for (const a of [T, B, C, P, L]) if (a) a.setUsage(THREE.DynamicDrawUsage); put(g, T, B, C, P, L); }
       for (let i = 0; i < n; i++) {
         const c = list[i * 2], j = list[i * 2 + 1]; for (let q = 0; q < 4; q++) { T.array[i * 4 + q] = c.tree[j + q]; B.array[i * 4 + q] = c.more[j + q]; }
-        if (wild) { for (let q = 0; q < 4; q++) C.array[i * 4 + q] = c.tint ? c.tint[j + q] : 0; for (let q = 0; q < 2; q++) P.array[i * 2 + q] = c.morph ? c.morph[(j >> 1) + q] : 0; L.array[i] = c.low[j >> 2]; }
+        if (wild) { for (let q = 0; q < 4; q++) C.array[i * 4 + q] = c.tint ? c.tint[j + q] : 0; for (let q = 0; q < 2; q++) P.array[i * 4 + q] = c.morph ? c.morph[j + q] : 0; L.array[i] = c.low[j >> 2]; }
       }
       for (const a of [T, B, C, P, L]) if (a) a.needsUpdate = true;
     }));
@@ -514,8 +525,9 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
     /// eye: the camera's place in drawn space. camera: with it, close trees behind it are left out. Returns true while something is still to come.
     update(eye, camera = null) {
       const t = now(), dt = clamp(t - clock, 0, .1); clock = t; U.uWave.value = t % 1000;
-      if (shown !== world.trees) { clear(); shown = world.trees; job = shown ? build(shown) : null; bornAt = -1; last.x = 1e9; }
-      if (job) { const stop = performance.now() + Math.max(4, dt * 150); let step; do step = job.next(); while (!step.done && performance.now() < stop); if (!step.done) return true; job = null; bornAt = t; }
+      if (shown !== world.trees) { clear(); shown = world.trees; job = shown ? build(shown) : null; world.greening = !!job; /* being laid out, or waiting for their shaders */ bornAt = -1; last.x = 1e9; ahead?.return(); ahead = null; }
+      if (job) { const stop = performance.now() + Math.max(4, dt * 150); let step; do step = job.next(); while (!step.done && performance.now() < stop); if (!step.done) return true; job = null; ahead = prepare(); }
+      if (ahead) { if (!ahead.next().done) return true; ahead = null; world.greening = false; bornAt = t; }
       if (!shown) return false; U.uBorn.value = smooth(0, APPEAR, t - bornAt);
       for (const c of cells) { const d = away(c, eye), n = firsts(c, d / U.uHold.value), g = d < Q.flat ? c.solid : c.card; c.mesh.visible = n > 0; if (!n) continue; if (c.mesh.geometry !== g) { c.mesh.geometry = g; c.mesh.material = g === c.solid ? mats.plain : mats.flat; } g.instanceCount = n; }
       const jumped = Math.hypot(eye.x - last.x, eye.y - last.y, eye.z - last.z);
@@ -526,7 +538,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
     wind(w) { U.uWind.value.set(w.wx, w.wz); },
     setQuality(name) { Q = QUALITY[name] || Q; U.uHold.value = Q.hold * (wild ? OPEN : 1); U.uLumps.value = Q.lumps; U.uUnder.value = Q.under; last.x = 1e9; },
     stats() { const o = { solid: 0, card: 0, tris: 0, draws: 0, fine: 0, lump: 0, under: 0, cells: cells.length, edge: U.uPlain.value, building: !!job }; for (const c of cells) if (c.mesh.visible) { const g = c.mesh.geometry, n = g.instanceCount; o[g === c.solid ? 'solid' : 'card'] += n; } [...close, low].forEach((row, l) => row.forEach((m) => { if (m.visible) { o[['fine', 'lump', 'under'][l]] += m.geometry.instanceCount; o.tris += m.geometry.instanceCount * m.geometry.attributes.position.count / 3; } })); o.tris += o.solid * plain.index.count / 3 + o.card * flat.index.count / 3; return o; },
-    dispose() { job = null; clear(); parent.remove(group); for (const row of [...close, low]) for (const m of row) m.geometry.dispose(); for (const x of [plain, flat, ...Object.values(mats)]) x.dispose(); },
+    dispose() { job = null; world.greening = false; ahead?.return(); ahead = null; clear(); parent.remove(group); for (const row of [...close, low]) for (const m of row) m.geometry.dispose(); for (const x of [plain, flat, ...Object.values(mats)]) x.dispose(); },
   };
   return api;
 }

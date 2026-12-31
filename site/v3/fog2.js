@@ -1007,7 +1007,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     ensureRT(renderer);
     if (!tvOn()) { const hnow = hoursOf(U.uFrame.value); if (tv.lastH !== null && hnow !== tv.lastH) { const dt = Math.max(0.001, (now - tv.lastT) / 1000); tv.hps = tv.hps * 0.7 + 0.3 * (Math.abs(hnow - tv.lastH) / dt); tv.lastChange = now; } if (now - tv.lastChange > 500) tv.hps = 0; tv.lastH = hnow; tv.lastT = now; }
     const vsig = vox ? prepVoxel(renderer) : '';
-    if (vox && vsig === null) { renderer.setRenderTarget(prev); draw(); phase = 'waiting for data'; return; }
+    if (vox && vsig === null) { phase = 'waiting for data'; renderer.setRenderTarget(prev); draw(); return; }
     setCamUniforms(camera);
     renderer.setRenderTarget(sceneRT); renderer.render(scn, camera); CU.uUp.value = 0;
     if (!vox) { // procedural march: unchanged pipeline (its noise drifts with wall time, so every frame is new)
@@ -1106,6 +1106,8 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   return {
     build, renderFrame, bench, info,
     /* hooks for render-on-demand and the Performance settings (app.js): busy = the fog still changes without any input */
+    /// The sky is meant to be there, but its numbers are not yet: until then the scene is drawn alone, straight to the screen
+    get waiting() { return phase === 'waiting for data'; },
     busy() { if (!want || !ready) return false; if (tier === 0) return true; return phase !== 'still (fog reused)'; },
     setMsaa(n) { msOver = n; },
     /// How often the clouds were traced since the start: the playground shows it beside the frame rate, because a page can run at 60 while its clouds move at 10.

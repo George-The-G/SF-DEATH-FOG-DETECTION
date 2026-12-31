@@ -38,16 +38,29 @@ export function parsePoles(buffer) {
   return { poles, wires };
 }
 
+/// Rows of n numbers in one table, those of a 100 m cell together: the city has 100,000 wires, and as small lists they made every clean-up of the memory a hitch. of(cell) -> [first row, end].
+function packed(list, n, cellOf, write) {
+  const cells = new Map(); list.forEach((v, i) => { const k = cellOf(v), l = cells.get(k); if (l) l.push(i); else cells.set(k, [i]); });
+  const T = new Float64Array(list.length * n), at = new Map(), start = new Int32Array(cells.size + 1); let row = 0, c = 0;
+  for (const [k, l] of cells) { at.set(k, c); for (const i of l) write(T, row++ * n, list[i]); start[++c] = row; }
+  return { T, count: c, cell: (k) => at.get(k), start };
+}
+
 /// What stands and hangs near a place: near(x, z, reach) -> { poles: [x, foot, z, top, steel, angle, arms], wires }. The foot is on the ground of the game.
 export function plantPoles({ poles, wires }, world) {
-  const P = new Map(), W = new Map(), sf = {}, key = (a, b) => a * 100003 + b, put = (m, x, z, v) => { const k = key(Math.floor(x / CELL), Math.floor(z / CELL)), l = m.get(k); if (l) l.push(v); else m.set(k, [v]); }, stood = new Map(), foot = (x, z) => { const y = world.foot ? world.foot(x, z) : NaN; return y === y ? y - ROOT : Infinity; }; // in a level: the lowest ground drawn there
-  for (const p of poles) put(P, p[0], p[1], p); for (const w of wires) put(W, (w[0] + w[3]) / 2, (w[2] + w[5]) / 2, w);
-  const stand = (k) => { let l = stood.get(k); if (!l) stood.set(k, l = (P.get(k) || []).map(([x, z, top, steel, a, arms]) => { world.surface(x, z, 0, 0, sf); return [x, Math.min(sf.y, top - 4, foot(x, z)), z, top, steel, a, arms]; })); return l; };
+  const key = (a, b) => a * 100003 + b, cellOf = (x, z) => key(Math.floor(x / CELL), Math.floor(z / CELL)), sf = {}, foot = (x, z) => { const y = world.foot ? world.foot(x, z) : NaN; return y === y ? y - ROOT : Infinity; }; // in a level: the lowest ground drawn there
+  const arms = new Float64Array(poles.reduce((n, p) => n + p[5].length, 0) * 2); let held = 0;
+  const P = packed(poles, 8, (p) => cellOf(p[0], p[1]), (T, o, [x, z, top, steel, a, on]) => { T[o] = x; T[o + 1] = NaN; T[o + 2] = z; T[o + 3] = top; T[o + 4] = steel; T[o + 5] = a; T[o + 6] = held; for (const [h, half] of on) { arms[held * 2] = h; arms[held++ * 2 + 1] = half; } T[o + 7] = held; }); // 1: the foot, found when its cell is first asked for
+  const W = packed(wires, 9, (w) => cellOf((w[0] + w[3]) / 2, (w[2] + w[5]) / 2), (T, o, w) => { for (let i = 0; i < 9; i++) T[o + i] = +w[i]; }), stood = new Uint8Array(P.count);
+  const stand = (c) => { stood[c] = 1; const T = P.T; for (let o = P.start[c] * 8; o < P.start[c + 1] * 8; o += 8) { world.surface(T[o], T[o + 2], 0, 0, sf); T[o + 1] = Math.min(sf.y, T[o + 3] - 4, foot(T[o], T[o + 2])); } };
+  const pole = (o) => { const T = P.T, on = []; for (let i = T[o + 6]; i < T[o + 7]; i++) on.push([arms[i * 2], arms[i * 2 + 1]]); return [T[o], T[o + 1], T[o + 2], T[o + 3], T[o + 4], T[o + 5], on]; };
+  const wire = (o) => { const T = W.T; return [T[o], T[o + 1], T[o + 2], T[o + 3], T[o + 4], T[o + 5], T[o + 6], T[o + 7], T[o + 8] === 1]; };
   return { network: true, near(x, z, reach) {
     const out = { poles: [], wires: [] }, r2 = reach * reach;
     for (let a = Math.floor((x - reach) / CELL); a <= Math.floor((x + reach) / CELL); a++) for (let b = Math.floor((z - reach) / CELL); b <= Math.floor((z + reach) / CELL); b++) {
-      const k = key(a, b); for (const p of stand(k)) if ((p[0] - x) ** 2 + (p[2] - z) ** 2 < r2) out.poles.push(p);
-      for (const w of W.get(k) || []) if (((w[0] + w[3]) / 2 - x) ** 2 + ((w[2] + w[5]) / 2 - z) ** 2 < r2) out.wires.push(w);
+      const k = key(a, b), c = P.cell(k), d = W.cell(k);
+      if (c !== undefined) { if (!stood[c]) stand(c); const T = P.T; for (let o = P.start[c] * 8; o < P.start[c + 1] * 8; o += 8) if ((T[o] - x) ** 2 + (T[o + 2] - z) ** 2 < r2) out.poles.push(pole(o)); }
+      if (d !== undefined) { const T = W.T; for (let o = W.start[d] * 9; o < W.start[d + 1] * 9; o += 9) if (((T[o] + T[o + 3]) / 2 - x) ** 2 + ((T[o + 2] + T[o + 5]) / 2 - z) ** 2 < r2) out.wires.push(wire(o)); }
     } return out;
   } };
 }
