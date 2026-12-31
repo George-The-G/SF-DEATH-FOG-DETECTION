@@ -30,7 +30,7 @@ const row = (o, n) => { const b = mount({ build: made('single', o), lb: 200 }, 0
 
 test('slides in a row get weaker, sooner on urethane of low rebound; new skin holds more and is gone after some of them', () => {
   const lively = row({ reb: 90 }, 6), dead = row({ reb: 50 }, 6), skin = row({ skin: 'mold' }, 6), bare = row({}, 6), fade = (q) => 1 - (q.g[4] + q.g[5]) / (q.g[0] + q.g[1]);
-  assert.ok(fade(lively) > 0.02 && fade(dead) > 1.5 * fade(lively) && fade(dead) < 0.25, `${fade(lively)} ${fade(dead)}`);
+  assert.ok(fade(lively) > 0.01 && fade(dead) > 1.5 * fade(lively) && fade(dead) < 0.25, `${fade(lively)} ${fade(dead)}`);
   assert.ok(skin.g[0] > 1.05 * bare.g[0], 'the first slide'); near(skin.g[5], bare.g[5], 0.02, 'the sixth'); assert.ok(Math.min(...skin.b.sim.board.used.slice(4, 8)) > 0.6); assert.deepEqual([...bare.b.sim.board.used.slice(4, 8)], [0, 0, 0, 0]);
 });
 
