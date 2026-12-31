@@ -66,14 +66,15 @@ export function createSpeedBlur({ THREE, renderer, camera }) {
     uHigh: { value: 1 }, uWall: { value: BLUR.wall }, uMost: { value: BLUR.most }, uAmt: { value: 0 }, uWay: { value: 0 }, uGrain: { value: 0 }, uWho: { value: Array.from({ length: RIDERS }, () => new THREE.Vector4()) } };
   const mat = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: VS, fragmentShader: FS, depthTest: false, depthWrite: false, toneMapped: false });
   const geo = new THREE.PlaneGeometry(2, 2), quad = new THREE.Mesh(geo, mat), scene = new THREE.Scene(), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), size = new THREE.Vector2(), zero = new THREE.Vector2(), v = new THREE.Vector3(), up = new THREE.Vector3(), side = new THREE.Vector3(), back = new THREE.Quaternion();
-  quad.frustumCulled = false; scene.add(quad); let copy = null;
+  quad.frustumCulled = false; scene.add(quad); let copy = null, made = null;
+  const over = () => { const clear = renderer.autoClear, target = renderer.getRenderTarget(); renderer.autoClear = false; renderer.setRenderTarget(null); renderer.render(scene, flat); renderer.setRenderTarget(target); renderer.autoClear = clear; };
+  const room = () => { renderer.getDrawingBufferSize(size); const w = Math.floor(size.x), h = Math.floor(size.y); if (!copy || copy.image.width !== w || copy.image.height !== h) { copy?.dispose(); copy = new THREE.FramebufferTexture(w, h); copy.minFilter = copy.magFilter = THREE.LinearFilter; copy.generateMipmaps = false; uni.uTex.value = copy; } };
   return {
     /** riders: [{ x, y, z }], the middle of each in drawn space, the player first. True when it drew. */
     draw(riders = []) {
       const r = camera.userData.rush, amt = r ? Math.min(1.5, (r.blur || 0) * Math.max(0, (r.pace || 0) - BLUR.from) / (1 - BLUR.from)) : 0; if (!(amt > 0.01)) return false;
       const speed = Math.hypot(r.vx, r.vz); if (!(speed > 0.5)) return false;
-      renderer.getDrawingBufferSize(size); const w = Math.floor(size.x), h = Math.floor(size.y);
-      if (!copy || copy.image.width !== w || copy.image.height !== h) { copy?.dispose(); copy = new THREE.FramebufferTexture(w, h); copy.minFilter = copy.magFilter = THREE.LinearFilter; copy.generateMipmaps = false; uni.uTex.value = copy; }
+      room();
       renderer.copyFramebufferToTexture(zero, copy);
       const tan = Math.tan(camera.fov * Math.PI / 360); uni.uTan.value.set(tan * camera.aspect, tan); back.copy(camera.quaternion).invert();
       v.set(r.vx / speed, r.slope || 0, r.vz / speed).normalize(); side.set(-r.vz / speed, 0, r.vx / speed); up.crossVectors(side, v); if (up.y < 0) up.negate();
@@ -85,8 +86,10 @@ export function createSpeedBlur({ THREE, renderer, camera }) {
         v.set(q.x, q.y, q.z).applyMatrix4(camera.matrixWorldInverse); const d = -v.z; if (d < 0.5) { out.set(0, 0, 0, 0); continue; }
         out.set(v.x / d / uni.uTan.value.x * 0.5 + 0.5, v.y / d / tan * 0.5 + 0.5, 1.2 / d / uni.uTan.value.x * 0.5, 1.3 / d / tan * 0.5);
       }
-      const clear = renderer.autoClear, target = renderer.getRenderTarget(); renderer.autoClear = false; renderer.setRenderTarget(null); renderer.render(scene, flat); renderer.setRenderTarget(target); renderer.autoClear = clear; return true;
+      over(); return true;
     },
+    /** Its shader, made before anyone is fast: a phone stood still for a quarter of a second when the blur first came. To be called once, right after a picture; nothing is drawn. -> { left: how many are still being made }, null where that cannot be done beside the pictures. */
+    early() { if (made || renderer.gpu?.name !== 'webgpu') return made; made = mat.userData.ahead = { left: 0, seen: false }; room(); over(); delete mat.userData.ahead; return made; },
     dispose() { copy?.dispose(); geo.dispose(); mat.dispose(); },
   };
 }
