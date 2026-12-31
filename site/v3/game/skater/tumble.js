@@ -63,6 +63,7 @@ export function createTumble({ mass = 75, strength = 1 } = {}) {
   const ls = new Float64Array(SPOTS * 3), C = new Float64Array(SPOTS * 3), hit = new Float64Array(SPOTS), rub = new Float64Array(SPOTS), radius = SPOT.map((s) => s.r), of = SPOT.map((s) => s.part); SPOT.forEach((s, i) => { for (let n = 0; n < 3; n++) ls[i * 3 + n] = s.at[n] - MID[s.part][n]; });
   // contacts: [ball, plane or other ball], made anew every small step. Those with the same key keep what they pushed with
   const MAX = 48, ck = new Int32Array(MAX), cs = new Int32Array(MAX), ct = new Int32Array(MAX), cn = new Float64Array(MAX * 9), cr = new Float64Array(MAX * 6), cm = new Float64Array(MAX * 3), cb = new Float64Array(MAX), cl = new Float64Array(MAX * 3), old = new Map(); let nc = 0;
+  const kept = [P, Q, V, W, want, firm, jl, al, on, hit, rub, C, ck, cl], KEPT = 1 + kept.reduce((n, a) => n + a.length, 0);
   const t = new Float64Array(12), planes = [{ x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0, vx: 0, vz: 0, rub: 1 }], posts = [];
 
   const spin = (i, x, y, z, k) => { const m = i * 9, w = i * 3; W[w] += k * (I[m] * x + I[m + 1] * y + I[m + 2] * z); W[w + 1] += k * (I[m + 3] * x + I[m + 4] * y + I[m + 5] * z); W[w + 2] += k * (I[m + 6] * x + I[m + 7] * y + I[m + 8] * z); };
@@ -180,8 +181,9 @@ export function createTumble({ mass = 75, strength = 1 } = {}) {
     },
     /** Worst gap in his joints, m: for the tests. */
     gap() { let w = 0; for (let j = 0; j < JOINTS; j++) { const k = j * 3; quat.turn(t, 0, Q, A[j] * 4, la[k], la[k + 1], la[k + 2]); quat.turn(t, 3, Q, B[j] * 4, lb[k], lb[k + 1], lb[k + 2]); let d = 0; for (let n = 0; n < 3; n++) d += (P[B[j] * 3 + n] + t[3 + n] - P[A[j] * 3 + n] - t[n]) ** 2; w = Math.max(w, Math.sqrt(d)); } return w; },
-    save(o = new Float64Array(PARTS * 13), k = 0) { o.set(P, k); o.set(Q, k + PARTS * 3); o.set(V, k + PARTS * 7); o.set(W, k + PARTS * 10); return o; },
-    load(a, k = 0) { P.set(a.subarray(k, k + PARTS * 3)); Q.set(a.subarray(k + PARTS * 3, k + PARTS * 7)); V.set(a.subarray(k + PARTS * 7, k + PARTS * 10)); W.set(a.subarray(k + PARTS * 10, k + PARTS * 13)); jl.fill(0); al.fill(0); on.fill(0); nc = 0; old.clear(); touches(1 / 360); nc = 0; },
+    /** All of him as flat numbers (KEPT of them), also what his joints and the road pushed with: gone on from there he falls exactly as he would have. */
+    save(o = new Float64Array(KEPT), k = 0) { o[k++] = nc; for (const a of kept) { o.set(a, k); k += a.length; } return o; },
+    load(o, k = 0) { nc = o[k++]; for (const a of kept) { a.set(o.subarray(k, k + a.length)); k += a.length; } old.clear(); },
   };
   return api;
 }
