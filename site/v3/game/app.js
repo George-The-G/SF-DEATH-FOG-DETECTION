@@ -5,6 +5,7 @@
    goal, for 'roam': the `place` of an activity to be guided to ('' for none; left out, the last one stays). street: this game was picked from the open world and ends back in it.
    It never asks for frames itself. Whatever is passed in (renderer, F, data, world, buildings, meta, session) is used as it is and never freed here; what is left out is loaded or made.
    Rendering reads the simulation and never writes it. */
+import { padNav } from '../ui/padnav.js';
 import { earlyTraffic } from './render/traffic.js';
 import * as THREE from 'three';
 import { loadParts } from './wire.js';
@@ -211,7 +212,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const seen = [], prev = {}, pose = {}, crew = [], mates = [], focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
   if (!doc.querySelector('link[href$="game/ui/game.css"]')) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('game/ui/game.css', base).href; doc.head.append(l); undo.push(() => l.remove()); }
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, get blurb() { return `${long(r.length)}, ${height(r.drop)} down`; } }));
-  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, pads: !!setup.pads, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
+  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, pads: !!setup.pads, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onSecond: setup.split ? () => setTimeout(() => { if (phase === 'play') menu.showNotice('Two controllers', 'A view for each of you', 'Split screen', setup.split); }) : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
   const hud = own(F.createHud({ doc, root, tidy: !!setup.tidy }), 'destroy');
   /* the realistic skater's board, from the skater page. ?physics=1 shows his numbers */
   const worn = () => { if (street.me.garage?.wear(game?.mode?.body?.wear)) street.me.save(); }; // his wheels as far as he has worn them, kept with his board
@@ -259,7 +260,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const exitLabel = setup.from === 'overworld' ? 'Overworld' : 'Map';
   const street = own(createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go: {
     roam: (q) => start({ modeId: 'roam', route: spotRoute(q.x, q.z, q.h) }), play: (a) => start({ modeId: a.modeId, route: a.route, street: true }),
-    resume: () => resume(), hold: () => hold(), leave: () => leave(), up: trips ? (button) => goUp(button) : null, leaveLabel: onExit ? exitLabel : 'Main menu', away: !!trackDir, real: !!F.sim2, fast: !!setup.fastCam, top: trackDir ? () => toTop() : null, run: (r) => { if (r) run = r; return run; }, update: () => update, trip: () => (goingUp() && !game.mode.done ? game.mode : null), map: !!onExit, stance: () => stand(), changed: () => rides.changed(), wardrobe: newSkater ? (back) => { menu.hide(); wardrobe.open(back); } : null, saveRide: () => saveRide(() => pauseMenu()), crew: crewUp, match: matchUp, respawn: setup.tidy ? () => input.respawn?.() : null, off: () => getOut(), hilltop, clips: { count: () => clips.length || +!!setup.clipCam, show: (back) => showClips(back) }, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
+    split: setup.split || null, resume: () => resume(), hold: () => hold(), leave: () => leave(), up: trips ? (button) => goUp(button) : null, leaveLabel: onExit ? exitLabel : 'Main menu', away: !!trackDir, real: !!F.sim2, fast: !!setup.fastCam, top: trackDir ? () => toTop() : null, run: (r) => { if (r) run = r; return run; }, update: () => update, trip: () => (goingUp() && !game.mode.done ? game.mode : null), map: !!onExit, stance: () => stand(), changed: () => rides.changed(), wardrobe: newSkater ? (back) => { menu.hide(); wardrobe.open(back); } : null, saveRide: () => saveRide(() => pauseMenu()), crew: crewUp, match: matchUp, respawn: setup.tidy ? () => input.respawn?.() : null, off: () => getOut(), hilltop, clips: { count: () => clips.length || +!!setup.clipCam, show: (back) => showClips(back) }, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
   input.setDeck(street.me.board.steer);
   /* the player's own camera. A paused picture is drawn anew every frame, so a slider shows what it does */
   const aimView = () => cam.setView?.(street.me.view);
@@ -487,6 +488,9 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   }).catch((e) => { making = null; throw e; });
   /* Map at the upper right of the street, as in San Francisco (../city/join.js) */
   const upBtn = trips && setup.oneMap ? doc.createElement('button') : null; if (upBtn) { mapLooks(); Object.assign(upBtn, { type: 'button', className: 'cl-back', textContent: 'Map', hidden: true, onclick: () => goUp(upBtn) }); root.append(upBtn); undo.push(() => upBtn.remove()); }
+  /* what stands on the screen while one rides, for a controller: the cross up leads there (../ui/padnav.js) */
+  undo.push(padNav(win).layer({ el: () => root, open: () => phase === 'play', z: 1, strip: true, only: '.df-done button, .df-practise button, .df-way button, .df-regroup, .df-name-tag.mate.go, .cl-back', first: '.df-done .df-again, .df-done .df-more, .df-practise button', calls: () => menu.passing,
+    press: (e) => { if (!e.closest('.df-done, .df-way')) return false; e.dispatchEvent(new win.PointerEvent('pointerup', { bubbles: true, cancelable: true })); return true; } })); // these listen for a finger, not a click
   const offerMap = (on) => { if (upBtn) { upBtn.hidden = !on; upBtn.textContent = 'Map'; if (on) mapScript().catch(() => {}); } };
   /// From the street or the pause menu, which stay until the map is there. button: the one that was tapped; it says how it goes, and the map comes only while it is still on the screen.
   async function goUp(button = null, then = null) {

@@ -538,7 +538,6 @@ body:has(.df-say.warn:not([hidden])) .df-hud :is(.df-goal, .df-cue, .df-trick) {
 
 /* ---------- a controller in the hand (ui/pad.js): nothing to touch, and what its buttons do in a menu. A touch on the screen brings the touch controls back */
 body[data-df-pad="on"] .df-touch { display: none !important; }
-body[data-df-pad="on"] .df-menu::after { content: 'A  Select      B  Back'; white-space: pre; position: fixed; right: max(var(--ui-edge), env(safe-area-inset-right, 0px)); bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 32px); color: var(--ui-soft); font-size: var(--ui-t2); pointer-events: none; }
 
 /* ---------- back in time (ui/rewind.js): the button beside Pause, and the few words while one chooses. The timeline itself is out in the world */
 .df-rewind { position: fixed; z-index: 13; top: calc(env(safe-area-inset-top, 0px) + 8px); right: calc(max(6px, env(safe-area-inset-right, 0px)) + 48px); width: var(--ui-tap); height: var(--ui-tap); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ui-ink); cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }

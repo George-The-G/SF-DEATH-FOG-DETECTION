@@ -38,6 +38,7 @@ export const MENU_ICONS = {
   clips: line('<path d="M4 6h16v12H4zM8.500 6v12M15.500 6v12M4 12h4.500M15.500 12H20"/>'),
   save: line('<path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/>'),
   online: ICON_WORLD,
+  split: line('<path d="M3 5h18v14H3zM12 5v14M3 12h18"/>'),
   name: line('<path d="M4 20l1-4L16.500 4.500l3 3L8 19zM14 7l3 3"/>'),
   out: line('<path d="M13 4H5v16h8M10 12h10M16 8l4 4-4 4"/>'),
   map: line('<path d="M9 5L3.500 7.500v12L9 17l6 2.500 5.500-2.500V5L15 7.500zM9 5v12M15 7.500v12"/>'),

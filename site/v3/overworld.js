@@ -1,5 +1,6 @@
 /* Death Fog Overworld: one map for choosing worlds, flying down their roads, and dropping custom roads. Seen from afar it is flat; at a road it tips over into that level's own ground (overworld_flyover.js). What George manages a level with is overworld_level.js, on his own computer only.
    Self-contained Web Mercator canvas + OSRM road/name snapping + Open-Meteo elevation gravity check. */
+import { padNav, whenPad } from './ui/padnav.js';
 import { ICON_SKATER } from './icons.js';
 import {
   SF_ENTRY,
@@ -300,8 +301,8 @@ function drawLabels(road = []) {
   ctx.restore(); pins = [];
 }
 /** What a tap at (x, y) takes: the square it hits, else the nearest name, line or square within a thumb's reach. */
-function tapped(x, y) {
-  let best = null, near = 10;
+function tapped(x, y, near = 10) {
+  let best = null;
   const off = (b) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.y0 - y, 0, y - b.y1));
   for (const t of taps) if (t.square && !off(t.box)) { const d = Math.hypot(t.square[0] - x, t.square[1] - y); if (d < near) { near = d; best = t; } }
   if (best) return best;
@@ -1237,9 +1238,12 @@ canvas.addEventListener('pointerup', (e) => {
   if (!drag) return;
   const moved = drag.moved || drag.caught;
   drag = null;
-  if (moved) return;
+  if (!moved) tapAt(e.clientX, e.clientY);
+});
+/** What a tap on the map does. near: how far from a name it may be (px). */
+function tapAt(x, y, near = 10) {
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  const [la, lo] = screenToLatLon(e.clientX, e.clientY, w, h);
+  const [la, lo] = screenToLatLon(x, y, w, h);
   if (state.tab === 'drop') {
     if (!state.start || (state.start && state.end)) {
       state.start = [la, lo];
@@ -1251,12 +1255,26 @@ canvas.addEventListener('pointerup', (e) => {
     return;
   }
   if (paned()) { state.level?.tap(la, lo); return; }
-  const name = tapped(e.clientX, e.clientY); if (name) { if (!stage?.leaving) name.act(); return; }
-  const stop = hitStop(e.clientX, e.clientY, w, h); if (stop) { takeStop(stop); return; }
+  const name = tapped(x, y, near); if (name) { if (!stage?.leaving) name.act(); return; }
+  const stop = hitStop(x, y, w, h); if (stop) { takeStop(stop); return; }
   if (stage?.on) { if (!stage.leaving) stage.whole(!glides()); return; } // a tap ends the flight and shows all of the road
-  const hit = hitTestTrack(e.clientX, e.clientY, w, h);
+  const hit = hitTestTrack(x, y, w, h);
   if (hit) selectTrack(hit.id, { frameMap: true });
-});
+}
+/* with a controller (ui/padnav.js): the left stick moves the map, A takes what is under the mark in its middle, and the cross leads into the list */
+whenPad(window, () => Promise.resolve().then(() => {
+  const wrap = $('ow-wrap'), mid = () => { const f = free(); return [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]; }, start = () => $('ow-list').querySelector('.ow-card.sel a.primary'), hand = () => { stayUp(); if (move.until || move.zoom !== null) halt(); move3d.id++; };
+  padNav(window).layer({
+    el: wrap, open: () => !leaving && !wrap.classList.contains('dropping') && !wrap.classList.contains('unseen'), items: '.ow-card:not(.sel), .ow-card.sel .ow-card-mini', ordered: true, zones: ['.ow-tabs', '.ow-list', '.ow-pane', '#ow-back', '.ow-search', '.ow-layers', '#ow-in3d', '#ow-zoom'], first: '.ow-card.sel a.primary', lift: 26, again: start,
+    map: {
+      what: 'Choose', on: () => !stage?.leaving, mid, pick: (x, y) => tapAt(x, y, 44),
+      pan(x, y) { hand(); if (stage?.on) { stage.push(-x, -y); return; } const z = state.zoom; state.lon = clamp(x2lon(lon2x(state.lon, z) + x, z), -179.9, 179.9); state.lat = clamp(y2lat(lat2y(state.lat, z) + y, z), -84, 84); queueDraw(); },
+      turn(x, y) { if (stage?.on) { move3d.id++; stage.turn(-x, y); } }, zoom(d) { const [x, y] = mid(); canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -d * 260, clientX: x, clientY: y, cancelable: true })); },
+    },
+    back: () => { if (stage?.on) allRoads(); else if (state.tab !== 'tracks') setTab('tracks'); },
+    keys: { X: ['Start skating', () => start()?.click(), () => !!start()], Y: ['San Francisco', () => $('ow-back').click(), () => !$('ow-back').hidden] },
+  });
+}).catch((e) => console.warn('no controller on the map', e)));
 canvas.addEventListener('contextmenu', (e) => { if (stage?.on) e.preventDefault(); });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();

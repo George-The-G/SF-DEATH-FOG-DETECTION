@@ -8,7 +8,8 @@ import { effectOf } from './effects.js';
 import { createBench } from './bench.js';
 import { createRack } from './rack.js';
 import { MENU_ICONS } from '../../icons.js';
-import { createNav, reachable } from '../ui/pad.js';
+import { padNav } from '../../ui/padnav.js';
+import { reachable } from '../ui/pad.js';
 import { prose } from '../core/units.js';
 
 const WON = { jacket: JACKETS, deck: DECKS }, FULL = 'deathfog.skater.full', css = (c) => `#${c.toString(16).padStart(6, '0')}`;
@@ -20,7 +21,7 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
   const foot = el.querySelector('.df-ward-foot'), DONE = foot.innerHTML, bench = F?.sim2 && me.garage ? createBench({ garage: me.garage, gear: () => ({ skill: me.chosen('skill'), strength: me.chosen('strength') }), redraw: (focus, scroll) => { const y = rows.scrollTop; draw(); rows.scrollTop = scroll ? 0 : y; const to = bench.asked(); if (to) rows.querySelector(`[data-does="${to}"]`)?.scrollIntoView({ block: 'start' }); (el.querySelector(focus) || stops()[0])?.focus({ preventScroll: true }); } }) : null; // the realistic skater's boards, on the Board tab
   let store = null; try { store = win.localStorage; } catch { /* blocked */ }
   const rack = F?.cloth ? createRack({ get: me.chosen, choose: me.choose, stars: () => me.stars(), F, storage: store, clip: win.navigator?.clipboard, redraw: (focus, top) => { draw(); if (top) rows.scrollTop = 0; const f = el.querySelector(focus); if (/data-row/.test(focus)) f?.scrollIntoView({ block: 'center' }); (/data-row/.test(focus) ? f?.querySelector('button, input') : f || stops()[0])?.focus({ preventScroll: true }); } }) : null, racked = () => !!rack && tab === 'look'; // clothes of cloth: the editor stands in for the rows of Look
-  let studio = null, tab = TABS[0].id, back = null, on = false; const nav = createNav(win, doc), free = { x: 0, y: 0, w: 1, h: 1 };
+  let studio = null, tab = TABS[0].id, back = null, on = false; const free = { x: 0, y: 0, w: 1, h: 1 };
 
   /* the settings over the whole page, without the picture of him. Remembered on this device */
   /* what he does just now to show the setting that was touched last, in the line under the title */
@@ -83,21 +84,19 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
     e.stopPropagation(); // the game behind it hears nothing
   };
   win.addEventListener('keydown', onKey, true);
-  function pad() {
-    const n = nav.read(); if (n.scroll) rows.scrollTop += n.scroll * 14; if (n.move) move(n.move); if (n.side) side(n.side); if (n.press && doc.activeElement?.type !== 'range') doc.activeElement?.click?.(); if (n.back) close(true);
-  }
+  const offPad = padNav(win).layer({ el, z: 30, left: () => !full && innerWidth > innerHeight, lift: () => (full ? 76 : 0), tabs: '[data-tab]', back: () => close(true), turn: (x) => studio?.turn(x * 2.6, 0), keys: { X: [() => (full ? 'Show picture' : 'Hide picture'), () => wide.click()] }, zones: ['.df-ward-tabs', '.df-ward-parts', '.df-ward-does', '.df-ward-row', '.df-ward-foot', '.df-nick', '.df-rack-bar', '.df-rack > *', 'details'] });
 
   function close(told) { if (!on) return; if (el.contains(doc.activeElement)) doc.activeElement.blur(); keepName(); bench?.home(); bench?.end(); rows.innerHTML = strip.innerHTML = ''; on = false; finger = two = null; lay({ dashes: [], thin: [], lines: [], words: [] }); el.hidden = true; studio?.dispose(); studio = null; onClose(); const f = back; back = null; if (told && f) f(); }
   return {
     get on() { return on; }, get studio() { return studio; }, el,
-    open(done, id = TABS[0].id) { if (on) close(false); on = true; back = done; nav.arm(); tag.textContent = line = about = summary(); studio = make({ THREE, renderer, me, F, still: !!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches }); el.hidden = false; turnTo(id, true); },
+    open(done, id = TABS[0].id) { if (on) close(false); on = true; back = done; tag.textContent = line = about = summary(); studio = make({ THREE, renderer, me, F, still: !!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches }); el.hidden = false; turnTo(id, true); },
     close: () => close(false),
     /// He is drawn when the page has finished drawing this frame: the page that holds the game draws its city after this.
     frame(dt) {
-      pad(); if (!on || full) return; const r = view.getBoundingClientRect(); free.x = r.left; free.y = r.top; free.w = r.width; free.h = r.height; if (r.width < 700) { const d = tag.getBoundingClientRect().bottom - r.top; free.y += d; free.h -= d; } free.h -= strip.offsetHeight; // under the title, where he would stand behind it
+      if (!on || full) return; const r = view.getBoundingClientRect(); free.x = r.left; free.y = r.top; free.w = r.width; free.h = r.height; if (r.width < 700) { const d = tag.getBoundingClientRect().bottom - r.top; free.y += d; free.h -= d; } free.h -= strip.offsetHeight; // under the title, where he would stand behind it
       const s = studio; s.bench = bench ? bench.at : null; s.rack = racked() ? rack : null; say();
       queueMicrotask(() => { if (on && !full && studio === s) { s.frame(dt, free); if (s.marks) lay(s.marks); } });
     },
-    destroy() { close(false); win.removeEventListener('keydown', onKey, true); el.remove(); },
+    destroy() { close(false); offPad(); win.removeEventListener('keydown', onKey, true); el.remove(); },
   };
 }
