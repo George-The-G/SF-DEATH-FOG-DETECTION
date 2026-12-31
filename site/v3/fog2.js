@@ -1106,6 +1106,8 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   return {
     build, renderFrame, bench, info,
     /* hooks for render-on-demand and the Performance settings (app.js): busy = the fog still changes without any input */
+    /// The sky is meant to be there, but its numbers are not yet: until then the scene is drawn alone, straight to the screen
+    get waiting() { return phase === 'waiting for data'; },
     busy() { if (!want || !ready) return false; if (tier === 0) return true; return phase !== 'still (fog reused)'; },
     setMsaa(n) { msOver = n; },
     /// How often the clouds were traced since the start: the playground shows it beside the frame rate, because a page can run at 60 while its clouds move at 10.
