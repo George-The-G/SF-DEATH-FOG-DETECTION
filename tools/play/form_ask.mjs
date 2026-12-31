@@ -50,8 +50,8 @@ export function window5(films, from, to, wide = 5 * HZ) {
 }
 /// The documents: ask, and one film a take. films: from shootTake, in the order of the takes.
 export function makeAsk({ ask, by, ride, parts, takes, films, from, to, note = null, show = false }) {
-  const w = window5(films, from, to), { points, size, ...rest } = ride, all = films.map((f) => measure(f[w.at])); let tell = '', most = 0; // the number of these parts that tells the versions apart best
-  for (const p of parts) for (const k in TELL[p] || {}) { const v = all.map((m) => m[p][k]), d = Math.max(...v) - Math.min(...v), e = TELL[p][k][1] === '°' ? Math.min(d, 360 - d) : d; if (e > most) { most = e; tell = `${p}.${k}`; } }
+  const w = window5(films, from, to), { points, size, ...rest } = ride, all = films.map((f) => f.slice(w.from, w.to + 1).map(measure)); let tell = '', most = 0; // the number of these parts that tells the versions apart best, anywhere in the stretch
+  for (const p of parts) for (const k in TELL[p] || {}) for (let t = 0; t < all[0].length; t++) { const v = all.map((m) => m[t][p][k]), d = Math.max(...v) - Math.min(...v), e = TELL[p][k][1] === '°' ? Math.min(d, 360 - d) : d; if (e > most) { most = e; tell = `${p}.${k}`; } }
   return { most: w.most, at: w.at, ask: { v: 1, made: new Date().toISOString(), ask, by, ride: rest, parts, from: w.from, to: w.to, at: w.at, takes, tell, ...(note ? { note } : {}), state: show ? 'shown' : 'open', pick: '', say: '' }, films: films.map((f, i) => ({ v: 1, name: takes[i], kept: packed(f, w.from, w.to), ...(i ? {} : { size, points: points.join(';') }) })) };
 }
 /// Lines for the agent: every number of the parts, least to most in the stretch and the most it changes in one tick, for each version.

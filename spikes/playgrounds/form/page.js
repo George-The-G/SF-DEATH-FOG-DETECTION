@@ -74,7 +74,7 @@ const wishOf = (n, then) => { const w = n?.want; if (!w || !then) return null; c
 const undo = () => { pulled = null; const q = S.pose?.past.pop(); if (!q) return; S.pose.f = q.f; S.pose.hand = q.hand; if (!S.pose.past.length) S.pose = null; draw(); };
 /* he is no longer waited for: the film shown before stays */
 const leave = () => { if (S.wait) { turn++; S.wait = false; } if (S.film) S.pickRide = S.ask ? null : S.film.ride.id; };
-const stop = () => { leave(); if (!S.film) { open(RIDES[0].id); return; } Object.assign(S, { mode: S.ask ? 'ask' : 'watch', parts: [], per: {}, say: '', pose: null, note: null, then: null, wish: null, side: 'now' }); cut = true; draw(); };
+const stop = () => { leave(); if (!S.film || (!S.ask && S.film.first !== undefined)) { S.playing = true; open(RIDES.find((r) => r.id === S.film?.ride.id)?.id || RIDES[0].id); return; } /* a take of a question is not the ride: ride it again */ Object.assign(S, { mode: S.ask ? 'ask' : 'watch', parts: [], per: {}, say: '', pose: null, note: null, then: null, wish: null, side: 'now' }); cut = true; draw(); };
 async function save(status, b) {
   if (!db) { status.textContent = dbSaid; return; } b.disabled = true; status.textContent = 'Saving'; const mark = S.mark, mine = () => S.mark === mark && S.mode === 'mark', id = (S.newId ||= `n${Date.now()}`), { points, size, ...ride } = S.film.ride;
   const want = wanted(), per = Object.fromEntries(Object.entries(S.per).filter(([, w]) => w.length)), told = Object.keys(per).filter((p) => p !== 'all'), named = [...new Set([...(want?.hand || []), ...told])], marked = named.length ? named : [...S.parts];

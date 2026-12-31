@@ -134,9 +134,9 @@ Use this whenever you need his word on how the skater looks: a before and after,
 
 1. **Make the question**, in seconds:
 
-       node tools/play/form.mjs ask playground_pages/ask-shoulders --ask "Which shoulders look right in a carve?" --parts shoulders --by "<title of your thread>" --take "Before=beta" --take "Halfway=. @ pose.STYLE.square=0.5" --take "Squarer=."
+       node tools/play/form.mjs ask playground_pages/ask-shoulders --ask "Which shoulders look right in a carve?" --parts shoulders --by "<title of your thread>" --take "Before=beta" --take "Squarer=."
 
-   A take is a name and whose code rides: `beta`, a branch, a commit, or `.` for your checkout; behind it, if needed, ` + file.patch` and a number of the code as `tune` above names it. All ride the same ride under the same thumb. Rides: carves, fast, low, slides, tuck (`--ride`). It takes the five seconds in which they differ most, or `--from` and `--to`.
+   A take is a name and whose code rides: `beta`, a branch, a commit, or `.` for your checkout; behind it, if needed, ` + file.patch` and a number of the code as `tune` above names it. All ride the same ride under the same thumb. A version in between is another take, such as `"Halfway=. @ pose.STYLE.square=0.5"`, for a number your checkout has; many of them don't show on this skater, because his simulated body decides them. Rides: carves, fast, low, slides, tuck (`--ride`). It takes the five seconds in which they differ most, or `--from` and `--to`.
 2. **Read what it prints**: the range of each number and how much it jumps in one tick, for each version. If they look the same, don't ask him. Say in the question what to look at.
 3. **Send it**: one `db_write_files` call with the list it prints, to the form check page. The page opens on the newest open question.
 4. **Ask in your thread** with a decision card whose options have the same names as the takes, and link the page. The card is what wakes you; a pick on the page wakes nobody. Before you go on, read `asks/<id>` (`pick`, `say`) and the notes: he may have posed one of your versions by hand, then the note has `take` with its name.
