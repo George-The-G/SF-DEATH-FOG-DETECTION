@@ -29,7 +29,7 @@ test('alone: any moment comes back exactly, cars and all, also right after the b
 test('with others: only the player goes back, on the grid, and in an event the clock runs on', async () => {
   const g = await fresh(RUN), past = createPast(); g.parts.net.online = true; let t = 0; const seen = new Map(), ride = (n) => { for (; n > 0; n--, t++) { const i = thumb(t); g.step(i); g.takeEvents(); past.tick(g, i, true); const s = g.mode.body.s; seen.set(past.last, { x: s.x, z: s.z, speed: s.speed, body: g.mode.body.hash(), timeMs: g.mode.status.timeMs }); } };
   ride(1500); const city = g.parts.traffic.hash(), tick = g.tick, row = past.snap(past.last - 301), undone = past.last - row, told = g.mode.save().block.own.slice(4); assert.ok(Math.abs(past.last - 301 - row) <= GRID / 2);
-  assert.equal(past.back(g, row, { late: undone + 90 }), undone); const s = g.mode.body.s, q = seen.get(row); assert.deepEqual([s.x, s.z, s.speed, g.mode.body.hash()], [q.x, q.z, q.speed, q.body]);
+  assert.equal(past.back(g, row, { now: g.tick + 90 }), undone); const s = g.mode.body.s, q = seen.get(row); assert.deepEqual([s.x, s.z, s.speed, g.mode.body.hash()], [q.x, q.z, q.speed, q.body]);
   assert.equal(g.tick, tick); assert.equal(g.parts.traffic.hash(), city); assert.ok(Math.abs(g.mode.status.timeMs - q.timeMs - (undone + 90) * 1000 / 60) <= 1); assert.deepEqual(g.mode.save().block.own.slice(4), told, 'what the cars were told last still counts'); ride(100); assert.equal(past.last, row + 100);
 });
 
@@ -46,7 +46,13 @@ test('a spot: back to the very same moment, as often as you like, also long afte
 test('a spot with others: only the player goes back, and in an event the clock has run on', async () => {
   const g = await fresh(RUN), past = createPast(5); g.parts.net.online = true; let t = 0; const ride = (n) => { for (; n > 0; n--, t++) { const i = thumb(t); g.step(i); g.takeEvents(); past.tick(g, i, true); } };
   ride(700); const row = past.snap(past.last - 100), ago = past.last - row, q = past.body(row, {}), m = past.mark(g, row), from = g.tick - ago; past.back(g, row); const ms = g.mode.status.timeMs;
-  for (const n of [500, 80]) { ride(n); const city = g.parts.traffic.hash(), tick = g.tick; past.recall(g, m); past.back(g, m.row, { late: tick - from }); assert.equal(g.tick, tick); assert.equal(g.parts.traffic.hash(), city); assert.ok(Math.abs(g.mode.body.s.x - q.x) < 1e-3); assert.ok(Math.abs(g.mode.status.timeMs - ms - (tick - from) * 1000 / 60) <= 1); }
+  for (const n of [500, 80]) { ride(n); const city = g.parts.traffic.hash(), tick = g.tick; past.recall(g, m); past.back(g, m.row, { now: tick }); assert.equal(g.tick, tick); assert.equal(g.parts.traffic.hash(), city); assert.ok(Math.abs(g.mode.body.s.x - q.x) < 1e-3); assert.ok(Math.abs(g.mode.status.timeMs - ms - (tick - from) * 1000 / 60) <= 1); }
+});
+
+test('in an event no way of going back wins time: after a return to a spot, and past the place one went back to before', async () => {
+  const g = await fresh(RUN), past = createPast(20); g.parts.net.online = true; let t = 0; const ride = (n) => { for (; n > 0; n--, t++) { const i = thumb(t); g.step(i); g.takeEvents(); past.tick(g, i, true); } };
+  ride(900); const ahead = g.tick * 1000 / 60 - g.mode.status.timeMs, right = (what) => assert.ok(Math.abs(g.tick * 1000 / 60 - g.mode.status.timeMs - ahead) <= 2, what), back = (n) => past.back(g, past.snap(past.last - n), { now: g.tick });
+  const m = past.mark(g, past.snap(past.last - 60)); ride(600); past.recall(g, m); past.back(g, m.row, { now: g.tick }); right('at the spot'); ride(120); back(300); right('before the spot'); ride(60); back(180); right('further back again'); ride(30); back(30); right('and near');
 });
 
 test('in a car or a menu nothing is kept, and what is drawn is what was there', async () => {

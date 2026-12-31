@@ -26,7 +26,7 @@ export function createPast(seconds = PAST.seconds) {
       if (g !== game || far !== wide || (!online && g.tick !== tick + 1)) { clear(); game = g; if (far !== wide) { wide = far; figure = new Float32Array(ROOM * wide); } }
       tick = g.tick; const row = next++, k = at(row), last = row > first ? at(row - 1) * W : -1; putSelf(s, me, k * W); if (wide) figure.set(s.figure, k * wide); inputs[k] = copy(input);
       const d = last < 0 ? 0 : Math.sqrt(sq(me[k * W + 1] - me[last + 1]) + sq(me[k * W + 3] - me[last + 3])); along[k] = last < 0 ? 0 : along[at(row - 1)] + (d < 5 ? d : 0); // x and z are 1 and 3 in SELF
-      if (online ? fresh || row % GRID === 0 : fresh || row - states[states.length - 1].row >= WHOLE) states.push(online ? { row, o: g.mode.save() } : { row, whole: true, o: g.save() }); fresh = false;
+      if (online ? fresh || row % GRID === 0 : fresh || row - states[states.length - 1].row >= WHOLE) states.push(online ? { row, tick, o: g.mode.save() } : { row, whole: true, o: g.save() }); fresh = false;
       while (next - first > KEEP && states.length > 1 && (next - states[1].row >= KEEP || next - first >= ROOM)) { states.shift(); first = states[0].row; }
     },
     /// Something other than the inputs changed the state (another board, a car more): it can't be ridden again across that, so a state is kept right after.
@@ -46,11 +46,11 @@ export function createPast(seconds = PAST.seconds) {
     },
     /// Metres ridden up to a row.
     way(row) { const r = Math.max(first, Math.min(next - 1, Math.floor(row))), u = Math.max(0, Math.min(1, row - r)), a = along[at(r)]; return r + 1 < next ? a + (along[at(r + 1)] - a) * u : a; },
-    /// Back to a row (one that snap() gave). Alone the game is as it was then; with others only you are, and `late` ticks have gone by on your clock all the same. keep: what came after stays for the pictures, until cut(). Returns how many rows were undone.
-    back(g, row, { late = 0, keep = false } = {}) {
+    /// Back to a row (one that snap() gave). Alone the game is as it was then; with others only you are, and with `now`, the tick the city is at, your clock has run on all the same, by the ticks since that state was kept (rows would not do: some were ridden twice). keep: what came after stays for the pictures, until cut(). Returns how many rows were undone.
+    back(g, row, { now, keep = false } = {}) {
       if (g !== game || row < first || row >= next) return 0; let k = states.length - 1; while (k > 0 && states[k].row > row) k--; const q = states[k];
       if (q.whole) { g.load(q.o); for (let r = q.row + 1; r <= row; r++) g.step(copy(inputs[at(r)])); g.takeEvents(); tick = g.tick; }
-      else g.mode.load(onlyMe(q.o, g.mode.save().block, late));
+      else g.mode.load(onlyMe(q.o, g.mode.save().block, now === undefined ? 0 : Math.max(0, now - q.tick)));
       return keep ? next - 1 - row : api.cut(row);
     },
     /// Forget everything after a row. Returns how many rows that were.

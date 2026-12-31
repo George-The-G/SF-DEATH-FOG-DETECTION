@@ -16,7 +16,7 @@ const HINT = 'Drag along your way, or tap yourself';
 
 export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, dress, doc, root, win, go, seconds, storage = null, spots = false }) {
   const past = createPast(seconds), echoes = createEchoes({ THREE, scene, groundAt, dress }), cam = createTimeCam({ THREE, camera, groundAt, roofAt }), here = {}, a = {}, b = {}, v = new THREE.Vector3(), w = new THREE.Vector3();
-  let stage = '', sel = 0, at = 0, t = 0, to = 0, from = 0, long = 1, froze = 0, slow = 9, fade = 1, gap = 0.95, padWas = null, spot = null, home = false, news = false /* a spot; is one on the way to it; is it to be told */, used = false; try { used = !!storage?.getItem('deathfog.rewound'); } catch { /* blocked */ }
+  let stage = '', sel = 0, at = 0, t = 0, to = 0, from = 0, long = 1, slow = 9, fade = 1, gap = 0.95, padWas = null, spot = null, home = false, news = false /* a spot; is one on the way to it; is it to be told */, used = false; try { used = !!storage?.getItem('deathfog.rewound'); } catch { /* blocked */ }
   const clampSel = (r) => Math.max(past.first, Math.min(past.last, r)), ago = () => (past.last - sel) / TICK_HZ;
   const move = (seconds) => { if (stage !== 'pick') return; sel = clampSel(sel + seconds * TICK_HZ); if (seconds < -0.2 || Math.abs(past.last - sel) > 30) view.hint(''); };
   const onScreen = (s, out) => { out.set(s.x, drawY(s.y, s.air || 0) + 0.9, s.z).project(camera); const r = canvas.getBoundingClientRect(); out.x = r.left + (out.x + 1) / 2 * r.width; out.y = r.top + (1 - out.y) / 2 * r.height; return out; };
@@ -27,7 +27,7 @@ export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, d
     tap(x, y) { let best = NEAR, row = -1; for (const r of echoes.rows()) { past.body(r, a); onScreen(a, v); const d = v.z < 1 ? Math.hypot(v.x - x, (v.y - y) * 0.6) : 1e9; if (d < best) { best = d; row = r; } } if (row >= 0) move((row - sel) / TICK_HZ); },
   } });
 
-  function open() { if (stage || !go.can() || !past.ready) return; stage = 'pick'; sel = at = past.last; t = 0; fade = 1; froze = go.tick(); cam.begin(); go.freeze(); view.show(true, used ? '' : HINT); }
+  function open() { if (stage || !go.can() || !past.ready) return; stage = 'pick'; sel = at = past.last; t = 0; fade = 1; cam.begin(); go.freeze(); view.show(true, used ? '' : HINT); }
   function cancel() { if (stage !== 'pick') return; stage = ''; view.show(false); view.clear(); cam.end(); go.thaw(null); tell(); }
   const tell = () => { if (news) { news = false; go.saved(); } };
   /* keep: the moment becomes the spot, too */
@@ -37,7 +37,7 @@ export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, d
     if (!go.online()) past.back(go.game(), to, { keep: true }); // the city is as it was then, already on the way
     if (keep) save(row, past.last - row);
   }
-  function save(row, ago) { const m = past.mark(go.game(), row); if (!m) return; spot = { past: m, ride: go.mark(ago), tick: froze - ago }; news = true; }
+  function save(row, ago) { const m = past.mark(go.game(), row); if (!m) return; spot = { past: m, ride: go.mark(ago) }; news = true; }
   const saved = () => !!spot && spot.past.game === go.game();
   function toSpot() {
     if (stage || !go.can() || !saved()) return; go.freeze(); past.recall(go.game(), spot.past); echoes.hide(); if (!go.online()) past.back(go.game(), spot.past.row);
@@ -48,8 +48,8 @@ export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, d
   /* there, and somebody touched something */
   function ride(e) {
     if (stage !== 'wait' || e?.repeat) return; for (const n of ['pointerdown', 'keydown']) win.removeEventListener(n, ride, true); let undone;
-    if (home) { undone = 0; if (go.online()) past.back(go.game(), to, { late: go.clock() ? Math.max(0, go.tick() - spot.tick) : 0 }); }
-    else if (go.online()) undone = past.back(go.game(), to, { late: go.clock() ? past.last - to + Math.max(0, go.tick() - froze) : 0 }); else undone = past.cut(to);
+    if (home) { undone = 0; if (go.online()) past.back(go.game(), to, { now: go.clock() ? go.tick() : undefined }); }
+    else if (go.online()) undone = past.back(go.game(), to, { now: go.clock() ? go.tick() : undefined }); else undone = past.cut(to);
     stage = ''; slow = go.online() ? 9 : 0; go.thaw(undone, home ? spot.ride : null); home = false; tell();
   }
   const api = {
