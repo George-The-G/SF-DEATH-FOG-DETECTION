@@ -22,6 +22,7 @@ export const RIDES = [
   { id: 'fast', name: 'Fast carves', mph: 24, grade: 0.055, seconds: 12, at: (t) => [weave(40, 3, t), 14] },
   { id: 'low', name: 'Low carves', mph: 20, grade: 0.05, seconds: 12, at: (t) => [weave(48, 4, t), mix(0, 48, t / 0.8)] },
   { id: 'slides', name: 'Slides', mph: 25, grade: 0.11, seconds: 9, at: slides },
+  { id: 'grab', name: 'Grabbed slide', mph: 31, grade: 0.07, seconds: 3.4, at: (t) => [mix(0, -100, (t - 0.6) / 0.1) * (1 - Math.min(1, Math.max(0, (t - 2.6) / 0.25))), mix(0, 50, (t - 0.1) / 0.3)], buttons: [[70, 150, 132]] }, // the thumb can't grab by itself here, so the grab's button is held: ticks from, to, bits (core/const.js)
   { id: 'tuck', name: 'Tall to tuck', mph: 28, grade: 0.07, seconds: 10, at: (t) => [0, 20 - 45 * Math.cos((2 * Math.PI * t) / 5)] },
 ];
 /** A thumb written as a function, as the touches it makes: [ms, 0 down 1 move 2 up, x, y]. */
@@ -36,7 +37,7 @@ export function start(ride) {
   function step() {
     const ms = (frames.length * 1000) / HZ, s = body.s, pts = ride.points;
     for (; k < pts.length && pts[k][0] <= ms + 0.01; k++) { const [t, kind, x, y] = pts[k]; if (kind === 0) th.down(1, x, y, t); else if (kind === 1) th.move(1, x, y, t); else th.up(1, t); hand = kind === 2 ? null : [x, y]; }
-    th.feel(s.air > 0, s.on); const r = th.read(ms); body.step({ steer: r.steer, thr: r.thr, btn: r.btn, intent: th.intent(ms, body.sim.s.speed) }, { tick: frames.length, wetMinute: 0, cars: null }, () => {});
+    th.feel(s.air > 0, s.on); const r = th.read(ms); body.step({ steer: r.steer, thr: r.thr, btn: (ride.buttons || []).reduce((q, [a, z, bits]) => (frames.length >= a && frames.length < z ? q | bits : q), r.btn), intent: th.intent(ms, body.sim.s.speed) }, { tick: frames.length, wetMinute: 0, cars: null }, () => {});
     const { ownBody, ownStyle } = pose; Object.assign(pose, s, { ownBody, ownStyle }); dress(pose, STYLE); rig.scale = SKATER_SCALE; rig.pitch = pose.trick ? 0 : pose.deckAt ? pose.deckAt[1] : 0; name0 = poseName(pose, name0); stepRig(rig, pose, name0, TICK, pose.slide || 0);
     frames.push(keep(pose, rig, hand)); return frames[frames.length - 1];
   }

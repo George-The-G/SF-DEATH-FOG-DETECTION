@@ -20,7 +20,8 @@ import { specOf, packOwn, unpack, KEPT } from './workshop.js';
 import { freshWish, goRound } from './slide_sense.js';
 import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
-import { MORE, dress as putOn, blend, packPhysics, packStand } from './player.js';
+import { createGraze } from './graze.js';
+import { MORE, dress as putOn, blend, packPhysics, packStand, packGraze } from './player.js';
 
 export { MORE, blend };
 
@@ -73,6 +74,7 @@ export function createBody(world, kind = 'skater') {
   const wish = freshWish(); // the slide he is asked for
   const ride = createRide(course, sim, wish), r = createRider(course, {}, () => ride), input1 = { steer: 0, thr: 0, btn: 0 };
   ride.bind(r.m); r.opt.falls = 0; // he is never thrown off for being off balance in a slide: parked by George
+  const graze = createGraze(world);
   const PRESET_LIST = [null, 'ryan_zm1', 'adrien_ap1', 'freeride', 'cruiser'];
 
   const s = {
@@ -260,7 +262,7 @@ export function createBody(world, kind = 'skater') {
 
   function place(x, z, h, speed = 0) {
     tune(); r.place(x, z, wrap(h), speed); if (speed <= 0.3) stand();
-    r.m.safe = 0; d.on = false; d.holdT = d.driftPts = d.linkT = d.manT = d.gesture = d.foot = 0; s.burst = 0; show(true);
+    r.m.safe = 0; d.on = false; d.holdT = d.driftPts = d.linkT = d.manT = d.gesture = d.foot = 0; s.burst = 0; graze.clear(); show(true); packGraze(graze.out, s.figure);
   }
 
   function step(input, env, emitFn = () => {}) {
@@ -288,6 +290,7 @@ export function createBody(world, kind = 'skater') {
     nearMiss(cars); show(); updateDrifts();
     s.on = s.edging = d.on; if (s.state === STATE.RIDE || s.state === STATE.SLIDE) s.state = d.on ? STATE.SLIDE : STATE.RIDE;
     s.driftPts = d.on ? d.driftPts : 0; s.slideDir = d.slideDir; s.linkT = d.linkT; noteSlide(stood);
+    packGraze(graze.step(s, m.safe ? null : cars, m.move === MOVE.RIDE && !m.foot && s.state === STATE.RIDE && !s.grab), s.figure); // drawing only: nothing here is in save() or hash()
     s.toldState = d.toldState; s.toldBoost = d.toldBoost; announce(emit, s); d.toldState = s.toldState; d.toldBoost = s.toldBoost;
     emit = () => {};
   }

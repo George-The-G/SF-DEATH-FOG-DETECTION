@@ -1,7 +1,7 @@
 /* Writes site/v3/gpu/chunks.js: the shaders of three.js 0.160's materials that the game uses, without comments.
      node tools/gpu/chunks.mjs <folder of the unpacked npm package three@0.160.0> <file to write> */
 import { readFileSync, writeFileSync } from 'node:fs';
-const [, , three, to] = process.argv, D = `${three}/src/renderers/shaders/`, LIB = { basic: 'meshbasic', lambert: 'meshlambert', standard: 'meshphysical', points: 'points', sprite: 'sprite' };
+const [, , three, to] = process.argv, D = `${three}/src/renderers/shaders/`, LIB = { basic: 'meshbasic', lambert: 'meshlambert', phong: 'meshphong', standard: 'meshphysical', points: 'points', sprite: 'sprite' };
 const chunk = (n) => /`([\s\S]*)`/.exec(readFileSync(`${D}ShaderChunk/${n}.glsl.js`, 'utf8'))[1];
 const tidy = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/[ \t]*\/\/[^\n]*/g, '').replace(/^[ \t]+/gm, '').replace(/[ \t]+$/gm, '').replace(/\n{2,}/g, '\n').trim() + '\n';
 const lib = {}, out = {}, need = new Set(['fog_pars_vertex', 'fog_vertex', 'fog_pars_fragment', 'fog_fragment', 'colorspace_fragment', 'tonemapping_fragment', 'logdepthbuf_vertex']), see = (s) => { for (const m of s.matchAll(/#include +<(\w+)>/g)) need.add(m[1]); };

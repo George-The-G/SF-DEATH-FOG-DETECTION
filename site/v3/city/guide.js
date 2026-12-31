@@ -11,6 +11,7 @@ import { ICON_SKATER } from '../icons.js';
 import { shortName } from '../game/world/activities.js';
 import { createMe } from '../game/open/me.js';
 import { farWords } from '../game/open/crew.js';
+import { pinchOver } from './outward.js';
 
 const FAR = 25000, CLOSE = 1900, PICKED = 6000, NEAREST = 160; // camera distances (m): names of the runs from CLOSE to FAR, every place from NEAREST to CLOSE, and those of the picked run up to PICKED
 const FLY_OUT = 430, FLY_UP = 420;                              // where a flight to a place ends: this far back and above it (m), near enough to see it and too far to land
@@ -29,6 +30,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   const card = el('div', 'cl-card'), pins = el('div', 'cl-pins'), [drop, allBtn, off] = bar.children, sub = drop.lastElementChild;
   bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Street life'); document.body.append(pins, bar, card); card.hidden = true;
   pins.addEventListener('wheel', (e) => { e.preventDefault(); host.controls?.domElement?.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false }); // a name under the mouse does not stop the zoom
+  const unhook = host.controls?.domElement ? pinchOver(pins, host.controls.domElement) : () => {};
   let acts = [], shown = true, me = null, sel = -2, timer = 0;
 
   const picked = () => (level ? level.picked?.() : levels.find((L) => L.index === host.selected())) || null;
@@ -143,7 +145,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
     call, update, refresh, thing, message, close,
     /// Shown while the city is seen from above.
     show(on) { shown = on; bar.hidden = pins.hidden = !on; document.body.classList.toggle('cl-live', on); close(); if (on) { me = lastSpot(); if (level) allBtn.hidden = !me; refresh(); } },
-    get shown() { return shown; },
-    dispose() { clearTimeout(timer); for (const e of [pins, bar, card]) e.remove(); document.body.classList.remove('cl-live'); },
+    get shown() { return shown; }, /** Has a skater of this device been on the street here? */ get been() { return !!lastSpot(); },
+    dispose() { unhook(); clearTimeout(timer); for (const e of [pins, bar, card]) e.remove(); document.body.classList.remove('cl-live'); },
   };
 }

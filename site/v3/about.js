@@ -162,7 +162,7 @@ const promoHtml = () => '<h3 id="ab-layers">Data layers</h3>' +
   '<li><b>Satellite low cloud:</b> NOAA GOES-18, past hours only, drawn as a violet dashed outline. "Cloud match" is how well the model fog agrees with it over the last 24 hours.</li>' +
   '<li><b>Sunshine:</b> sun position, building shade, road slope and cloud (GOES sunlight where it is available).</li>' +
   '<li><b>Wet and water depth:</b> the amount of water on the street, not how slippery it is (grip matters too).</li>' +
-  '<li><b>Road temp:</b> modelled surface temperature of the street, 40 to 80°F. It keeps heat from earlier hours and days, so it needs about three days to warm up after a restart.</li></ul>' +
+  '<li><b>Road temp:</b> modelled surface temperature of the street, 40 to 80°F (4 to 27°C). It keeps heat from earlier hours and days, so it needs about three days to warm up after a restart.</li></ul>' +
   '<p>Sunshine, street wetness, water depth and road temperature are modelled, not measured, and have not been checked against real wet-road reports yet. This is a guide, not a forecast guarantee.</p>';
 /* first block of the pop-up: link to the full pipeline write-up (pipeline.html, one self-contained page next to index.html) */
 /* the 3D story page (site/v3/story/, stands on its own) */

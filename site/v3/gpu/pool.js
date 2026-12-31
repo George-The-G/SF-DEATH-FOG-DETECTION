@@ -2,8 +2,8 @@
    WebGPU can start a draw anywhere in a buffer. So the numbers of all of them are laid into one place, the state is set once for each kind, and each thing is one short call. What is drawn stays the same.
      things with instances (InstancedMesh, InstancedBufferGeometry): their instances share a Store, those with the same shape and paint a Kind, and each is a range of instances
      plain meshes of one material: their points and indices share a Store, each is a range of indices
-   Things that keep changing, see-through ones and those with an order of their own are drawn as before. The game's objects stay as they are; only what the graphics card gets is laid out anew. */
-const REST = 600 /* pictures a thing may be out of sight before its place is given away */, RESTLESS = 12 /* changes within REST pictures that make it a thing drawn on its own */, own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+   Things that keep changing or moving, see-through ones and those with an order of their own are drawn as before. The game's objects stay as they are; only what the graphics card gets is laid out anew. */
+const REST = 600 /* pictures a thing may be out of sight before its place is given away */, RESTLESS = 12 /* changes within REST pictures that make it a thing drawn on its own */, MOVES = 4 /* moves that do the same */, CALM = 120 /* until it has stood still for so many pictures */, own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 /// Room in a line of numbers: take(n) -> where, or -1; give(at, n).
 export function createRoom(size) {
@@ -21,7 +21,8 @@ export function keepShared(renderer) {
   const G = renderer._geometries; G.deleteNodeAttributes = (o) => { if (o.object.gpuKind) return; const has = new Set(Object.values(o.geometry.attributes)); for (const a of o.getAttributes()) if (a.isInstancedBufferAttribute && !has.has(a)) G.attributes.delete(renderer.backend.getBufferAttribute(a)); };
 }
 
-export function createPools(W, renderer) {
+/// left(object): it is laid out, but not drawn in this picture (renderer.js, ahead).
+export function createPools(W, renderer, left = () => false) {
   const stores = new Map(), slots = new WeakMap(), kinds = new Map(), ids = new WeakMap(); let made = 0, frame = 0; const stats = { things: 0, kinds: 0 };
   const idOf = (o) => { let i = ids.get(o); if (!i) ids.set(o, i = ++made); return i; }, wide = (a) => { const b = a.array.BYTES_PER_ELEMENT; let n = a.itemSize; while (n * b % 4) n++; return n; }, layout = (list) => list.map(([k, a]) => `${k}:${a.itemSize}${a.array.constructor.name}${a.normalized ? 'n' : ''}${a.gpuType || ''}`).join();
 
@@ -84,9 +85,12 @@ export function createPools(W, renderer) {
   }
   const release = (L) => { told.get(L.g)?.seen.delete(L); L.s?.users.delete(L); if (L.s?.store) L.s.store.free(L.s); };
   const same = (a, b) => { for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false; return true; };
-  /// The kind a thing belongs to right now.
+  /// A kind stands in one place, so a thing that moves in every picture would get a new one each time: a hovering board of 70 parts took 15 times as long. It is drawn on its own while it moves.
+  const moves = new WeakMap(), roams = (o) => { const R = moves.get(o); if (!R || !R.alone) return false; const at = o.matrixWorld.elements; if (!same(R.where, at)) { R.where = at.slice(); R.last = frame; } else if (frame - R.last > CALM) { moves.delete(o); return false; } return true; };
+  const moved = (o) => { const at = o.matrixWorld.elements, R = moves.get(o); if (!R) { moves.set(o, { where: at.slice(), n: 0, last: frame, alone: false }); return false; } if (same(R.where, at)) return false; if (frame - R.last > CALM) R.n = 0; R.where = at.slice(); R.last = frame; return R.alone = ++R.n >= MOVES; };
+  /// The kind a thing belongs to right now; null when it moves too much for one.
   function kindOf(o, g, m, L) {
-    let K = L.kind; if (K && K.material === m && same(K.where, o.matrixWorld.elements)) return K;
+    let K = L.kind; if (K && K.material === m && same(K.where, o.matrixWorld.elements)) return K; if (moved(o)) return null;
     const key = `${idOf(m)}|${L.what.key}|${idOf(L.s.home)}|${o.matrixWorld.elements.join()}`; K = kinds.get(key);
     if (!K) { K = { material: m, where: o.matrixWorld.elements.slice(), home: L.s.home, L, version: -1, list: [], mesh: null, seen: 0, inst: L.what.per, matrix: !!o.isInstancedMesh, tint: !!o.instanceColor, name: o.name || o.parent?.name || '' }; kinds.set(key, K); } L.kind = K; return K;
   }
@@ -104,12 +108,12 @@ export function createPools(W, renderer) {
   function gather(list) {
     const rest = [], on = []; frame++;
     for (const item of list) {
-      const { object: o, geometry: g, material: m, group } = item; let L = null; if (!group && item.groupOrder === 0 && fit(o, m)) L = slotOf(o, g); if (!L) { rest.push(item); continue; }
+      const { object: o, geometry: g, material: m, group } = item; let L = null; if (!group && item.groupOrder === 0 && fit(o, m) && !roams(o)) L = slotOf(o, g); if (!L) { rest.push(item); continue; }
       const s = L.s, v = versions(L); if (s.version !== v || !s.store) {
         if (s.version >= 0 && s.store && ++s.changes > RESTLESS) { if (frame - s.since < REST) { s.store.free(s); slots.set(o.isInstancedMesh ? o : g, { loose: true }); rest.push(item); continue; } s.changes = 0; s.since = frame; }
         if (!s.store) s.home.put(s, s.parts, s.index); else s.store.lay(s, s.parts, s.index); s.version = v;
       }
-      s.seen = frame; const K = kindOf(o, g, m, L), r = g.drawRange; if (K.seen !== frame) { K.seen = frame; K.list.length = 0; on.push(K); } K.list.push(item);
+      s.seen = frame; const K = kindOf(o, g, m, L), r = g.drawRange; if (!K) { rest.push(item); continue; } if (K.seen !== frame) { K.seen = frame; K.list.length = 0; on.push(K); } K.list.push(item);
       item.gpuCount = Math.max(0, Math.min(r.count, L.count - r.start)); item.gpuSlot = s; item.gpuMany = o.isInstancedMesh ? Math.min(o.count, s.n) : g.isInstancedBufferGeometry ? Math.min(g.instanceCount, s.n) : 1;
     }
     if (frame % REST === 0) for (const S of stores.values()) for (const s of [...S.all]) if (frame - s.seen > REST) { S.free(s); for (const L of s.users) { told.get(L.g)?.seen.delete(L); L.swapped = { v: true }; } s.users.clear(); } // nobody remembers a thing that may be gone; one that comes back is laid anew
@@ -127,6 +131,7 @@ export function createPools(W, renderer) {
     const K = ro.object.gpuKind; if (!K) { one(ro, info, data, pipeline, bindings, buffers, params, pass, sets, slot); return; }
     one(ro, NOBODY, data, pipeline, bindings, buffers, NONE, pass, sets, slot); const indexed = ro.getIndex() !== null; // sets the state, draws nothing
     for (const { object, geometry: g, gpuCount, gpuSlot: s, gpuMany } of K.list) {
+      if (left(object)) continue;
       const n = stats.tiny ? Math.min(3, gpuCount) : gpuCount, many = stats.tiny ? Math.min(1, gpuMany) : gpuMany; if (!n || !many) continue; const from = g.drawRange.start; if (K.inst) { if (indexed) pass.drawIndexed(n, many, from, 0, s.at); else pass.draw(n, many, from, s.at); } else if (indexed) pass.drawIndexed(n, 1, s.iat + from, s.at, 0); else pass.draw(n, 1, s.at + from, 0); info.update(object, n, many);
     }
   };

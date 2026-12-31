@@ -15,6 +15,8 @@ import { createGame } from '../../site/v3/game/core/game.js';
 import { makeSession } from '../../site/v3/game/core/session.js';
 import { createLoopback } from '../../site/v3/game/net/loopback.js';
 import { TICK_HZ } from '../../site/v3/game/core/const.js';
+import { setUnits } from '../../site/v3/game/core/units.js';
+setUnits('metric'); // the words expected here are in metres; units.test.mjs has both
 
 const city = await loadCity({ city: DEFAULT.beta }), { world, data, F } = city, g = world.graph, routes = [...city.routes.values()], roads = routes.filter((r) => !r.of);
 const session = makeSession({ seed: 3, epochMs: 0, worldId: data.worldId, weatherId: city.weatherId, density: 1 }), parts = () => makeParts(city, session, createLoopback());

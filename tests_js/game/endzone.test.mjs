@@ -20,6 +20,8 @@ import { outline } from '../../tools/tracks/clear_road.mjs';
 import { BTN, TICK_HZ } from '../../site/v3/game/core/const.js';
 import { createMessage, driveHint, OFF, WAIT, HINT } from '../../site/v3/game/ui/message.js';
 import * as driveUp from '../../site/v3/game/modes/drive_up.js';
+import { setUnits } from '../../site/v3/game/core/units.js';
+setUnits('metric'); // the words expected here are in metres; units.test.mjs has both
 
 const BASE = new URL('../../site/v3/', import.meta.url), read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const ids = (await readdir(new URL('game/tracks/', BASE), { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name).sort(); // every level there is, also the ones made later

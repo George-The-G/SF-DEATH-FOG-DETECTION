@@ -7,13 +7,14 @@ import { endZone, MY_CAR } from '../world/endzone.js';
 import { MEASURED } from '../world/parking.js';
 import { createPlayer, fillStatus, hashFields } from './util.js';
 import { wedged } from './bus_crazy.js';
+import { away } from '../core/units.js';
 
 export const meta = { id: 'drive_up', name: 'Drive back up', blurb: 'Take a car back up. Skip when you like.', kind: 'car', needsRoute: true, order: 60, hidden: true };
 
 const GHOST = 4 * TICK_HZ, TOP = 14, BACK = 60, AHEAD = 120, ON = 40, HERE = 8, BY = 14; // ticks cars pass through at first; this near the start of the run is there; how far down and up the run progress is looked for, how near its line it counts, and how near after a short cut over the slope between two bends; a car this near the run stands beside it (m)
 
 /** How far it still is, s metres from where a drive up the route ends: a checkpoint further down has its name, the top of the road is the top. */
-export const wayUp = (route, s) => `${s > 950 ? `${(s / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(s / 10) * 10)} m`} to ${route.from && route.from.id !== 'top' ? route.from.name : 'the top'}`;
+export const wayUp = (route, s) => `${away(s)} to ${route.from && route.from.id !== 'top' ? route.from.name : 'the top'}`;
 
 /** Metres still to go for a car at b, s metres down the run: on a street beside the run it can never be less than the straight line to the start. */
 export const toStart = (route, s, b) => { const dx = b.x - route.start.x, dz = b.z - route.start.z; return Math.max(s, Math.sqrt(dx * dx + dz * dz)); };

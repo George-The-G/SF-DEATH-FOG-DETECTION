@@ -3,6 +3,8 @@
    down to the street, where the game takes over the camera. It is one scene and one map all the way. */
 import { loadParts } from '../game/wire.js';
 import { createCitySession, WARM_TICKS } from '../game/net/city.js';
+import { watchRest } from './rest.js';
+const QUIET = 1500, LONG_QUIET = 12000; // ms nobody has touched anything before the street's shaders are made: for who looks like going down to skate, and for everybody else
 import { wetMinute } from '../game/core/clock.js';
 import { makeRoute } from '../game/core/routes.js';
 import { createActivities } from '../game/world/activities.js';
@@ -59,7 +61,7 @@ export async function createCityView(host, { show = true } = {}) {
     get street() { return !!life && life.state === 'street'; },
     get world() { return world; },
     /// Once the page has drawn the picture: the blur of speed goes over it.
-    over() { if (life && life.state === 'street') life.app?.smear(); },
+    over() { if (life && life.state === 'street') life.app?.smear(); else if (life?.blur) { life.blur = false; life.app?.early(); } },
     get state() { return life ? life.state : 'above'; }, get app() { return life && life.app; },
     /// Camera height over the ground (m).
     get height() { return one.height; },
@@ -191,7 +193,13 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   // @sec: detail
   const look = new THREE.Vector3();
   const refine = (f, onStreet = false) => one.update(f, wetMinute(world, running().session, running().tick), weather.update(f.x, f.z), onStreet);
-  above.setVisible(on()); guide.show(on()); host.invalidate(); setTimeout(() => ensureApp().catch((e) => console.warn(e)), 400); // the street is ready before you ask for it
+  above.setVisible(on()); guide.show(on()); host.invalidate(); setTimeout(() => ensureApp().then(getReady).catch((e) => console.warn(e)), 400); // the street is ready before you ask for it
+  /* The first time a phone comes down here it has some forty shaders to make, and the picture stood still for two seconds and more. They are made while the map is up and nobody touches anything, one at a time: each holds the picture up for a moment. Who only looks at the weather should not get those moments, so it begins soon only for who has skated here before, opens the list of runs or comes near the street. Whoever goes down earlier gets the rest as before */
+  async function getReady() {
+    const A = renderer.gpu?.ahead?.(scene), nap = (ms) => new Promise((r) => setTimeout(r, ms)); if (!A) return;
+    let keen = guide.been; const rest = watchRest(window, (o) => { keen ||= !!o?.closest?.('#rbtn, #rpop'); });
+    try { while (state === 'above' && A.found !== 0) { keen ||= camera.position.distanceTo(controls.target) < NEAR_BY; if (host.flying()) rest.touch(); if (!on() || document.hidden || !rest.for(keen ? QUIET : LONG_QUIET)) { await nap(250); continue; } A.step(); for (let n = 0; n < 40 && (A.found < 0 || A.left); n++) { host.invalidate(1); await nap(25); } } if (state === 'above') { life.blur = true; host.invalidate(1); } } finally { A.end(); rest.dispose(); }
+  }
   const life = {
     city, above, levels, guide, join, back, leave, dropIn, sharp: 0 /* pixels for one of the page while a clip is made into a video */,
     /// Where the player is, for city/trail.js: also while still on the way down. null on the map.

@@ -2,10 +2,11 @@
    from `python tools/preview.py --serve` on one's own computer; tools/tracks/level_api.py does the work there. A change of a name, a checkpoint or a source is kept at once.
    Another top or bottom, or another way between them, is another road and has to be built (the list at the end of the pane, tools/tracks/batch.py). */
 import { analyzeElevationProfile } from './game/tracks/registry.js';
+import { away, height } from './game/core/units.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const START = '#5ef2ff', END = '#f2c230', STOP = '#ffffff', NEXT = '#ff9d8a', GRAB = 24, ON_ROAD = 60; // colours as on the map, NEXT = a road that is not built yet; how near the pointer picks a pin up (px); how far from the road still means the road (m)
-const km = (m) => (m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`), mb = (b) => (b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round((b || 0) / 1e3))} KB`);
+const km = (m) => away(m, 0), mb = (b) => (b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round((b || 0) / 1e3))} KB`);
 const metres = (a, b) => Math.hypot((a[1] - b[1]) * 111320 * Math.cos(a[0] * Math.PI / 180), (a[0] - b[0]) * 110574), ll = (p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`, point = (s) => s.split(',').map(Number);
 const newId = () => `stop-${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`; // never given twice: best scores hang on it
 const OWN = { video: 'Video', photos: 'Photos', gps: 'Recorded ride' };
@@ -64,7 +65,7 @@ export function createLevelTool(go) {
     const all = spots(), row = (q) => `<li data-spot="${esc(q.id)}"><i class="lv-dot stop"></i><input value="${esc(q.name)}" maxlength="60" aria-label="Name"><small>${km(q.s)} down</small><button type="button" class="ow-chip" data-do="off">Remove</button></li>`;
     const own = (kind, name, note, value, k) => `<li><i class="lv-dot ${kind}"></i><input value="${esc(value)}" placeholder="${name}" maxlength="60" aria-label="${name}" data-end="${k}"><small>${note}</small></li>`;
     return `<section><h2>Road</h2>${L.roads.length > 1 ? `<select class="ow-route-pick" data-road aria-label="Which road">${L.roads.map((r) => `<option value="${esc(r.id)}"${r.id === cur ? ' selected' : ''}>${esc(r.name)}, ${km(r.length)}</option>`).join('')}</select>` : ''}${profile()}
-      <ul class="lv-rows">${own('start', 'Top of the road', `${Math.round(L.line[0][2])} m high`, L.top, 'top')}${all.map(row).join('')}${own('end', 'Bottom of the road', `${km(L.road.length)} down`, L.bottom, 'bottom')}</ul>
+      <ul class="lv-rows">${own('start', 'Top of the road', `${height(L.line[0][2])} high`, L.top, 'top')}${all.map(row).join('')}${own('end', 'Bottom of the road', `${km(L.road.length)} down`, L.bottom, 'bottom')}</ul>
       <div class="lv-acts"><button type="button" class="ow-btn" data-do="add-stop">Add a checkpoint</button><button type="button" class="ow-btn ghost" data-do="add-via">Point to pass</button><button type="button" class="ow-btn" data-do="add-road">Add a route</button>${L.roads.length > 1 ? '<button type="button" class="ow-btn ghost" data-do="drop-road">Take this road out</button>' : ''}</div>
       <p class="lv-note">${adding ? (adding === 'road' ? (from1 ? `Now tap where it ends, further down. It begins on ${esc(from1.name || 'a road without a name')}.` : 'Tap any white road on the map where the new route begins, at its top.') : adding === 'via' ? 'Tap the map where the road should pass.' : 'Tap the road on the map, or the picture above. Cars will be parked there.') : 'At a checkpoint one can drop in, end a ride, or take a parked car back up. Drag one along the road to move it. Drag the top or the bottom to make the road longer or shorter.'}</p>
       ${next ? longer() : ''}</section>`;
@@ -72,7 +73,7 @@ export function createLevelTool(go) {
   function profile() {
     const P = L.line, far = P.at(-1)[3], hs = P.map((p) => p[2]), lo = Math.min(...hs), hi = Math.max(...hs), x = (s) => (s / far * 1000).toFixed(1), y = (h) => (112 - (h - lo) / Math.max(1, hi - lo) * 96).toFixed(1), d = P.map((p, i) => `${i ? 'L' : 'M'}${x(p[3])},${y(p[2])}`).join('');
     const mark = (q) => { const h = along(P, q.s)[2]; return `<g data-spot="stop:${esc(q.id)}" class="lv-mark"><rect x="${x(q.s) - 14}" y="0" width="28" height="120" fill="transparent"/><path d="M${x(q.s)},${y(h)}V120" stroke="${STOP}" stroke-width="2" vector-effect="non-scaling-stroke"/><title>${esc(q.name)}</title></g>`; };
-    return `<svg class="lv-profile" viewBox="0 0 1000 120" preserveAspectRatio="none" role="img" aria-label="Heights along the road, from ${Math.round(hs[0])} to ${Math.round(hs.at(-1))} metres"><path d="${d}L1000,120L0,120Z" fill="rgba(255,255,255,.08)"/><path d="${d}" fill="none" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${spots().map(mark).join('')}</svg>`;
+    return `<svg class="lv-profile" viewBox="0 0 1000 120" preserveAspectRatio="none" role="img" aria-label="Heights along the road, from ${height(hs[0])} to ${height(hs.at(-1))}"><path d="${d}L1000,120L0,120Z" fill="rgba(255,255,255,.08)"/><path d="${d}" fill="none" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${spots().map(mark).join('')}</svg>`;
   }
   /* a road that was drawn on the map but is not built */
   const longer = () => `<div class="lv-next"><b>${next.add ? `New route: ${esc(next.add)}` : 'Another road, not built yet'}</b><p>${esc(next.say)}</p>${next.moved ? `<label class="ow-check"><input type="checkbox" data-keep${next.keep ? ' checked' : ''}><span><b>Keep today's run</b><small>Its top and bottom become checkpoints, and best scores stay</small></span></label>` : ''}
@@ -80,7 +81,7 @@ export function createLevelTool(go) {
 
   // @sec: runs
   function runs() {
-    const all = [L.road, ...L.runs.filter((r) => r.of === L.road.id)], row = (r) => `<li data-run="${esc(r.id)}">${r.of ? `<input value="${esc(r.name)}" maxlength="80" aria-label="Name of the run">` : `<b>${esc(r.name)}${all.length > 1 ? ', whole road' : ''}</b>`}<small>${km(r.length)}, ${Math.round(r.drop)} m down${r.pushed_m > 60 ? `, about ${Math.round(r.pushed_m)} m to push` : ''}</small><span class="lv-go">${r.of ? '' : `<a class="ow-chip" href="${esc(go.look(r.id))}">View</a> `}<a class="ow-chip" href="${esc(go.play(r.id))}">Skate</a></span></li>`;
+    const all = [L.road, ...L.runs.filter((r) => r.of === L.road.id)], row = (r) => `<li data-run="${esc(r.id)}">${r.of ? `<input value="${esc(r.name)}" maxlength="80" aria-label="Name of the run">` : `<b>${esc(r.name)}${all.length > 1 ? ', whole road' : ''}</b>`}<small>${km(r.length)}, ${height(r.drop)} down${r.pushed_m > 60 ? `, about ${height(r.pushed_m)} to push` : ''}</small><span class="lv-go">${r.of ? '' : `<a class="ow-chip" href="${esc(go.look(r.id))}">View</a> `}<a class="ow-chip" href="${esc(go.play(r.id))}">Skate</a></span></li>`;
     return `<section><h2>Runs</h2><ul class="lv-rows">${all.map(row).join('')}</ul>${L.without.length ? `<p class="lv-note">Not possible: ${L.without.map(esc).join('; ')}</p>` : ''}</section>`;
   }
 
@@ -125,7 +126,7 @@ export function createLevelTool(go) {
   // @sec: the pane
   function show() {
     const top = pane.scrollTop, had = document.activeElement?.closest?.('[data-do]')?.dataset.do;
-    el.innerHTML = `<div class="lv-head"><button type="button" class="ow-chip" data-do="leave">All roads</button><input class="lv-name" value="${esc(L.name)}" maxlength="80" aria-label="Name of the level"><p class="ow-meta">${km(L.road.length)}, ${Math.round(L.road.drop)} m down. Players download ${mb(L.bytes.game)}. Built ${esc(String(L.built).slice(0, 10)) || 'before this list'}.</p></div>
+    el.innerHTML = `<div class="lv-head"><button type="button" class="ow-chip" data-do="leave">All roads</button><input class="lv-name" value="${esc(L.name)}" maxlength="80" aria-label="Name of the level"><p class="ow-meta">${km(L.road.length)}, ${height(L.road.drop)} down. Players download ${mb(L.bytes.game)}. Built ${esc(String(L.built).slice(0, 10)) || 'before this list'}.</p></div>
       <p class="ow-status lv-say${bad ? ' bad' : ''}"${said ? '' : ' hidden'}>${esc(said)}</p>${road()}${runs()}${placed()}${sources()}
       <section><h2>Level</h2><label class="ow-check"><input type="checkbox" data-online${L.online ? ' checked' : ''}><span><b>Online play</b><small>For everyone, once this is on beta</small></span></label>
       <div class="lv-acts"><button type="button" class="ow-btn" data-do="rebuild">Build it anew</button>${L.published ? '' : '<button type="button" class="ow-btn danger" data-do="delete">Delete the level</button>'}</div></section>`;
@@ -144,7 +145,7 @@ export function createLevelTool(go) {
       if (h?.length === n) prof = analyzeElevationProfile(some.map((p, i) => [p[0], p[1], h[i]]));
     } catch { /* as above */ }
     if (mine !== asked || !next) return; if (line) next.line = line;
-    next.say = !line ? 'The road could not be looked up now. The generator will find it when it builds.' : !prof ? 'Its heights could not be looked up now. The generator checks them when it builds.' : `About ${km(prof.length_m)}, ${prof.drop_m} m down.${prof.drop_m < 15 ? ' That is hardly downhill, so the generator will refuse it.' : prof.climb_m > 25 ? ` About ${prof.climb_m} m of it goes up.` : ''}`;
+    next.say = !line ? 'The road could not be looked up now. The generator will find it when it builds.' : !prof ? 'Its heights could not be looked up now. The generator checks them when it builds.' : `About ${km(prof.length_m)}, ${height(prof.drop_m)} down.${prof.drop_m < 15 ? ' That is hardly downhill, so the generator will refuse it.' : prof.climb_m > 25 ? ` About ${height(prof.climb_m)} of it goes up.` : ''}`;
     show();
   }
 

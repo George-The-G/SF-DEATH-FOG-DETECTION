@@ -16,7 +16,7 @@ test('the list has every place to drop in with the longest way down from it, and
 });
 test('weather and clock are written as San Francisco has them, in the time zone of the level', async () => {
   const answer = { timezone: 'America/Los_Angeles', current: { temperature_2m: 58.4, dew_point_2m: 44, wind_speed_10m: 6, wind_direction_10m: 270, cloud_cover: 20, precipitation: 0 } }, w = readWeather(answer);
-  assert.deepEqual([w.temp, w.zone, w.rest], [58, 'America/Los_Angeles', [['dew', '44°'], ['', 'W 6 mph'], ['cloud', '20%'], ['rain', '0 mm/h']]]); assert.equal(readWeather({}), null);
+  assert.deepEqual([w.temp, w.zone, w.rest], [58, 'America/Los_Angeles', [['dew', '44°'], ['', 'W 6 mph'], ['cloud', '20%'], ['rain', '0 in/h']]]); assert.equal(readWeather({}), null);
   assert.deepEqual(clockOf(Date.UTC(2026, 9, 2, 11), w.zone), { time: '04:00', day: 'Fri Oct 2 PDT' });
   let asked = 0, now = 0; const ask = weatherAt({ lat: 37, lon: -122, now: () => now, get: async () => { asked++; return { ok: true, json: async () => answer }; } }); await ask(); await ask(); assert.equal(asked, 1); now = 1e6; await ask(); assert.equal(asked, 2);
   assert.equal(await weatherAt({})(), null);

@@ -1,6 +1,7 @@
 /* Streets as drawn: asphalt with lane paint, junctions, crosswalks, kerbs, sidewalks and the skirt down to the ground.
    Built in the browser from the same graph and surface the simulation uses (world/roads.js), so wheels and pavement agree.
    One mesh of asphalt and one of sidewalks per 500 m tile, made as the player gets near. Render only. */
+import { sample } from './sample.js';
 import { ENTITY_SCALE, VIEW_EX } from './scale.js';
 import { SIDEWALK_M, KERB_M } from '../world/roads.js';
 import { buildRails, buildStairs } from './stairs.js';
@@ -140,7 +141,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   const forestAmt = bStyle === 'redwood_forest' ? 1.0 : bStyle === 'coastal_moist' ? 0.5 : 0.0;
   let Q = QUALITY[quality] || QUALITY.med;
   const uniforms = { uNear: { value: world.rails ? 6 : 1 } /* m: nearer than this the shift between streets that lie over each other does not grow; with 1 a large triangle that begins at the camera is pulled over the rails that lie on it */, uPaint: { value: 1 }, uRural: { value: rural ? 1 : 0 }, uForest: { value: forestAmt }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, weather = far ? far.weather : createStreetWeather({ THREE, graph: g }), mat = makeMaterial(THREE, { ...uniforms, ...weather.uniforms }, map, !!world.humps); let file = null;
-  const P = {}, tiles = [];
+  const P = {}, tiles = []; if (map) group.add(sample(THREE, mat, { position: 3, normal: 3, aA: 4, aB: [4, '', Uint8Array], aPad: 2, aSpot: 4 }, { index: true })); // for its shaders, before anyone comes near
   const height = (x, z, tx, tz, hint) => { const r = road.at(x, z, tx, tz, hint); return Math.abs(r.y - hint) < 1.2 && r.found ? r : null; };
 
   // each junction belongs to the tile of its first street
@@ -244,6 +245,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         pts.push({ x: px, z: pz, y: py, ox, oz, s: ss[i], yBot: py + 0.45, yTop: py + 0.45 + beamH, flare: 0 });
       }
       if (pts.length < 2) return;
+      world.solids?.add(`rail${e}:${Math.round(pts[0].s)}:${Math.round(pts[0].ox * 9)}:${Math.round(pts[0].oz * 9)}`, pts.map((p) => [p.x, p.z, p.y / VIEW_EX]), 0.45 + beamH);
       // Prepend & append 2.4 m flared buried end-terminals sloping cleanly down into the dirt shoulder
       const addTerminal = (pA, pB, atStart) => {
         const dx = pA.x - pB.x, dz = pA.z - pB.z, L = Math.hypot(dx, dz) || 1, ext = 2.4;

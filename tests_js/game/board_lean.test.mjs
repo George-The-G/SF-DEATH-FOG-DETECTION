@@ -1,4 +1,4 @@
-/** The board is drawn leaning as the simulation leans it: straight, in a slide, in switch, on a ready-made and an own board. Needs three.js (THREE_PATH or node_modules), skipped without it. */
+/** The board is drawn leaning as the simulation leans it: straight, in a slide, in switch, on a ready-made and an own board. On a road that tilts to the side all four wheels and the shadows lie on it. Needs three.js (THREE_PATH or node_modules), skipped without it. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mount } from '../../site/v3/game/open/rides.js';
@@ -7,6 +7,8 @@ import { gearOf, wearOf, builtOf } from '../../site/v3/game/open/gear.js';
 import { freshBuild } from '../../site/v3/game/skater/workshop.js';
 import { newThumb } from '../../site/v3/game/ui/hand.js';
 import { createEntities } from '../../site/v3/game/render/entities.js';
+import { createBody } from '../../site/v3/game/skater/player2.js';
+import { VIEW_EX, setViewEx } from '../../site/v3/game/render/scale.js';
 
 let THREE = null;
 for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) { try { THREE = await import(p); break; } catch { /* not installed */ } }
@@ -49,4 +51,24 @@ for (const [name, [setup, k]] of Object.entries(BOARDS)) test(`${name}: deck and
   const th = newThumb(); th.stance = 1; th.size(390, 844, 590, 1); th.down(1, 195, 690, 0);
   const slid = follow(`${name}, slide`, mount(setup, 0.06, 14), picture(k), 130, (i, c) => { const t = (i + 1) * 1000 / 60, f = Math.min(1, Math.max(0, (t - 400) / 90)), out = t < 1500 ? f : f * Math.max(0, 1 - (t - 1500) / 200); th.feel(false, c.s.on); th.move(1, 195 + 105 * out - 20 * Math.min(1, t / 200) * (1 - f), 690, t); const o = th.read(t); return { steer: o.steer, thr: o.thr, btn: o.btn, intent: th.intent(t, c.sim.s.speed) }; });
   assert.ok(slid.wide > 40 && slid.most > 8, JSON.stringify(slid));
+});
+
+/** A plane that rises by gx a metre to the east and gz to the south. */
+const tilted = (gx, gz) => { const ny = 1 / Math.hypot(1, gx, gz); return { minute: 0, surface: (x, z, a, b, o) => Object.assign(o, { y: x * gx + z * gz, nx: -gx * ny, ny, nz: -gz * ny, onRoad: true, edge: 0, node: -1, wet: 0 }), collide: (x, z, r, o) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) }; };
+test('on a road that tilts to the side the wheels and the shadows lie on it, both ways, riding, sliding and in switch, also where the ground is drawn steeper', { skip }, () => {
+  const was = VIEW_EX, m = new THREE.Matrix4(), size = new THREE.Vector3();
+  try {
+    for (const ex of [1, 1.5]) for (const gz of [0.1, -0.1]) for (const how of ['ride', 'switch', 'slide']) {
+      setViewEx(ex); const gx = -0.05, w = tilted(gx, gz), b = createBody(w, 'skater'), say = `${how}, tilt ${gz}, drawn x${ex}`; b.place(0, 0, 0, 9); if (how === 'switch') { b.sim.s.psi += Math.PI; b.sim.s.fakie = true; }
+      const at = (x, z, y) => w.surface(x, z, 0, 0, at.o, y).y; at.o = {}; const ents = createEntities({ THREE, scene: new THREE.Scene(), groundAt: at }), n = new THREE.Vector3(-gx * ex, 1, -gz * ex).normalize(); let p;
+      for (let k = 0; k < 60; k++) { b.step({ steer: 0, thr: 0, btn: 0 }, {}, () => {}); p = dress(Object.assign({}, b.s, { id: 1, kit: kit('kick') })); if (how === 'slide') { p.yaw = p.h + 1.2; p.slide = 1.2; } ents.begin(); ents.skater(p); ents.end(1 / 60); }
+      const up = (e) => new THREE.Vector3(e[4], e[5], e[6]).normalize(), over = (e) => (e[13] - ex * (e[12] * gx + e[14] * gz)) * n.y; let wheels = 0, shadows = 0;
+      for (const q of ents.group.children) if (q.isInstancedMesh) for (let i = 0; i < q.count; i++) {
+        q.getMatrixAt(i, m); q.geometry.computeBoundingBox(); q.geometry.boundingBox.getSize(size); const e = [...m.elements], l = [0, 4, 8].map((c, a) => Math.hypot(e[c], e[c + 1], e[c + 2]) * size.getComponent(a));
+        if (!q.material.transparent && Math.abs(l[0] - l[1]) < 1e-3 && l[0] > 0.08 && l[0] < 0.2 && l[2] > 0.03 && l[2] < 0.12) { wheels++; assert.ok(up(e).angleTo(n) * DEG < 0.5, `wheel ${up(e).angleTo(n) * DEG} degrees off the road. ${say}`); assert.ok(Math.abs(over(e) - l[0] / 2) < 0.006, `wheel ${over(e) - l[0] / 2} m off the road. ${say}`); }
+        if (q.material.transparent && l[1] < 1e-6 && l[0] > 0.9) { shadows++; assert.ok(up(e).angleTo(n) * DEG < 0.1 && over(e) > 0.02 && over(e) < 0.06, `shadow ${over(e)} m over the road, ${up(e).angleTo(n) * DEG} degrees off it. ${say}`); }
+      }
+      assert.equal(wheels, 4, say); assert.equal(shadows, 2, say);
+    }
+  } finally { setViewEx(was); }
 });
