@@ -319,7 +319,7 @@ export function createBody(world, kind = 'skater', { falls = false } = {}) {
   const LEN = n1 + n2 + D_KEYS.length + OWN.length;
 
   /* A ride on an own board ends with that board's numbers and how far his feet have pressed its deck down (`flex` in biomech.js), then what the ride has done to its wheels: how warm they are (warm_wheels.js), how worn and where flat (wheel_wear.js), and three empty places. Rides kept before 2026-12-31 lack all of it, those of that day have the feet or the feet and the warmth. The empty places are there so that no two of these lengths are alike (tests_js/game/wheel_wear.test.mjs). */
-  const DOWN = 2, WARM = DOWN + WORN_AT, MORE_OWN = DOWN + USED + 3, KEPT_ENDS = new Map(KEPT.flatMap((n, i) => [[n + MORE_OWN, MORE_OWN], ...(i < 6 ? [[n + WARM, WARM]] : []), ...(i < 5 ? [[n + DOWN, DOWN]] : []), ...(i < 4 ? [[n, 0]] : [])]));
+  const DOWN = 2, WARM = DOWN + WORN_AT, MORE_OWN = DOWN + USED + 3, EDGES = 6, BY_EDGE = DOWN + WORN_AT + 4 * EDGES + 3, KEPT_ENDS = new Map(KEPT.flatMap((n, i) => [[n + MORE_OWN, MORE_OWN], ...(i < 7 ? [[n + BY_EDGE, BY_EDGE]] : []), ...(i < 6 ? [[n + WARM, WARM]] : []), ...(i < 5 ? [[n + DOWN, DOWN]] : []), ...(i < 4 ? [[n, 0]] : [])]));
   const DOWNED = fallen ? fallen.SIZE : Infinity; // while he is down in a fall of fallen.js that comes last of all; it is longer than everything of a board together
   function save(out = new Float64Array((own ? LEN + own.length + MORE_OWN : LEN) + (fallen && fallen.on ? DOWNED : 0))) {
     if (fallen && fallen.on) fallen.save(out, out.length - DOWNED);
@@ -338,7 +338,7 @@ export function createBody(world, kind = 'skater', { falls = false } = {}) {
     const put = () => OWN.forEach((f, i) => { s[f] = a[k + i]; });
     const at = a.length - (end || 0); own = a.length > LEN ? Array.from(a.subarray(LEN, at)) : null; s.preset = PRESET_LIST[d.hwPreset] || null;
     put(); d.hwRide = -1; shod = true; tune(); // force hardware re-sync on load
-    course.tell(ride.s.y, r.m.lift); show(true); put(); sim.bio.flex.z = end ? a[at] : 0; sim.bio.flex.v = end ? a[at + 1] : 0; if (end >= WARM) sim.board.used.set(a.subarray(at + DOWN, at + Math.min(end, DOWN + USED))); // one kept before wheels wore keeps those of its board
+    course.tell(ride.s.y, r.m.lift); show(true); put(); sim.bio.flex.z = end ? a[at] : 0; sim.bio.flex.v = end ? a[at + 1] : 0; if (end >= WARM) sim.board.used.set(a.subarray(at + DOWN, at + (end === MORE_OWN ? DOWN + USED : WARM))); if (end === BY_EDGE) for (let i = 0; i < 4; i++) sim.board.used.set(a.subarray(at + WARM + i * EDGES, at + WARM + (i + 1) * EDGES), WORN_AT + i * EACH); /* kept when wear had two edges and no strips */ // one kept before wheels wore keeps those of its board
   }
 
   function hash() {
@@ -371,7 +371,7 @@ export function createBody(world, kind = 'skater', { falls = false } = {}) {
     }
     s.rolls = rolls; s.flats = clamp(flat * 60, 0, 0.6); // how hard he is shaken by his flats: 1 mm on each wheel is felt like a rough street [ASSUMED]
   }
-  const alike = (worn) => { const now = sim.board.worn; return !!now && !!worn && now.every((q, i) => ['in', 'out', 'flat', 'skin', 'grit'].every((k) => Math.abs(q[k] - worn[i][k]) < 1e-3)); };
+  const alike = (worn) => { const now = sim.board.worn; return !!now && !!worn && now.every((q, i) => Object.keys(q).every((k) => Math.abs(q[k] - worn[i][k]) < 1e-3)); };
 
   return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, rider: r, /** he falls now (rider.js WHY): for trials and tests */ fall(why) { r.fall(why); show(); }, setPreset, /** his own board and weight as numbers (packOwn), or null */ get own() { return own; },
     /** How worn the wheels of his own board are now, for its owner to keep (open/garage.js): { set: which set of wheels, worn: WORN in workshop.js }, or null. */

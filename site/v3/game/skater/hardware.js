@@ -310,9 +310,9 @@ export function wheelByRule(wheel, bearings = { crrBase: 0.0012, spacerAlignment
   };
 }
 
-/** What a workshop board's wheel has become with din and dout m gone at its inner and outer edge (wheel_wear.js): a wheel of the measures that are left, compiled by the same rules as any other, with as much of the plastic core's grip in it as the core carries. `left` tells what those measures are. */
-export function wornWheel(spec, din = 0, dout = 0) {
-  const w = spec.wheels, S = w.section, p = profileOf(S, din, dout), was = profileOf(S, 0, 0), thin = p.ring / was.ring, gone = din + dout > 0;
+/** What a workshop board's wheel has become with din and dout m gone at its inner and outer edge and `strips` off each strip from `at` on (goneOf in wheel_wear.js): a wheel of the measures that are left, compiled by the same rules as any other, with as much of the plastic core's grip in it as the core carries. `left` tells what those measures are. */
+export function wornWheel(spec, din = 0, dout = 0, strips = null, at = 0) {
+  const w = spec.wheels, S = w.section, p = profileOf(S, din, dout, strips, at), was = profileOf(S, 0, 0), thin = p.ring / was.ring, gone = p.gone > 1e-6 || p.round < 1 && din + dout > 0 || !!strips;
   const now = compileWheel(gone ? { ...w, diameter: 2 * p.radius, contactPatch: p.wide, lipR: p.lipR, thin: p.thin, deep: Math.max(0.03, w.deep * thin), flex: Math.max(0.03, w.flex * thin), massEach: Math.max(0.06, w.massEach * p.radius * p.radius * p.wide / (was.radius * was.radius * was.wide)) } : w, spec.bearings);
   if (p.icy > 0) { const c = p.core + (1 - p.core) * WEAR.ice * p.icy, mix = (k) => { now[k] += (CORE[k] - now[k]) * c; }; for (const k of ['muPeak', 'muSlideBase', 'alphaPeakRad', 'loadExp', 'hystDrop', 'thermalSoft']) mix(k); now.cornerStiff = now.muPeak / now.alphaPeakRad * 1.42; now.crr += CORE.crr * c; now.spread = now.spread.map((v, k) => v + (CORE.spread[k] - v) * c); }
   now.layers = layersOf(now, lossOf(0.72)); now.skin = !!w.skin; now.left = p; return now;
