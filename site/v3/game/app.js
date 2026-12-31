@@ -274,7 +274,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     add(pose); for (const o of mates) add(o); for (const p of peers) if (m2(p, pose) < CREW * CREW) add(p); sharpest.length = n; blur.draw(sharpest);
   }
   const wardrobe = newSkater ? own(createWardrobe({ THREE, renderer, me: street.me, F, doc, root, summary: street.summary, nickname: ONLINE ? nickname : null, onClose: () => { stand(); setBoard(); showLook(); } }), 'destroy') : null; // the skater page, for the new skater only
-  const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve', 'sh', 'low'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
+  const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve', 'sh', 'low', 'bent'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
   const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; if (s.figure) (prev.figure ||= new Float32Array(s.figure.length)).set(s.figure); };
   /* a body between two ticks */
   const between = (s, a, prev, pose) => {

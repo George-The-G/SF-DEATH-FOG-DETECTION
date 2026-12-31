@@ -2,6 +2,7 @@
    Part of entities.js, which passes in its tools; nothing is made until the first skater with a kit is drawn, so a page without one pays nothing.
    Lengths in metres of the figure as in rig.js. Drawing only. */
 import { J } from './rig.js';
+import { upAt } from './bent.js';
 
 /* boards. along: from tail to nose, [x, half the width, height, how far up it tilts is what the heights say]; axle: where the trucks are drawn; wheel: [size, width, how far out]. The feet stand at ±0.26 and
    grabs take the deck at ±0.43 (GRABS in pose.js), whatever the board, so all are about as long. turns: tan of the front and the rear truck's angle on the board the simulation rides for it (PRESETS in skater/hardware.js) */
@@ -14,7 +15,7 @@ const GRIP = 0x20242c, CORE = 0x5b6472, EYES = 0x1a1512, SHADES = 0x0c0e12, VISO
 
 /** A deck as one shape: across, it is flat; along, it follows `along`. gap: leave out what lies within this of the middle, for the grip: the wood shows there. */
 function deckOf(THREE, along, gap = 0) {
-  if (gap) { const q = [0, along.find((p) => p[0] === 0)?.[1] ?? 0.115, along.reduce((y, p) => (Math.abs(p[0]) < 0.15 ? p[2] : y), 0)]; along = [...along.filter((p) => p[0] < -gap), [-gap, q[1], q[2]], [gap, q[1], q[2]], ...along.filter((p) => p[0] > gap)]; }
+  if (gap) { const near = along.reduce((n, p) => (Math.abs(p[0]) < Math.abs(n[0]) ? p : n)), q = Math.abs(near[0]) < 0.05 ? near : [0, 0.115, near[2]]; along = [...along.filter((p) => p[0] < -gap), [-gap, q[1], q[2]], [gap, q[1], q[2]], ...along.filter((p) => p[0] > gap)]; }
   const P = [], quad = (a, b, c, d) => P.push(...a, ...b, ...c, ...a, ...c, ...d), at = ([x, w, y], side, up) => [x, y + (up ? THICK / 2 : -THICK / 2), w * side];
   for (let i = 0; i + 1 < along.length; i++) {
     const p = along[i], q = along[i + 1]; if (gap && p[0] === -gap) continue;
@@ -25,6 +26,11 @@ function deckOf(THREE, along, gap = 0) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
 }
 
+/** The deck of an own board that isn't straight (bent.js): as many points along it as a bend needs. The kicks keep their height, the wood between them runs as he built it. */
+function pointsOf(along) {
+  const l = along.map(([x, w, y]) => [x, w, Math.abs(x) > 0.31 ? Math.max(0, y) : 0]), out = [];
+  for (let i = 0; i + 1 < l.length; i++) { const p = l[i], q = l[i + 1], n = Math.ceil((q[0] - p[0]) / 0.03); for (let k = 0; k < n; k++) out.push(p.map((v, c) => v + (q[c] - v) * k / n)); } out.push(l.at(-1)); return out;
+}
 /** The same deck, longer or shorter in the middle only: nose and tail keep their shape. */
 const stretched = (along, long) => { const d = (long - along[along.length - 1][0] + along[0][0]) / 2, E = 0.3; return along.map(([x, ...r]) => [Math.abs(x) >= E ? x + Math.sign(x) * d : (x * (E + d)) / E, ...r]); };
 
@@ -33,7 +39,7 @@ const chalky = (hex, coarse) => { const k = 0.2 * (coarse || 0), one = (n, dust)
 
 export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, local }) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), s = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), flat = new THREE.Quaternion();
-  let M = null, mine = ''; const make = () => {
+  const bends = []; let drawn = 0, M = null, mine = ''; const make = () => {
     const T = THREE, tri = (g) => own(g); M = {
       wheel: inst(tri(new T.CylinderGeometry(0.5, 0.5, 1, 20).rotateX(Math.PI / 2))), ball: inst(tri(new T.SphereGeometry(0.5, 16, 12))), box: inst(tri(new T.BoxGeometry(1, 1, 1))),
       shell: inst(tri(new T.SphereGeometry(0.5, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.6))), band: inst(tri(new T.CylinderGeometry(0.5, 0.5, 1, 20))),
@@ -72,18 +78,28 @@ export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, loc
       if (kit.pads === null) return; c.copy(hip).add(ank).multiplyScalar(-0.5).add(knee); const l = c.length(); if (l < 0.01 * K) return; c.multiplyScalar(1 / l); // the way the knee points
       a.copy(knee).addScaledVector(c, (0.055 + over) * K); b.copy(a); a.addScaledVector(s.subVectors(hip, knee).normalize(), 0.07 * K); b.addScaledVector(s.subVectors(ank, knee).normalize(), 0.1 * K); bone(M.hands, a, b, 0.14 * K, 0.09 * K, kit.pads, c, 0);
     },
+    /* the deck of a board that bends has a shape of its own for each rider: up to four in one picture, a fifth takes over the one that wasn't drawn the longest */
+    bent(k, long, wood, sag) {
+      let o = bends.find((q) => q.wood === wood); if (!o) { if (bends.length < 4) bends.push(o = { deck: inst(own(new THREE.BufferGeometry())), grip: inst(own(new THREE.BufferGeometry())) }); else o = bends.reduce((p, q) => (q.at < p.at ? q : p)); } o.at = ++drawn;
+      const key = `${k} ${long}`; if (o.key === key && o.wood === wood && Math.abs(o.sag - sag) < 2e-4) return o; if (o.key !== key) o.along = pointsOf(stretched(SHAPES[k].along, long));
+      const l = o.along.map(([x, w, y]) => [x, w, y + upAt(wood, sag, x)]);
+      for (const [m, gap] of [[o.deck, 0], [o.grip, 0.05]]) {
+        const g = deckOf(THREE, l, gap), was = m.geometry.attributes.position; if (o.key !== key || !was) { m.geometry.dispose(); m.geometry.copy(g); } else for (const n of ['position', 'normal']) { m.geometry.attributes[n].array.set(g.attributes[n].array); m.geometry.attributes[n].needsUpdate = true; }
+      }
+      o.key = key; o.wood = wood; o.sag = sag; return o;
+    },
     /* the deck from his own workshop: cut anew when its length or shape changed */
     cut(k, long) {
       if (!M.deck.own) { M.deck.own = inst(own(new THREE.BufferGeometry())); M.grip.own = inst(own(new THREE.BufferGeometry())); } const key = `${k} ${long}`; if (key === mine) return; mine = key;
       const l = stretched(SHAPES[k].along, long); for (const [m, gap] of [[M.deck.own, 0], [M.grip.own, 0.05]]) { m.geometry.dispose(); m.geometry.copy(deckOf(THREE, l, gap)); }
     },
     /** board: the deck. under: the same, level: what the wheels hang from. turned: how far an axle steers whose truck stands at 45 degrees. real: on the simulated board, where each steers by its own angle. */
-    board(kit, board, under, turned, deck, real = false, rolls = null) { // rolls: the wheels of his own board as they are now (wheelsNow in skater/player2.js)
+    board(kit, board, under, turned, deck, real = false, rolls = null, wood = null, sag = 0) { // rolls: the wheels of his own board as they are now (wheelsNow in skater/player2.js); wood, sag: how his deck runs, and how far his feet press it down (bent.js)
       if (!M) make(); const k = SHAPES[kit.board] ? kit.board : 'plain', B = SHAPES[k], W = kit.built, [size, wide] = W ? W.wheel : B.wheel, L = B.along;
       /* one from the workshop is as long and wide as he made it, though never so short that his hands miss it in a grab */
       const d = W ? 'own' : k, wz = W ? W.wide / 2 / Math.max(...L.map((q) => q[1])) : 1;
-      if (W) this.cut(k, Math.min(1.07, Math.max(0.86, W.long)));
-      push(M.deck[d], board, local.compose(a.set(0, 0, 0), flat, s.set(1, 1, wz)), deck); local.compose(a.set(0, 0.006, 0), flat, s.set(0.985, 1, 0.94 * wz)); push(M.grip[d], board, local, GRIP);
+      const long = W ? Math.min(1.07, Math.max(0.86, W.long)) : 0, soft = W && wood ? this.bent(k, long, wood, sag) : null; if (W && !soft) this.cut(k, long);
+      push(soft ? soft.deck : M.deck[d], board, local.compose(a.set(0, 0, 0), flat, s.set(1, 1, wz)), deck); local.compose(a.set(0, 0.006, 0), flat, s.set(0.985, 1, 0.94 * wz)); push(soft ? soft.grip : M.grip[d], board, local, GRIP);
       for (const sx of [-1, 1]) {
         const T = W && (sx > 0 ? W.front : W.rear), x = sx * (T ? T.x : B.axle), out = T ? T.half : B.wheel[2], turns = Math.atan(Math.tan(turned) * (T ? T.steer : real ? B.turns[sx > 0 ? 0 : 1] : 1)), yaw = -sx * turns, sn = Math.sin(turns) * sx;
         box(M.box, board, x, -0.02, 0, 0.1, 0.014, 0.06, kit.trucks); box(M.box, under, x - 0.012 * sx, -0.036, 0, 0.045, 0.03, 0.04, kit.trucks); const at4 = sx > 0 ? 0 : 2, worn = W && rolls ? (2 * size - rolls.size[at4] - rolls.size[at4 + 1]) / 4 : 0; box(M.box, under, x, -0.052 - worn, 0, 0.03, 0.026, out * 2 - wide, kit.trucks, 0, yaw); // small wheels carry the axle lower

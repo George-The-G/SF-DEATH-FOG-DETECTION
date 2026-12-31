@@ -31,6 +31,7 @@ const CAM_VIEWS = [
   { id: 'side', name: 'Side', yaw: Math.PI * 0.5, pitch: 0.14, dist: 4.8, ty: 1.0 },
   { id: 'front', name: 'Front 3/4', yaw: 0.55, pitch: 0.24, dist: 4.9, ty: 1.05 },
   { id: 'foot', name: 'Feet', yaw: Math.PI * 0.65, pitch: 0.08, dist: 2.35, ty: 0.45 },
+  { id: 'deck', name: 'Deck, from the side', yaw: Math.PI * 0.5, pitch: 0.06, dist: 2.9, ty: 0.42 },
   { id: 'top', name: 'Top', yaw: Math.PI * 0.5, pitch: 1.28, dist: 5.8, ty: 0.4 },
 ];
 
@@ -218,7 +219,7 @@ function sampleAt(t) {
 function advanceEntities(t, dt) {
   if (cmp.active) {
     cmp.step(dt); entA.begin(); entB.begin(); let p = null;
-    for (const [i, z] of cmpUi.places()) { const [, deck, color] = cmpUi.colorOf(i); entB.skater(p = cmp.draw(cmp.riders[i], i + 1, z, { deck, color })); }
+    for (const [i, z, x] of cmpUi.places()) { const [, deck, color] = cmpUi.colorOf(i); entB.skater(p = cmp.draw(cmp.riders[i], i + 1, z, { deck, color }, x)); }
     entA.end(dt); entB.end(dt); return { smp: { p, walkSpeed: 0 }, p, focusX: 0, focusY: 0, offZ: 0 };
   }
   if (simLab.lab.active) {
@@ -333,7 +334,9 @@ function drawOverlay(ov, w, badSet, isGhost, pushTrail) {
 }
 
 // ------------------------------------------------------------------ UI rendering
-const cmpUi = createCompareUi({ THREE, scene, camera, C: cmp, el, again: () => { state.t = 0; state.playing = true; $('playBtn').textContent = 'Pause'; resetRigs(); updateTitle(); }, pause: () => { $('playBtn').click(); return state.playing; }, views: CAM_VIEWS.map((v) => ({ name: v.name, use: () => applyCamView(v) })) });
+const cmpUi = createCompareUi({ THREE, scene, camera, C: cmp, el, again: () => { state.t = 0; state.playing = true; $('playBtn').textContent = 'Pause'; resetRigs(); updateTitle(); }, pause: () => { $('playBtn').click(); return state.playing; }, views: CAM_VIEWS.map((v) => ({ name: v.name, use: () => applyCamView(v) })), from: () => lookFrom() });
+/** From where a comparison is looked at first: its own view, or from behind. */
+function lookFrom() { applyCamView(CAM_VIEWS.find((v) => v.id === cmp.set?.view) ?? { yaw: Math.PI + 0.28, pitch: 0.26, dist: 4.2, ty: 0.75 }); }
 const selectedMoveObj = () => EXPECTED_MOVES.find((m) => m.id === state.selectedMoveId) || null;
 const compareTab = () => { cmp.active = state.tab === 'compare'; if (cmp.active && !cmp.set) cmp.load(ready()[0].id); cmpUi.show(); };
 const currentDur = () => cmp.active ? (cmp.set.ride === 'steer' ? 600 : SECONDS / cmp.set.pace) : simLab.lab.active ? simLab.duration() : state.sandbox ? 6 : (CLIP_BY_ID[state.clipId]?.duration || 3);
@@ -738,7 +741,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { if (tg?.tagName === 'BUTTON') return; e.preventDefault(); $('playBtn').click(); }
   else if (e.code === 'ArrowRight') { e.preventDefault(); $('stepFwd').click(); }
   else if (e.code === 'ArrowLeft') { e.preventDefault(); $('stepBack').click(); }
-  else if (e.key >= '1' && e.key <= '5') applyCamView(CAM_VIEWS[Number(e.key) - 1]);
+  else if (e.key >= '1' && e.key <= '6') applyCamView(CAM_VIEWS[Number(e.key) - 1]);
 });
 
 // ------------------------------------------------------------------ resize & main loop
@@ -865,7 +868,7 @@ function tick(now) {
     if (res.ok) state.notes = await res.json();
   } catch { /* optional */ }
   try { const at = new URL('../old/', import.meta.url), [mod, what] = await Promise.all([import(`${at}game/skater/player2.js`), fetch(`${at}what.json`).then((r) => r.json())]); cmp.before = mod; cmp.beta = what; } catch { /* a page that was not built by playground.mjs has no old side */ }
-  compareTab(); if (cmp.active) { applyCamView({ yaw: Math.PI + 0.28, pitch: 0.26, dist: 4.2, ty: 0.75 }); resetRigs(); }
+  compareTab(); if (cmp.active) { lookFrom(); resetRigs(); }
   updateTitle(); renderLeft(); renderRight();
   requestAnimationFrame(tick); // opens on Compare, with its first comparison: what George is to look at now
 })().catch((e) => showErr(`Animations playground error: ${e.message}`));

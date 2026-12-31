@@ -8,6 +8,7 @@
 import * as now from '../game/skater/player2.js';
 import { freshBuild, heightOf } from '../game/skater/workshop.js';
 import { settings } from '../game/open/settings.js';
+import { wearOf, gearOf, builtOf, DRAWN_AS } from '../game/open/gear.js';
 import { newThumb } from '../game/ui/hand.js';
 import { J } from '../game/render/rig.js';
 import * as slide_sense from '../game/skater/slide_sense.js';
@@ -101,9 +102,9 @@ export function createCompare({ before = null, alone = false } = {}) {
   };
   C.boardOf = (side) => { const base = { build: freshBuild(side.shape || set.shape), lb: side.lb || set.lb }, order = Object.keys(side.set).sort((a, b) => ALL.indexOf(settingOf(a).s) - ALL.indexOf(settingOf(b).s) || a.length - b.length); for (const k of order) put(base, k, side.set[k]); if (side.worn) for (const w of base.build.worn ?? []) Object.assign(w, side.worn); return base; };
   function mount(side) {
-    const api = side.old ? C.before : now, body = tuned(side.tune, () => { const b = api.createBody(street(set.road, C.grade)); b.setPreset(null, C.boardOf(side)); return b; });
+    const api = side.old ? C.before : now, board = C.boardOf(side), body = tuned(side.tune, () => { const b = api.createBody(street(set.road, C.grade)); b.setPreset(null, board); return b; }), kit = wearOf({ ...gearOf({}), board: DRAWN_AS[board.build.shape] }).kit; kit.built = builtOf(board.build, board.lb); // drawn on his own board, as he is in the game
     body.place(0, 0, 0, C.mph() / MPH); body.s.stance = 1; // on the board he then rides
-    const th = newThumb(); th.stance = 1; th.size(390, 844, 590, 1); return { side, api, body, th, pose: {}, on: false, logs: Object.fromEntries([...GRAPHED, 'bend'].map((k) => [k, []])), mph: C.mph(), out: 0, grip: 0, brake: 0, came: 0, is: {} };
+    const th = newThumb(); th.stance = 1; th.size(390, 844, 590, 1); return { side, api, body, th, kit, pose: {}, on: false, logs: Object.fromEntries([...GRAPHED, 'bend'].map((k) => [k, []])), mph: C.mph(), out: 0, grip: 0, brake: 0, came: 0, is: {} };
   }
   C.reset = () => { const r = RIDES[set.ride]; C.grade = ROADS[set.road][1] + (set.ride === set.home && set.steep !== undefined ? set.steep : r.steep ? r.steep(C.mph()) : 0); C.riders = set.sides.map(mount); C.t = owed = 0; drawn = false; if (held) press(); };
   const each = (f) => C.riders.forEach(f), press = () => each((q) => q.th.down(1, held.x, held.y, C.t * 1000));
@@ -138,7 +139,7 @@ export function createCompare({ before = null, alone = false } = {}) {
   C.numbers = (q) => { const L = q.logs, late = L.rise.slice(-160), bend = biggest(L.bend); return { lean: biggest(L.lean), turn: bend > 1 / 30 ? FT / bend : null, rise: late.length ? Math.max(...late) - Math.min(...late) : 0, shake: Math.sqrt((q.sum || 0) / (q.n || 1)), slide: biggest(L.slide), tilt: biggest(L.tilt), legs: q.grip, brake: q.brake, warm: biggest(L.warm), room: L.room.length ? Math.min(...L.room) : null, ahead: q.is.ahead ?? 0 }; };
   C.step = (dt) => { if (!C.riders.length) C.reset(); if (set.ride !== 'steer') dt *= Number(set.pace); owed += Math.min(0.1, Math.max(0, dt)); while (owed >= TICK - 1e-9) { owed -= TICK; tick(); } if (set.ride === 'steer' && Math.min(...C.riders.map((q) => q.mph)) < 2) C.reset(); };
   /** One rider as render/entities.js draws him, at the place the page gives him. */
-  C.draw = (q, id, z, colors) => { const s = q.body.s, own = q.pose.ownBody, style = q.pose.ownStyle; Object.assign(q.pose, s); q.pose.ownBody = own; q.pose.ownStyle = style; if (q.pose.figure) tuned(q.side.tune, () => q.api.dress(q.pose, null)); /* his look keeps the numbers it was made with */ return Object.assign(q.pose, colors, { id, x: 0, z, y: s.y + s.x * C.grade }); };
+  C.draw = (q, id, z, colors, x = 0) => { const s = q.body.s, own = q.pose.ownBody, style = q.pose.ownStyle; Object.assign(q.pose, s); q.pose.ownBody = own; q.pose.ownStyle = style; if (q.pose.figure) tuned(q.side.tune, () => q.api.dress(q.pose, null)); /* his look keeps the numbers it was made with */ return Object.assign(q.pose, colors, { kit: q.kit, id, x, z, y: s.y + (s.x - x) * C.grade }); };
   /** What is on the page now, as an entry for comparisons.js or for compare.mjs run. */
   C.line = () => JSON.stringify(Object.fromEntries(Object.entries({ ...set, id: undefined, home: undefined, steep: set.ride === set.home ? set.steep : undefined, mph: set.mph || undefined, pace: set.pace === 1 ? undefined : set.pace }).filter(([, v]) => v !== undefined)));
   return C;

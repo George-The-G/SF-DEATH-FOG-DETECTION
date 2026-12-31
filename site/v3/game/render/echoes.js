@@ -69,7 +69,7 @@ export function createEchoes({ THREE, scene, groundAt, dress = null }) {
       let q = auras.get(id); if (!q || frame - q.seen > 20) auras.set(id, q = { t: 0, angle: 0, since: 0, x: p.x, z: p.z, left: [] }); q.seen = frame; q.t += dt; const gone = Math.hypot(p.x - q.x, p.z - q.z), v = dt > 0 ? gone / dt : 0; q.angle += dt * (speed === null ? -1.1 - Math.min(9, v * 0.3) : speed * 2.4 - 0.5);
       if (gone > 25) q.left.length = 0; q.x = p.x; q.z = p.z; q.since += dt; const last = q.left[q.left.length - 1];
       if (q.since >= TRAIL.every && v > 1 && (!last || Math.hypot(last.p.x - p.x, last.p.z - p.z) > TRAIL.far)) { q.since = 0; q.left.push({ p: { ...p, id: `${id}:${q.n = ((q.n || 0) + 1) % 16}`, filming: null, ...(p.figure ? { figure: p.figure.slice() } : {}) }, a: 0.8 }); if (q.left.length > TRAIL.keep) q.left.shift(); }
-      q.left.forEach((o, i) => { o.a *= Math.exp(-dt * 5); if (o.a > 0.03) body(o.p, tintOf(0.15 + 0.85 * (1 - i / TRAIL.keep), c3), o.a * solid); }); q.left = q.left.filter((o) => o.a > 0.03);
+      q.left.forEach((o, i) => { o.a *= Math.exp(-dt * 5); if (p.wood) o.p.bent = p.bent; if (o.a > 0.03) body(o.p, tintOf(0.15 + 0.85 * (1 - i / TRAIL.keep), c3), o.a * solid); }); q.left = q.left.filter((o) => o.a > 0.03);
       const side = 0.055 + 0.03 * Math.sin(q.t * 6.3), up = 0.02 * Math.sin(q.t * 4.1); // the fringe: one copy to either side as it is seen, breathing
       for (const w of [-1, 1]) body({ ...p, id: `${id}${w}`, filming: null, x: p.x - Math.sin(eye) * side * w, z: p.z + Math.cos(eye) * side * w, y: p.y + up * w }, tintOf(w < 0 ? 0.2 : 0.92, c3), 0.85 * solid);
       turn(p, q.angle, solid);
