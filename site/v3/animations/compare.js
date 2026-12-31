@@ -34,8 +34,8 @@ export const RIDES = {
 export const MEASURES = {
   lean: { name: 'Board leans', unit: '\u00b0', least: 5, feel: 0.5 }, turn: { name: 'Tightest turn', unit: ' ft', feel: 2 }, rise: { name: 'Rises and sinks', unit: ' cm', least: 4, feel: 0.5 }, shake: { name: 'Shakes', unit: '\u00b0/s', least: 15, feel: 1 },
   slide: { name: 'Slides at', unit: '\u00b0', least: 15, feel: 3 }, tilt: { name: 'Shoulders tilt', unit: '\u00b0', least: 15, feel: 2 }, legs: { name: 'Legs as the wheels grip, + tense, \u2212 loose', unit: ' %', least: 15, feel: 10 },
-  brake: { name: 'His last slide slowed him by', unit: ' mph a second', feel: 0.6 }, warm: { name: 'Wheels warmer by', unit: ' \u00b0F', least: 40, feel: 10 }, room: { name: 'Least room under the deck', unit: ' mm', feel: 3 }, ahead: { name: 'Ahead of the first', unit: ' ft', feel: 2 } };
-const GRAPHED = ['lean', 'rise', 'shake', 'slide', 'tilt', 'legs', 'warm'];
+  brake: { name: 'His last slide slowed him by', unit: ' mph a second', feel: 0.6 }, warm: { name: 'Wheels warmer by', unit: ' \u00b0F', least: 40, feel: 10 }, room: { name: 'Least room under the deck', unit: ' mm', least: 40, feel: 3 }, ahead: { name: 'Ahead of the first', unit: ' ft', feel: 2 } };
+const GRAPHED = ['lean', 'rise', 'shake', 'slide', 'tilt', 'legs', 'warm', 'room'];
 
 // @sec: settings by name
 const ALL = settings().filter((s) => !s.key.startsWith('gear.') && !s.soon), GROUPS = { deck: 'Deck', truck: 'Trucks', bushing: 'Bushings', stack: 'Bushings', wheels: 'Wheels', weights: 'Weight under the deck', measure: 'Inside the trucks', weight: 'Rider' }, WAYS = { front: 'front', rear: 'rear', bs: 'boardside', rs: 'roadside' };
@@ -103,7 +103,7 @@ export function createCompare({ before = null, alone = false } = {}) {
   function mount(side) {
     const api = side.old ? C.before : now, body = tuned(side.tune, () => { const b = api.createBody(street(set.road, C.grade)); b.setPreset(null, C.boardOf(side)); return b; });
     body.place(0, 0, 0, C.mph() / MPH); body.s.stance = 1; // on the board he then rides
-    const th = newThumb(); th.stance = 1; th.size(390, 844, 590, 1); return { side, api, body, th, pose: {}, on: false, logs: Object.fromEntries([...GRAPHED, 'bend', 'room'].map((k) => [k, []])), mph: C.mph(), out: 0, grip: 0, brake: 0, came: 0, is: {} };
+    const th = newThumb(); th.stance = 1; th.size(390, 844, 590, 1); return { side, api, body, th, pose: {}, on: false, logs: Object.fromEntries([...GRAPHED, 'bend'].map((k) => [k, []])), mph: C.mph(), out: 0, grip: 0, brake: 0, came: 0, is: {} };
   }
   C.reset = () => { const r = RIDES[set.ride]; C.grade = ROADS[set.road][1] + (set.ride === set.home && set.steep !== undefined ? set.steep : r.steep ? r.steep(C.mph()) : 0); C.riders = set.sides.map(mount); C.t = owed = 0; drawn = false; if (held) press(); };
   const each = (f) => C.riders.forEach(f), press = () => each((q) => q.th.down(1, held.x, held.y, C.t * 1000));
