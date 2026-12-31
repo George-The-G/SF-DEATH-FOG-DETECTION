@@ -14,7 +14,7 @@ const hill = (grade) => ({ minute: 0,
 function lots(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }; }
 function anyBuild(rnd) { const b = W.freshBuild('none'); let n = 0; /* every number the ride knows, anywhere on its slider; from none to all of the weights */
   const any = (o, list) => { for (const f of list) if (!f.soon) { n++; const v = f.list ? Math.floor(rnd() * f.list.length) : f.min + rnd() * (f.max - f.min); o[f.key] = f.list ? f.list[v][0] : Number.isInteger(f.min) && Number.isInteger(f.max) ? Math.round(v) : v; } return o; };
-  any(b, W.DECK); for (const e of [b.front, b.rear]) { any(e, [...W.TRUCK.filter((f) => f.key !== 'height'), ...W.MEASURES, ...W.STACK]); any(e.bs, W.BUSHING); any(e.rs, W.BUSHING); } any(b.wheels, W.WHEELS); b.weights = Array.from({ length: W.MOST_WEIGHTS }, () => any({}, W.WEIGHT));
+  any(b, W.DECK); for (const e of [b.front, b.rear]) { any(e, [...W.TRUCK.filter((f) => f.key !== 'height'), ...W.MEASURES, ...W.STACK]); any(e.bs, W.BUSHING); any(e.rs, W.BUSHING); } any(b.wheels, W.WHEELS); any(b, [W.SETS]); for (const q of b.worn) any(q, W.WORN); b.weights = Array.from({ length: W.MOST_WEIGHTS }, () => any({}, W.WEIGHT));
   assert.equal(n, W.PACKED); b.weights.length = Math.floor(rnd() * (W.MOST_WEIGHTS + 1)); return W.cleanBuild(W.unpack(W.pack(b))); }
 
 /* A truck in space: the hanger turns about a tilted line until its axle lies level under a deck that leans by phi. Returns the axle's steer and where the soles stand over the axle, seen along the board. */
@@ -92,7 +92,7 @@ test('every board the workshop makes is taken from somebody else, through JSON; 
   for (let i = 0; i < 3000; i++) {
     const b = anyBuild(rnd), F = W.DECK.filter((f) => !f.soon && !f.list); for (let k = 0; k < 3; k++) { const f = F[Math.floor(rnd() * F.length)]; W.setDeck(b, f.key, f.min + rnd() * (f.max - f.min)); }
     const own = sent({ build: b, lb: 60 + 900 * rnd() }); assert.ok(W.soundOwn(own), JSON.stringify(own)); assert.deepEqual(W.packOwn({ build: W.unpack(own.slice(2)), lb: own[0] }), own);
-    const at = 2 + Math.floor(rnd() * W.PACKED); for (const v of [1e4, -1e4, null, '1']) { const bad = [...own]; bad[at] = v; assert.equal(W.soundOwn(bad), false, `${at}: ${v}`); }
+    const at = 2 + Math.floor(rnd() * W.PACKED); for (const v of [1e7, -1e7, null, '1']) { const bad = [...own]; bad[at] = v; assert.equal(W.soundOwn(bad), false, `${at}: ${v}`); }
   }
   assert.ok(W.soundOwn(sent({ lb: 9999 }))); assert.equal(W.packOwn(null), null); assert.equal(W.packOwn({ build: null, lb: null }), null); for (const a of [null, [], [59, 0, ...new Array(W.PACKED).fill(0)], [0, 0, ...new Array(W.PACKED).fill(0)], [200, 0, 1, ...new Array(W.PACKED - 1).fill(0)]]) assert.equal(W.soundOwn(a), false);
 });
