@@ -324,8 +324,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // slope and lean belong to the direction of travel; the board and rider are then turned to s.yaw
     let facing = (p.yaw ?? p.h) + drawnExtra; if (wk) { const to = wk.h + (p.body && p.fakie ? Math.PI : 0) - facing; facing += Math.atan2(Math.sin(to), Math.cos(to)) * ow; }
     const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
-    // The crowd's rows say nothing of the road (their pitch is always 0), nor do a friend's on the older skater of its tilt to the side: they get it from the ground
-    const c1 = Math.cos(p.h), n1 = Math.sin(p.h), along = p.npc !== undefined && !p.pitch ? Math.atan(c1 * mem.hx + n1 * mem.hz) : drawnPitch(p.pitch || 0), across = p.bank == null ? c1 * mem.hz - n1 * mem.hx : Math.tan(drawnPitch(p.bank));
+    // The crowd's rows say nothing of the road (their pitch is always 0), those skating ahead of a flight down a run have no pitch, and a friend's on the older skater say nothing of its tilt to the side: they get it from the ground
+    const c1 = Math.cos(p.h), n1 = Math.sin(p.h), along = p.pitch == null || (p.npc !== undefined && !p.pitch) ? Math.atan(c1 * mem.hx + n1 * mem.hz) : drawnPitch(p.pitch || 0), across = p.bank == null ? c1 * mem.hz - n1 * mem.hx : Math.tan(drawnPitch(p.bank));
     const rise = along * (1 - ow); // p.bank: the road rises to his right, and a turn about the way he goes that is above 0 lowers his right: hence the minus. Stretched like the ground is
     q.setFromEuler(e.set(-Math.atan(Math.cos(rise) * across) * (1 - ow), -p.h, rise, 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
     root.compose(pos.set(p.x + (wk ? wk.sx : 0), yy, p.z + (wk ? wk.sz : 0)), q, scl.setScalar(SKATER_SCALE));
@@ -417,13 +417,18 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   }
   /* bring the board from the road (where `board` already has it) to where its rider holds it, by w.carry. Leaves it in `board` */
   const from = v(), to = v(), fromQ = new THREE.Quaternion(), toQ = new THREE.Quaternion();
+  /** fromQ turned by the share k of what is between it and toQ. On the road and in the hand are about half a turn apart, so the shorter way round can change on the way: it is chosen while he holds the board, or as he takes it, and kept (mem.way). */
+  function turnOver(mem, k) {
+    toQ.premultiply(yawQ.copy(fromQ).invert()); const way = mem.way; if (way && k < 1 ? toQ.dot(way) < 0 : toQ.w < 0) toQ.set(-toQ.x, -toQ.y, -toQ.z, -toQ.w); (way || (mem.way = new THREE.Quaternion())).copy(toQ);
+    const n = Math.hypot(toQ.x, toQ.y, toQ.z), half = Math.atan2(n, toQ.w) * k, f = n > 1e-6 ? Math.sin(half) / n : 0; return fromQ.multiply(toQ.set(toQ.x * f, toQ.y * f, toQ.z * f, n > 1e-6 ? Math.cos(half) : 1));
+  }
   function carry(w, p, mem, joints, facing, name, K) {
     const stance = stanceOf(p), hold = HOLDS[name]; if (name === 'arm') { underArm(w, p, mem, joints, facing, K, -stance * w.end); return; }
-    if (w.carry <= 0) return; const c0 = Math.cos(facing), n0 = Math.sin(facing), side = -stance, k = ease01(w.carry); // the hand that carries is the one that is at the back of the board
+    if (w.carry <= 0) { mem.way = null; return; } const c0 = Math.cos(facing), n0 = Math.sin(facing), side = -stance, k = ease01(w.carry); // the hand that carries is the one that is at the back of the board
     const put = (o, d) => o.set(c0 * d[0] - n0 * d[2] * side, d[1], n0 * d[0] + c0 * d[2] * side);
     put(X, hold.nose).normalize(); put(Y, hold.grip); Y.addScaledVector(X, -X.dot(Y)).normalize(); Z.crossVectors(X, Y); toQ.setFromRotationMatrix(basis.makeBasis(X, Y, Z));
     if (hold.body) { put(to, hold.body).multiplyScalar(K); to.x += (w.foot[0].x + w.foot[1].x) / 2; to.z += (w.foot[0].z + w.foot[1].z) / 2; to.y += w.y; } else { put(to, hold.at).multiplyScalar(SKATER_SCALE); a.set(joints[J.HANDT * 3], joints[J.HANDT * 3 + 1], joints[J.HANDT * 3 + 2]); to.add(a); to.y = Math.max(to.y, w.y + 0.47 * SKATER_SCALE * Math.abs(X.y)); }
-    board.decompose(from, fromQ, scl); from.lerp(to, k); from.y += Math.sin(Math.PI * k) * 0.06 * SKATER_SCALE; board.compose(from, fromQ.slerp(toQ, k), scl.setScalar(SKATER_SCALE));
+    board.decompose(from, fromQ, scl); from.lerp(to, k); from.y += Math.sin(Math.PI * k) * 0.06 * SKATER_SCALE; board.compose(from, turnOver(mem, k), scl.setScalar(SKATER_SCALE));
   }
   /* under his arm, and on the way there: carry.js */
   let popped = 0; const rolledTo = [0, 0, 0];
