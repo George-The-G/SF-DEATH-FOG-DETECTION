@@ -26,6 +26,15 @@ Last verified: 2026-12-31
 | `server/cloud/` | the same session on Cloudflare: one Durable Object for it, one for checking runs |
 | `server/relay/bots.mjs` | scripted players |
 
+## To another level together (beta, `feat=travel`)
+
+Every level has a session of its own, so changing levels means leaving one session and joining the next with the same crew code.
+
+- Pause, Crew, Change level lists San Francisco and every level with online play (`site/v3/game/net/places.js`). Whoever picks one sends `travel { to }`; the relay passes it to the crew, the sender too, and the sender leaves when it comes back, or after 1.5 s.
+- The others get a notice with Join once they are free (not in a run), and for ten minutes a line in the crew panel. Joining tells nobody again. The new page has the crew's code as a fresh link, so whoever comes later lands next to whoever was there first.
+- The relay checks only the form of a level's name; a page goes only to levels in its own catalog.
+- Not covered: who was disconnected at that moment hears nothing, and who follows late to a level the crew has left again lands there alone.
+
 ## Time
 
 The relay's tick is the wall clock since the session opened. A device estimates it from the quickest of its last ten pings and runs up to 10% faster or slower to stay on it. More than 2 s off, it fetches the city again.

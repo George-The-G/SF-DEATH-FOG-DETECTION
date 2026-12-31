@@ -37,6 +37,7 @@ export const MENU_ICONS = {
   friends: line('<circle cx="9" cy="8" r="3"/><path d="M3.5 19c.5-3.500 2.500-5 5.500-5s5 1.500 5.500 5M15.500 5.500a3 3 0 0 1 0 5M17 14.300c2 .6 3.200 2.200 3.500 4.700"/>'),
   clips: line('<path d="M4 6h16v12H4zM8.500 6v12M15.500 6v12M4 12h4.500M15.500 12H20"/>'),
   save: line('<path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/>'),
+  screen: line('<path d="M3 5h18v14H3zM12 5v14"/>'),
   online: ICON_WORLD,
   split: line('<path d="M3 5h18v14H3zM12 5v14M3 12h18"/>'),
   name: line('<path d="M4 20l1-4L16.500 4.500l3 3L8 19zM14 7l3 3"/>'),
