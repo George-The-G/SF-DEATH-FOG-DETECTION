@@ -494,8 +494,9 @@ function thin(w, h) {
   const [x, y] = worldToScreen(...sheet.at, w, h), r = sheet.wide / metresPerPixel(sheet.at[0], state.zoom), g = ctx.createRadialGradient(x, y, r * 0.75, x, y, r * 1.15); g.addColorStop(0, `rgba(0, 0, 0, ${sheet.middle})`); g.addColorStop(1, `rgba(0, 0, 0, ${Math.max(sheet.rim, sheet.middle)})`);
   ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); ctx.restore();
 }
-/** The flight between this map and a place whose page shows below it. */
-const tripTo = (t, meta) => { const [[s, w], [n, e]] = t.areaBounds || [[t.lat - 0.02, t.lon - 0.02], [t.lat + 0.02, t.lon + 0.02]], at = [(s + n) / 2, (w + e) / 2], wide = (n - s) * 55500; return createTrip({ meta: { lat: t.lat, lon: t.lon, ...meta }, view: groundView, sheet: ({ rim, middle, view }) => { sheet = { rim, middle, at, wide }; Object.assign(state, viewUnder(view)); drawMap(); } }); };
+/** The flight between this map and a place whose page shows below it. One at a time. */
+let trip = null;
+const tripTo = (t, meta) => { const [[s, w], [n, e]] = t.areaBounds || [[t.lat - 0.02, t.lon - 0.02], [t.lat + 0.02, t.lon + 0.02]], at = [(s + n) / 2, (w + e) / 2], wide = (n - s) * 55500; trip?.stop(); return trip = createTrip({ meta: { lat: t.lat, lon: t.lon, ...meta }, view: groundView, sheet: ({ rim, middle, view }) => { sheet = { rim, middle, at, wide }; Object.assign(state, viewUnder(view)); drawMap(); } }); };
 const see = (on) => { document.documentElement.classList.toggle('see', on); if (!on) { sheet = null; queueDraw(); } }; // whether the page below may show through this one
 /** The chosen road in the picture, a point every few pixels: names keep off it. */
 function roadPx(t, w, h) {
@@ -1092,10 +1093,14 @@ const dropOf = (m) => (drop ||= m.createDrop({ nav: LIFT, wrap: $('ow-wrap'), st
     const t = state.tracks.find((q) => q.id === id); if (!t || !game.meta) return false; const sky = skyOf(t), there = () => { see(false); then(); }; if (stage?.on) stage.hide(); halt(); Object.assign(state, viewUnder(sky)); askTiles(state, 2); askTiles(state); state.selectedId = id;
     if (!glides()) { queueDraw(); show(500); setTimeout(there, 520); return true; } sheet = { rim: 0, middle: 0 }; see(true); show(0); tripTo(t, game.meta).up(game.eye, sky, fly, there); return true;
   } } : null }));
+/** Down to a road, which builds itself out of the flat map on the way. */
+function plunge(t, pose, sky) {
+  const dive = stage.dive(hourAt(t), pose, sky); if (dive) dive.back = (done) => { done(); /* the ground lies over its page */ dive.up('flat'); if (stage.on) leave3d(() => flyTo(viewUnder(skyOf(t)))); }; return dive;
+}
 /** Down to a place whose page is still loading, from the flat map: it moves on slowly towards it, and once the page is there it opens over that. As stage.dive(). */
 function descend(t) {
   let gone = false, met = false; const wrap = $('ow-wrap'); wrap.classList.remove('dropping'); creep(viewSeen(viewOf(pointsOf(t))), () => !gone && !met, 60000);
-  return { meet(eye, fly, fade, then) { met = true; if (gone) return; const meta = drop.meta; sheet = { rim: 1, middle: 1, at: [t.lat, t.lon], wide: 1e4 }; drawMap(); wrap.classList.add('dropping'); see(true); tripTo(t, meta).down(eye, viewSeen(), fly, () => { see(false); then(); }); }, up() { gone = true; see(false); }, get lost() { return gone; } };
+  return { meet(eye, fly, fade, then) { met = true; if (gone) return; const meta = drop.meta; sheet = { rim: 1, middle: 1, at: [t.lat, t.lon], wide: 1e4 }; drawMap(); wrap.classList.add('dropping'); see(true); tripTo(t, meta).down(eye, viewSeen(), fly, () => { see(false); then(); }); }, up() { gone = true; trip?.stop(); see(false); }, back(done) { gone = true; if (!trip?.on) { see(false); done(); return; } trip.turn(() => { see(false); done(); }); }, get lost() { return gone; } };
 }
 /* While one looks at a place its game gets ready under the map, once the place stands. Not where memory is short, and not when playing online is on: it would join there. */
 const PREPARES = DROPS && !(navigator.deviceMemory < 4), skyKey = () => (OUTLOOK ? JSON.stringify(readOutlook(store, BETA)) : '') + Math.floor(Date.now() / 18e5); // the light of half an hour ago is not today's any more
@@ -1111,13 +1116,13 @@ if (PREPARES) { setInterval(getReady, 600); document.addEventListener('visibilit
 function explore(id = state.selectedId) { const a = $('ow-panel').querySelector('a.primary'); if (id === 'sf') { goDown(SF_PAGE, 'sf'); return; } if (!a || id !== state.selectedId) return; const s = stage?.on && stage.id === id ? stage : null, pose = s && s.overlook(innerWidth < innerHeight ? 62 : 50); goDown(a.href, id, pose ? s.asView(pose) : { p: null }, pose); }
 function goDown(href, id, view = null, pose = null) {
   if (leaving) return; if (id === 'sf' && LIFT?.alive) { goHome(view === 'skate'); return; } leaving = true; const mine = going = {}; $('ow-coords').textContent = DROPPING; if (ONE && PREPARES) import('./overworld_drop.js').then((m) => { if (going === mine) dropOf(m).warm(href, id, skyKey()); }).catch(() => {}); // it loads while the map still flies there
-  Promise.all([import('./overworld_drop.js'), ONE && glides() ? near(id, id !== 'sf') : null]).then(([m, over]) => { if (going !== mine) return; newVisit(); halt(); const sky = over && viewSeen(); if (sky && view && view !== 'skate' && id !== 'sf') { pose = stage.overlook(innerWidth < innerHeight ? 62 : 50); view = stage.asView(pose); } dropOf(m).open(href, id, !glides(), hourAt(state.tracks.find((t) => t.id === id)), skyKey(), view, pose, !sky ? null : id === 'sf' ? () => descend(SF_ENTRY) : () => stage.dive(hourAt(state.tracks.find((t) => t.id === id)) || Promise.resolve(null), pose, sky)); $('ow-coords').textContent = DROPPING; }).catch(() => { if (going === mine) location.href = href; });
+  Promise.all([import('./overworld_drop.js'), ONE && glides() ? near(id, id !== 'sf') : null]).then(([m, over]) => { if (going !== mine) return; newVisit(); halt(); const sky = over && viewSeen(); if (sky && view && view !== 'skate' && id !== 'sf') { pose = stage.overlook(innerWidth < innerHeight ? 62 : 50); view = stage.asView(pose); } dropOf(m).open(href, id, !glides(), hourAt(state.tracks.find((t) => t.id === id)), skyKey(), view, pose, !sky ? null : id === 'sf' ? () => descend(SF_ENTRY) : () => plunge(state.tracks.find((t) => t.id === id), pose, sky)); $('ow-coords').textContent = DROPPING; }).catch(() => { if (going === mine) location.href = href; });
 }
 if (DROPS) $('ow-panel').addEventListener('click', (e) => { const a = e.target.closest?.('a.primary'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); goDown(a.href, state.selectedId, ONE && state.selectedId === 'sf' ? 'skate' : null); });
 /** Down to San Francisco's map, which rests under this page (overworld_lift.js). */
 function goHome(skate) { leaving = true; LIFT.skate = skate; if (NAV.history.state?.lift) NAV.history.back(); else sink(); }
 async function sink() {
-  leaving = true; stayUp(); if (drop?.state?.in) { NAV.location.reload(); return; } drop?.cool(); if (glides()) await near('sf', false); newVisit(); halt(); LIFT.wake(); const { game } = LIFT, wrap = $('ow-wrap'), landed = () => LIFT.landed();
+  leaving = true; stayUp(); if (drop?.state?.in) { NAV.location.reload(); return; } drop?.cool(); if (trip?.on) { LIFT.wake(); trip.turn(() => LIFT.landed()); return; } /* Back in the middle of the way up */ if (glides()) await near('sf', false); newVisit(); halt(); LIFT.wake(); const { game } = LIFT, wrap = $('ow-wrap'), landed = () => LIFT.landed();
   if (!glides()) { wrap.classList.add('dropping'); game.fly(null); LIFT.hide(700); setTimeout(landed, 720); return; }
   sheet = { rim: 1, middle: 1, at: [SF_ENTRY.lat, SF_ENTRY.lon], wide: 1e4 }; drawMap(); wrap.classList.add('dropping'); see(true); tripTo(SF_ENTRY, game.meta).down(game.eye, viewSeen(), (v) => game.fly(v), landed);
 }
@@ -1125,7 +1130,7 @@ async function sink() {
 async function riseHere() {
   const wrap = $('ow-wrap'), sky = skyOf(SF_ENTRY); wrap.classList.add('dropping'); wrap.classList.add('unseen'); sheet = { rim: 0, middle: 0 }; see(true); Object.assign(state, viewUnder(sky)); state.selectedId = 'sf'; renderTrackList(); LIFT.home = sink;
   askTiles(state, 2); askTiles(state); LIFT.ready(); await LIFT.out; await Promise.race([tilesHere(state, 2), new Promise((ok) => setTimeout(ok, 1500))]); setTimeout(askRegion, 600);
-  const there = () => { see(false); wrap.classList.add('rising'); wrap.classList.remove('dropping', 'unseen'); setTimeout(() => wrap.classList.remove('rising'), 700); LIFT.up(); show3d(); queueDraw(); };
+  const there = () => { if (leaving) return; /* already on the way back */ see(false); wrap.classList.add('rising'); wrap.classList.remove('dropping', 'unseen'); setTimeout(() => wrap.classList.remove('rising'), 700); LIFT.up(); show3d(); queueDraw(); };
   if (!glides()) { see(false); LIFT.show(500); setTimeout(there, 520); return; }
   LIFT.show(0); tripTo(SF_ENTRY, LIFT.game.meta).up(LIFT.game.eye, sky, (v) => LIFT.game.fly(v), there);
 }

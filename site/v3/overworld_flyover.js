@@ -358,7 +358,7 @@ export function createStage(go) { // go.enters: zooming in leads on into the map
           real = { eye, light: its, each, fade, then, pose: poseOf(eye.p, to.toArray(), eye.fov) };
         },
         /** Not down after all: back up over the whole road. away: at once, whoever calls shows it again. */
-        up(away = false) { if (diving !== me) return; over(); flat = 0; veiled = false; for (const l of mine.lines) { l.material.opacity = l.userData.own ?? l.material.opacity; l.visible = true; } if (!on || level !== mine) return; if (away) hide(); else api.whole(false); },
+        up(away = false) { if (diving !== me) return; over(); flat = 0; veiled = away === 'flat'; for (const l of mine.lines) { l.material.opacity = l.userData.own ?? l.material.opacity; l.visible = true; } if (!on || level !== mine) return; if (away === 'flat') return; /* leave() goes on from here */ if (away) hide(); else api.whole(false); },
       });
     },
     /** Where the level's own map opens (game/open/aloft.js), as a pose, or as { p, t } for the game: all of the road in the whole picture, or a step nearer to what a hand has turned to. */

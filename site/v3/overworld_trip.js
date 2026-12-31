@@ -19,21 +19,23 @@ export function createTrip(go) {
     go.sheet({ rim: smoothstep(...RIM, k), middle: smoothstep(...MIDDLE, k), view: flatOf(p) });
     return { p: c.at, q: turnOf(c.at, [p.x, p.y, p.z], c.up), fov: p.fov, near: 0, far: c.far * 1.6 + 40000, off: [v.w, v.h, dx, dy, v.w, v.h] };
   }
-  /** all: doublings of the way; ready(): it may go faster than the creep; each(k). It starts at the speed of the creep, so that it goes on from a map that was moving already. */
-  function run(all, each, then) {
-    let s = 0, v = CREEP, was = 0; const me = running = {}, most = all / 2.4 * FLIGHT;
+  /** From k to the end `to` (0 or 1) of the way. It starts at the speed of the creep, so that it goes on from a map that was moving already. */
+  function run(way, k, to, then) {
+    const from = k, all = Math.abs(to - k) * way.all; let s = 0, v = CREEP, was = 0; const me = running = { way, k, to }, most = way.all / 2.4 * FLIGHT, show = (at1) => { me.k = at1; const view = at(way.low, way.high, at1); way.fly(at1 > 0 ? view : { ...view, p: way.eye.p, q: way.eye.q }); }; // its lowest picture is exactly the one of the place
     const step = (now) => {
       if (running !== me) return; const dt = was ? Math.min(50, now - was) : 0; was = now; /* after a hitch it goes on from where it was */ const left = all - s, want = Math.min(most, Math.sqrt(Math.max(0, left)) * 1.3 + left * 0.6);
-      v = want < v ? Math.max(want, v - 9 * dt / 1000) : v + (want - v) * (1 - Math.exp(-dt / 420)); s = Math.min(all, s + v * dt / 1000); if (all - s < 0.004) s = all; each(s / all); if (s >= all) { running = null; then(); return; } requestAnimationFrame(step);
+      v = want < v ? Math.max(want, v - 9 * dt / 1000) : v + (want - v) * (1 - Math.exp(-dt / 420)); s = Math.min(all, s + v * dt / 1000); if (all - s < 0.004) s = all; show(s >= all ? to : from + (to - from) * s / all); if (s >= all) { running = null; then(); return; } requestAnimationFrame(step);
     };
-    requestAnimationFrame(step);
+    show(k); requestAnimationFrame(step);
   }
-  const way = (low, high) => Math.max(1, Math.abs(Math.log2(high.half / low.half)));
+  const wayOf = (eye, sky, fly) => { const low = poseOf(eye.p, eye.t, eye.fov), high = above(sky, eye.fov); return { low, high, eye, fly, all: Math.max(1, Math.abs(Math.log2(high.half / low.half))) }; };
   return {
-    /** From the camera `eye` { p, t, fov } of the place up to the flat view `sky`. fly(view) moves that camera. */
-    up(eye, sky, fly, then) { const low = poseOf(eye.p, eye.t, eye.fov), high = above(sky, eye.fov); run(way(low, high), (k) => fly(at(low, high, k)), then); },
-    /** From the flat map as one sees it down to that camera; its last picture is exactly the one of the place. */
-    down(eye, sky, fly, then) { const low = poseOf(eye.p, eye.t, eye.fov), high = above(sky, eye.fov); run(way(low, high), (k) => { const v = at(low, high, 1 - k); fly(k < 1 ? v : { ...v, p: eye.p, q: eye.q }); }, then); },
+    /** From the camera `eye` { p, q, t, fov } of the place up to the flat view `sky`. fly(view) moves that camera. */
+    up(eye, sky, fly, then) { run(wayOf(eye, sky, fly), 0, 1, then); },
+    /** From the flat map as one sees it down to that camera. */
+    down(eye, sky, fly, then) { run(wayOf(eye, sky, fly), 1, 0, then); },
+    /** In the middle of the way: back to where it began, from here. What was to happen at the other end does not. */
+    turn(then) { if (running) run(running.way, running.k, 1 - running.to, then); },
     stop() { running = null; }, get on() { return !!running; },
   };
 }

@@ -96,9 +96,11 @@ test('one flight: from the camera of the place outward all the way, straight dow
     const eye = { p: [8000, 14000, 12000], t: [8000, 0, -8000], fov: 62 }, sky = { lat: 37.76, lon: -122.44, zoom: 9.8 }; eye.q = turnOf(eye.p, eye.t, cameraOf(poseOf(eye.p, eye.t, eye.fov)).up); let there = 0;
     trip.up(eye, sky, (v) => views.push(v), () => there++); play(); assert.equal(there, 1); assert.ok(now > 1500 && now < 6000, `${now} ms`);
     assert.ok(Math.hypot(...views[0].p.map((v, i) => v - eye.p[i])) < 1 && Math.abs(views[0].q.reduce((s, v, i) => s + v * eye.q[i], 0)) > 0.99999); assert.deepEqual([sheets[0].rim, sheets[0].middle, sheets.at(-1).rim, sheets.at(-1).middle], [0, 0, 1, 1]);
-    for (let i = 1; i < views.length; i++) assert.ok(views[i].p[1] > views[i - 1].p[1] && sheets[i].view.zoom < sheets[i - 1].view.zoom, 'always outward'); const last = sheets.at(-1).view; assert.ok(Math.abs(last.lat - sky.lat) < 1e-4 && Math.abs(last.zoom - sky.zoom) < 0.01);
+    for (let i = 1; i < views.length; i++) assert.ok(views[i].p[1] >= views[i - 1].p[1] && sheets[i].view.zoom <= sheets[i - 1].view.zoom, 'always outward'); const last = sheets.at(-1).view; assert.ok(Math.abs(last.lat - sky.lat) < 1e-4 && Math.abs(last.zoom - sky.zoom) < 0.01);
     views.forEach((v, i) => { if (sheets[i].rim > 0.2) assert.ok(Math.abs(v.q[0] + Math.SQRT1_2) < 0.12 || Math.abs(v.q[0] - Math.SQRT1_2) < 0.12, 'looks down'); });
     views.length = sheets.length = 0; trip.down(eye, sky, (v) => views.push(v), () => there++); play(); assert.equal(there, 2); assert.equal(sheets[0].middle, 1); assert.deepEqual(views.at(-1).p, eye.p); assert.deepEqual(views.at(-1).q, eye.q); assert.deepEqual(views.at(-1).off, [390, 780, 0, 0, 390, 780]);
+    let late = 0; views.length = sheets.length = 0; trip.up(eye, sky, (v) => views.push(v), () => late++); for (let i = 0; i < 70; i++) frames.shift()(now += 16); const high = views.at(-1).p[1], part = sheets.at(-1).rim; trip.turn(() => there++); assert.ok(Math.abs(views.at(-1).p[1] - high) < 1 && sheets.at(-1).rim === part, 'turns where it is');
+    play(); assert.deepEqual([there, late], [3, 0]); assert.deepEqual(views.at(-1).p, eye.p); assert.ok(Math.max(...views.map((v) => v.p[1])) < high + 1); trip.turn(() => there++); play(); there--; assert.equal(there, 2);
     trip.up(eye, sky, () => {}, () => there++); trip.stop(); play(); assert.equal(there, 2);
   } finally { globalThis.requestAnimationFrame = raf; }
 });

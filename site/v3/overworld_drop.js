@@ -46,7 +46,7 @@ export function createDrop({ wrap, stage, stay, back, soft = null, nav = null })
     if (me.dive && !me.dive.lost) me.dive.meet(game.eye, (view) => { if (now === me) { wake(); game.fly(view); } }, fade, () => { fade(0); done(); }); else { fade(FADE); setTimeout(done, FADE); }
   }
   /** Down to href. key: what else the game reads when it starts (weather, time of day), as in warm(). */
-  function open(href, id, calm, light = null, key = '', view = null, pose = null, way = null) { // view: { p, t } on the level's map, pose: the same for the stage; way() -> the flight down where it begins on the flat map, as stage.dive()
+  function open(href, id, calm, light = null, key = '', view = null, pose = null, way = null) { // view: { p, t } on the level's map, pose: the same for the stage; way() -> the flight down where it begins on the flat map, as stage.dive(), plus back(done): up to it again
     const url = full(href); if (now && !now.warm) return; if (now && (now.url !== url || now.key !== key)) close(); const me = now || load(url, id, key, false); if (me.warm) { me.warm = false; clearTimeout(me.late); me.late = me.game ? 0 : setTimeout(lost, SLOW, me); } me.still = calm; me.view = view;
     const s = !calm && stage(); if (!calm && way || s?.on && s.id === id) {
       wrap.classList.add('dropping'); if (!me.game) { me.way = document.createElement('button'); Object.assign(me.way, { className: 'ow-pill ow-stay', textContent: 'Back to the map', type: 'button', hidden: true, onclick: stay }); wrap.append(me.way); me.long = setTimeout(() => { me.way.hidden = false; }, LONG); }
@@ -62,8 +62,10 @@ export function createDrop({ wrap, stage, stay, back, soft = null, nav = null })
     if (!ok) { cut(); return; } frame.inert = true; Object.assign(wrap.style, { visibility: '', opacity: '0' }); wrap.classList.add('dropping');
     const up = soft.up(id, game, (v) => { if (now === me) game.fly(v); }, (ms) => { wrap.style.transition = `opacity ${ms}ms ease-in-out`; wrap.style.opacity = '1'; }, () => { if (now !== me) return; wrap.classList.add('rising'); close(); setTimeout(() => wrap.classList.remove('rising'), 700); top.document.title = title; back(id, true); }); if (!up) cut();
   }
-  function leave() { if (now?.in && !now.leaving) { if (soft && now.there && now.game.out) rise(now); else cut(); } }
+  function leave() { if (now?.in && !now.leaving) { if (soft && now.there && now.game.out) rise(now); else if (now.dive?.back && !now.dive.lost && !now.there) turn(now); else cut(); } }
+  /** Back in the middle of the way down: up again from there. dive.back(done): done() once the frame is no longer seen. */
+  function turn(me) { me.leaving = true; me.frame.inert = true; me.dive.back(() => { if (now !== me) return; close(); top.document.title = title; back(me.id, true); }); }
   function cut() { if (!now?.in) return; const { id, dive } = now; close(); dive?.up(true); /* also in the middle of the way */ top.document.title = title; back(id); }
   const title = document.title; const pops = nav ? nav.onpop : (f) => addEventListener('popstate', f); pops(() => { if (now?.leaving && top.history.state?.drop) top.location.reload(); /* Forward on the way up */ else if (now?.in) leave(); else if ((!now || now.warm) && top.history.state?.drop) top.location.reload(); }); // Forward again: the address is the game's, so its page opens
-  return { open, warm, /** Nobody looks at the place any more. */ cool() { if (now?.warm) close(); }, /** Another place was chosen while the game was still loading. */ cancel() { if (now && !now.in) { const { dive } = now; close(); dive?.up(); } }, get on() { return !!now && !now.warm; }, /** Where the ground of the game lies in the world. */ get meta() { return now?.game?.meta; }, get state() { return now && { id: now.id, in: now.in, warm: now.warm, ready: !!now.game }; } };
+  return { open, warm, /** Nobody looks at the place any more. */ cool() { if (now?.warm) close(); }, /** Another place was chosen while the game was still loading. */ cancel() { if (now && !now.in) { const { dive } = now; close(); if (dive?.back) dive.back(() => {}); else dive?.up(); } }, get on() { return !!now && !now.warm; }, /** Where the ground of the game lies in the world. */ get meta() { return now?.game?.meta; }, get state() { return now && { id: now.id, in: now.in, warm: now.warm, ready: !!now.game }; } };
 }
