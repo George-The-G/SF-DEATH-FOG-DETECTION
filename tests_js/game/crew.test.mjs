@@ -7,6 +7,8 @@ import { besideOf } from '../../site/v3/game/world/beside.js';
 import { createCrew, findMate } from '../../site/v3/game/open/crew.js';
 import { PEER_ID } from '../../site/v3/game/net/client.js';
 import { loadCity } from '../../server/relay/world.mjs';
+import { setUnits } from '../../site/v3/game/core/units.js';
+setUnits('metric'); // the words expected here are in metres; units.test.mjs has both
 
 const store = () => { const m = new Map(), s = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; return () => s; };
 

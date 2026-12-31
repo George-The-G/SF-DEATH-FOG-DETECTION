@@ -3,6 +3,7 @@ import { GOAL_MODE, goals, earned, recordGoals, nextRank, betterRank } from './g
 import { FLIPS } from './thumb.js';
 import { MENU_ICONS } from '../../icons.js';
 import { padHelp, padInUse, padsOf, PAD_DRIVING } from './pad.js';
+import { isMetric, setUnits, unitsName } from '../core/units.js';
 const DEFAULT_MODES = [{ id: 'run', name: 'Downhill run', blurb: 'Beat the clock to the bottom. Tricks score.' }, { id: 'freeskate', name: 'Free skate', blurb: 'No clock. Learn the hill.' }];
 const DEFAULT_ROUTES = [{ id: 'potrero', name: 'Potrero Hill', blurb: '20th & Kansas to 15th & Rhode Island' }];
 const CONTROLS = [
@@ -148,7 +149,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       (p.wheels ? settings(p) : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
   };
   /* what can be set, under the buttons while paused. Nothing on the pause screen sticks to the bottom: it used to cover the sliders on a phone */
-  const switches = (hints = true, net = true) => `<div class="df-row">${soundBtn()}${musicBtn()}${hints ? hintsBtn() : ''}${touchBtn()}${net ? onlineBtn() : ''}</div>${onSkater ? '' : nameField()}`; // the skater page has the name
+  const switches = (hints = true, net = true) => `<div class="df-row">${soundBtn()}${musicBtn()}${hints ? hintsBtn() : ''}${touchBtn()}${net ? onlineBtn() : ''}${unitsBtn()}</div>${onSkater ? '' : nameField()}`; // the skater page has the name
   /* graphics = { get() -> 'auto' | 'sharp' | 'saver' | 'custom' or null, set(v) }: the map's own choice. fps = { on(), set(v) }. engine = { get() -> 'new' | 'old', set(v) }: gpu/index.js */
   const PICTURE = { auto: 'Automatic', sharp: 'Sharpest', saver: 'Save battery', custom: 'Custom' };
   const performanceRow = () => {
@@ -170,13 +171,16 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const cameraRows = () => (camera ? `<div class="df-tune df-cam">${followBtn()}${CAMERA.map(([k, name, lo, hi, say]) => slider(`cam-${k}`, name, lo, hi, -100, 100, 5, camera.get()[k], say)).join('')}${camera.feel ? SPEED.map(([k, name, say]) => slider(`cam-feel-${k}`, name, 'Off', 'Max', 0, 150, 5, camera.feel.get()[k], say)).join('') : ''}<button type="button" class="df-btn ghost" data-a="cam-reset">Reset camera</button></div>` : '');
   /* tidy (beta): Settings and How to play, side by side; everything that is set stands behind the first. How the fog is made is left to the map's About */
   const settings = (p) => (tidy ? (p.wheels || p.settings ? `<div class="df-row"><button type="button" class="df-btn ghost" data-a="settings"${p.wheels ? ' data-wheels' : ''}>${icon('settings')}<span>Settings</span></button>${camBtn()}${p.settings ? howBtn() : ''}</div>` : '') : (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `${switches()}${storyLink}${controlsTable()}` : ''));
-  let leaveSub = null;
+  let leaveSub = null, restate = false; // restate: the units changed on a screen of its own, so the one put aside is out of date
+  /* the title and the pause screen say lengths and drops: written again. false for any other screen */
+  const redraw = (name, focus) => { if (name !== 'title' && name !== 'pause') return false; if (name === 'title') title(`[data-a="${focus}"]`); else { pauseScreen(); el.querySelector(`[data-a="${focus}"]`)?.focus({ preventScroll: true }); } return true; };
   /* a screen of its own, from the pause or title screen; Back puts up the one it was opened from, as it was */
   const openSub = (name, from, html, focus) => {
     const before = el.innerHTML, was = screen;
     leaveSub = () => {
       keepName();
       screen = was; el.dataset.screen = was; el.innerHTML = before;
+      if (restate) { restate = false; if (redraw(was, from)) return; }
       el.querySelector(`[data-a="${from}"]`)?.focus({ preventScroll: true });
       refreshOnline(); // the screen is put back as it was, and the connection may have moved since
     };
@@ -197,6 +201,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       (tricksToo ? '<div class="df-row"><button type="button" class="df-btn" data-a="how-tricks">Tricks</button></div>' : ''));
   };
   const rumbleBtn = () => (typeof input?.rumble?.() === 'boolean' ? `<div class="df-row"><button type="button" class="df-btn" data-a="rumble" aria-pressed="${input.rumble()}">Controller rumble: ${input.rumble() ? 'on' : 'off'}</button></div>` : '');
+  const unitsBtn = () => `<button type="button" class="df-btn" data-a="units">Units: ${unitsName()}</button>`;
   const hintsBtn = () => (lessons ? `<button type="button" class="df-btn" data-a="hints" aria-pressed="${lessons.hints}">Hints: ${lessons.hints ? 'on' : 'off'}</button>` : '');
   /* the lessons, in order. Only where they can be drawn: riding with one thumb */
   const teaches = () => !!lessons && kindOf() === 'skater' && !!input?.schemes?.() && input.scheme() === 'thumb';
@@ -288,6 +293,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'online') { online.toggle(); refreshOnline(); return; }
     if (b.dataset.a === 'name') { openName(); return; }
     if (b.dataset.a === 'hints') { lessons.setHints(!lessons.hints); b.textContent = `Hints: ${lessons.hints ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(lessons.hints)); return; }
+    if (b.dataset.a === 'units') { setUnits(isMetric() ? 'imperial' : 'metric'); b.textContent = `Units: ${unitsName()}`; if (!redraw(screen, 'units')) restate = true; return; }
     if (b.dataset.a === 'rumble') { input.setRumble(!input.rumble()); b.textContent = `Controller rumble: ${input.rumble() ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(input.rumble())); return; }
     if (b.dataset.a === 'tricks') { tricks(pauseScreen); return; }
     if (b.dataset.a === 'settings') { openSettings(b.dataset.wheels !== undefined); return; }

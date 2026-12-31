@@ -1,7 +1,7 @@
 /** The picture on the skater page (open/studio.js): the moves that show a setting really show it, nobody falls in them, and the board alone (render/board.js) is as it was measured. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MOVES, SHOWS, boardShown } from '../../site/v3/game/open/studio.js';
+import { MOVES, SHOWS, boardShown, createPassed } from '../../site/v3/game/open/studio.js';
 import { TABS, FRESH, rideOf, styleOf, wearOf } from '../../site/v3/game/open/gear.js';
 import { grow } from '../../site/v3/game/render/tall.js';
 import { createMe } from '../../site/v3/game/open/me.js';
@@ -15,10 +15,11 @@ const flat = { minute: 0, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { 
 
 /** His joints on every tick of one round of these moves, as studio.js rides them. */
 function ride(list, g, stance = 1) {
-  const b = createBody(flat), r = { ...rideOf(g), stance }, st = styleOf(g), p = {}, m = { j: new Float32Array(51) }, out = []; b.setPreset('ryan_zm1', null); Object.assign(b.s, r); b.place(0, 0, 0, MOVES[list[0]].v);
+  const b = createBody(flat), other = createPassed(), r = { ...rideOf(g), stance }, st = styleOf(g), p = {}, m = { j: new Float32Array(51) }, out = []; b.setPreset('ryan_zm1', null); Object.assign(b.s, r); b.place(0, 0, 0, MOVES[list[0]].v);
   for (const id of list) for (const [n, steer, thr, btn] of MOVES[id].steps) for (let t = 0; t < n; t++) {
     const s = b.s, v = MOVES[id].v; Object.assign(s, r); if (!MOVES[id].free && s.speed > 0.3 && !(btn & BTN.SLIDE)) { const k = 1 + Math.max(-0.02, Math.min(0.03, (v - s.speed) * 0.02)); s.vx *= k; s.vz *= k; }
-    b.step({ steer: steer * stance, thr, btn }, { tick: out.length, wetMinute: 0, cars: null }); assert.ok(!s.afoot && s.state !== STATE.BAIL, `${id} ${JSON.stringify(g)}: he fell`);
+    if (MOVES[id].near) other.step(s);
+    b.step({ steer: steer * stance, thr, btn }, { tick: out.length, wetMinute: 0, cars: MOVES[id].near ? other.cars : null }); assert.ok(!s.afoot && s.state !== STATE.BAIL, `${id} ${JSON.stringify(g)}: he fell`);
     const { ownBody, ownFree, ownDeck, ownStyle, ownBio } = p; Object.assign(p, s, { ownBody, ownFree, ownDeck, ownStyle, ownBio }); dress(p, st); p.body(m, p, 1 / 60, p.slide || 0); out.push(Float32Array.from([...grow(m.j, wearOf(g).tall, 0, 0.115, 0, false, new Float32Array(51)), s.speed]));
   } return out;
 }
