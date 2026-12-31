@@ -9,8 +9,9 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#33475c;color:var(--ui-ink);font:400 var(--ui-t2)/1.3 var(--ui-font);-webkit-user-select:none;user-select:none}
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
-#bar{position:fixed;left:0;right:0;bottom:0;padding:10px var(--ui-edge) calc(10px + env(safe-area-inset-bottom));background:var(--ui-panel);display:grid;gap:8px;max-height:46dvh;overflow:auto}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:10px var(--ui-edge) calc(10px + env(safe-area-inset-bottom));background:var(--ui-panel);display:grid;grid-auto-rows:max-content;gap:8px;max-height:46dvh;overflow:auto}
 .row{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.named{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:8px}.named>span{color:var(--ui-soft)}.named .row{min-width:0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}
 button{font:500 var(--ui-t2)/1.1 var(--ui-font);color:inherit;background:none;border:0;box-shadow:var(--ui-ring);border-radius:var(--ui-round);min-height:var(--ui-tap);padding:0 13px;white-space:nowrap;cursor:pointer}
 button[aria-pressed=true]{box-shadow:var(--ui-ring-on);font-weight:600;background:var(--ui-hush)}
@@ -28,9 +29,16 @@ label{display:grid;grid-template-columns:1fr auto;align-items:center}label input
 <div id="bar">
   <div class="row" id="scenes" role="group" aria-label="What he does"></div>
   <div class="row" id="show" role="group" aria-label="Which clothes to show"></div>
-  <div class="row" id="top" role="group" aria-label="Top"></div>
-  <div class="row" id="legs" role="group" aria-label="Bottoms"></div>
-  <div class="row" id="fabric" role="group" aria-label="Fabric"></div>
+  <div class="named"><span>Outfit</span><div class="row" id="set" role="group" aria-label="Outfit"></div></div>
+  <div class="named"><span>Top</span><div class="row" id="top" role="group" aria-label="Top"></div></div>
+  <div class="named"><span>Top fit</span><div class="row" id="fit" role="group" aria-label="Top fit"></div></div>
+  <div class="named"><span>Cuffs</span><div class="row" id="cuffs" role="group" aria-label="Cuffs"></div></div>
+  <div class="named"><span>Waist</span><div class="row" id="hem" role="group" aria-label="Waist"></div></div>
+  <div class="named"><span>Bottoms</span><div class="row" id="legs" role="group" aria-label="Bottoms"></div></div>
+  <div class="named"><span>Bottoms fit</span><div class="row" id="legfit" role="group" aria-label="Bottoms fit"></div></div>
+  <div class="named"><span>Leg ends</span><div class="row" id="ankles" role="group" aria-label="Leg ends"></div></div>
+  <div class="named"><span>Fabric</span><div class="row" id="fabric" role="group" aria-label="Fabric"></div></div>
+  <div class="named"><span>Skater</span><div class="row" id="height" role="group" aria-label="Skater"></div></div>
   <div class="two"><label><span>Street wind</span><b id="windsay"></b><input id="wind" type="range" min="0" max="55" step="1"></label><label><span>From</span><b id="fromsay"></b><input id="from" type="range" min="0" max="360" step="15"></label></div>
 </div>
 <script type="module" src="./page.js"></script>
