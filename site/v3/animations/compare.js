@@ -40,10 +40,13 @@ const GRAPHED = ['lean', 'rise', 'shake', 'slide', 'tilt', 'legs'];
 const ALL = settings().filter((s) => !s.key.startsWith('gear.') && !s.soon), GROUPS = { deck: 'Deck', truck: 'Trucks', bushing: 'Bushings', stack: 'Bushings', wheels: 'Wheels', weights: 'Weight under the deck', measure: 'Inside the trucks', weight: 'Rider' }, WAYS = { front: 'front', rear: 'rear', bs: 'boardside', rs: 'roadside' };
 /** What may be turned for one truck or one bushing alone on the page; by key all of them can. */
 const APART = { 'truck.angle': ['front', 'rear'], 'bushing.duro': ['bs', 'rs'] };
-/** A setting by its key: { key, name, unit, list?, min, max, step, group, way, s }, or undefined. */
+/** Its name where the part it belongs to isn't written beside it. */
+const FULL = { 'wheels.core': 'Wheel core', 'weights.lb': 'Weight under the deck', 'weights.behind': 'Weight behind the truck', 'weights.below': 'Weight below the deck', 'truck.angle': 'Baseplate' }, PART = { wheels: 'Wheel', bushing: 'Bushing' };
+const fullName = (key, name) => FULL[key] ?? (PART[key.split('.')[0]] ? `${PART[key.split('.')[0]]} ${name.toLowerCase()}` : name);
+/** A setting by its key: { key, name, full, unit, list?, min, max, step, group, way, s }, or undefined. */
 export function settingOf(key) {
   const [a, b, w] = key.split('.'), s = ALL.find((q) => q.key === (b ? `${a}.${b}` : a)); if (!s) return; const way = s.ways.find((q) => q.way === (w ?? (s.ways[0].way || ''))); if (!way) return;
-  const f = s.field ?? { min: 90, max: 350, step: 5 }; return { key, name: w ? `${s.name}, ${WAYS[w]}` : s.name, unit: s.unit, list: s.list, min: f.min, max: f.max, step: f.step, say: f.say, group: GROUPS[a], way, s };
+  const f = s.field ?? { min: 90, max: 350, step: 5 }; return { key, full: fullName(s.key, s.name) + (w ? `, ${WAYS[w]}` : ''), name: w ? `${s.name}, ${WAYS[w]}` : s.name, unit: s.unit, list: s.list, min: f.min, max: f.max, step: f.step, say: f.say, group: GROUPS[a], way, s };
 }
 /** All settings the page offers, in the order of the board page. */
 export const offered = () => ALL.flatMap((s) => [s.key, ...(APART[s.key] ?? []).map((w) => `${s.key}.${w}`)]).map(settingOf);
@@ -66,7 +69,7 @@ export function said(key, v) { const { list, unit } = settingOf(key); if (list) 
 export function oneSetting(key, extra = {}) {
   const q = settingOf(key); if (!q) throw new Error(`no setting "${key}"`); const at = q.way.at.filter((a) => a.usual), ends = q.list ? (at.length > MOST - 1 ? [at[0], at[Math.floor(at.length / 2)], at.at(-1)] : at) : [at[0], at.at(-1)], [ride, road, watch, much] = SHOWS[q.s.key] ?? ['carves', 'good'];
   const value = (a) => (a.by ? `${a.v < 0 ? '-' : '+'}${Math.abs(a.v)}` : a.v);
-  return { id: `one:${key}`, name: q.name, look: [q.say && `${q.say}.`, much < 1 && 'On none of these rides would anyone notice it.'].filter(Boolean).join(' '), ride, road, ...(GRAPHED.includes(watch) && { watch }), shape: 'double', lb: 200, ...extra, sides: [...ends.map((a) => ({ name: `${q.name} ${said(key, value(a))}`, set: { [key]: value(a) } })), { name: 'Old', old: true }] };
+  return { id: `one:${key}`, name: q.full, look: [q.say && `${q.say}.`, much < 1 && 'On none of these rides would anyone notice it.'].filter(Boolean).join(' '), ride, road, ...(GRAPHED.includes(watch) && { watch }), shape: 'double', lb: 200, ...extra, sides: [...ends.map((a) => ({ name: `${q.full} ${said(key, value(a))}`, set: { [key]: value(a) } })), { name: 'Old', old: true }] };
 }
 const tableOf = (path) => { const [file, name, key] = path.split('.'), t = TABLES[file]?.[name]; return t && key in t ? [t, key] : null; };
 /** What a comparison names that this checkout doesn't have, in words. Empty: it can be shown. A mistake in it looks the same, so a new one is run once (compare.mjs). */
@@ -120,7 +123,7 @@ export function createCompare({ before = null, alone = false } = {}) {
       if (nudge) { bs.phiFV += 0.6; bs.phiRV += 0.6; bs.r += 0.15; } // a small knock every four seconds
       tuned(q.side.tune, () => q.body.step(i, {}, () => {})); if (alone) { C.draw(q, 1, 0, {}); q.pose.ownBody?.(mem, q.pose, TICK, q.pose.slide); } note(q);
     });
-    const x0 = C.riders[0].body.s.x; each((q) => { q.is.ahead = (q.body.s.x - x0) * FT; });
+    const x0 = C.riders[0].body.s.x; each((q) => { q.is.ahead = Math.round((q.body.s.x - x0) * FT * 10) / 10 + 0; });
   }
   function note(q) {
     const bs = q.body.sim.s, bio = q.body.sim.bio, r = bio.s, L = q.logs, up = 100 * (r.hCom - (bio.flex?.z ?? 0)), across = Math.abs(bs.slide); // cm, his middle over the road
@@ -133,7 +136,7 @@ export function createCompare({ before = null, alone = false } = {}) {
   C.numbers = (q) => { const L = q.logs, late = L.rise.slice(-160), bend = biggest(L.bend); return { lean: biggest(L.lean), turn: bend > 1 / 30 ? FT / bend : null, rise: late.length ? Math.max(...late) - Math.min(...late) : 0, shake: Math.sqrt((q.sum || 0) / (q.n || 1)), slide: biggest(L.slide), tilt: biggest(L.tilt), legs: q.grip, ahead: q.is.ahead ?? 0 }; };
   C.step = (dt) => { if (!C.riders.length) C.reset(); if (set.ride !== 'steer') dt *= Number(set.pace); owed += Math.min(0.1, Math.max(0, dt)); while (owed >= TICK - 1e-9) { owed -= TICK; tick(); } if (set.ride === 'steer' && Math.min(...C.riders.map((q) => q.mph)) < 2) C.reset(); };
   /** One rider as render/entities.js draws him, at the place the page gives him. */
-  C.draw = (q, id, z, colors) => { const s = q.body.s, own = q.pose.ownBody, style = q.pose.ownStyle; Object.assign(q.pose, s); q.pose.ownBody = own; q.pose.ownStyle = style; if (q.pose.figure) q.api.dress(q.pose, null); return Object.assign(q.pose, colors, { id, x: 0, z, y: s.y + s.x * C.grade }); };
+  C.draw = (q, id, z, colors) => { const s = q.body.s, own = q.pose.ownBody, style = q.pose.ownStyle; Object.assign(q.pose, s); q.pose.ownBody = own; q.pose.ownStyle = style; if (q.pose.figure) tuned(q.side.tune, () => q.api.dress(q.pose, null)); /* his look keeps the numbers it was made with */ return Object.assign(q.pose, colors, { id, x: 0, z, y: s.y + s.x * C.grade }); };
   /** What is on the page now, as an entry for comparisons.js or for compare.mjs run. */
   C.line = () => JSON.stringify(Object.fromEntries(Object.entries({ ...set, id: undefined, home: undefined, steep: set.ride === set.home ? set.steep : undefined, mph: set.mph || undefined, pace: set.pace === 1 ? undefined : set.pace }).filter(([, v]) => v !== undefined)));
   return C;

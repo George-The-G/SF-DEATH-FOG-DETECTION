@@ -46,6 +46,22 @@ That makes `spikes/playgrounds/<id>/`, a page that already works, and its entry 
 
 A feature that only shows on the whole map or on a level belongs in the app's own panel instead: `play/<name>.js`, added to `GROUNDS` in `play.js`.
 
+## Compare boards, or versions of the skater
+
+For anything about gear or how he rides, don't build a page: the Compare tab of `animations` shows up to four sides next to each other, under the same thumb on the same road. George wants different settings beside each other (a stiff board, a flexy one) and the old one as well, not only old against new.
+
+1. **One setting** needs nothing: the list on the page has every setting of the board page, from low to high of what people use, beside the old one. A setting added to `workshop.js` and `game/open/settings.js` is there by itself.
+2. **Find where it shows:** `node tools/play/compare.mjs run deck.wb=17 deck.wb=26,wheels.duro=78 old --ride turns` prints the numbers of each side in seconds, without a browser, and the line to paste. `best` with the same words tries the rides and says where the difference is largest. If nobody would notice it, say so to George instead of asking him to look.
+3. **Put it on the list:** paste the line into `site/v3/animations/comparisons.js` with a name, what to look at, and in `ask` the question he should answer; the first entry opens with the page. Take `ask` out when he has answered.
+4. **Build and publish** as above. `tools/play/compare.mjs run <id>` shows what George will see, in numbers.
+
+- **Old** is beta's code, taken from its branch by `build` (`--old <commit>` for another). Never write the old way by hand again. It covers physics and body (`player2.js` and all it loads); clothes and how the figure is drawn are this checkout's on every side.
+- **A number in the code** on one side alone: `tune: { 'slide_sense.BRACE.on': false }`, for the tables of the files named in `compare.js`.
+- **Work that George hasn't approved** and that shares the page: leave it off by default and turn it on with `tune` in its own entry, or it changes every other comparison too.
+- After a change to the physics, and for a new setting: `node tools/play/compare.mjs best --all` (a minute on 4 cores) writes which ride shows each setting best.
+- "Copy setup" on the page gives George's board and ride as text; `compare.mjs run '<text>'` rides it here.
+- Tests: `node --test tests_js/game/compare_page.test.mjs`.
+
 ## Look at a road, or watch it skated
 
 - The level tool's View button, or `game.html?track=<level id>&route=<road id>&beta=1&play=world`: the camera is free, nobody skates. Tap the height chart to go to a place.

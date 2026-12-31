@@ -862,7 +862,7 @@ function tick(now) {
     if (res.ok) state.notes = await res.json();
   } catch { /* optional */ }
   try { const at = new URL('../old/', import.meta.url), [mod, what] = await Promise.all([import(`${at}game/skater/player2.js`), fetch(`${at}what.json`).then((r) => r.json())]); cmp.before = mod; cmp.beta = what; } catch { /* a page that was not built by playground.mjs has no old side */ }
-  compareTab(); if (cmp.active) { applyCamView({ yaw: Math.PI + 0.5, pitch: 0.3, dist: 4.2, ty: 0.75 }); resetRigs(); }
+  compareTab(); if (cmp.active) { applyCamView({ yaw: Math.PI + 0.28, pitch: 0.26, dist: 4.2, ty: 0.75 }); resetRigs(); }
   updateTitle(); renderLeft(); renderRight();
   requestAnimationFrame(tick);
 })().catch((e) => showErr(`Animations playground error: ${e.message}`));
