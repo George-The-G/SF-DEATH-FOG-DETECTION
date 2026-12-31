@@ -6,9 +6,9 @@ import { DECK, WEIGHT, TRUCK, MEASURES, STACK, BUSHING, WHEELS, freshBuild, lipp
 import { TABS } from './gear.js';
 
 /* ridden since 2026-12-30 [GUESS: the range makers sell] */
-const UNRIDDEN = { 'deck.concave': [6, 20], 'deck.rocker': [-6, 12], 'deck.rockAt': [-6, 6], 'deck.rockF': [6, 18], 'deck.rockR': [6, 18], 'deck.dropLen': [14, 24], 'deck.dropAt': [-4, 4], 'measure.seatDepth': [0, 4], 'measure.piv': [30, 52], 'measure.cupDepth': [8, 14], 'measure.cupDia': [16, 20], 'measure.cupDuro': [78, 96], 'bushing.high': [12, 18], 'bushing.cupH': [2, 6], 'bushing.wall': [0, 30], 'wheels.width': [40, 70], 'wheels.lipR': [1, 10], 'wheels.coreDia': [32, 46], 'wheels.coreW': [22, 38] };
+const UNRIDDEN = { 'deck.concave': [6, 20], 'deck.rocker': [-12, 12], 'deck.rockAt': [-6, 6], 'deck.rockF': [6, 18], 'deck.rockR': [6, 18], 'deck.dropLen': [14, 24], 'deck.dropAt': [-4, 4], 'measure.seatDepth': [0, 4], 'measure.piv': [30, 52], 'measure.cupDepth': [8, 14], 'measure.cupDia': [16, 20], 'measure.cupDuro': [78, 96], 'bushing.high': [12, 18], 'bushing.cupH': [2, 6], 'bushing.wall': [0, 30], 'wheels.width': [40, 70], 'wheels.lipR': [1, 10], 'wheels.coreDia': [32, 46], 'wheels.coreW': [22, 38] };
 /* these say where or how something is that a board may not have, so it gets a usual one first */
-const HAS = { 'deck.rockAt': { rocker: 10 }, 'deck.rockF': { rocker: 10 }, 'deck.rockR': { rocker: 10 }, 'deck.dropLen': { micro: 8 }, 'deck.dropAt': { micro: 8, dropLen: 12 }, 'deck.contour': { concave: 16 } }, HUNG = { lb: 3, behind: 4, below: 30 };
+const HAS = { 'deck.rocker': { flex: 35 }, 'deck.rockAt': { rocker: 10 }, 'deck.rockF': { rocker: 10 }, 'deck.rockR': { rocker: 10 }, 'deck.dropLen': { micro: 8 }, 'deck.dropAt': { micro: 8, dropLen: 12 }, 'deck.contour': { concave: 16 } }, HUNG = { lb: 3, behind: 4, below: 30 };
 const USUAL = {
   'weights.lb': [1, 4], 'weights.behind': [4, 14], 'weights.below': [10, 50],
   ...UNRIDDEN,
@@ -20,7 +20,7 @@ const USUAL = {
 /* these are moved by so much from where the board has them, so that front and back keep their difference */
 const BY = new Set(['truck.angle', 'truck.height', 'bushing.duro']);
 const REAL = {
-  'deck.width': { slowLeanDeg: 1, midLeanDeg: 1 }, 'deck.wb': { slowRadiusM: 1, midRadiusM: 1, wobbleMph: 1 }, 'deck.stiff': { midInMs: -1 }, 'deck.flex': { midRadiusM: -1, shimmyDeg: 1, wobbleMph: -1 },
+  'deck.width': { slowLeanDeg: 1, midLeanDeg: 1 }, 'deck.wb': { slowRadiusM: 1, midRadiusM: 1, wobbleMph: 1 }, 'deck.stiff': { midInMs: -1 }, 'deck.rocker': { popCm: -1 }, 'deck.flex': { popCm: 1, midRadiusM: -1, shimmyDeg: 1, wobbleMph: -1 },
   'truck.angle': { slowRadiusM: -1, midRadiusM: -1, wobbleMph: -1 }, 'truck.height': { slowRadiusM: -1, midRadiusM: -1, wobbleMph: -1 }, 'truck.rake': { slowRadiusM: -1 }, 'truck.hanger': { midInMs: 1, gripG: -1, wobbleMph: 1 }, 'truck.riser': { slowRadiusM: -1, wobbleMph: -1 },
   'stack.nut': { slowLeanDeg: -1 }, 'bushing.duro': { slowLeanDeg: -1, wobbleMph: 1 }, 'bushing.dia': { slowLeanDeg: -1 }, 'bushing.reb': { midUprightMs: -1 },
   'bushing.shape': ['barrel', 'cone', { slowLeanDeg: -1 }], 'bushing.washer': ['cup', 'small_flat', { slowLeanDeg: -1 }], 'measure.seat': ['flat', 'cb', { slowLeanDeg: 1 }],

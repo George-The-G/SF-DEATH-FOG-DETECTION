@@ -406,7 +406,8 @@ export function createBiomech(opts = {}) {
     const hDesBase = RIDER_BODY.hMin + heightIn * (RIDER_BODY.hMax - RIDER_BODY.hMin);
     const unweightDip = clamp(kickIn * 0.20 + kickRise * 0.22, 0, 0.28) * (1 - 0.65 * sliding);
     const spring = hw.ride ? hw.ride.spring : null, firm = spring ? clamp(m * G / spring.k / FLEX.full, 0, 1) * (1 - kickIn) * (1 - sliding * clamp((absSlide - 0.17) / 0.2, 0, 1)) : 0; // on a deck that gives he lets the deck work, not his knees
-    const play = firm * FLEX.work * clamp(Math.abs(bs.latA || 0) / FLEX.hard, 0, 1) * clamp((FLEX.until[1] - sp) / (FLEX.until[1] - FLEX.until[0]), 0, 1);
+    const arched = spring ? 1 + FLEX.arch * clamp(spring.arch / (m * G), -1, 1) : 1; // camber: a deck that doesn't hang through under him he works further
+    const play = firm * FLEX.work * arched * clamp(Math.abs(bs.latA || 0) / FLEX.hard, 0, 1) * clamp((FLEX.until[1] - sp) / (FLEX.until[1] - FLEX.until[0]), 0, 1);
     const hDes = clamp(hDesBase - unweightDip - play, RIDER_BODY.hMin, RIDER_BODY.hMax);
     const loose = env.loose || 0, wnV = (8.0 + 7.0 * kickIn) * (1 - 0.5 * loose) * (1 + (FLEX.legs - 1) * firm); // loose: 0..1, over a bump he lets his knees go: they take it up, and he comes down behind it instead of being pushed off
     let kLegs = 1, cLegs = 1, kWaist = 1, cWaist = 1, kArms = 1, cArms = 1;

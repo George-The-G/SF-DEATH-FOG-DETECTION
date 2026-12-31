@@ -81,6 +81,13 @@ test('flex: it settles where the spring says, sinks deeper in a turn, lifts him 
   const swing = (flex) => { let low = 9, high = 0, most = 0; ride(made('double', { flex }), 5.5, 0.05, (k) => (Math.floor(k / 66) % 2 ? -0.75 : 0.75), 528, (p, k) => { if (k < 132) return; const h = p.sim.bio.s.hCom - p.sim.bio.flex.z; low = Math.min(low, h); high = Math.max(high, h); most = Math.max(most, p.sim.bio.flex.z); }); return [high - low, most]; };
   const soft = swing(40), stiff = swing(0); assert.ok(soft[0] > stiff[0] + 0.015, `${soft} ${stiff}`); assert.ok(soft[1] > 1.1 * (200 * LB * G) / k); assert.equal(stiff[1], 0);
 });
+test('camber: on a flexy deck he comes up further out of a carve, less with rocker; a stiff deck and the spring do not care', () => {
+  const rise = (o) => { let low = 9, high = 0; ride(made('single', o), 5.5, 0.05, (k) => (Math.floor(k / 66) % 2 ? -0.75 : 0.75), 528, (p, k) => { if (k < 132) return; const h = p.sim.bio.s.hCom - p.sim.bio.flex.z; low = Math.min(low, h); high = Math.max(high, h); }); return high - low; };
+  const flat = rise({ flex: 35 }), arched = rise({ flex: 35, rocker: -12 }), hangs = rise({ flex: 35, rocker: 10 }); assert.ok(arched > 1.3 * flat && hangs < 0.75 * flat, `${arched} ${flat} ${hangs}`); near(rise({ rocker: -12 }), rise({}), 0.004, 'stiff');
+  const spring = (rocker) => mountBoard(W.specOf(made('single', { flex: 35, rocker }), 200)).ride.spring; assert.equal(spring(-12).k, spring(0).k); assert.equal(spring(0).arch, 0); assert.ok(spring(-12).arch > 0 && spring(10).arch < 0);
+  const beam = springOf({ flex: 40, wb: 26 }, 0, 0.04); near(beam.arch, 200 * LB * G, 1e-6, '200 lb in the middle press 40 mm of camber flat on a deck of 40 mm flex');
+});
+
 test('flex: a ride kept in the middle of a turn goes on to the last digit, one kept before decks could flex still loads', () => {
   const b = made('double', { flex: 45 }), steer = (k) => Math.sin(k / 20), go = (p, from, to) => { for (let k = from; k < to; k++) p.step({ steer: Math.round(100 * steer(k)), thr: 0, btn: 0 }, {}, () => {}); }, start = () => { const p = createBody(hill(-0.05)); p.setPreset(null, { build: b, lb: 180 }); p.place(0, 0, 0, 6); return p; };
   const one = start(); go(one, 0, 90); const kept = one.save(); go(one, 90, 200); const on = createBody(hill(-0.05)); on.load(kept); go(on, 90, 200); assert.equal(on.hash(), one.hash());

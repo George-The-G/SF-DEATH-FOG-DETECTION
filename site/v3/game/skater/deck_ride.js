@@ -5,7 +5,7 @@
      feet     Rocker, camber and micro drop: how high the wood stands under each foot (deck_line.js). The lower a foot, the shorter the arm over which its weight tips the deck and a turn stands it up. Which truck feels which foot goes by where he stands, and changes as he shifts his weight.
      sag      The loaded deck bends, and that tips both baseplates steeper: more for a soft, flat, long deck, more the harder he presses (a compression, a hard turn). Table by tools/gear-lab/deck.mjs.
      twist    A soft, long, narrow deck lets the trucks lean apart: `twistOf`, which board_sim.js takes as `deck.torsionStiff`.
-     flex     A deck that gives along its length is a spring under his feet: a turn loads it, and coming out of the turn it lifts him and makes him light. While it is down his feet stand lower (camber starts them higher) and both trucks steeper. `springOf`, `FLEX`; the spring itself moves in biomech.js.
+     flex     A deck that gives along its length is a spring under his feet: a turn loads it, and coming out of the turn it lifts him and makes him light. While it is down his feet stand lower (camber starts them higher) and both trucks steeper. `springOf`, `FLEX`. Camber doesn't make the spring any stronger, a beam gives back the same from any shape. But an arched deck stands flat under him where a flat one hangs through already, and he works it further: `arch`; the spring itself moves in biomech.js.
      hold     Concave and contour: how much side force a shoe can pass on (tools/gear-lab/foot.mjs). In a slide most of that is used up by the braking, and what is left turns the board. So shape counts most when the slide is hard and his feet are light.
      weights  Under the deck, and the longer end of a deck with one kick: more to swing round, more load on that end's wheels, and in a slide that end is pulled ahead. Measured against tools/gear-lab/mass.mjs.
    Left out: feet that slip off, a foot that needs to move to find the rail, how the deck swings, the push of a rocker's ends against the feet along the board (nothing in the ride lets a foot slip that way).
@@ -33,13 +33,15 @@ export function sagOf({ stiff, wb, concave, width }, foot, at, truck) {
 }
 /** N m per radian between the trucks: plain maple at 0 %, more carbon cloth above. Fitted to stance.mjs in tools/gear-lab, within 5 % for wheelbases of 17 to 26 in and widths of 8 to 10.5; concave changes it by 2 % and is left out. Nothing measured on a real deck; the cloth is a guess. */
 export const twistOf = ({ stiff, wb, width }) => { const s = stiff / 100; return (0.2 + 0.8 * width / 9.25) * 21 / wb * (104 + s * (1680 + 665 * s)); };
-/** How a flexy deck gives. `loss`: how much of its swing the wood eats, as a share of the most it could. `legs`: on it he holds his knees this many times as firm in a carve, or they would take up what the deck gives back, and `calm`: with this much of their damping; both all there from `full` m of give under his feet. `work`: he plays with it: into a turn he sinks up to that many m, all of it from `hard` m/s2 of turn on, and rises with the deck as the turn ends; between `until` m/s he stops doing that and just stands. Nothing measured [ASSUMED]. */
-export const FLEX = { loss: 0.08, legs: 2, calm: 0.55, full: 0.01, work: 0.1, hard: 5, until: [8, 15] };
-/** build.flex says how far (mm) 200 lb standing right in the middle presses the deck down. From that, as a beam on two trucks with half his weight on each foot: N per m under his feet, and how much both ends tip per m that his feet go down. null: no more give than `sag` has. */
-export function springOf({ flex, wb }, half) {
+/** How a flexy deck gives. `loss`: how much of its swing the wood eats, as a share of the most it could. `legs`: on it he holds his knees this many times as firm in a carve, or they would take up what the deck gives back, and `calm`: with this much of their damping; both all there from `full` m of give under his feet. `work`: he plays with it: into a turn he sinks up to that many m, all of it from `hard` m/s2 of turn on, and rises with the deck as the turn ends; between `until` m/s he stops doing that and just stands. `arch`: that much more of `work` on a deck whose camber stands just flat under his weight, that much less on one that rocker lets hang through twice as far as a flat one. Riders say so (a flat deck "is not pre-loaded, there will be way less rebound"), how much is a guess. Nothing measured [ASSUMED]. */
+export const FLEX = { loss: 0.08, legs: 2, calm: 0.55, full: 0.01, work: 0.1, hard: 5, until: [8, 15], arch: 0.8 };
+/** build.flex says how far (mm) 200 lb standing right in the middle presses the deck down. From that, as a beam on two trucks with half his weight on each foot: N per m under his feet, and how much both ends tip per m that his feet go down. arch: m of camber, returned as the weight (N) that presses it just flat. null: no more give than `sag` has. */
+export function springOf({ flex, wb }, half, arch = 0) {
   if (!flex) return null; const L = wb * 0.0254 + 0.054, a = Math.max(0.03, L / 2 - half), EI = 200 * 0.45359237 * G * L * L * L / (48 * flex * MM);
-  return { k: 12 * EI / (a * a * (3 * L - 4 * a)), tip: 3 * (L - a) / (a * (3 * L - 4 * a)) };
+  return { k: 12 * EI / (a * a * (3 * L - 4 * a)), tip: 3 * (L - a) / (a * (3 * L - 4 * a)), arch: arch * 48 * EI / (a * (3 * L * L - 4 * a * a)) };
 }
+/** m the wood stands higher under him than at the trucks, by its rocker or camber alone: + is camber. */
+function archOf(b, mid) { if (!b.rocker) return 0; const line = deckLine({ ...b, micro: 0, flush: 0 }), end = b.wb * 0.0127; return (line.at(mid / MM) - (line.at(end / MM) + line.at(-end / MM)) / 2) * MM; }
 const along = (row, v) => { const [i, f] = place(TABLE.concave, v); return row[i] + (row[i + 1] - row[i]) * f; };
 /** What foot k passes on over the weight on it: { hold: sideways, twist: turning on the spot, m }. */
 export const holdOf = (contour, concave, k) => ({ hold: along(TABLE.hold[contour][k], concave), twist: along(TABLE.twist[contour][k], concave) });
@@ -50,7 +52,7 @@ export function deckShape(b, { feet, ends, weights, lb }) {
   const line = deckLine(b), inch = 0.0254, x = [feet.mid + feet.half, feet.mid - feet.half], high = (at) => line.at(at / MM) * MM - b.flush * MM;
   return {
     x, high: x.map((v, k) => BALL * high(v + FOOT[k][0]) + (1 - BALL) * high(v + FOOT[k][1])), // m: the wood under each foot, over a deck without rocker, drop and flush mount
-    sag: { stiff: b.stiff, wb: b.wb, concave: b.concave, width: b.width }, contour: b.contour, spring: springOf(b, feet.half), off: (ends.nose - ends.tail) / 2 * MM, // off: m its middle is ahead of the middle between the trucks
+    sag: { stiff: b.stiff, wb: b.wb, concave: b.concave, width: b.width }, contour: b.contour, spring: springOf(b, feet.half, archOf(b, feet.mid)), off: (ends.nose - ends.tail) / 2 * MM, // off: m its middle is ahead of the middle between the trucks
     weights: weights.map((w) => { const at = (b.wb / 2 - w.behind) * inch; return { kg: w.lb * lb, x: at, high: high(at) - w.below * MM }; }), // high: as for the feet, but from the underside of the deck
   };
 }

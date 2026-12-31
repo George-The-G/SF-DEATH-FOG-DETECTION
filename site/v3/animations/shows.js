@@ -8,7 +8,7 @@ export const SHOWS = {
   'deck.flex': ['turns', 'good', 'rise', 6.5],
   'deck.concave': ['straight', 'bad', 'shake', 1],
   'deck.contour': ['straight', 'bad', 'lean', 0],
-  'deck.rocker': ['slides', 'good', 'lean', 0.4],
+  'deck.rocker': ['turns', 'good', 'rise', 7.9],
   'deck.rockAt': ['slides', 'good', 'legs', 0.7],
   'deck.rockF': ['turns', 'good', 'ahead', 0.8],
   'deck.rockR': ['slides', 'good', 'rise', 0.1],
