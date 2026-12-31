@@ -96,8 +96,8 @@ const FOOT_GRIP = 0.20;  // m, half his stance times the griptape's friction: ya
 
 /** Pumping: how weaving from side to side gains speed. His middle is not over the board in a turn but inside it. On a way that turns by w rad/s, a weight that moves toward the inside at u m/s is
     carried along faster by w * u m/s2 (the same as a skater who pulls her arms in), and slower when it moves out. Leaning in while the board already turns and coming up when it has nearly stopped turning
-    gains; his feet, hips and legs do that work against the push of the turn. Nothing here is tuned: how much it gives comes out of how he moves. In a slow, wide turn he is in balance all the way and it adds up
-    to nothing; quick, hard weaves of 1 to 1.6 s make up for what the wheels lose. Own boards only, ready-made ones ride as they were trained. grips: rad of slide where it begins to fade, and over how much more:
+    gains; his feet, hips and legs do that work against the push of the turn. Nothing here is tuned: how much it gives comes out of how he moves. Only work that his feet and legs can do counts: `unpaid` is what his balance uses beyond that. In a slow, wide turn he is in balance all the way and it adds up
+    to nothing; quick, hard weaves of 0.7 to 1 s there and back make up for what the wheels lose at about 9 mph. Own boards only, ready-made ones ride as they were trained. grips: rad of slide where it begins to fade, and over how much more:
     wheels that slide have nothing to push against [ASSUMED]. */
 export const PUMP = { on: 1, grips: [0.12, 0.13] };
 
@@ -669,6 +669,8 @@ export function createBiomech(opts = {}) {
     s.xCop = footAt * (s.legF0 - s.legF1) / Math.max(60, fLeg);
     const tauBody = gotAlong * alongLat + gotAcross * alongLon, tauLeanCtrl = tauBody + armT;
     const thetaDD = (gravLeanT + centripT + gloveRestT + pushReactT + tauLeanCtrl) / iPend;
+    // W: what his balance takes for granted beyond what feet can press on a deck this wide (CARVE.reach). It holds him up, but nothing pays for it, so it may not drive the board (PUMP)
+    const feetLat = feetAcross * alongLon + feetAlong * alongLat, unpaid = (feetLat - clamp(feetLat, -maxFootRollT, maxFootRollT)) * s.thetaLatV;
     s.thetaLatV = clamp(s.thetaLatV + thetaDD * DT, -5.5, 5.5);
     s.thetaLat = clamp(s.thetaLat + s.thetaLatV * DT, -maxLeanLim, maxLeanLim);
     if (Math.abs(s.thetaLat) >= maxLeanLim - 1e-4) s.thetaLatV *= 0.5;
@@ -851,7 +853,7 @@ export function createBiomech(opts = {}) {
       : 0;
     const canBrake = footBrakeIn > 0.05 && sp > 0.15 && absSlide < 0.25 && s.hCom > 0.62;
     // Pumping (PUMP): his middle moves toward the inside of the turn at this many m/s, times how fast the way he goes turns
-    const pumpAx = hw.ride && PUMP.on ? m / (m + hw.mass) * (1 - kickIn) * (1 - clamp((absSlide - PUMP.grips[0]) / PUMP.grips[1], 0, 1)) * (bs.latA || 0) / Math.max(1, sp) * (s.hComV * sin(s.thetaLat) + hEff * cos(s.thetaLat) * s.thetaLatV) : 0;
+    const pumpAx = hw.ride && PUMP.on ? m / (m + hw.mass) * (1 - kickIn) * (1 - clamp((absSlide - PUMP.grips[0]) / PUMP.grips[1], 0, 1)) * ((bs.latA || 0) * (s.hComV * sin(s.thetaLat) + hEff * cos(s.thetaLat) * s.thetaLatV) - unpaid / m) / Math.max(1, sp) : 0;
     const brakeAx = canBrake ? -footBrakeIn * 0.38 * 0.78 * gEff * clamp(sp / 0.8, 0, 1) : 0;
 
     // Populate wrench for board_sim.step() (convert travel-frame roll/COP/push-out/glove to board-nose frame via fSign!)
