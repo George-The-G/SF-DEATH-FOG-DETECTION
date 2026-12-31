@@ -7,13 +7,13 @@
      map: both cameras go on together, and close to the ground the map fades; then it rests and gives its memory back
      game: leave()               back up to the map; the browser's Back does the same
      One trip (?feat=-onetrip switches it off): open(href, ..., view) goes down only to the map of the level (game.above(view), game/open/aloft.js) or, with view = 'skate', on from San Francisco's map to its street; and the way back up is
-     flown too: game.out() -> it is at its map now and drifts outward, the stage is loaded meanwhile (soft.ready(id)), then both cameras rise together (stage.rise). LATE ms without that: it cuts, as without the switch.
+     flown too: game.out() -> it is at its map now; then its own camera flies out until the flat map lies over it (soft.up(id, game, fly(view), show(ms), then), overworld_trip.js). LATE ms without that: it cuts, as without the switch.
    The address is the game's, so a reload opens the game's page by itself. Whatever goes wrong on the way (SLOW ms, a failed start, another page in the frame) ends in what happened before: the browser opens the page. */
 const LATE = 12000, SLOW = 90000, FADE = 700, LONG = 5000, SETTLE = 2500; // ms: given up after; the map's fading where there is no flight; until a way back is offered; how long a game that waits under the map goes on, to finish what it builds bit by bit
 
 const pageOf = (u) => u.split(/[?#]/)[0].replace(/\.html$/, ''); // a server may drop the ending from the address, as beta's does
 
-export function createDrop({ wrap, stage, stay, back, soft = null, nav = null }) { // nav: whose addresses these are, when the Overworld is itself in a frame (overworld_lift.js): { nav: its window, onpop(f), free() }; // soft = { ready(id) -> promise: can its ground be shown, calm() }: the way up is flown, and back(id, true) finds the stage showing the place;
+export function createDrop({ wrap, stage, stay, back, soft = null, nav = null }) { // nav: whose addresses these are, when the Overworld is itself in a frame (overworld_lift.js): { nav: its window, onpop(f), free() }; // soft = { up() }: the way up is flown, and back(id, true) finds the flat map high above the place;
   // stage(): the 3D ground (overworld_flyover.js) or null; stay(): not down after all; back(id): the map is there again
   const top = nav?.nav || globalThis; let now = null, seq = 0, bad = null; // bad: what did not start under the map, and is not tried there again
   const plain = (href) => { top.location.href = href; }, full = (href) => new URL(href, location.href).href;
@@ -46,11 +46,11 @@ export function createDrop({ wrap, stage, stay, back, soft = null, nav = null })
     if (me.dive && !me.dive.lost) me.dive.meet(game.eye, (view) => { if (now === me) { wake(); game.fly(view); } }, fade, () => { fade(0); done(); }); else { fade(FADE); setTimeout(done, FADE); }
   }
   /** Down to href. key: what else the game reads when it starts (weather, time of day), as in warm(). */
-  function open(href, id, calm, light = null, key = '', view = null, pose = null) { // view: { p, t } on the level's map, pose: the same for the stage
+  function open(href, id, calm, light = null, key = '', view = null, pose = null, way = null) { // view: { p, t } on the level's map, pose: the same for the stage; way() -> the flight down where it begins on the flat map, as stage.dive()
     const url = full(href); if (now && !now.warm) return; if (now && (now.url !== url || now.key !== key)) close(); const me = now || load(url, id, key, false); if (me.warm) { me.warm = false; clearTimeout(me.late); me.late = me.game ? 0 : setTimeout(lost, SLOW, me); } me.still = calm; me.view = view;
-    const s = !calm && stage(); if (s?.on && s.id === id) {
+    const s = !calm && stage(); if (!calm && way || s?.on && s.id === id) {
       wrap.classList.add('dropping'); if (!me.game) { me.way = document.createElement('button'); Object.assign(me.way, { className: 'ow-pill ow-stay', textContent: 'Back to the map', type: 'button', hidden: true, onclick: stay }); wrap.append(me.way); me.long = setTimeout(() => { me.way.hidden = false; }, LONG); }
-      me.dive = s.dive(Promise.resolve(light), pose);
+      me.dive = way ? way() : s.dive(Promise.resolve(light), pose);
     }
     if (me.game) arrive(me);
   }
@@ -58,12 +58,12 @@ export function createDrop({ wrap, stage, stay, back, soft = null, nav = null })
   function warm(href, id, key = '') { const url = full(href); if ((now && !now.warm) || bad === url + key || (now && now.url === url && now.key === key)) return; close(); load(url, id, key, true); }
   /** Up from where one is, without a cut. */
   async function rise(me) {
-    me.leaving = true; const { id, game, frame } = me, late = new Promise((ok) => { me.late = setTimeout(ok, LATE, false); }), ok = await Promise.race([Promise.all([game.out(), soft.ready(id)]).then((a) => a.every(Boolean)), late]).catch(() => false); clearTimeout(me.late); if (now !== me) return; const s = stage();
-    if (!ok || !s) { cut(); return; } frame.inert = true; Object.assign(wrap.style, { visibility: '', opacity: '0' }); wrap.classList.add('dropping');
-    const up = s.rise(game.eye, (v) => { if (now === me) game.fly(v); }, (ms) => { wrap.style.transition = `opacity ${ms}ms ease-in-out`; wrap.style.opacity = '1'; }, (there) => { if (now !== me) return; if (!there) { cut(); return; } wrap.classList.add('rising'); close(); setTimeout(() => wrap.classList.remove('rising'), 700); top.document.title = title; back(id, true); }, soft.calm()); if (!up) cut();
+    me.leaving = true; const { id, game, frame } = me, late = new Promise((ok) => { me.late = setTimeout(ok, LATE, false); }), ok = await Promise.race([game.out(), late]).catch(() => false); clearTimeout(me.late); if (now !== me) return;
+    if (!ok) { cut(); return; } frame.inert = true; Object.assign(wrap.style, { visibility: '', opacity: '0' }); wrap.classList.add('dropping');
+    const up = soft.up(id, game, (v) => { if (now === me) game.fly(v); }, (ms) => { wrap.style.transition = `opacity ${ms}ms ease-in-out`; wrap.style.opacity = '1'; }, () => { if (now !== me) return; wrap.classList.add('rising'); close(); setTimeout(() => wrap.classList.remove('rising'), 700); top.document.title = title; back(id, true); }); if (!up) cut();
   }
   function leave() { if (now?.in && !now.leaving) { if (soft && now.there && now.game.out) rise(now); else cut(); } }
   function cut() { if (!now?.in) return; const { id, dive } = now; close(); dive?.up(true); /* also in the middle of the way */ top.document.title = title; back(id); }
   const title = document.title; const pops = nav ? nav.onpop : (f) => addEventListener('popstate', f); pops(() => { if (now?.leaving && top.history.state?.drop) top.location.reload(); /* Forward on the way up */ else if (now?.in) leave(); else if ((!now || now.warm) && top.history.state?.drop) top.location.reload(); }); // Forward again: the address is the game's, so its page opens
-  return { open, warm, /** Nobody looks at the place any more. */ cool() { if (now?.warm) close(); }, /** Another place was chosen while the game was still loading. */ cancel() { if (now && !now.in) { const { dive } = now; close(); dive?.up(); } }, get on() { return !!now && !now.warm; }, get state() { return now && { id: now.id, in: now.in, warm: now.warm, ready: !!now.game }; } };
+  return { open, warm, /** Nobody looks at the place any more. */ cool() { if (now?.warm) close(); }, /** Another place was chosen while the game was still loading. */ cancel() { if (now && !now.in) { const { dive } = now; close(); dive?.up(); } }, get on() { return !!now && !now.warm; }, /** Where the ground of the game lies in the world. */ get meta() { return now?.game?.meta; }, get state() { return now && { id: now.id, in: now.in, warm: now.warm, ready: !!now.game }; } };
 }

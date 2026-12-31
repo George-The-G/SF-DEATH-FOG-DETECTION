@@ -7,13 +7,13 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { parseTerrain } from './game/world/terrain.js';
 import { lightFor } from './game/render/light.js';
 import { createSharp, sharpen } from './overworld_sharp.js';
+import { CREEP } from './overworld_trip.js';
 import { FLAT_FOV, between, cameraOf, groundOf, metresPerPixel, poseOf, zoomFor } from './overworld_fly.js';
-import { placeName } from './game/core/units.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 const FOV = 50, REST_FOV = 38, STEEP = 47 * Math.PI / 180, DIVE = 3000, RISE = 2800, FADE = 450, LIFT = 700; // degrees; ms down to the road, up from its end, for the flat map to fade, and back up to it
 const PACE = 2, WAITS = 260, LEVELS = 1.4, SEEN = 1000, GROW = 1.35, GROW_MS = 9000, BELOW = 700, HAZY = 2200; // on the way into the street: doublings a second; half the height of the picture (m) near which it waits for the game; how many doublings before the end it levels out; ms the two pictures lie over each other; how much the last picture grows by itself while no new one comes, and over how long
-const UPWARD = 2600, READY = 4000; // ms: from a level's map up over all of its road; how long that waits at most until the place stands
+const TIPS = 0.72, SHEET = 0.3; // between the ground and the flat map high above it: by which share of the way the camera looks straight down, and over which share the flat map comes
 const CITY_EX = 1.5, LAND = 16000, FAR = 48000, ROUND = 200000, RIM = 420, NIGHT = 0x0b1224; // how much taller San Francisco is drawn; how far the land around a level goes (m), and around a city that builds itself while the map is still high above it; how far the flat map goes on around a level for that; how wide the rim is where its own ground fades into that land (m)
 
 // @sec: the ground
@@ -147,7 +147,7 @@ export function createStage(go) { // go.enters: zooming in leads on into the map
   let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: go.canvas, antialias: true, powerPreference: 'low-power' }); } catch { return null; }
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 4, 60000), sun = new THREE.DirectionalLight(0xfff1d6, 1.9), hemi = new THREE.HemisphereLight(0xd9ecff, 0x263244, 1.5), v3 = new THREE.Vector3(), v4 = new THREE.Quaternion();
   scene.background = new THREE.Color(NIGHT); scene.fog = new THREE.Fog(NIGHT, 1, 2); sun.position.set(-1, 1.15, -0.55); scene.add(sun, hemi);
-  let landing = null, diving = null, level = null, asked = 0, on = false, flat = 1, pose = null, motion = null, resting = false, raf = 0, lost = false; // flat: how much of the flat map lies on top; resting: all of the road shows, also after the window changed
+  let landing = null, veiled = false, diving = null, level = null, asked = 0, on = false, flat = 1, pose = null, motion = null, resting = false, raf = 0, lost = false; // veiled: on the way between the flat map high above and the ground; flat: how much of the flat map lies on top; resting: all of the road shows, also after the window changed
   go.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; hide(); drop(); go.frame(); }); go.canvas.addEventListener('webglcontextrestored', () => { lost = false; });
 
   /** The light of an hour, on everything: { key, dir, sky, ground: colours ready for the shaders, night }. */
@@ -201,7 +201,6 @@ export function createStage(go) { // go.enters: zooming in leads on into the map
     }
     if (sf) {
       const boxes = files.houses && buildMiniCityBoxes(files.houses, ex); if (boxes) group.add(boxes);
-      for (const r of files.routes) { line(r.poly.map((q) => [q[0], q[1] * ex + 8, q[2]]), r.color || '#5ef2ff', 4); level.places.push({ name: placeName(r.name.replace(/^.*?: /, '')), at: [r.start.p[0], r.start.p[1] * ex + 8, r.start.p[2]], color: r.color || '#5ef2ff' }); }
     }
     if (site) {
       const road = files.routes.find((r) => r.id === files.routes[0].id).poly, mid = sf ? ground.to(...TOWN) : [road[0][0], road[0][2]], reach = Math.max(...[[city.x0, city.z0], [x1, city.z0], [city.x0, z1], [x1, z1]].map(([x, z]) => Math.hypot(x - mid[0], z - mid[1])));
@@ -270,6 +269,12 @@ export function createStage(go) { // go.enters: zooming in leads on into the map
     camera.fov = p.fov; camera.aspect = v.w / v.h; camera.near = p.fov < 10 ? Math.max(4, c.far - Math.max(4000, level.site ? p.half * 1.5 + c.far * 0.04 : 0)) /* room for the tilt and for the lines, which count as nearer */ : Math.max(3, c.far * 0.03); camera.far = c.far + LAND + 12000; scene.fog.near = c.far + 5000; scene.fog.far = c.far + LAND;
     shift(v);
   }
+  /** Near and far of a camera this far from the ground: seen from very far off through a long lens, depth needs all its steps near the ground. */
+  const depth = (p, far) => [p.fov < 10 ? Math.max(4, far - Math.max(4000, p.half * 1.5 + far * 0.04)) : Math.max(0.5, far * 0.03), far + LAND + 12000];
+  /** Between the ground at a slant (a) and the flat map high above it (b), t from 0 to 1: it looks straight down before it is all the way up, so that the flat map can take over while both show the same. */
+  const upTo = (a, b, t) => { const p = between(a, b, t), k = smoothstep(0, TIPS, t), q = between(a, b, k); return { ...p, pitch: q.pitch, yaw: q.yaw, fov: q.fov }; };
+  /** The flat map, as the camera looking straight down sees the ground. */
+  const flatOf = (p) => { const [lat, lon] = level.ground.from(p.x, p.z); return { lat, lon, zoom: clamp(zoomFor(lat, p.half * 2 / go.view().h), 2, 17) }; };
   const lens = (v, fov, near, far) => { Object.assign(camera, { fov, near, far, aspect: v.w / v.h }); shift(v); };
   function shift(v) {
     if (v.w / 2 - v.cx || v.h / 2 - v.cy) camera.setViewOffset(v.w, v.h, v.w / 2 - v.cx, v.h / 2 - v.cy, v.w, v.h); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
@@ -282,7 +287,7 @@ export function createStage(go) { // go.enters: zooming in leads on into the map
     raf = 0; const m = motion; if (!m || !on) return; if (!m.t0) m.t0 = now; else m.t0 += Math.max(0, now - m.was - 60); m.was = now; /* after a hitch the flight goes on from where it was, it never jumps */ const t = Math.min(m.ms, now - m.t0), s = m.at(t); pose = s.pose; flat = s.flat ?? 0;
     if (t >= m.ms) { motion = null; m.then?.(); } go.frame(); if (motion && !raf) raf = requestAnimationFrame(tick);
   }
-  function hide() { on = false; flat = 1; motion = null; resting = false; if (raf) { cancelAnimationFrame(raf); raf = 0; } go.canvas.style.visibility = 'hidden'; }
+  function hide() { on = veiled = false; flat = 1; motion = null; resting = false; if (raf) { cancelAnimationFrame(raf); raf = 0; } go.canvas.style.visibility = 'hidden'; }
   /** How much of the faint line behind the hills shows. Where a place builds itself, none on the way down its road. */
   const faint = (k) => { if (level.build) for (const l of level.lines) if (l.userData.faint) { l.material.opacity = l.userData.faint * k; l.visible = k > 0; } };
   const rest = () => { resting = true; pose = whole(); flat = 0; faint(1); };
@@ -300,12 +305,9 @@ export function createStage(go) { // go.enters: zooming in leads on into the map
     }, rest);
   }
   const api = {
-    get on() { return on; }, get flat() { return on ? flat : 1; }, get resting() { return resting; }, get moving() { return !!motion; }, get leaving() { return motion?.kind === 'leave'; }, get id() { return level?.id; }, /** How far the land goes around a place that builds itself (m); 0: it does not. */ get land() { return level?.site ? ROUND : 0; }, /** Nothing moves and all the pictures of this view are here. */ get idle() { return on && !motion && level?.sharp?.done !== false && level?.build?.done !== false; }, get build() { return level?.build; }, get sharp() { return level?.sharp?.stats; }, get places() { return level?.places || []; }, get pose() { return pose; },
+    get on() { return on; }, get flat() { return on ? flat : 1; }, /** On the way between the flat map high above and a place, with nothing on the ground named. */ get sheet() { return on && veiled; }, get resting() { return resting; }, get moving() { return !!motion; }, get leaving() { return motion?.kind === 'leave'; }, get id() { return level?.id; }, /** How far the land goes around a place that builds itself (m); 0: it does not. */ get land() { return level?.site ? ROUND : 0; }, /** Nothing moves and all the pictures of this view are here. */ get idle() { return on && !motion && level?.sharp?.done !== false && level?.build?.done !== false; }, get build() { return level?.build; }, get sharp() { return level?.sharp?.stats; }, get places() { return level?.places || []; }, get pose() { return pose; },
     load, choose, hide,
-    /** What the place builds is made ready bit by bit while nothing of it is drawn, so that it stands at the first picture. The graphics card gets it only then. */
-    prime() {
-      const mine = level; const step = () => { if (level !== mine || !mine?.build || on || lost || mine.build.made) return; const c = cameraOf(whole()); camera.position.set(...c.at); camera.fov = FOV; mine.build.update({ eye: camera.position, far: c.far, high: go.view().h, fov: FOV, still: true, idle: false }); setTimeout(step, 25); }; step(); // a slice of 5 ms each: the map one looks at stays smooth
-    }, /** Its files, while another place still shows. */ ahead(track) { filesOf(track, builds()).catch(() => {}); },
+    /** Its files, while another place still shows. */ ahead(track) { filesOf(track, builds()).catch(() => {}); },
     /** From the flat map, seen as v (see above()), to the ground: how = 'tour' flies down the road first, 'tip' only tips over, 'cut' is there at once. */
     enter(v, how, going = null) {
       if (!level || lost) return; on = true; go.canvas.style.visibility = 'visible'; const from = above(v); pose = from;
@@ -314,12 +316,12 @@ export function createStage(go) { // go.enters: zooming in leads on into the map
     /* on the way into the street (overworld_drop.js) */
     /** One zoom from where one is down to the camera of the game, which loads meanwhile: it sets off at once, gets slower while the game takes its time but never stands still, and goes on once meet() is told where the game's camera is.
         light: a promise of the hour down there (game/render/light.js, plus dir) or of null; the ground takes it on while one flies. -> { meet(eye, each, fade, then), up() } or null.
-        view: down only as far as this pose, to the map of the level (overlook()); without it to the street, or to San Francisco's map.
+        view: down only as far as this pose, to the map of the level (overlook()); without it to the street, or to San Francisco's map. sky: from the flat map, seen as this view, straight down, without a stop over the place.
         eye = { p, q, fov, t: what it looks at, fog: [r, g, b, density], light } (the last three may be missing); each(view) gets the way as such a camera, shifted and magnified as this one: off = what setViewOffset takes; fade(ms): the picture of the game is ready below, this one can go; then(): arrived. */
-    dive(light, view = null) {
-      if (!on || !pose || diving) return null; const mine = level, from = pose, high = level.files.sf || !!view;
+    dive(light, view = null, sky = null) {
+      if (!level || lost || diving || (!sky && (!on || !pose))) return null; if (sky) { on = veiled = true; pose = above(sky); flat = 1; go.canvas.style.visibility = 'visible'; } const mine = level, from = pose, high = level.files.sf || !!view;
       const guess = view ? { ...view } : high ? { ...whole(), fov: FOV } : (([a, b]) => { const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, ux = (b[0] - a[0]) / l, uz = (b[2] - a[2]) / l; return poseOf([a[0] - ux * 4, a[1] + 2.4, a[2] - uz * 4], [a[0] + ux * 10, a[1] + 1, a[2] + uz * 10], 60); })(level.top); if (high && !view) guess.half *= 0.55;
-      let litFrom = 0, end = guess, real = null, metAt = 0, s = 0, v = 0, was = 0, t = 0, told = 0, fading = 0, mag = 1, me = null; // s: how far it has zoomed, in doublings; v: doublings a second; mag: how much the picture itself is magnified
+      let litFrom = 0, end = guess, real = null, metAt = 0, s = 0, v = sky ? CREEP : 0, was = 0, t = 0, told = 0, fading = 0, mag = 1, me = null; // s: how far it has zoomed, in doublings; v: doublings a second; mag: how much the picture itself is magnified
       /* While the page is busy building the game no picture can be drawn; the browser goes on magnifying the last one by itself, so that the zoom does not stand still */
       const grow = go.canvas.animate?.([{ transform: 'scale(1)' }, { transform: `scale(${GROW})` }], { duration: GROW_MS, easing: 'cubic-bezier(.3, .3, .5, 1)', fill: 'forwards' }), shown = () => { const m = grow && new DOMMatrixReadOnly(getComputedStyle(go.canvas).transform).a; return m > 0 ? m : 1; };
       const day = shines, goal = some(), now1 = some();
@@ -334,13 +336,13 @@ export function createStage(go) { // go.enters: zooming in leads on into the map
         const all = view ? Math.max(0.5, Math.abs(Math.log2(from.half / end.half))) : Math.log2(from.half / end.half), most = high ? Math.max(view ? 0.3 : 0.15, all / 2.4) : PACE, hold = high ? all * 0.6 : Math.log2(from.half / WAITS), left = all - s; // while it waits it comes to rest over the start, almost
         const want = real ? Math.min(most, Math.sqrt(Math.max(0, left)) * 1.3 + left * 0.6) : Math.min(most, Math.max((hold - s) * 1.1, 0.06 * clamp((all * (high ? 0.8 : 1) - 3 * !high - s) / 0.5, 0, 1)));
         v = want < v ? Math.max(want, v - (real ? 9 : 4) * dt / 1000) : v + (want - v) * (1 - Math.exp(-dt / 350)); s = Math.min(all, s + v * dt / 1000); const there1 = real && all - s < 0.004 && metAt > 900; if (there1) s = all;
-        const k = clamp(s / all, 0, 1), p = between(from, end, k); pose = p;
+        const k = clamp(s / all, 0, 1), p = sky ? upTo(end, from, 1 - k) : between(from, end, k); pose = p; if (sky) { flat = 1 - smoothstep(0, SHEET, k); if (flat) go.lying?.(flatOf(p)); }
         if (!high) { const near = Math.log2(p.half / end.half); p.pitch = from.pitch + (1.36 - from.pitch) * smoothstep(0, 0.45, k); p.pitch += (end.pitch - p.pitch) * (1 - smoothstep(0, LEVELS, near)); const turn = Math.atan2(Math.sin(end.yaw - from.yaw), Math.cos(end.yaw - from.yaw)); p.yaw = from.yaw + turn * smoothstep(0, 0.72, k); }
-        const c = cameraOf(p), m = smoothstep(0, high ? 0.8 : 0.4, k), v0 = go.view() /* the phone may be turned on the way */, w = { ...v0, cx: v0.cx + (v0.w / 2 - v0.cx) * m, cy: v0.cy + (v0.h / 2 - v0.cy) * m, seen: null }; camera.up.set(...c.up); camera.position.set(c.at[0], Math.max(c.at[1], heightAt(c.at[0], c.at[2]) + (there1 ? 0 : 2)), c.at[2]); camera.lookAt(p.x, p.y, p.z);
+        const c = cameraOf(p), m = sky ? smoothstep(SHEET, 0.9, k) : smoothstep(0, high ? 0.8 : 0.4, k), v0 = go.view() /* the phone may be turned on the way */, w = { ...v0, cx: v0.cx + (v0.w / 2 - v0.cx) * m, cy: v0.cy + (v0.h / 2 - v0.cy) * m, seen: null }; camera.up.set(...c.up); camera.position.set(c.at[0], Math.max(c.at[1], heightAt(c.at[0], c.at[2]) + (there1 ? 0 : 2)), c.at[2]); camera.lookAt(p.x, p.y, p.z);
         if (there1) { camera.position.set(...real.eye.p); camera.quaternion.set(...real.eye.q); }
         lit(ease(clamp((t - litFrom) / 2600, 0, 1))); const thin = 1 - clamp(t / 900, 0, 1); for (const l of level.lines) { l.material.opacity = (l.userData.own ??= l.material.opacity) * thin; l.visible = thin > 0; }
-        lens(w, p.fov, Math.max(0.5, c.far * 0.03), c.far + LAND + 12000); scene.fog.near = c.far + 5000; scene.fog.far = c.far + LAND; if (real?.eye.fog) haze(real.eye.fog, ease(clamp(metAt / 1200, 0, 1)) * (1 - smoothstep(BELOW, HAZY, p.half)), c.far);
-        if (real && (high || p.half < BELOW * 2.5)) { // higher up its pictures would only cost time
+        lens(w, p.fov, ...depth(p, c.far)); scene.fog.near = c.far + 5000; scene.fog.far = c.far + (sky ? ROUND : LAND); if (real?.eye.fog) haze(real.eye.fog, ease(clamp(metAt / 1200, 0, 1)) * (1 - smoothstep(BELOW, HAZY, p.half)), c.far);
+        if (real && (sky ? k > 0.5 : true) && (high || p.half < BELOW * 2.5)) { // from the flat map: not while the camera still looks through its long lens; higher up its pictures would only cost time
           const z = 1 + (mag - 1) * (1 - smoothstep(fading ? fading + SEEN : 1e9, (fading || 0) + SEEN + 1200, t)) * (there1 ? 0 : 1), x = w.w / 2 - w.cx, y = w.h / 2 - w.cy; // magnified about its middle, as the canvas is
           real.each({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, near: high ? 0 : c.far * Math.max(0.45 * smoothstep(0.3, 0.75, p.pitch), 0.28 * smoothstep(0.1, 0.3, p.pitch)) /* treetops between the camera and the rider are not flown through */, off: [w.w, w.h, x + w.w / 2 * (1 - 1 / z), y + w.h / 2 * (1 - 1 / z), w.w / z, w.h / z] });
           if (!fading && ++told > 8 && (high || p.half < BELOW)) { fading = t; real.fade(SEEN); }
@@ -356,28 +358,11 @@ export function createStage(go) { // go.enters: zooming in leads on into the map
           real = { eye, light: its, each, fade, then, pose: poseOf(eye.p, to.toArray(), eye.fov) };
         },
         /** Not down after all: back up over the whole road. away: at once, whoever calls shows it again. */
-        up(away = false) { if (diving !== me) return; over(); for (const l of mine.lines) { l.material.opacity = l.userData.own ?? l.material.opacity; l.visible = true; } if (!on || level !== mine) return; if (away) hide(); else api.whole(false); },
+        up(away = false) { if (diving !== me) return; over(); flat = 0; veiled = false; for (const l of mine.lines) { l.material.opacity = l.userData.own ?? l.material.opacity; l.visible = true; } if (!on || level !== mine) return; if (away) hide(); else api.whole(false); },
       });
     },
     /** Where the level's own map opens (game/open/aloft.js), as a pose, or as { p, t } for the game: all of the road in the whole picture, or a step nearer to what a hand has turned to. */
-    overlook(fov) { if (resting || !pose) { const { w, h } = go.view(); return whole({ w, h, cx: w / 2, cy: h / 2, wide: w, high: h * 0.72 }, fov); } return { ...pose, half: pose.half * 0.8, pitch: clamp(pose.pitch, 0.35, 1.4), fov }; }, asView(p) { return { p: cameraOf(p).at, t: [p.x, p.y, p.z] }; },
-    /** Up from the map of a place, whose picture still shows: this ground stands where the game's camera does, show(ms) is called once it can be seen, both go on together, and it ends over all of the road. each(view): as in dive(). calm: no flight. -> false where it can't. */
-    rise(eye, each, show, then, calm = false) {
-      if (!level || lost || diving) return false; const mine = level, end = whole(), from = calm ? end : poseOf(eye.p, eye.t, eye.fov), day = shines, its = lightIn(eye.light), now1 = some(), me = diving = { meet() {}, up() { if (diving === me) over(true); } }; let was = 0, t = 0, n = 0, first = 0, begun = calm ? 0 : -1;
-      const over = (gone = false) => { diving = null; landing = null; shine(day); for (const l of mine.lines) { l.material.opacity = l.userData.own ?? l.material.opacity; l.visible = true; } if (gone) hide(); else if (level === mine) { rest(); go.frame(); } };
-      on = true; motion = null; resting = false; flat = 0; go.canvas.style.visibility = 'visible'; go.canvas.style.transform = ''; level.build?.atOnce();
-      const step = (now) => {
-        if (diving !== me) return; if (level !== mine || !on) { diving = null; then(false); return; } t += was ? Math.min(60, now - was) : 16; was = now; first ||= now; n++;
-        if (begun < 0 && ((n > 3 && level.build?.done !== false) || now - first > READY)) { begun = t; show(SEEN); } if (calm && n === 3) show(SEEN / 2);
-        const k = begun < 0 ? 0 : clamp((t - begun) / UPWARD, 0, 1), p = between(from, end, ease(k)); pose = p; const c = cameraOf(p), m = calm ? 0 : 1 - smoothstep(0.1, 1, k), v0 = go.view(), w = { ...v0, cx: v0.cx + (v0.w / 2 - v0.cx) * m, cy: v0.cy + (v0.h / 2 - v0.cy) * m, seen: m ? null : v0.seen };
-        camera.up.set(...c.up); camera.position.set(c.at[0], Math.max(c.at[1], heightAt(c.at[0], c.at[2]) + 2), c.at[2]); camera.lookAt(p.x, p.y, p.z); if (its) shine(mix(its, day, ease(k), now1));
-        for (const l of level.lines) { l.material.opacity = (l.userData.own ??= l.material.opacity) * smoothstep(0, 0.5, k); l.visible = k > 0; }
-        lens(w, p.fov, Math.max(0.5, c.far * 0.03), c.far + LAND + 12000); scene.fog.near = c.far + 5000; scene.fog.far = c.far + LAND;
-        if (!calm && (begun < 0 || t < begun + SEEN)) each({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, near: 0, off: [w.w, w.h, w.w / 2 - w.cx, w.h / 2 - w.cy, w.w, w.h] });
-        landing = w; go.frame(); landing = null; if (k >= 1 && t > SEEN) { over(); then(true); return; } requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step); return true;
-    },
+    overlook(fov) { if (!on || resting || !pose) { const { w, h } = go.view(); return whole({ w, h, cx: w / 2, cy: h / 2, wide: w, high: h * 0.72 }, fov); } return { ...pose, half: pose.half * 0.8, pitch: clamp(pose.pitch, 0.35, 1.4), fov }; }, asView(p) { return { p: cameraOf(p).at, t: [p.x, p.y, p.z] }; },
     /** Nobody looks at it for a long while: give the memory back. */
     rest() { asked++; hide(); drop(); renderer.setSize(1, 1, false); },
     /** Once more down the road. */

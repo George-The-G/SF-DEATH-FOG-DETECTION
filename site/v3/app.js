@@ -1218,10 +1218,11 @@ let side = null; function aloftSide() {
   if (side) return side; const seen = () => ({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, t: ONETRIP ? controls.target.toArray() : null }), root = document.documentElement.classList; let eye = null, home = null;
   if (ONETRIP) { const st = document.createElement('style'); st.textContent = 'html.df-led body > :not(#mid, iframe), html.df-led #stage > :not(#gl) { opacity: 0 !important; pointer-events: none !important; transition: opacity .4s; } html.df-lands body > :not(#mid, iframe), html.df-lands #stage > :not(#gl) { animation: df-lands .45s; } @keyframes df-lands { from { opacity: 0; } }'; document.head.append(st); }
   /* on the way out, while the Overworld gets ready: the camera draws back slowly */
-  const drift = () => { const { p, q, fov, t } = home, d = p.map((v, i) => v - t[i]); let k = 1, was = 0; const step = (now) => { if (led !== mine) return; const dt = was ? Math.min(60, now - was) : 0; was = now; k += k * dt * 6e-5 * Math.min(1, (k - 1) * 40 + .1); led = mine = { p: d.map((v, i) => t[i] + v * k), q, fov }; invalidate(3); requestAnimationFrame(step); }; let mine = led = { p, q, fov }; requestAnimationFrame(step); };
+  const drift = () => { const { p, q, fov, t } = home, d = p.map((v, i) => v - t[i]); let k = 1, was = 0, ran = 0; const step = (now) => { if (led !== mine) return; const dt = was ? Math.min(60, now - was) : 0; was = now; k *= 2 ** (dt / 1000 * .16 * Math.min(1, (ran += dt) / 450)); /* as the flight from there begins: CREEP in overworld_flyover.js */ led = mine = { p: d.map((v, i) => t[i] + v * k), q, fov }; invalidate(3); requestAnimationFrame(step); }; let mine = led = { p, q, fov }; requestAnimationFrame(step); };
   return (side = {
+    /** Where its ground lies in the world, for the flight between here and the flat map. */ get meta() { return { ...meta, lat: 37.75, lon: -122.44 }; },
     get eye() { return (eye = seen()); }, unseen() { if (ONETRIP) root.add('df-led'); }, land() { if (!root.contains('df-led')) return; root.remove('df-led'); root.add('df-lands'); setTimeout(() => root.remove('df-lands'), 600); }, rest(v) { asleep = v; },
-    fly(v) { led = v || home || (eye ||= seen()); if (!v) requestAnimationFrame(() => { led = home = null; controls.enabled = true; }); invalidate(3); },
+    fly(v) { led = v || home || (eye ||= seen()); if (!v) requestAnimationFrame(() => { led = home = null; controls.enabled = true; if (!MACRO) camera.far = 90000; camera.near = 8; camera.updateProjectionMatrix(); }); invalidate(3); },
     /** Up from the street if one is there, and outward. -> true once it does. */
     async out() { if (!ONETRIP) return false; if (CL?.holds) { CL.leave(); for (let i = 0; i < 120 && CL.holds; i++) await new Promise((ok) => setTimeout(ok, 100)); if (CL.holds) return false; } flight = null; home = seen(); root.add('df-led'); drift(); return true; },
     back() { if (home) { led = home; follow(home); } }, skate() { cityView().then((c) => { const r = c?.levels?.[0]?.route; if (r) c.join({ modeId: 'roam', route: r, at: r.start }); }); },
@@ -1229,7 +1230,7 @@ let side = null; function aloftSide() {
   });
 }
 if (HOST) { let n = 0; const wait = () => { if (window.__ready && !flight) n++; invalidate(3); if (n < 8) { requestAnimationFrame(wait); return; } aloftSide().unseen(); HOST.ready(aloftSide()); }; requestAnimationFrame(wait); }
-const follow = (v) => { controls.enabled = false; camera.position.fromArray(v.p); camera.quaternion.fromArray(v.q); camera.fov = v.fov; if (v.off) camera.setViewOffset(...v.off); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
+const follow = (v) => { controls.enabled = false; if (v.far) { camera.near = Math.max(8, v.p[1] * .03); camera.far = Math.max(90000, v.far); } camera.position.fromArray(v.p); camera.quaternion.fromArray(v.q); camera.fov = v.fov; if (v.off) camera.setViewOffset(...v.off); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
 const STRAWS = straws();
 function frame(ts) { requestAnimationFrame(frame); if (asleep) return; try { if (drive) drive(ts, draw); else draw(ts); } catch (e) { if (!STRAWS.bad(e)) throw e; } }
 function draw(ts) {
