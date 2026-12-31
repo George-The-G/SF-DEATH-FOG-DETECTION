@@ -5,7 +5,9 @@ import { rideAlong } from '../play/bench_ride.js';
 
 const P = window.__phone, spec = P?.spec || {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)), clock = performance.now.bind(performance), r1 = (v) => Math.round(v * 10) / 10;
 export const COLUMNS = ['at', 'gap', 'late', 'cpu', 'game', 'draw', 'm', 'calls', 'triangles', 'made', 'pulse']; // of a row: when (ms), since the picture before, how late the page's code began, what it took, of which physics and traffic, of which drawing; metres; draws; thousands of triangles; what was made for the chip; with spec.pulse the longest the page was stuck since the picture before (ms): as long as the gap, and the page held the picture up; short, and the phone showed it late
-const say = (t) => P.post({ say: t });
+let told = 'opening the page'; const say = (t) => { told = t; P.post({ say: t }); };
+/* trace: every stall from the opening of the page on, not only on the ride: [when, how long, what was going on, shaders made meanwhile] */
+const stalls = []; if (spec.trace) { let made = 0, last = clock(); for (const k of ['createRenderPipeline', 'createRenderPipelineAsync']) if (window.GPUDevice) { const was = GPUDevice.prototype[k]; GPUDevice.prototype[k] = function (d) { made++; return was.call(this, d); }; } const f = () => { const t = clock(); if (t - last > 45 && stalls.length < 300) stalls.push([Math.round(last), Math.round(t - last), told, made]); made = t - last > 45 ? 0 : made; last = t; requestAnimationFrame(f); }; requestAnimationFrame(f); }
 /* A phone keeps what it once made of a shader, also for the next visit. cold changes one number in each by a millionth part, so it has to make it again */
 /* litter: KB of small lists thrown away in every picture, to see whether a hitch is the memory being cleaned up: then it comes more often. idle: once the ride begins nothing is done at all; blind: the game runs but nothing is drawn. What still hitches then is the phone, the browser or this file */
 const kept = new Array(256), litter = () => { for (let i = 0, n = spec.litter * 8; i < n; i++) kept[i & 255] = [i, i + 1, i + 2, i + 3, i + 4, i + 5, i + 6, i + 7, i + 8, i + 9, i + 10, i + 11, i + 12, i + 13]; };
@@ -39,7 +41,7 @@ async function passes(app, renderer, route, load) {
     rec.stop(); const mine = rec.rows.splice(0); out.push(summary(mine)); rows.push(mine);
   }
   ride.free(); const size = renderer.domElement, i = renderer.info.memory;
-  P.post({ result: { sum: out, rows, columns: COLUMNS, load, way: renderer.gpu?.name || 'today', shared: P.shared, noAddress: P.noAddress, code: P.code, size: [size.width, size.height], window: [innerWidth, innerHeight, devicePixelRatio], metres: Math.round(route.length), memory: { shapes: i.geometries, pictures: i.textures } } });
+  P.post({ result: { sum: out, rows, columns: COLUMNS, load: spec.trace ? { ...load, stalls } : load, way: renderer.gpu?.name || 'today', shared: P.shared, noAddress: P.noAddress, code: P.code, size: [size.width, size.height], window: [innerWidth, innerHeight, devicePixelRatio], metres: Math.round(route.length), memory: { shapes: i.geometries, pictures: i.textures } } });
 }
 const failed = (e) => { console.error(e); P.post({ failed: String(e?.message || e) }); };
 
@@ -50,7 +52,7 @@ export async function city(host) {
     say('loading the city'); while (!window.__ready || !window.__liveFull) await wait(100);
     const V = await host.view(); if (!V) throw new Error('the city did not load'); await V.laid; const load = Math.round(clock()); host.hour = spec.hour ?? 2.5; host.setPlaying(false);
     const route = V.levels.map((L) => L.route).find((r) => r.id === spec.route); if (!route) throw new Error(`no such run; there are ${V.levels.map((L) => L.route.id).join(', ')}`);
-    say('going down'); await V.join({ modeId: 'roam', route, at: route.start, cut: true }); const app = V.app; app.start({ modeId: 'roam', route }); await wait(1500); await passes(app, host.renderer, route, { ready: load });
+    say('going down'); await V.join({ modeId: 'roam', route, at: route.start, cut: true }); const app = V.app; app.start({ modeId: 'roam', route }); say('on the street'); await wait(1500); await passes(app, host.renderer, route, { ready: load });
   } catch (e) { failed(e); }
 }
 async function level() {
