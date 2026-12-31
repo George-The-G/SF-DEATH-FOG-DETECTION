@@ -25,7 +25,7 @@ It names the playgrounds that cover what your branch changed.
 | [Camera and sense of speed](https://claude.ai/artifact/QubaJuDGHDt8mhBsQgvY4k) (`camera`) | The follow camera, blur, wind and shake at speed |  |
 | [Skater animations](https://claude.ai/artifact/Frp8ryWSqNHxbMe6ArVHzy) (`animations`) | Poses, movements and walking of the skaters, and the realistic skater (Physics Lab) | Compare: up to four boards or versions side by side, any gear setting from low to high, with beta's code as the old one. Add one in `site/v3/animations/comparisons.js`, try it with `tools/play/compare.mjs` (see Compare boards below). Moves, Clips and Poses show the figure of the other skaters. |
 | [Clothes in the wind](https://claude.ai/artifact/JWRcsyxXvFN2BqY3Zeyre9) (`clothes`) | How the skater's clothes move in wind, at speed and in a storm |  |
-| [Skater form check](https://claude.ai/artifact/FuyRVT71yg6qHua1AyA41x) (`form`) | The skater's form: George marks a body part and a stretch of a ride and says what is off | Beta's realistic skater. George's notes are in the page's database; read them with `tools/play/form.mjs`. Build it from your branch to show him then and now. |
+| [Skater form check](https://claude.ai/artifact/FuyRVT71yg6qHua1AyA41x) (`form`) | The skater's form: George marks a body part and a stretch of a ride and says what is off | Beta's realistic skater. George's notes are in the page's database; read them with `tools/play/form.mjs`. To ask him which version looks right, `form.mjs ask` (see Ask George about the skater's form below); no build needed. |
 <!-- /playgrounds -->
 
 The list itself is [`tools/play/playgrounds.json`](../tools/play/playgrounds.json): one entry a playground, with the files it covers and how its page is built. Change it there; `playground.mjs list` checks it and writes this table. Tests, by hand after any change to a playground: `PLAYGROUNDS=1 node --test tests_js/test_playgrounds.mjs`.
@@ -129,9 +129,25 @@ A private page with one level as beta would have it, for trying how riding feels
 - Overlays include 17-joint skeleton, live `human.js` `strain()` limit violations, CoM plumb line over the board, foot angles, onion-skin ghost trail, slope/step test, notes from the footage study, expected-move gap checklist, and journal notes (`site/v3/play/notes.json` under `animation`).
 - Variants live in `docs/journal/animation/<id>.md` and compile via `node tools/play/journal.mjs`.
 
+## Ask George about the skater's form
+Use this whenever you need his word on how the skater looks: a before and after, or two to four options to pick from. No page has to be built. For gear, or how he rides, use Compare above.
+
+1. **Make the question**, in seconds:
+
+       node tools/play/form.mjs ask playground_pages/ask-shoulders --ask "Which shoulders look right in a carve?" --parts shoulders --by "<title of your thread>" --take "Before=beta" --take "Halfway=. @ pose.STYLE.square=0.5" --take "Squarer=."
+
+   A take is a name and whose code rides: `beta`, a branch, a commit, or `.` for your checkout; behind it, if needed, ` + file.patch` and a number of the code as `tune` above names it. All ride the same ride under the same thumb. Rides: carves, fast, low, slides, tuck (`--ride`). It takes the five seconds in which they differ most, or `--from` and `--to`.
+2. **Read what it prints**: the range of each number and how much it jumps in one tick, for each version. If they look the same, don't ask him. Say in the question what to look at.
+3. **Send it**: one `db_write_files` call with the list it prints, to the form check page. The page opens on the newest open question.
+4. **Ask in your thread** with a decision card whose options have the same names as the takes, and link the page. The card is what wakes you; a pick on the page wakes nobody. Before you go on, read `asks/<id>` (`pick`, `say`) and the notes: he may have posed one of your versions by hand, then the note has `take` with its name.
+5. **When he has answered** on the card only, write `{ state: "picked", pick: "<name>" }` into `asks/<id>`, so that the page doesn't ask again.
+
+- To answer a note of his, add `--note <id> --notes <file> --films <file>`: his ride, his moment, his parts. Then write `reply` into the note.
+- `--show` is a finished before and after, with nothing to pick. The page opens on it by itself once; don't open it there yourself before he has.
+
 ## Form check: George's notes on the skater
 - Page: `spikes/playgrounds/form/`. He watches a set ride (or rides one himself), stops it, taps a body part, drags his joints to where they should be (or says what is off under Words), and marks a stretch of the timeline. A yellow bar on the timeline is a note, and that part of the body lights up as the ride passes it.
 - The rides are the game's own skater under a made-up thumb, the same every time. A note keeps what the thumb did and how he was drawn, joint by joint, so a page built from a changed skater shows "When marked", "Now" or both.
 - Read the notes: `db_list` with `as_file` for `notes` and for `films` of the page, then `node tools/play/form.mjs <notes> <films>`. It rides each one again with the skater of your checkout and prints the angles then and now. With a pose made by hand it prints was, should be and now for every part at that moment (`want` in the note), and how far each joint has to go. A `*` is what he moved himself; the rest only went along, so don't chase it.
-- After a change: build the page from your branch and publish it at the same address (his notes stay), then write `reply` and `state: "changed"` into the note. He answers there with "Looks right now" or "Still off".
+- After a change: show him before and after with `form.mjs ask --note` (above). Once the change is on beta, build the page from the side branch and publish it at the same address (his notes stay), and write `reply` and `state: "changed"` into the note; he can answer there with "Looks right now" or "Still off".
 - Turned and tilted are against the road, never against the board. When the shoulder line is nearly upright, "turned" says little; go by `frontLower`.

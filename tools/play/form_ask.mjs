@@ -1,39 +1,40 @@
 /* A question to George about the skater's form: the same ride by two to four versions of him, side by side on the form check page, and he picks one. The page needs no new build: every version is ridden here with its own code, and the page plays back his joints.
      node tools/play/form.mjs ask <folder> --ask "Which shoulders look right in a carve?" --parts shoulders --by "<title of your thread>"
-          --take "Before=origin/claude/project-thread-3tee9c" --take "Squarer=." [--take ...]
+          --take "Before=beta" --take "Squarer=." [--take ...]
           [--ride carves] [--from 3.5 --to 8]            without from and to: the five seconds in which the versions differ most
           [--note <id> --notes <file> --films <file>]    ride, stretch and parts of a note of his instead: this is how a note is answered
           [--show]                                        a finished before and after, nothing to pick
-     A take is "Name=where", and where is a branch, tag or commit, or . for this checkout as it stands; behind it, if needed, " + <file>.patch" and " @ render/pose.js:STYLE.square=0.5" (a number of an exported object, for a version in between).
+     A take is "Name=where", and where is beta, a branch or commit, or . for this checkout as it stands; behind it, if needed, " + <file>.patch" and " @ pose.STYLE.square=0.5" (a number of the code, named as `tune` in animations/comparisons.js names it, for a version in between).
      It prints how the versions differ and the files to send with one db_write_files call. */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { ROOT, TRUNK, before } from './pages.mjs';
 import { HZ, RIDES, rideOf, packed, joints } from '../../spikes/playgrounds/form/ride.js';
 import { PARTS, TELL, measure } from '../../spikes/playgrounds/form/body.js';
 
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..'), RIDE = 'spikes/playgrounds/form/ride.js', GAME = 'site/v3/game/', LONGEST = 9;
-const git = (...a) => execFileSync('git', ['-C', REPO, ...a], { maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
+const RIDE = 'spikes/playgrounds/form/ride.js', GAME = 'site/v3/game/', LONGEST = 9;
 
-/// "Name=where + file.patch @ file.js:EXPORT.key=1" in its pieces.
+/// "Name=where + file.patch @ file.TABLE.key=1" in its pieces.
 export function readTake(text) {
   const m = /^\s*([^=]+?)\s*=\s*(.+)$/.exec(text); if (!m) throw new Error(`a take is "Name=branch" or "Name=.": ${text}`); const [rest, ...sets] = m[2].split(' @ '), [where, ...patches] = rest.split(' + ').map((q) => q.trim());
-  return { name: m[1], where, patches, sets: sets.map((q) => { const s = /^(\S+\.js):(\w+)\.([\w.]+)=(-?[\d.]+)$/.exec(q.trim()); if (!s) throw new Error(`not a setting: ${q}`); return { file: s[1], name: s[2], path: s[3].split('.'), value: +s[4] }; }) };
+  return { name: m[1], where, patches, sets: sets.map((q) => { const s = /^(\w+)\.(\w+)\.([\w.]+)=(-?[\d.]+|true|false)$/.exec(q.trim()); if (!s) throw new Error(`not a setting: ${q}`); return { file: s[1], name: s[2], path: s[3].split('.'), value: JSON.parse(s[4]) }; }) };
 }
-/// The skater of a version, with this checkout's rides: a folder with only the files a ride needs.
+/// The skater of a version, with this checkout's rides and street: a folder with only the files a ride needs.
 function collect(take, dir) {
-  const had = new Set(), text = (f) => (f === RIDE || take.where === '.' ? readFileSync(join(REPO, f)) : git('show', `${take.where}:${f}`)), fetch = (f) => { if (had.has(f)) return; had.add(f); const to = join(dir, f); mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, text(f)); };
-  const follow = () => { const todo = [RIDE], seen = new Set(); while (todo.length) { const f = todo.pop(); if (seen.has(f)) continue; seen.add(f); fetch(f); for (const [, q] of readFileSync(join(dir, f), 'utf8').matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) todo.push(posix.join(posix.dirname(f), q)); } };
-  writeFileSync(join(dir, 'package.json'), '{"type":"module"}'); follow();
-  for (const p of take.patches) { const file = resolve(p); for (const line of execFileSync('git', ['apply', '--numstat', file], { cwd: dir, encoding: 'utf8' }).split('\n')) { const f = line.split('\t')[2]; if (f?.startsWith(GAME)) try { fetch(f); } catch { /* new in the patch */ } } execFileSync('git', ['apply', `--include=${GAME}*`, file], { cwd: dir, env: { ...process.env, GIT_CEILING_DIRECTORIES: dirname(dir) } }); follow(); }
+  const old = take.where === '.' ? null : [...before('game/skater/player2.js', take.where === 'beta' ? TRUNK : take.where).files.values()][0].replaceAll('\\', '/').split(`/${GAME}`)[0];
+  const had = new Set(), fetch = (f) => { if (had.has(f)) return; had.add(f); const to = join(dir, f); mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, readFileSync(join(old && f.startsWith(GAME) ? old : ROOT, f))); };
+  const follow = () => { const todo = [RIDE], seen = new Set(); while (todo.length) { const f = todo.pop(); if (seen.has(f)) continue; seen.add(f); fetch(f); for (const [, q] of readFileSync(join(dir, f), 'utf8').matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) todo.push(posix.join(posix.dirname(f), q)); } return seen; };
+  writeFileSync(join(dir, 'package.json'), '{"type":"module"}'); let used = follow();
+  for (const p of take.patches) { const file = resolve(p); for (const line of execFileSync('git', ['apply', '--numstat', file], { cwd: dir, encoding: 'utf8' }).split('\n')) { const f = line.split('\t')[2]; if (f?.startsWith(GAME)) try { fetch(f); } catch { /* new in the patch */ } } execFileSync('git', ['apply', `--include=${GAME}*`, file], { cwd: dir, env: { ...process.env, GIT_CEILING_DIRECTORIES: dirname(dir) } }); used = follow(); }
+  return take.sets.map((q) => { const f = [...used].filter((u) => u.startsWith(GAME) && u.endsWith(`/${q.file}.js`)); if (f.length !== 1) throw new Error(`"${take.name}": ${f.length ? 'more than one' : 'no'} ${q.file}.js in his code`); return { ...q, file: f[0] }; });
 }
 /// Its film of a ride: every tick as he was drawn.
 export function shootTake(take, ride) {
   const dir = mkdtempSync(join(tmpdir(), 'form-take-')); try {
-    collect(take, dir); writeFileSync(join(dir, 'ride.json'), JSON.stringify(ride));
-    const code = `import { readFileSync, writeFileSync } from 'node:fs';${take.sets.map((s, i) => `import { ${s.name} as s${i} } from './${GAME}${s.file}';{ let o = s${i}; for (const k of ${JSON.stringify(s.path.slice(0, -1))}) o = o[k]; const k = ${JSON.stringify(s.path.at(-1))}; if (!(k in o)) throw new Error('no such setting: ' + k); o[k] = ${s.value}; }`).join('\n')}
+    const sets = collect(take, dir); writeFileSync(join(dir, 'ride.json'), JSON.stringify(ride));
+    const code = `import { readFileSync, writeFileSync } from 'node:fs';${sets.map((s, i) => `import { ${s.name} as s${i} } from './${s.file}';{ let o = s${i}; for (const k of ${JSON.stringify(s.path.slice(0, -1))}) o = o[k]; const k = ${JSON.stringify(s.path.at(-1))}; if (!(k in o)) throw new Error('no such setting: ' + k); o[k] = ${s.value}; }`).join('\n')}
 const { shoot } = await import('./${RIDE}'), F = shoot(JSON.parse(readFileSync('ride.json', 'utf8'))).frames; writeFileSync('film.bin', Buffer.concat(F.map((f) => Buffer.from(f.buffer, f.byteOffset, f.byteLength)))); writeFileSync('film.json', JSON.stringify([F.length, F[0].length]));`;
     writeFileSync(join(dir, 'shoot.mjs'), code); try { execFileSync(process.execPath, ['shoot.mjs'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { throw new Error(`"${take.name}" does not ride: ${/^\w*Error.*$/m.exec(String(e.stderr))?.[0] || e.message}`); }
     const [n, long] = JSON.parse(readFileSync(join(dir, 'film.json'), 'utf8')), b = readFileSync(join(dir, 'film.bin')), all = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); return Array.from({ length: n }, (_, i) => all.slice(i * long, (i + 1) * long));
