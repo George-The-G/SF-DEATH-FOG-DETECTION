@@ -5,7 +5,6 @@
    on the street. The card at the bottom is for what needs an answer: places too close together to tap, and what friends ask. "All modes" starts a mode at once; it is a shortcut for testing.
    A level outside San Francisco has the same (level, from game/open/aloft.js): its checkpoints and parked cars at every height, and Back in place of the list of modes.
    Owns DOM only: nothing here is in the scene, and what a choice does is handed in. */
-import { NAMES } from './above.js';
 import { gather } from './cluster.js';
 import { spotRoute } from './levels.js';
 import { ICON_SKATER } from '../icons.js';
@@ -37,7 +36,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   pins.addEventListener('wheel', (e) => { e.preventDefault(); host.controls?.domElement?.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false }); // a name under the mouse does not stop the zoom
   const unhook = host.controls?.domElement ? pinchOver(pins, host.controls.domElement) : () => {};
   let acts = [], shown = true, me = null, sel = -2, timer = 0;
-  let want = null, aim = null, asked = 0; // want: the start that was tapped; aim: where the button leads now, { label, words, route (null: nowhere to stand), go, mid: the spot of the map it was worked out for, pin, hold: only until the map moves }
+  let want = null, aim = null, asked = 0; // want: the start that was tapped; aim: where the button leads now, { label, words, route (null: nowhere to stand), go, mid: the spot of the map it was worked out for, pin, hold: only until the map moves, follow() -> its words and route now, for what moves, or null once it is gone }
 
   const picked = () => (level ? level.picked?.() : levels.find((L) => L.index === host.selected())) || null;
   const nearest = (x, z) => levels.reduce((b, L) => { const p = L.route.project(x, z); return p.d < b.d ? { d: p.d, L } : b; }, { d: Infinity, L: null });
@@ -52,12 +51,15 @@ export function createGuide({ host, world, levels, places, above, conditions, la
     return { label: 'Start skating', words: q.route ? q.words : 'Move the map over a street', route: q.route, go: dropIn, mid };
   }
   /// What the button says and where the ring lies.
-  function say() { aim = aimed(); asked = performance.now(); if (word.textContent !== aim.label) word.textContent = aim.label; if (sub.textContent !== aim.words) sub.textContent = aim.words; if (level) allBtn.hidden = !me || !!aim.mine; }
+  function say() { if (want?.follow) { const now = want.follow(); if (now) Object.assign(want, now); else want = null; } aim = aimed(); asked = performance.now(); if (word.textContent !== aim.label) word.textContent = aim.label; if (sub.textContent !== aim.words) sub.textContent = aim.words; if (level) allBtn.hidden = !me || !!aim.mine; }
   function refresh() { sel = host.selected(); say(); measure(); }
   /// The button leads there from now on; null: back to the run at the top or the middle of the map.
   function choose(o) { want = o; if (o) level?.unpick(); close(); refresh(); host.invalidate(4); }
+  /// The same without a tap: the choice has ended by itself, and a question that is open stays.
+  const letGo = () => { want = null; refresh(); };
   drop.onclick = () => (aim || aimed()).go();
   off.onclick = () => document.getElementById('lifebtn').click();
+  const list = level ? null : document.getElementById('rlist'), again = (e) => { if (e.target.closest('.ritem')) choose(null); }; list?.addEventListener('click', again); // also when it is the run that was picked already
   allBtn.onclick = () => {
     if (level) { level.back(); return; }
     const L = picked() || nearest(controls.target.x, controls.target.z).L; if (!L) return;
@@ -87,8 +89,15 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   const where = (L, d) => (L && d < 120 ? `on ${L.zone ? `${L.name}, ${L.zone}` : L.name}` : level ? 'on a side road' : 'out in the city');
   /// Something that moves, tapped on the map.
   function thing(o) {
-    const { L, d } = nearest(o.x, o.z), skater = o.type === 'skater', h = skater ? o.h : null, route = spotRoute(world, o.x, o.z, h); if (!route) { message('No street here.'); return; }
-    choose({ label: skater ? 'Skate with them' : START, words: `${skater ? 'Skater' : NAMES[o.kind]}, ${where(L, d)}`, route, go: () => land(route) });
+    const big = (t) => t.replace(/^o/, 'O'), at = (q, h) => { const { L, d } = nearest(q.x, q.z), route = spotRoute(world, q.x, q.z, h); return route && { words: where(L, d), route }; };
+    const first = at(o, o.type === 'skater' ? o.h : null); if (!first) { message('No street here.'); return; }
+    if (o.type !== 'skater') { choose({ label: START, words: big(first.words), route: first.route, go: () => land(first.route) }); return; } // a car drives on: it is the street that was meant
+    let last = o, seen1 = performance.now();
+    const follow = () => { // the same number much further on is somebody else
+      const now = performance.now(), q = above.items.find((p) => p.type === 'skater' && p.index === o.index); if (!q || Math.hypot(q.x - last.x, q.z - last.z) > 40 + (now - seen1) * .04) return null;
+      last = { x: q.x, z: q.z }; seen1 = now; const a = at(q, q.h); return a && { words: `Skater, ${a.words}`, route: a.route };
+    };
+    choose({ label: 'Skate with them', words: `Skater, ${first.words}`, route: first.route, go: () => land(aim.route), follow });
   }
   /// The ground under a spot of the screen, or null.
   function under(x, y) {
@@ -113,7 +122,8 @@ export function createGuide({ host, world, levels, places, above, conditions, la
 
   // @sec: friends
   const metres = (o) => { const at = lastSpot(), d = at ? Math.hypot(o.x - at.x, o.z - at.z) : 0; return !at ? '' : d < 60 ? ', right by your skater' : `, ${farWords(d)} from your skater`; };
-  function friend(o) { const q = o.q; if (want?.pin === o) { choose(null); return; } if (q.map) { open(esc(q.name), 'Looking at the map too. This is where they left the street.', []); return; } const { L, d } = nearest(q.p.x, q.p.z); choose({ label: `Go to ${q.name}`, words: where(L, d).replace(/^o/, 'O') + metres(q.p), route: null, go: () => visit(q.id), pin: o }); }
+  function friend(o) { const q = o.q; if (want?.pin === o) { choose(null); return; } if (q.map) { open(esc(q.name), 'Looking at the map too. This is where they left the street.', []); return; } const follow = () => { const p = o.q; if (p.map) return null; const { L, d } = nearest(p.p.x, p.p.z); return { words: where(L, d).replace(/^o/, 'O') + metres(p.p) }; };
+    choose({ label: `Go to ${q.name}`, ...follow(), route: null, go: () => visit(q.id), pin: o, follow }); }
   /* what friends ask of us while we look at the map: to join an event, or to come (Regroup). An event is joined at once, for it waits only seconds; the way down leads to where our skater stands, and from there it begins */
   let offered = 0;
   function call() {
@@ -125,7 +135,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   const you = pin({ at: null, solo: true }, 'cl-you', 'You', 'Your skater: keep skating from here');
   you.pin.onclick = () => (want?.pin === you ? choose(null) : mine());
   const COLOR = { hill: '#ff8ad6', ride: '#5ef2ff', up: '#5ef2ff', film: '#c4adff', bumper: '#ff9d5c' };
-  const named = (level ? [] : levels).map((L) => pin({ at: L.route.start, color: L.color, go: () => host.select(L.index) }, '', `<i style="background:${esc(L.color)}"></i>${esc(L.name)}`, L.name));
+  const named = (level ? [] : levels).map((L) => pin({ at: L.route.start, color: L.color, go: () => { choose(null); host.select(L.index); } }, '', `<i style="background:${esc(L.color)}"></i>${esc(L.name)}`, L.name));
   const atStop = (a) => places.some((q) => q[0].kind === 'hill' && Math.hypot(q[0].x - a.x, q[0].z - a.z) < BESIDE); // cars parked at a checkpoint are found by going to it: two names for one spot would only ask which
   const spots = places.filter((q) => q[0].kind !== 'film' && q[0].kind !== 'bumper' && !(level && q[0].kind === 'up' && atStop(q[0]))).map((q) => { const [name, word, order] = PLACE[q[0].kind], run = shortName(q[0].route.name); const o = pin({ at: q[0], q, order, color: COLOR[q[0].kind], go: () => place(o) }, 'cl-place', level ? esc(level.word(q)) : esc(stopOf(q)) || word, level ? level.name(q) : stopOf(q) ? `${stopOf(q)}, on ${shortName(levels.find((L) => L.id === q[0].route.of).name)}` : q[0].kind === 'up' && q[0].route.to && q[0].route.to.id !== 'bottom' ? `${name}, ${q[0].route.to.name}`: q[0].kind === 'hill' ? `Top of ${run}` : `${name}, ${run}`); return o; }).sort((a, b) => a.order - b.order);
   const mates = new Map(), all = [you, ...named, ...spots], seen = []; let top = 76, low = 0;
@@ -134,7 +144,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   /* the pin's count and the colours of everything it stands for, as a line under it */
   /* one pin for each friend, with their name */
   function meet() {
-    const list = crew()?.mates || []; for (const [id, o] of mates) if (!list.some((q) => q.id === id)) { o.pin.remove(); if (want?.pin === o) choose(null); mates.delete(id); all.splice(all.indexOf(o), 1); }
+    const list = crew()?.mates || []; for (const [id, o] of mates) if (!list.some((q) => q.id === id)) { o.pin.remove(); if (want?.pin === o) letGo(); mates.delete(id); all.splice(all.indexOf(o), 1); }
     for (const q of list) {
       let o = mates.get(q.id); if (!o) { o = pin({ solo: true, color: '#5ef2ff' }, 'cl-you cl-mate', '<b dir="auto"></b><em>▲</em>', ''); o.pin.style.setProperty('--c', o.color); o.pin.onclick = () => friend(o); mates.set(q.id, o); all.splice(1, 0, o); }
       o.q = q; o.at = q.p; if (o.title !== q.name) { o.title = q.name; o.pin.firstElementChild.textContent = q.name; } o.pin.classList.toggle('away', !!q.map);
@@ -155,8 +165,8 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   /* pins stay between the top row and the bar */
   function measure() { top = (parseFloat(getComputedStyle(document.body).getPropertyValue('--top-h')) || 64) + 12; low = bar.getBoundingClientRect().top || innerHeight - 190; low -= 8; }
   function update(dist) {
-    if (host.selected() !== sel) choose(null); else if (want?.hold && !unmoved(want.hold, middle())) choose(null);
-    if (aim?.mid && performance.now() - asked > 80 && Math.hypot(aim.mid.x - controls.target.x, aim.mid.z - controls.target.z) > 2) say(); // the ring keeps up with the map
+    if (host.selected() !== sel) choose(null); else if (want?.hold && !unmoved(want.hold, middle())) letGo();
+    const waited = performance.now() - asked; if (want?.follow ? waited > 200 : aim?.mid && waited > 80 && Math.hypot(aim.mid.x - controls.target.x, aim.mid.z - controls.target.z) > 2) say(); // the ring keeps up with the map and with who rides on
     const w = innerWidth, h = innerHeight, to = goal(), L1 = picked(), here = (o) => dist > NEAREST && (level || dist < CLOSE || (dist < PICKED && !!L1 && o.q.some((a) => runOf(a) === L1.id))), far = dist < FAR && dist > NEAREST; seen.length = 0;
     meet();
     const put = (o, up, on, keep = false) => {
@@ -181,6 +191,6 @@ export function createGuide({ host, world, levels, places, above, conditions, la
     /// Shown while the city is seen from above.
     show(on) { shown = on; bar.hidden = pins.hidden = !on; document.body.classList.toggle('cl-live', on); close(); if (on) { me = lastSpot(); refresh(); } },
     get shown() { return shown; }, /** Has a skater of this device been on the street here? */ get been() { return !!lastSpot(); },
-    dispose() { unhook(); clearTimeout(timer); for (const e of [pins, bar, card]) e.remove(); document.body.classList.remove('cl-live', 'cl-asks'); },
+    dispose() { unhook(); list?.removeEventListener('click', again); clearTimeout(timer); for (const e of [pins, bar, card]) e.remove(); document.body.classList.remove('cl-live', 'cl-asks'); },
   };
 }
