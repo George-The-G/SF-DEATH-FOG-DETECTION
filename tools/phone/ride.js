@@ -11,12 +11,14 @@ const say = (t) => P.post({ say: t });
 const kept = new Array(256), litter = () => { for (let i = 0, n = spec.litter * 8; i < n; i++) kept[i & 255] = [i, i + 1, i + 2, i + 3, i + 4, i + 5, i + 6, i + 7, i + 8, i + 9, i + 10, i + 11, i + 12, i + 13]; };
 if (spec.cold && window.GPUDevice) { const was = GPUDevice.prototype.createShaderModule; GPUDevice.prototype.createShaderModule = function (d) { return was.call(this, { ...d, code: d.code.replace(/\b\d+\.\d+\b(?![\s\S]{0,3}\bu\b)/, (v) => (+v ? (+v * (1 + spec.cold * 1e-6)).toFixed(9) : v)) }); }; }
 
+/* mute: once the ride begins the chip is sent no numbers ('send') or given nothing to draw ('draw'), while the page's own work stays: which part of drawing a hitch comes with */
+const mute = (on) => { if (!spec.mute || !window.GPUDevice) return; const swap = (C, k) => { const was = C.prototype[k]; C.prototype[k] = function (...a) { return on() ? undefined : was.apply(this, a); }; }; if (spec.mute === 'send') swap(GPUQueue, 'writeBuffer'); else { swap(GPURenderPassEncoder, 'draw'); swap(GPURenderPassEncoder, 'drawIndexed'); } };
 let beat = 0, stuck = 0; if (spec.pulse) { const C = new MessageChannel(); C.port1.onmessage = () => { const t = clock(); if (beat) stuck = Math.max(stuck, t - beat); beat = t; setTimeout(() => C.port2.postMessage(0), 1); }; C.port2.postMessage(0); }
 /// Writes down every call of draw(now).
 function recorder(app, renderer, ride) {
   const rows = [], info = renderer.info; let last = 0, drawing = 0, on = false; info.autoReset = false; // a picture is drawn in several steps
   const render = renderer.render; renderer.render = function (...a) { if (on && spec.blind) return; const t = clock(); try { return render.apply(this, a); } finally { drawing += clock() - t; } };
-  return {
+  mute(() => on); return {
     rows, start() { on = true; last = 0; P.take(); ride.took(); }, stop() { on = false; },
     around(draw, now) {
       const t0 = clock(); drawing = 0; info.reset(); if (spec.litter) litter(); if (!(on && spec.idle)) draw(); if (!on) { last = 0; return; }
