@@ -7,7 +7,7 @@
    The way is gone along in small steps, so that nobody is through a rail between two ticks. */
 import { eachTree, trunkOf } from '../render/trees.js';
 import { WIDTH } from './solids.js';
-import { createGuard, RAIL } from './guard.js';
+import { createGuard, RAIL, railEnd } from './guard.js';
 import { fenceLines, TOP } from './fence.js';
 
 const CELL = 8, WIDEST = 4;                   // m: squares of the look-up, and the widest circle with what it meets: every line is in all squares within that
@@ -89,7 +89,10 @@ const BACK = 0.02, FENCE = { wire: 0.04, chain: 0.04, boards: 0.06, gate: 0.06 }
 export function hardLevel(world, data) {
   const H = createHard(world); world.guard = createGuard(world, data.dressing);
   for (const b of data.barriers || []) { const w = WIDTH[b.kind] / 2; H.line(b.pts.map(([x, z, y], i) => [x + b.out[i][0] * w, z + b.out[i][1] * w, y]), b.h, w); }
-  if (world.guard) for (let e = 0; e < world.graph.nEdges; e++) for (const { pts } of world.guard.runs(e)) H.line(pts.map((p) => [p.x + p.ox * RAIL.wide / 2, p.z + p.oz * RAIL.wide / 2, p.y]), RAIL.high, RAIL.wide / 2 + BACK);
+  if (world.guard) for (let e = 0; e < world.graph.nEdges; e++) for (const { pts } of world.guard.runs(e)) {
+    const rail = (l, high) => H.line(l.map((p) => [p.x + p.ox * RAIL.wide / 2, p.z + p.oz * RAIL.wide / 2, p.y]), high, RAIL.wide / 2 + BACK), n = pts.length - 1;
+    rail(pts, RAIL.high); rail([pts[0], railEnd(pts[0], pts[1])], RAIL.high / 2); rail([pts[n], railEnd(pts[n], pts[n - 1])], RAIL.high / 2); // its ends go down to the ground
+  }
   if (data.fences) for (const { kind, line } of fenceLines(world, data.fences)) H.line(line.map((p) => [p.x, p.z, p.y]), TOP[kind], FENCE[kind]);
   return H;
 }

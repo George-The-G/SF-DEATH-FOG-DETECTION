@@ -9,10 +9,23 @@ import { SAPLING, TRUNK, modelOf, readStand, trunkOf } from '../../site/v3/game/
 import { createBody as realistic } from '../../site/v3/game/skater/player2.js';
 import { createBody as first } from '../../site/v3/game/sim/rider.js';
 import { EV } from '../../site/v3/game/core/const.js';
+import { loadParts } from '../../site/v3/game/wire.js';
+import { railEnd } from '../../site/v3/game/world/guard.js';
+import { buildCity } from '../../server/relay/city.mjs';
 import { loadCity, levels } from '../../server/relay/world.mjs';
 
 const THREE = process.env.THREE_PATH ? await import(pathToFileURL(process.env.THREE_PATH)) : null;
 const ids = await levels(true), at = {}; for (const id of ids) at[id] = await loadCity({ level: id });
+const site = new URL('../../site/v3/', import.meta.url);
+test('a level that lacks a file which says what is solid has another name, for a session too', async () => {
+  const F = await loadParts({ stub: ['city', 'roads', 'sky', 'fx', 'entities', 'trafficView', 'camera', 'input', 'menu', 'hud', 'audio'] });
+  for (const gone of ['laser.json', 'meta.json']) for (const walls of [true, false]) { const c = await buildCity({ F, base: site.href, level: 'tuna-canyon', walls, read: async (u) => { if (u.endsWith(`/${gone}`)) throw new Error('404'); const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); } }); assert.match(c.data.worldId, /-hard1-bare$/, `${gone}, walls ${walls}`); }
+});
+test('the end of a guard rail that runs out to the ground is solid too', () => {
+  const { world: W, data: { graph: g } } = at['tuna-canyon'], o = {}; let n = 0;
+  for (let e = 0; e < g.nEdges; e++) for (const { pts } of W.guard.runs(e)) { const a = pts[0], q = railEnd(a, pts[1]), x = (a.x + q.x) / 2, z = (a.z + q.z) / 2; n++; assert.ok(W.hard.push(x - a.ox, z - a.oz, x + a.ox, z + a.oz, 0.25, o, a.y).hits); assert.ok((o.x - x) * a.ox + (o.z - z) * a.oz < 0); }
+  assert.ok(n > 3);
+});
 const flat = (street = () => false) => { const w = { surface: (x, z, hx, hz, o) => { o.onRoad = street(x, z); o.y = 0; return o; }, nearestRoad: () => ({}), collide: (x, z, r, o) => { o.x = x; o.z = z; o.nx = o.nz = o.hits = 0; } }; createHard(w); return w; };
 const stand = (list) => ({ n: list.length, x: list.map((t) => t[0]), z: list.map((t) => t[1]), kind: list.map((t) => t[2]), h: list.map((t) => t[3]) });
 

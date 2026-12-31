@@ -32,8 +32,8 @@ async function buildMeasured({ F, base, read, walls, city }) {
 }
 /* as app.js loads a level: the walls of its measured buildings, where it has them */
 async function buildLevel({ F, base, read, walls, level }) {
-  const dir = `game/tracks/${level}/`, data = await F.loadWorld({ base, read, keep: false, dataDir: dir, buildings: walls ? `${dir}buildings.bin` : null, ridden: walls }), json = async (f) => JSON.parse(new TextDecoder().decode(await read(`${base}${dir}${f}`).catch(() => new TextEncoder().encode('{}')))), get = fetcher((f) => read(base + f)); let m = {};
-  if (walls) { m = await json('laser.json'); if (m.city) data.walls = wallsOf(parse(await get(dir + m.city.file, m.city.bytes)).squares); data.dressing = (await json('meta.json')).dressing; }
+  const dir = `game/tracks/${level}/`, data = await F.loadWorld({ base, read, keep: false, dataDir: dir, buildings: walls ? `${dir}buildings.bin` : null, ridden: walls }), json = async (f) => { const b = await read(`${base}${dir}${f}`).catch(() => null); if (!b) data.bare = true; return b ? JSON.parse(new TextDecoder().decode(b)) : {}; }, get = fetcher((f) => read(base + f)), [laser, meta] = [await json('laser.json'), await json('meta.json')], m = walls ? laser : {}; // read for a session too: a level without them has another name
+  if (walls) { if (m.city) data.walls = wallsOf(parse(await get(dir + m.city.file, m.city.bytes)).squares); data.dressing = meta.dressing; }
   const L = readyLevel(F, data); if (m.stand) plantLevel(L.world, data, readStand(await get(dir + m.stand.file, m.stand.bytes))); return { F: L.F, data, world: L.world, level, weatherId: weatherIdOf(null), routes: new Map(data.routes.map((r) => [r.id, makeRoute(r)])) };
 }
 /// The levels a session can be held on: those in the catalog that are switched on, or all of them. Anything else a page asks for is not looked up as a file.

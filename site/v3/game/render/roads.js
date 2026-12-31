@@ -9,7 +9,7 @@ import { buildHump } from './humps.js';
 import { layTracks } from './rails.js';
 import { APRON, FLARE, PARAPET, WALL_W, isFree, rise as riseOf } from '../world/walks.js';
 import { createBarriers } from './barriers.js';
-import { createGuard, createRims, RAIL, shoulderOf } from '../world/guard.js';
+import { createGuard, createRims, RAIL, railEnd, shoulderOf } from '../world/guard.js';
 import { ROOT } from '../world/build.js';
 import { createBrush, makeRoom, readBrush } from './brush.js';
 import { createStreetWeather, weatherGLSL } from './streetweather.js';
@@ -241,9 +241,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       world.solids?.add(`rail${e}:${Math.round(run[0].s)}:${Math.round(run[0].ox * 9)}:${Math.round(run[0].oz * 9)}`, run.map((p) => [p.x, p.z, p.y]), RAIL.high);
       // Prepend & append 2.4 m flared buried end-terminals sloping cleanly down into the dirt shoulder
       const addTerminal = (pA, pB, atStart) => {
-        const dx = pA.x - pB.x, dz = pA.z - pB.z, L = Math.hypot(dx, dz) || 1, ext = 2.4;
-        const tx = pA.x + (dx / L) * ext + pA.ox * 0.32, tz = pA.z + (dz / L) * ext + pA.oz * 0.32;
-        const ty = pA.y - 0.12;
+        const { x: tx, z: tz } = railEnd(pA, pB), ext = 2.4, ty = pA.y - 0.12;
         const term = { x: tx, z: tz, y: ty, ox: pA.ox, oz: pA.oz, s: pA.s + (atStart ? -ext : ext), yBot: ty - 0.08, yTop: ty + 0.16, flare: 1 };
         if (atStart) pts.unshift(term); else pts.push(term);
       };

@@ -131,7 +131,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     !ownWorld || F.stubRoutes || trackDir ? null : optional(getData(NIGHT.file, 'arrayBuffer')),
   ]);
   if (useLaserCity) data.walls = trackLaser.walls();
-  if (trackDir) data.dressing = meta && meta.dressing;
+  if (trackDir) { data.dressing = meta && meta.dressing; if (!meta || !trackLaser) data.bare = true; } // what they say stops a rider (guard rails, houses, trees) is missing: another world than others have (buildLevel in server/relay/city.mjs goes by the same)
   if (trackDir && ownWorld && !F.stubRoutes) ({ F, world } = readyLevel(F, data)); // the relay makes the same level (server/relay/city.mjs)
   else if (ownWorld) { world = F.createWorld(data); if (setup.parking) { world.endZones = endZones(world, data.routes); createParking(world, data.routes, null, world.endZones); data.worldId += PARKED_ID; data.solo = true; } }
   if (meta && meta.biome) world.biome = meta.biome; if (meta && meta.near_color) world.leafHue = meta.near_color.brush;
