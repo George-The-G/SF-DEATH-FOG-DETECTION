@@ -45,8 +45,11 @@ test('skin: more grip while it is there, uneven while it goes, none when it is g
 test('a ride kept half way goes on the same with its warm, half worn wheels; one kept before starts them cold; no two lengths of kept rides are alike', () => {
   const at = () => mount({ build: made('double', { skin: 'mold' }), lb: 200 }, 0.06, 14), go = (b, a, z) => { for (let k = a; k < z; k++) b.step({ steer: Math.round(127 * Math.sin(k / 25)), thr: 0, btn: 0 }, {}, () => {}); return b.hash(); };
   const one = at(); one.sim.board.used.set([5, 6, 7, 8, 0.2, 0.3, 0.4, 0.5, 1]); go(one, 0, 90); const kept = one.save(), on = at(); on.load(kept); assert.deepEqual([...on.sim.board.used], [...one.sim.board.used]); assert.equal(go(on, 90, 200), go(one, 90, 200));
-  const before = kept.slice(0, kept.length - USED - 3 - 71); before[before.length - 2] = 0.001; before[before.length - 1] = 0; const two = at(); two.load(before); assert.equal(two.sim.bio.flex.z, 0.001); assert.deepEqual([...two.sim.board.used], Array(USED).fill(0)); // its board had no surface yet
-  const ends = W.KEPT.flatMap((n, i) => [n + 2 + USED + 3, ...(i < 7 ? [n + 2 + 33 + 3] : []), ...(i < 6 ? [n + 2 + 9] : []), ...(i < 5 ? [n + 2] : []), ...(i < 4 ? [n] : [])]); assert.equal(new Set(ends).size, ends.length); assert.throws(() => at().load(kept.slice(0, kept.length - 4)));
+  const before = kept.slice(0, kept.length - USED - 3 - (W.PACKED - W.KEPT[3])); before[before.length - 2] = 0.001; before[before.length - 1] = 0; const two = at(); two.load(before); assert.equal(two.sim.bio.flex.z, 0.001); assert.deepEqual([...two.sim.board.used], Array(USED).fill(0)); // its board had no surface yet
+  const ends = W.KEPT.flatMap((n, i) => [n + 2 + USED + 3, ...(i < 8 ? [n + 2 + 82 + 3] : []), ...(i < 7 ? [n + 2 + 33 + 3] : []), ...(i < 6 ? [n + 2 + 9] : []), ...(i < 5 ? [n + 2] : []), ...(i < 4 ? [n] : [])]); assert.equal(new Set(ends).size, ends.length); assert.throws(() => at().load(kept.slice(0, kept.length - 4)));
+  /* one kept while a wheel had a single flat (18 numbers a wheel) keeps its wear, flat and all */
+  const E = USED - 10 >> 2, strips = Array.from({ length: 82 }, (_, k) => (k < 9 ? one.sim.board.used[k] : k === 81 ? 0 : 1e-4 * (k + 1))), at7 = kept.length - USED - 5 - (W.PACKED - W.KEPT[7]), older = Float64Array.from([...kept.slice(0, at7), kept.at(-USED - 5), 0, ...strips, 0, 0, 0]);
+  const three = at(); three.load(older); for (let i = 0; i < 4; i++) { assert.deepEqual([...three.sim.board.used.slice(9 + i * E, 9 + i * E + 18)], strips.slice(9 + i * 18, 27 + i * 18)); assert.ok([...three.sim.board.used.slice(27 + i * E, 9 + (i + 1) * E)].every((v) => v === 0)); }
 });
 
 const WORN = [5, 6, 7, 8, 0.7, 0.6, 0.5, 0.4, 1];
