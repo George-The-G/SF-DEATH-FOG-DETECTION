@@ -240,7 +240,7 @@ const GRIP_PER_LOSS = 0.8;     // sliding friction per unit of loss on rough pav
 /** What the rules allow a wheel on pavement: the most side force over load, the same sliding at walking pace, and the slip angle at the limit. The bench's word stays inside it too. */
 export const WHEEL_RANGE = { muPeak: [0.65, 1.48], muSlideBase: [0.35, 0.98], alphaPeakRad: [5.5 * DEG, 12.5 * DEG] };
 
-/** How much a wheel gives, but for a factor: straight `down` and to the `side`, for a ring of urethane r mm deep on a core w mm wide, (r - from)^a / w^b. Fitted to 41 whole wheels solved in 3D with rings of 7.5 to 23 mm (workshop.js wheelShape). Under THIN mm nothing was solved: from there it goes straight to nothing [ASSUMED]. */
+/** How much a wheel gives, but for a factor: straight `down` and to the `side`, for a ring of urethane r mm deep on a core w mm wide, (r - from)^a / w^b. Fitted to 44 whole wheels solved in 3D with rings of 7.5 to 23 mm (workshop.js wheelShape). Under THIN mm nothing was solved: from there it goes straight to nothing [ASSUMED]. */
 export const GIVES = { down: { from: 5.68, a: 0.457, b: 0.469 }, side: { from: 1.9, a: 0.617, b: 0.27 } }, THIN = 7.5;
 export const gives = (g, r, w) => pow(Math.max(r, THIN) - g.from, g.a) * Math.min(1, r / THIN) / pow(w, g.b);
 
