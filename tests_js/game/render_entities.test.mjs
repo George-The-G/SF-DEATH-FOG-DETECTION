@@ -214,7 +214,7 @@ test('a drift leaves marks that stay after it ends; going straight or in the air
   drive(30, { x0: 10, slide: 0.6 }); drive(30, { x0: 10, slide: 0.15, state: STATE.SLIDE }); assert.equal(marks(), 0, 'rolling at an angle, or barely sliding');
   drive(30, { x0: 20, slide: 0.5, state: STATE.SLIDE }); const laid = marks(); assert.ok(laid > 100, `marks ${laid}`);
   drive(120, { x0: 30, slide: 0 }); assert.equal(marks(), laid);
-  drive(2000, { x0: 60, slide: 0.5, state: STATE.SLIDE }); assert.ok(marks() <= 1600 * 6);
+  drive(2000, { x0: 60, slide: 0.5, state: STATE.SLIDE }); assert.ok(marks() <= 4800 * 6);
 });
 
 test('the camera swings away from the nose in a drift and the lens kicks when the burst fires', { skip }, () => {

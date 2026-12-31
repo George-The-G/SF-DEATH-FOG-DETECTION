@@ -192,7 +192,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   }
 
   // @sec: play
-  function save() { const m = go.mode(); if (m && m.ride === 0) me.stand(m.body.s.x, m.body.s.z, m.body.s.h); me.save(); sinceSave = 0; }
+  function save() { const m = go.mode(); if (m && m.ride === 0) me.stand(m.body.s.x, m.body.s.z, m.body.s.h); if (m?.body?.wear) me.garage?.wear(m.body.wear); me.save(); sinceSave = 0; }
   /* someone real beside you comes before filming, unless you are filming already */
   const friendly = (m) => !!(go.crew && go.crew.near && m && !(m.film && m.film.state === FILM.ON));
   /* the quiet offer to film a skater nearby, when nothing else is on offer, and what they answered */
