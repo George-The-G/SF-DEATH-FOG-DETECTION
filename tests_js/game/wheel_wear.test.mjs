@@ -70,3 +70,15 @@ test('the garage keeps the wear with the wheels it happened to, and puts on new 
   slide(b); g.wear(b.wear); const deck = W.cleanBuild(g.bench.build); deck.flush = 3; g.put(deck); assert.ok(g.bench.build.worn[0].in > 0, 'another deck, the same wheels'); const wheels = W.cleanBuild(g.bench.build); wheels.wheels.duro += 3; g.put(wheels); assert.equal(g.bench.build.worn[0].in, 0, 'other wheels are new'); g.back(); assert.ok(g.bench.build.worn[0].in > 0);
   const on = createGarage(JSON.parse(JSON.stringify(g.data))); assert.deepEqual(on.boards.map((q) => q.worn), g.boards.map((q) => q.worn)); const old = JSON.parse(JSON.stringify(g.data)); old.bench = null; for (const q of old.boards) { delete q.sets; delete q.worn; } const all = createGarage(old).boards; assert.equal(new Set(all.map((q) => q.sets)).size, 2); assert.equal(all[0].worn[0].in, 0);
 });
+
+test('Reset keeps the wear and the flats; so does another deck or truck; other wheels are new ones', () => {
+  const g = createGarage(null, () => {}); g.begin('single'); g.save(); const id = g.boards[0].id; g.ride(id);
+  const b = mount(g.own, 0.07, 14); for (let n = 0; n < 3; n++) { slide(b, { back: true, side: n % 2 ? -1 : 1 }); }
+  const mm = () => b.wear.worn.map((q) => [q.in, q.out, q.flat, q.skin]), close = (a, c, why) => a.forEach((q, i) => q.forEach((v, k) => assert.ok(Math.abs(v - c[i][k]) < 1e-3, `${why}: wheel ${i}, ${k}`)));
+  const was = mm(); assert.ok(was.some((q) => q[0] > 0) && was.some((q) => q[2] > 0), 'worn, with a flat');
+  b.place(0, 0, 0, 0); close(mm(), was, 'Reset');
+  const next = (change) => { g.wear(b.wear); g.tune(id); const q = JSON.parse(JSON.stringify(g.bench.build)); change(q); g.put(q); g.save(); g.ride(id); b.setPreset(null, g.own); };
+  next((q) => { q.width += 0.25; }); close(mm(), was, 'another deck');
+  next((q) => { q.front.angle -= 2; }); close(mm(), was, 'another truck');
+  next((q) => { q.wheels.duro += 3; }); assert.ok(mm().flat().every((v) => v === 0), 'other wheels: new');
+});
