@@ -112,7 +112,7 @@ One table serves every durometer and rebound of a shape, because the solve is in
 
 ## Core shapes
 
-`core3d.mjs` solves a whole wheel with a drawn core: urethane bonded to plastic that bends too, held at its two bearings, pressed on the road and pushed sideways. It splits the round wheel into waves round the axle, so that each is a flat problem on the cross section. A wheel takes about ten seconds instead of 13 minutes, and valleys, ribs and thin edges can be meshed finely. The price is small strain: no large bending of the urethane.
+`core3d.mjs` solves a whole wheel with a drawn core: urethane bonded to plastic that bends too, held at its two bearings, pressed on the road and pushed sideways. It splits the round wheel into waves round the axle, so that each is a flat problem on the cross section. A wheel takes about ten seconds instead of 13 minutes, and valleys, ribs and thin edges can be meshed finely. The price is small strain: no large bending of the urethane. The outer and the inner lip may differ: give `patch`, `lipR` or `lipThick` as a pair [outer, inner] (`ride()` and `compare` take one value for both sides).
 
     node tools/gear-lab/core3d_lab.mjs compare [name ...]   the cores in core_shapes.mjs side by side (two minutes for all)
     node tools/gear-lab/core3d_lab.mjs spokes               over a spoke against between two, solved all the way round (a minute and a half)

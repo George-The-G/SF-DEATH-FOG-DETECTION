@@ -33,7 +33,7 @@ export function layersOf(w, usualLoss) {
   return { ring: PI * w.diameter * w.patch, round: PI * w.diameter, c0: 1 / (WARM.heat * WARM.top), c1: 1 / (WARM.heat * WARM.under), c2: 1 / (WARM.heat * third), lossy: clamp(w.loss / usualLoss * WARM.lost, 0.1, 1), slide: WARM.slide * soft, limit: WARM.limit * soft, inner: Math.max(0, w.crr - WARM.bearings) };
 }
 /** What a ride adds to these wheels, kept beside the board's own state: the third layer's warmth and the skin worn off, wheel by wheel, how far they have rolled round (rad), and from WORN_AT on what is worn off each (wheel_wear.js). */
-export const WORN_AT = 9, USED = WORN_AT + 4 * EACH;
+export const WORN_AT = 9, USED = WORN_AT + 4 * EACH + 1; // the last one is free: without it a ride kept now would be as long as an older one of another board, and `load` tells them apart by length
 export const freshUsed = () => new Float64Array(USED);
 
 /** Grip of wheel i against a bare one. util: slip angle over the one at the limit. */
