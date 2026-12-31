@@ -299,7 +299,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     can: () => phase === 'play' && free(), game: () => game, online: () => !!game.parts.net.online, clock: () => !!choice.crew, look: (p) => street.me.dressUp(p), tick: () => (using && using.tick) ?? game.tick,
     freeze() { phase = 'rewind'; input.show(false); input.reset(); audio.suspend(); message.hide(); lessons.hide(); },
     ready() { hud.show(true); hud.update(game.mode.status); input.show(true, 'skater'); cam.reset(rewind.past.body(rewind.past.snap(rewind.row), {})); },
-    mark: (n) => own1?.mark(n), saved: () => hud.toast('Spot saved. The flag takes you back', 'good'),
+    mark: (n) => own1?.mark(n), saved: () => hud.toast('Spot saved, tap the flag', 'good'),
     thaw(undone, mark) { phase = 'play'; hud.show(true); input.show(true, 'skater'); audio.resume(); ticker.reset(); last = 0; finishAt = 0; if (undone === null) { cam.reset(game.mode.body.s); return; } turned++; if (mark) own1?.back(mark); else own1?.undo(undone); still.t = still.off = 0; still.tried = false; rides.changed(); stand(); setBoard(); keepAll(); alpha = 0; },
   } }));
 

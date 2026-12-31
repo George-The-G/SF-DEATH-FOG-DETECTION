@@ -526,6 +526,8 @@ body[data-df-pad="on"] .df-menu::after { content: 'A  Select      B  Back'; whit
 .df-back-low p { margin: 8px 0 0; min-height: 21px; font-size: var(--ui-t3); }
 .df-back-acts { display: flex; gap: 10px; margin-top: 10px; pointer-events: auto; }
 .df-back-acts .df-btn { flex: 1; min-height: 52px; color: var(--ui-ink); text-shadow: inherit; }
+.df-back-acts .df-btn[data-a="save"] { flex: 1.2; padding-inline: 4px; white-space: nowrap; }
+.df-back-acts .df-btn[data-a="save"] + .primary { padding-inline: 4px; white-space: nowrap; }
 .df-back-acts .df-btn.primary { flex: 1.8; color: rgb(var(--ui-deep)); text-shadow: none; }
 .df-back-acts .df-btn:disabled { opacity: .45; }
 @media (max-height: 460px) { .df-back-low { display: grid; grid-template-columns: 150px 1fr; align-items: center; max-width: 620px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); } .df-back-low p { grid-row: 1; grid-column: 2; margin: 0; } .df-back-low output { grid-row: 2; justify-self: start; font-size: var(--ui-t5, 26px); } .df-back-acts { grid-row: 2; margin-top: 4px; } } /* sideways: all in one row, clear of you */
