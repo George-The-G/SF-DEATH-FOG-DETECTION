@@ -13,6 +13,12 @@ export function setUnits(v) {
   for (const f of heard) f();
 }
 export const onUnits = (f) => { heard.add(f); return () => heard.delete(f); };
+/* changed in another document of this site, a level in its frame or the page around it: taken over here too */
+globalThis.addEventListener?.('storage', (e) => {
+  if (e.key !== KEY && e.key !== null) return;
+  const was = metric; try { metric = globalThis.localStorage?.getItem(KEY) === 'metric'; } catch { return; }
+  if (metric !== was) for (const f of heard) f();
+});
 
 const n = (v, d = 0) => (+v.toFixed(d)).toLocaleString('en-US'), ten = (v) => Math.round(v / 10) * 10;
 // @sec: speed
@@ -35,6 +41,10 @@ export function away(m, least = 10) {
 export const short = (m, d = 0) => `${(metric ? m : m * FT).toFixed(d)} ${metric ? 'm' : 'ft'}`;
 /** A drop, a climb or a height above the sea: "1,234 ft" or "376 m". */
 export const height = (m) => `${n(Math.round(metric ? m : m * FT))} ${metric ? 'm' : 'ft'}`;
+/** A place's name as the level tool wrote it ("Pull off at 1.2 km", "Tuna Canyon Park (1,580 ft)"), with its distance or height in the chosen units. For showing only: what is kept keeps what was written. */
+export const placeName = (name) => (typeof name !== 'string' ? name
+  : metric ? name.replace(/\(([\d,]+) ft\)/g, (all, v) => `(${height(+v.replace(/,/g, '') / FT)})`)
+    : name.replace(/\b(\d+(?:\.\d+)?) km\b/g, (all, v) => long(v * 1000)));
 // @sec: weather
 export const tempUnit = () => (metric ? '°C' : '°F');
 /** A temperature in °C as a number of the chosen unit. */

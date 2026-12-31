@@ -18,7 +18,7 @@ const of = (list, ...keys) => keys.map((k) => list.find((f) => f.key === k)), mm
   flex: ['Flex', of(DECK, 'flex', 'stiff'), (b) => (b.flex ? `${mm(b.flex)} in the middle` : 'Stiff')],
   micro: ['Micro drop', of(DECK, 'micro', 'dropLen', 'dropAt'), (b) => (b.micro ? `${mm(b.micro)} · ${n1(lineOf(b).dropLen, 2)} in long` : 'None')],
   mount: ['Mounting', of(DECK, 'flush'), (b) => [b.flush && `Flush ${mm(b.flush)}`, (b.front.riser || b.rear.riser) && 'risers'].filter(Boolean).join(' · ') || 'On top'],
-  weights: ['Weights under the deck', [], (b) => (b.weights.length ? `${b.weights.length > 1 ? `${b.weights.length} · ` : ''}${n1(b.weights.reduce((n, w) => n + w.lb, 0), 2)} lb` : 'None')],
+  weights: ['Weights under the deck', [], (b) => (b.weights.length ? `${b.weights.length > 1 ? `${b.weights.length} · ` : ''}${n1(b.weights.reduce((n, w) => n + w.lb, 0) * (isMetric() ? 0.45359237 : 1), isMetric() ? 1 : 2)} ${weightUnit()}` : 'None')],
   base: ['Baseplate and hanger', of(MEASURES, 'kpo', 'kpb', 'bpa', 'offset', 'gap', 'seat', 'seatDepth'), (b, e) => `${nameIn(MEASURES, 'seat', b[e].seat)} seat`],
   pivot: ['Pivot cup', of(MEASURES, 'piv', 'cupDepth', 'cupDia', 'cupDuro'), (b, e) => `${b[e].cupDuro}A`],
   bs: ['Boardside bushing', BUSHING, (b, e) => rubber(b[e].bs)], rs: ['Roadside bushing', BUSHING, (b, e) => rubber(b[e].rs)],

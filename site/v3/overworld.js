@@ -19,7 +19,7 @@ import { placeLabels, around } from './overworld_labels.js';
 import { layout as standAt, grown, dot, dusk, callout, NAME_FONT, FIG_FONT } from './overworld_callout.js';
 import { onNewer } from './fresh.js';
 import { createAhead, spared } from './held.js';
-import { long, height, onUnits } from './game/core/units.js';
+import { long, height, onUnits, placeName } from './game/core/units.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -638,7 +638,7 @@ function renderTrackList() {
     card.innerHTML = `${headHtml}
       <div class="ow-card-foot">
         ${ONE && r ? `<details class="ow-more"${state.more ? ' open' : ''}><summary>${esc([ways ? `${ways.starts.find((q) => q.id === ways.from)?.name || 'Top'} to ${ways.ends.find((q) => q.id === ways.to)?.name || 'the end'}` : 'Weather and time', OUTLOOK && ways && outlookWords(readOutlook(store, BETA))].filter(Boolean).join(' · '))}</summary>` : ''}
-        ${ways && t.routes.filter((q) => !q.of).length > 1 ? pick('road', 'Road', t.routes.filter((q) => !q.of).map((q) => ({ id: q.id, name: q.name, run: q })), r.of || r.id) : ''}${ways ? pick('from', 'Drop in at', ways.starts, ways.from) + pick('to', 'Ride down to', ways.ends, ways.to) : ''}
+        ${ways && t.routes.filter((q) => !q.of).length > 1 ? pick('road', 'Road', t.routes.filter((q) => !q.of).map((q) => ({ id: q.id, name: placeName(q.name), run: q })), r.of || r.id) : ''}${ways ? pick('from', 'Drop in at', ways.starts, ways.from) + pick('to', 'Ride down to', ways.ends, ways.to) : ''}
         ${r && OUTLOOK ? skyRow() : ''}${ONE && r ? '</details>' : ''}
         <div class="ow-card-actions">
           <a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' && !ONE ? 'Go to the city' : 'Start skating'}</a>${ONE ? '<button type="button" class="ow-btn ghost" data-action="explore">Explore</button>' : ''}
@@ -988,7 +988,7 @@ function hitActivePin(sx, sy, w, h) {
 /** The checkpoints of the road that is chosen, from the top down: { name, at: [lat, lon], on: 'from' where one drops in, 'to' where one rides to, run: the one to take when it is tapped }. null where a road has only its top and bottom. */
 function stopsOf(t) {
   const r = t.id === 'sf' ? null : primaryRoute(t), all = r && t.routes.find((q) => q.id === (r.of || r.id))?.checkpoints; if (!all) return null;
-  const c = choices(t.routes, r); return all.map((q) => ({ ...q, on: q.id === c.from ? 'from' : q.id === c.to ? 'to' : '', run: (c.starts.find((o) => o.id === q.id) || c.ends.find((o) => o.id === q.id))?.run || r }));
+  const c = choices(t.routes, r); return all.map((q) => ({ ...q, name: placeName(q.name), on: q.id === c.from ? 'from' : q.id === c.to ? 'to' : '', run: (c.starts.find((o) => o.id === q.id) || c.ends.find((o) => o.id === q.id))?.run || r }));
 }
 /** The checkpoint under the pointer. Tapping one is dropping in there; the bottom is where the ride goes to. */
 function hitStop(sx, sy, w, h) {

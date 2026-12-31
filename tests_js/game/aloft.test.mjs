@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { onOutward } from '../../site/v3/city/outward.js';
 import { onTap } from '../../site/v3/city/above.js';
+import { setUnits } from '../../site/v3/game/core/units.js';
+setUnits('metric'); // the words expected here are in metres
 
 const three = process.env.THREE_PATH, skip = three && registerHooks ? false : 'needs THREE_PATH';
 if (!skip) registerHooks({ resolve: (s, c, next) => (s === 'three' ? { url: `file://${three}`, shortCircuit: true } : s.startsWith('three/addons/') ? { url: `file://${three.replace(/build\/[^/]+$/, 'examples/jsm/')}${s.slice(13)}`, shortCircuit: true } : next(s, c)) });

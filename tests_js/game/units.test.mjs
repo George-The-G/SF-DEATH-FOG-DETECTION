@@ -24,3 +24,8 @@ test('a written effect is read in the chosen units; mm and in stay', () => {
   assert.equal(U.prose(t), 'Begun at 18 mph, 39 ft on an 8 in deck with 10 mm drop, at 140 lb.');
   U.setUnits('metric'); assert.equal(U.prose(t), 'Begun at 29 km/h, 12 m on an 8 in deck with 10 mm drop, at 64 kg.'); U.setUnits('imperial');
 });
+
+test('a place name is read in the chosen units', () => {
+  assert.deepEqual([U.placeName('Road: Pull off at 1.2 km to Bottom'), U.placeName('Tuna Canyon Park (1,580 ft)'), U.placeName(undefined)], ['Road: Pull off at 0.7 mi to Bottom', 'Tuna Canyon Park (1,580 ft)', undefined]);
+  U.setUnits('metric'); assert.deepEqual([U.placeName('Pull off at 1.2 km'), U.placeName('Tuna Canyon Park (1,580 ft)')], ['Pull off at 1.2 km', 'Tuna Canyon Park (482 m)']); U.setUnits('imperial');
+});

@@ -81,7 +81,7 @@ export function createLevelTool(go) {
 
   // @sec: runs
   function runs() {
-    const all = [L.road, ...L.runs.filter((r) => r.of === L.road.id)], row = (r) => `<li data-run="${esc(r.id)}">${r.of ? `<input value="${esc(r.name)}" maxlength="80" aria-label="Name of the run">` : `<b>${esc(r.name)}${all.length > 1 ? ', whole road' : ''}</b>`}<small>${km(r.length)}, ${Math.round(r.drop)} m down${r.pushed_m > 60 ? `, about ${Math.round(r.pushed_m)} m to push` : ''}</small><span class="lv-go">${r.of ? '' : `<a class="ow-chip" href="${esc(go.look(r.id))}">View</a> `}<a class="ow-chip" href="${esc(go.play(r.id))}">Skate</a></span></li>`;
+    const all = [L.road, ...L.runs.filter((r) => r.of === L.road.id)], row = (r) => `<li data-run="${esc(r.id)}">${r.of ? `<input value="${esc(r.name)}" maxlength="80" aria-label="Name of the run">` : `<b>${esc(r.name)}${all.length > 1 ? ', whole road' : ''}</b>`}<small>${km(r.length)}, ${height(r.drop)} down${r.pushed_m > 60 ? `, about ${height(r.pushed_m)} to push` : ''}</small><span class="lv-go">${r.of ? '' : `<a class="ow-chip" href="${esc(go.look(r.id))}">View</a> `}<a class="ow-chip" href="${esc(go.play(r.id))}">Skate</a></span></li>`;
     return `<section><h2>Runs</h2><ul class="lv-rows">${all.map(row).join('')}</ul>${L.without.length ? `<p class="lv-note">Not possible: ${L.without.map(esc).join('; ')}</p>` : ''}</section>`;
   }
 
@@ -126,7 +126,7 @@ export function createLevelTool(go) {
   // @sec: the pane
   function show() {
     const top = pane.scrollTop, had = document.activeElement?.closest?.('[data-do]')?.dataset.do;
-    el.innerHTML = `<div class="lv-head"><button type="button" class="ow-chip" data-do="leave">All roads</button><input class="lv-name" value="${esc(L.name)}" maxlength="80" aria-label="Name of the level"><p class="ow-meta">${km(L.road.length)}, ${Math.round(L.road.drop)} m down. Players download ${mb(L.bytes.game)}. Built ${esc(String(L.built).slice(0, 10)) || 'before this list'}.</p></div>
+    el.innerHTML = `<div class="lv-head"><button type="button" class="ow-chip" data-do="leave">All roads</button><input class="lv-name" value="${esc(L.name)}" maxlength="80" aria-label="Name of the level"><p class="ow-meta">${km(L.road.length)}, ${height(L.road.drop)} down. Players download ${mb(L.bytes.game)}. Built ${esc(String(L.built).slice(0, 10)) || 'before this list'}.</p></div>
       <p class="ow-status lv-say${bad ? ' bad' : ''}"${said ? '' : ' hidden'}>${esc(said)}</p>${road()}${runs()}${placed()}${sources()}
       <section><h2>Level</h2><label class="ow-check"><input type="checkbox" data-online${L.online ? ' checked' : ''}><span><b>Online play</b><small>For everyone, once this is on beta</small></span></label>
       <div class="lv-acts"><button type="button" class="ow-btn" data-do="rebuild">Build it anew</button>${L.published ? '' : '<button type="button" class="ow-btn danger" data-do="delete">Delete the level</button>'}</div></section>`;
