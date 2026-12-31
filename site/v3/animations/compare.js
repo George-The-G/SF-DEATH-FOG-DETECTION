@@ -114,7 +114,7 @@ export function createCompare({ before = null, alone = false } = {}) {
   /** Where the made-up thumb is at t s, px from the middle, or null: no thumb. */
   function thumbAt(t) {
     const own = set.ride === set.home ? set : {}, r = RIDES[set.ride]; if (r.every) return [(own.wide ?? r.wide) * Math.sin(2 * Math.PI * t / (own.every ?? r.every)), own.up ?? 0]; if (!r.hold) return null;
-    const q = (t % 4) * 1000, side = Math.floor(t / 4) % 2 ? -1 : 1, f = Math.min(1, Math.max(0, (q - 900) / (own.swipe ?? 90))), end = 900 + (own.hold ?? r.hold), o = q < end ? f : f * Math.max(0, 1 - (q - end) / 200); return [side * (95 * o - 20 * Math.min(1, q / 300) * (1 - f)), 0];
+    const q = (t % 4) * 1000, side = Math.floor(t / 4) % 2 ? -1 : 1, f = Math.min(1, Math.max(0, (q - 900) / 90)), end = 900 + (own.hold ?? r.hold), o = q < end ? f : f * Math.max(0, 1 - (q - end) / 200); return [side * (95 * o - 20 * Math.min(1, q / 300) * (1 - f)), 0];
   }
   function tick() {
     const nudge = set.ride === 'fast' && Math.floor((C.t + TICK + 3) / 4) > Math.floor((C.t + 3) / 4); C.t += TICK; const ms = C.t * 1000, p = set.ride === 'steer' ? null : thumbAt(C.t), first = !drawn; drawn = !!p;

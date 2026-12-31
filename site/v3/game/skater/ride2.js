@@ -120,7 +120,7 @@ export function createRide(course, sim, wish) {
       if (!s.late) s.kept = 0;
     }
     s.steer0 += (steer - s.steer0) * 0.35;
-    readWish(wish, it, bs.speed, !!sim.hw.wheel.layers); if (keys && !(whole.btn & BTN.SLIDE)) endWish(wish); // a thumb starts a slide with a swipe; on the keys it lasts as long as the key is held
+    readWish(wish, it, bs.speed); if (keys && !(whole.btn & BTN.SLIDE)) endWish(wish); // a thumb starts a slide with a swipe; on the keys it lasts as long as the key is held
     const vx = bs.vx, vz = bs.vz;
     sim.stepIntent(sense(it, wish, sim.bio.s, bs), env); bs.round = wish.angle; if (foot && !bs.speed && (vx || vz)) { bs.vx = vx; bs.vz = vz; bs.speed = Math.sqrt(vx * vx + vz * vz); } if (rails) bumpOver(rails, x0, z0, c0, n0); const wall = rails ? sim.board.held * (bs.fakie ? -1 : 1) : 0; s.caught = leaning(s.caught, steer, wall, bs.speed); s.rub += (Math.min(1, 2 * Math.abs(wall)) - s.rub) * 0.2; if (!rails && s.rub < 1e-3) s.rub = 0; give(); // the simulation stops a board that creeps; not one that a leg has just begun to shove
     const vy = (bs.y - y0) / DT;

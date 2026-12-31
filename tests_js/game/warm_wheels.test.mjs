@@ -1,4 +1,5 @@
 /* Wheels that warm up and lose their skin (site/v3/game/skater/warm_wheels.js): against the gear bench's heat flow, what warms them, how long the skin lasts, and that a saved ride keeps it. */
+import { WEAR } from '../../site/v3/game/skater/wheel_wear.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as W from '../../site/v3/game/skater/workshop.js';
@@ -29,9 +30,10 @@ test('the three layers warm and cool as the bench works it out, in a slide and a
 const row = (o, n) => { const b = mount({ build: made('single', o), lb: 200 }, 0.06, 14), bs = b.sim.s; return { b, g: Array.from({ length: n }, (_, i) => { const f = 14 / Math.max(1, bs.speed); bs.vx *= f; bs.vz *= f; bs.speed = 14; return slide(null, { side: i % 2 ? -1 : 1, px: 95, up: 0 }, b).slowG; }) }; };
 
 test('slides in a row get weaker, sooner on urethane of low rebound; new skin holds more and is gone after some of them', () => {
+  const pace = WEAR.pace; WEAR.pace = 0; // the warmth by itself: worn round lips hold more, which hides a third of it
   const lively = row({ reb: 90 }, 6), dead = row({ reb: 50 }, 6), skin = row({ skin: 'mold' }, 6), bare = row({}, 6), fade = (q) => 1 - (q.g[4] + q.g[5]) / (q.g[0] + q.g[1]);
-  assert.ok(fade(lively) > 0.01 && fade(dead) > 1.5 * fade(lively) && fade(dead) < 0.25, `${fade(lively)} ${fade(dead)}`);
-  assert.ok(skin.g[0] > 1.05 * bare.g[0], 'the first slide'); near(skin.g[5], bare.g[5], 0.02, 'the sixth'); assert.ok(Math.min(...skin.b.sim.board.used.slice(4, 8)) > 0.6); assert.deepEqual([...bare.b.sim.board.used.slice(4, 8)], [0, 0, 0, 0]);
+  assert.ok(fade(lively) > 0.02 && fade(dead) > 1.5 * fade(lively) && fade(dead) < 0.25, `${fade(lively)} ${fade(dead)}`);
+  assert.ok(skin.g[0] > 1.05 * bare.g[0], 'the first slide'); near(skin.g[5], bare.g[5], 0.02, 'the sixth'); assert.ok(Math.min(...skin.b.sim.board.used.slice(4, 8)) > 0.6); assert.deepEqual([...bare.b.sim.board.used.slice(4, 8)], [0, 0, 0, 0]); WEAR.pace = pace;
 });
 
 test('skin: more grip while it is there, uneven while it goes, none when it is gone; carving leaves it on', () => {
@@ -43,8 +45,8 @@ test('skin: more grip while it is there, uneven while it goes, none when it is g
 test('a ride kept half way goes on the same with its warm, half worn wheels; one kept before starts them cold; no two lengths of kept rides are alike', () => {
   const at = () => mount({ build: made('double', { skin: 'mold' }), lb: 200 }, 0.06, 14), go = (b, a, z) => { for (let k = a; k < z; k++) b.step({ steer: Math.round(127 * Math.sin(k / 25)), thr: 0, btn: 0 }, {}, () => {}); return b.hash(); };
   const one = at(); one.sim.board.used.set([5, 6, 7, 8, 0.2, 0.3, 0.4, 0.5, 1]); go(one, 0, 90); const kept = one.save(), on = at(); on.load(kept); assert.deepEqual([...on.sim.board.used], [...one.sim.board.used]); assert.equal(go(on, 90, 200), go(one, 90, 200));
-  const before = kept.slice(0, kept.length - USED - 3 - 22); before[before.length - 2] = 0.001; before[before.length - 1] = 0; const two = at(); two.load(before); assert.equal(two.sim.bio.flex.z, 0.001); assert.deepEqual([...two.sim.board.used], Array(USED).fill(0)); // its board had no surface yet
-  const ends = W.KEPT.flatMap((n, i) => [n + 2 + USED + 3, ...(i < 6 ? [n + 2 + 9] : []), ...(i < 5 ? [n + 2] : []), ...(i < 4 ? [n] : [])]); assert.equal(new Set(ends).size, ends.length); assert.throws(() => at().load(kept.slice(0, kept.length - 4)));
+  const before = kept.slice(0, kept.length - USED - 3 - 71); before[before.length - 2] = 0.001; before[before.length - 1] = 0; const two = at(); two.load(before); assert.equal(two.sim.bio.flex.z, 0.001); assert.deepEqual([...two.sim.board.used], Array(USED).fill(0)); // its board had no surface yet
+  const ends = W.KEPT.flatMap((n, i) => [n + 2 + USED + 3, ...(i < 7 ? [n + 2 + 33 + 3] : []), ...(i < 6 ? [n + 2 + 9] : []), ...(i < 5 ? [n + 2] : []), ...(i < 4 ? [n] : [])]); assert.equal(new Set(ends).size, ends.length); assert.throws(() => at().load(kept.slice(0, kept.length - 4)));
 });
 
 const WORN = [5, 6, 7, 8, 0.7, 0.6, 0.5, 0.4, 1];

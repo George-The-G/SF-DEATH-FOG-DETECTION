@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { replayRide, physicsId } from '../../../site/v3/game/core/ride.js';
 
 /* the player's own body, the realistic one or the one before, only where it is the one that rode */
-const skaterOf = async (load, physics) => { for (const sim2 of physics ? [true, false] : []) { const F = await load({ newSkater: true, sim2 }); if (F.createPlayerBody && physicsId(F.createPlayerBody) === physics) return F; } return load({}); };
+const skaterOf = async (load, physics) => { for (const [sim2, falls] of physics ? [[true, true], [true, false], [false, false]] : []) { const F = await load({ newSkater: true, sim2, falls }); if (F.createPlayerBody && physicsId(F.createPlayerBody) === physics) return F; } return load({}); };
 
 /// The game a ride was saved from, ready to load it: same session, mode and route. gameDir holds the code to run it with.
 /// physics: the ride's, to tell which of the skaters rode it.

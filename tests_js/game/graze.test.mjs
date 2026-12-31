@@ -1,6 +1,7 @@
 /** A near miss he plays with: the hand nearer to what he passes glides along it and never touches it (skater/graze.js, graze() in render/pose.js). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { FALL_AT } from '../../site/v3/game/skater/player.js';
 import { createBody, dress, MORE, blend } from '../../site/v3/game/skater/player2.js';
 import { createGraze, GRAZE } from '../../site/v3/game/skater/graze.js';
 import { createSolids } from '../../site/v3/game/world/solids.js';
@@ -11,6 +12,7 @@ import { strain } from '../../site/v3/game/render/human.js';
 import { SKATER_SCALE, ENTITY_SCALE } from '../../site/v3/game/render/scale.js';
 
 GRAZE.on = true; // these tests keep it whole while it is off in the game; the last one asks whether it is off
+const GRAZE_AT = FALL_AT - 5;
 const flat = (solids = null) => ({ minute: 0, solids, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, onRoad: true, edge: 0, s: x, lat: 0, halfW: 500, tx: hx < 0 ? -1 : 1, tz: 0, grade: 0, node: -1, wet: 0 }), collide: (x, z, r, o = {}) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x, z) => ({ x, z, tx: 1, tz: 0, edge: 0, s: x }) });
 const TIP = 0.12; // from the wrist to the fingertips, as the hand is drawn (render/entities.js)
 /** He rolls along x past a thing whose face runs along x at z = side * away (m, drawn). Every tick: how far wrist, fingertips and elbow of both arms are from it, m. */
@@ -23,7 +25,7 @@ function pass({ kind = 'bus', side = 1, away = 0.95, thr = 0, stance = 1, graze 
     const up = jump && t >= jump && t < jump + 12; b.step({ steer: weave ? Math.round(weave * Math.cos(t / 14)) : steer, thr: up ? 100 : thr, btn: up ? BTN.JUMP : 0 }, { tick: t, wetMinute: 0, cars }); const { ownBody, ownFree, ownDeck, ownStyle, ownBio, graze: g } = p; Object.assign(p, s, { ownBody, ownFree, ownDeck, ownStyle, ownBio, graze: g }); dress(p, st); p.body(m, p, 1 / 60, p.slide || 0);
     const c = Math.cos(p.yaw ?? p.h), n = Math.sin(p.yaw ?? p.h), at = (x, y, z) => { const X = s.x + (x * c - z * n) * SKATER_SCALE, Z = s.z + (x * n + z * c) * SKATER_SCALE, Y = y * SKATER_SCALE; if (kind === 'wall') return Y > high ? Math.hypot(Math.max(0, side * (side * away - Z)), Y - high) : side * (side * away - Z); const dx = Math.max(0, Math.abs(X - cars.x[0]) - HL * ENTITY_SCALE), dz = Math.abs(Z - cars.z[0]) - HW * ENTITY_SCALE; return dx > 0 ? Math.hypot(dx, Math.max(0, dz)) : dz; };
     const q = m.j, arm = [0, 1].map((i) => { const h = (J.HANDN + i) * 3, e = (J.ELBN + i) * 3, d = [0, 1, 2].map((k) => (q[h + k] - q[e + k]) / BONE.fore); return { tip: at(q[h] + d[0] * TIP, q[h + 1] + d[1] * TIP, q[h + 2] + d[2] * TIP), wrist: at(q[h], q[h + 1], q[h + 2]), elbow: at(q[e], q[e + 1], q[e + 2]), hand: [q[h], q[h + 1], q[h + 2]] }; });
-    rows.push({ t, reach: [...p.graze], sh: [q[J.SHN * 3], q[J.SHN * 3 + 2], q[J.SHT * 3], q[J.SHT * 3 + 2]], x: s.x, z: s.z, state: s.state, on: s.figure[MORE - 5], dice: s.figure[MORE - 1], arm, w: p.body.glide.w, s: p.body.glide.s, strain: strain(q, stance), beside: kind === 'wall' || Math.abs(s.x - cars.x[0]) < HL * ENTITY_SCALE - 0.5 });
+    rows.push({ t, reach: [...p.graze], sh: [q[J.SHN * 3], q[J.SHN * 3 + 2], q[J.SHT * 3], q[J.SHT * 3 + 2]], x: s.x, z: s.z, state: s.state, on: s.figure[GRAZE_AT], dice: s.figure[GRAZE_AT + 4], arm, w: p.body.glide.w, s: p.body.glide.s, strain: strain(q, stance), beside: kind === 'wall' || Math.abs(s.x - cars.x[0]) < HL * ENTITY_SCALE - 0.5 });
   } return rows;
 }
 
@@ -90,15 +92,15 @@ test('what stands beside the road is found from its line, on its own level', () 
 });
 
 test('a clip or a friend sees the same, and halfway between two rows it is one of them', () => {
-  const b = createBody(flat()); b.place(0, 0, 0, 9); assert.equal(b.s.figure.length, MORE); const a = Array.from(b.s.figure), c = [...a]; for (let i = 0; i < 5; i++) { a[MORE - 5 + i] = 0; c[MORE - 5 + i] = [1, 0.4, -0.9, 1.2, 0.3][i]; }
-  const row = (figure) => ({ ...b.s, figure }), got = Array.from(blend(row(a), row(c), 0.5, { ...b.s })).slice(MORE - 5).map((v) => +v.toFixed(3)); assert.ok([[0, 0, 0, 0, 0], [1, 0.4, -0.9, 1.2, 0.3]].some((w) => w.every((v, i) => Math.abs(v - got[i]) < 1e-3)), `${got}`); const p = {}; dress(Object.assign(p, b.s, { figure: c }), {}); assert.ok(Math.abs(p.graze[2] + 0.9) < 1e-3);
+  const b = createBody(flat()); b.place(0, 0, 0, 9); assert.equal(b.s.figure.length, MORE); const a = Array.from(b.s.figure), c = [...a]; for (let i = 0; i < 5; i++) { a[GRAZE_AT + i] = 0; c[GRAZE_AT + i] = [1, 0.4, -0.9, 1.2, 0.3][i]; }
+  const row = (figure) => ({ ...b.s, figure }), got = Array.from(blend(row(a), row(c), 0.5, { ...b.s })).slice(GRAZE_AT, GRAZE_AT + 5).map((v) => +v.toFixed(3)); assert.ok([[0, 0, 0, 0, 0], [1, 0.4, -0.9, 1.2, 0.3]].some((w) => w.every((v, i) => Math.abs(v - got[i]) < 1e-3)), `${got}`); const p = {}; dress(Object.assign(p, b.s, { figure: c }), {}); assert.ok(Math.abs(p.graze[2] + 0.9) < 1e-3);
 });
 
 test('it is off in the game: nobody reaches, whatever was saved, also in clips from the day it was on', () => {
   GRAZE.on = false; try {
     for (const kind of ['bus', 'wall']) assert.ok(pass({ kind, graze: 1 }).every((r) => !r.on && r.w === 0 && r.reach.every((v) => v === 0)));
     assert.equal(styleOf({ ...gearOf(null), graze: 1 }).graze, undefined); assert.ok(!('graze' in gearOf({ graze: 1 })));
-    const b = createBody(flat()), p = {}; b.place(0, 0, 0, 9); const c = Array.from(b.s.figure); c[MORE - 5] = 1; c[MORE - 3] = -0.9; dress(Object.assign(p, b.s, { figure: c }), {}); assert.equal(p.graze[0], 0);
+    const b = createBody(flat()), p = {}; b.place(0, 0, 0, 9); const c = Array.from(b.s.figure); c[GRAZE_AT] = 1; c[GRAZE_AT + 2] = -0.9; dress(Object.assign(p, b.s, { figure: c }), {}); assert.equal(p.graze[0], 0);
   } finally { GRAZE.on = true; }
 });
 test('the switch is off', async () => { const src = await (await import('node:fs/promises')).readFile(new URL('../../site/v3/game/skater/graze.js', import.meta.url), 'utf8'); assert.match(src, /GRAZE = \{ on: false/); });

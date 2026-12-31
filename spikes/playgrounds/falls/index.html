@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How he falls</title>
+<meta name="claude:search" content="A 3D test page for how a longboarder falls. Pick a kind of fall and a speed, watch it, drag to look around, slow it down or ask for another. The skater tries to save himself with slide gloves, knee pads and rolls; steer the fall with a stick, watch the damage add up until he is knocked out; a limp ragdoll and the game's present fall can be watched instead. Dark road, orange jacket. Also: ragdoll playground.">
+<link rel="stylesheet" href="../../../site/v3/ui/tokens.css">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#33475c;color:var(--ui-ink);font:400 var(--ui-t2)/1.35 var(--ui-font);-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+*{box-sizing:border-box}
+button{font:500 var(--ui-t2)/1.1 var(--ui-font);color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ui-warn);outline-offset:1px}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:10px var(--ui-edge) calc(12px + env(safe-area-inset-bottom));background:var(--ui-panel);display:grid;gap:10px}
+.row{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}.row::-webkit-scrollbar{display:none}
+.row button{flex:none;box-shadow:var(--ui-ring);border-radius:var(--ui-round);min-height:var(--ui-tap);padding:0 14px;white-space:nowrap}
+.row button[aria-pressed=true]{background:var(--ui-ink);color:rgb(var(--ui-deep));font-weight:600}
+#speed{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}#speed input{width:100%;height:28px;margin:0;accent-color:var(--ui-ink)}#speed b{min-width:58px;text-align:right}
+#go{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}#go button{min-height:48px;border-radius:var(--ui-round);box-shadow:var(--ui-ring)}#go #next{background:var(--ui-ink);color:rgb(var(--ui-deep));font-weight:600}#go button[aria-pressed=true]{background:var(--ui-ink);color:rgb(var(--ui-deep))}
+#says{position:fixed;left:0;right:0;top:0;padding:calc(12px + env(safe-area-inset-top)) var(--ui-edge) 0;pointer-events:none;text-shadow:var(--ui-halo)}
+#says h1{font-size:var(--ui-t3);font-weight:600;margin:0}#says p{margin:3px 0 0;max-width:46ch}
+#harm{margin-top:8px;width:min(260px,60vw)}#harm[hidden]{display:none}#harm b{font-weight:600}#harm i{display:block;height:8px;margin:4px 0;border-radius:4px;background:rgb(255 255 255/.25);overflow:hidden}#level{display:block;height:100%;width:0;background:var(--ui-warn)}#harm.out #level{background:#ff5a4a}
+#hands{position:relative;height:0}#stick{position:absolute;right:0;bottom:22px;width:112px;height:112px;border-radius:50%;background:rgb(10 16 32/.45);box-shadow:var(--ui-ring);touch-action:none;display:grid;place-items:center;cursor:pointer}#stick span{width:46px;height:46px;border-radius:50%;background:var(--ui-ink)}
+#limp{position:absolute;left:0;bottom:22px;min-height:48px;padding:0 16px;border-radius:var(--ui-round);background:rgb(10 16 32/.6);box-shadow:var(--ui-ring);touch-action:none}#limp[aria-pressed=true]{background:var(--ui-ink);color:rgb(var(--ui-deep))}
+@media (min-width:900px){#hands{height:auto;order:9;display:flex;gap:18px;align-items:center;justify-content:space-between}#stick,#limp{position:static}#bar{right:auto;width:430px;top:0;align-content:start;padding:18px}.row{flex-wrap:wrap}#says{left:430px;padding-left:20px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas aria-label="The skater falling. Drag to look around him, pinch or scroll to come closer"></canvas>
+<div id="says"><h1 id="what"></h1><p id="how" aria-live="polite"></p><div id="harm">Damage <b id="much">0</b><i><span id="level"></span></i><span id="where"></span></div></div>
+<div id="bar">
+  <div id="hands"><button id="limp" type="button" aria-pressed="false">Hold to go limp</button><div id="stick" role="img" aria-label="Stick: push to steer his fall. Arrow keys work too"><span></span></div></div>
+  <div class="row" id="who" role="group" aria-label="Who falls"></div>
+  <div class="row" id="kinds" role="group" aria-label="How he comes off"></div>
+  <label id="speed"><span>Speed</span><input type="range" min="2" max="45" step="1"><b></b></label>
+  <div id="go"><button id="again" type="button">Same again</button><button id="slow" type="button" aria-pressed="false">Slow motion</button><button id="next" type="button">Another fall</button></div>
+</div>
+<script type="module" src="./page.js"></script>
+</body>
+</html>

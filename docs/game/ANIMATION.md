@@ -179,6 +179,15 @@ Elbows and knees fold one way, and shoulders, hips and waist turn only so far. G
 
 Before that, `wobble` shows as swaying hips and waving arms.
 
+On beta (`falls`, off with `?feat=-falls`) a fall of the player is worked out instead, and nothing of it is drawn beforehand (`skater/fallen.js`). When he falls is decided where it was before, in `skater/rider.js`.
+
+- `skater/tumble.js` is his body: 13 parts with weight, 12 joints with limits, muscles of human strength, contacts with the road, a wall and a car's push. `skater/reflex.js` says every tick where each joint should go: hands and knees under him, run it out while a foot is down, arms behind him and chin in on his back. A small network on top (`skater/fall_net.js`, `skater/fall_weights.js`) was trained on made-up falls and scored by damage alone.
+- One honest help: up to 70 Nm that keep him upright while a foot is on the ground.
+- `skater/harm.js` adds up damage by part of the body and force. At 100 he is out cold, goes limp and lies there 2.5 s before he gets up.
+- The player steers with the usual controls. A second finger (L on keys), pressed after he fell, lets him go limp.
+- His 17 joints travel at the end of `figure` (`FALL_AT` in `skater/player.js`), so clips, rewind and friends show the same fall. The state is at the end of the body's `save()`, only while he is down. A run says that it was ridden this way (`skater: 3`), and the server repeats it so.
+- Try it: the playground `falls` (docs/PLAYGROUNDS.md). Score and training: `spikes/playgrounds/falls/score.mjs`, `train.mjs`.
+
 ## Changing it
 
 Edit the numbers in `POSES` (or `FRAMES`, above), then run `node --test tests_js/game/rig.test.mjs`. It checks that both stances mirror, feet stay on the deck, bones keep their length, squats keep their hands off the road, the weight stays over the board, the feet stand at their angles, the knees take a bump and nothing jumps in a check, 180 or 360. Look at the result from behind as well as from the side: behind is what the player sees.

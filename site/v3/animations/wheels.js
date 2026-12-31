@@ -1,8 +1,8 @@
 /* The Wheels tab of the animations playground: one skater slides down an endless street on the game's own physics and wears his wheels down, with the wheel seen from near, cut through, and in words.
    Everything shown is the game's: the ride (skater/player2.js), the wear (skater/wheel_wear.js), the wheel in 3D (render/board.js) and the lines on the road (render/entities.js). Only the thumb is made up. */
 import { createBody, dress } from '../game/skater/player2.js';
-import { freshBuild, lipped, newWheels, wornOf, WHEELS } from '../game/skater/workshop.js';
-import { WEAR, FLAT, sectionOf, outline, deepest, gritOf } from '../game/skater/wheel_wear.js';
+import { freshBuild, lipped, newWheels, STRIP_KEYS, wornOf, WHEELS } from '../game/skater/workshop.js';
+import { WEAR, FLAT, sectionOf, stripsOf, outline, deepest, gritOf } from '../game/skater/wheel_wear.js';
 import { createBoard } from '../game/render/board.js';
 import { createEntities } from '../game/render/entities.js';
 import { wearTold } from '../game/open/bench.js';
@@ -12,7 +12,7 @@ import { drawY } from '../game/render/scale.js';
 import { street } from './street.js';
 
 const FINE = { good: 0, bad: 0.5 }, TICK = 1 / 60, GRADE = 0.05, SPEED = 14, LB = 200;
-export const DOES = { slides: 'Slides', square: 'Slides near 90°', roll: 'Just rolls' };
+export const DOES = { slides: 'Slides', square: 'Slides near 90°', one: 'Slides one way only', roll: 'Just rolls' };
 export const PACES = { 1: 'As in the game', 5: '5 times faster', 25: '25 times faster' };
 /** Wheels to begin with: mm gone and mm of flat. */
 export const STARTS = { new: ['New', 0, 0], lips: ['Lips going', 0.25, 0], lippy: ['Lippy', 0.5, 0], thin: ['Close to the core', 0.76, 0], flat: ['Flat spotted', 0.12, 2.5], cored: ['Cored', 1, 0] };
@@ -25,11 +25,11 @@ export function createWear() {
   const W = { does: 'slides', road: 'good', pace: 5, build: freshBuild('single'), body: null, t: 0, slides: 0 }; let th = null, on = false; Object.assign(W.build.wheels, { lip: 'round' }, lipped({ ...W.build.wheels, lip: 'round' }));
   W.mount = () => { W.body = createBody(street(W.road, GRADE)); W.body.setPreset(null, { build: W.build, lb: LB }); W.back(); };
   W.back = () => { W.body.place(0, 0, 0, SPEED); W.body.s.stance = 1; th = newThumb(); th.stance = 1; th.size(390, 844, 590, 1); on = false; W.t = 0; };
-  W.start = (id) => { const [, share, flat] = STARTS[id], d = share * deepest(sectionOf(W.build.wheels)) * 1000; W.build.worn = newWheels().map(() => ({ in: d, out: d, flat, skin: d ? 1 : 0, grit: d ? gritOf(FINE[W.road]) : 0 })); W.mount(); W.slides = 0; };
+  W.start = (id) => { const [, share, flat] = STARTS[id], d = share * deepest(sectionOf(W.build.wheels)) * 1000; W.build.worn = newWheels().map(() => ({ ...newWheels()[0], in: d, out: d, flat, skin: d ? 1 : 0, grit: d ? gritOf(FINE[W.road]) : 0 })); W.mount(); W.slides = 0; };
   W.onto = (road) => { W.keep(); W.road = road; W.mount(); }; // the same wheels on another road
   W.keep = () => { W.build.worn = W.body.wear.worn; return W.build; };
   W.step = () => {
-    W.t += TICK; const ms = W.t * 1000, q = ms % 4000, side = Math.floor(ms / 4000) % 2 ? -1 : 1, s = W.body.s, bs = W.body.sim.s, f = W.does === 'roll' ? 0 : Math.min(1, Math.max(0, (q - 900) / 90)), out = q < 2500 ? f : f * Math.max(0, 1 - (q - 2500) / 200);
+    W.t += TICK; const ms = W.t * 1000, q = ms % 4000, side = W.does === 'one' || Math.floor(ms / 4000) % 2 ? -1 : 1, s = W.body.s, bs = W.body.sim.s, f = W.does === 'roll' ? 0 : Math.min(1, Math.max(0, (q - 900) / 90)), out = q < 2500 ? f : f * Math.max(0, 1 - (q - 2500) / 200);
     if (!on) { th.down(1, 195, 690, ms); on = true; } th.move(1, 195 + side * (95 * out - (f ? 0 : 20 * Math.min(1, q / 300))) * (W.does === 'roll' ? 0 : 1), 690 + (W.does === 'square' ? 60 * out : 0), ms); th.feel(s.air > 0, s.on);
     if (q < 900 || W.does === 'roll') { const k = 1 + (SPEED / Math.max(1, bs.speed) - 1) * 0.12; bs.vx *= k; bs.vz *= k; bs.speed *= k; } if (Math.floor(ms / 4000) > Math.floor((ms - 17) / 4000) && W.does !== 'roll') W.slides++;
     const i = th.read(ms), was = WEAR.pace, one = FLAT.pace; WEAR.pace = was * W.pace; FLAT.pace = one * W.pace; try { W.body.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(ms, bs.speed) }, {}, () => {}); } finally { WEAR.pace = was; FLAT.pace = one; }
@@ -41,7 +41,7 @@ export function createWear() {
 /** root: where the page goes. onClose(): back to the other tabs. */
 export function createWheelsPage({ THREE, root = document.body, onClose }) {
   const W = createWear(), el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-  const canvas = el('canvas', { ariaLabel: 'The skater from behind, and one wheel from near' }), told = el('div', { className: 'told' }), cut = el('div', { className: 'cut' }), speed = el('b'); let color = COLORS[1][1], live = false, playing = true, frame = 0, last = 0, owed = 0, dirty = true;
+  const canvas = el('canvas', { ariaLabel: 'The skater from behind, and one wheel from near' }), told = el('div', { className: 'told' }), cut = el('div', { className: 'cut' }), speed = el('b'); let color = COLORS[1][1], live = false, playing = true, frame = 0, last = 0, owed = 0, dirty = true, bars = []; const TALL = 16;
   const pick = (label, list, value, on) => { const s = el('select', { ariaLabel: label, onchange: () => on(s.value) }, ...list.map(([v, t]) => el('option', { value: v, textContent: t }))); s.value = value; return el('label', {}, label, s); }, button = (textContent, onclick) => el('button', { className: 'btn', type: 'button', textContent, onclick });
   const begin = (id) => { W.start(id); wipe(); dirty = true; };
   const panel = el('div', { className: 'panel' }, el('div', { className: 'top' }, cut, told), el('div', { className: 'set starts' }, ...Object.entries(STARTS).map(([id, [name]]) => button(id === 'new' ? 'Put on new wheels' : name, () => begin(id)))),
@@ -60,8 +60,15 @@ export function createWheelsPage({ THREE, root = document.body, onClose }) {
     dirty = false; const b = W.keep(), S = sectionOf(b.wheels); board.set(b, { deck: 0xc98d4f, wheels: color, trucks: 0x9aa0a8 }); wheel = null;
     board.group.traverse((o) => { if (o.isMesh) { const u = o.userData; o.visible = u.end === 'front' && (u.part === 'wheels' || u.part === 'trucks'); } });
     told.innerHTML = wearTold(b);
-    const q = b.worn[1], most = deepest(S) * 1000, now = outline(S, Math.min(q.in, most) / 1000, Math.min(q.out, most) / 1000), was = outline(S), R = S.R * 1000, path = (l) => `M${l.map(([y, x]) => `${x.toFixed(2)},${(-y).toFixed(2)}`).join('L')}Z`, hex = `#${color.toString(16).padStart(6, '0')}`, rc = Math.min(S.rc * 1000, R - (q.in + q.out) / 2);
-    cut.innerHTML = `<svg viewBox="-36 ${-R - 3} 72 ${R + 5}" role="img" aria-label="The front right wheel cut through its axle, new and now"><path d="${path(was)}" fill="none" stroke="#fff" stroke-width=".7" stroke-dasharray="2 1.6" opacity=".75"/><path d="${path(now)}" fill="${hex}"/><rect x="${-S.core[0] * 1000}" y="${-rc}" width="${(S.core[0] + S.core[1]) * 1000}" height="${rc - 10}" fill="#4d5663"/><line x1="-36" x2="36" y1="0" y2="0" stroke="#9aa4b0" stroke-width=".6"/></svg>`;
+    const L = stripsOf(S), R = S.R * 1000, most = deepest(S) * 1000, half = S.half * 1000, gap = half + 5, hex = `#${color.toString(16).padStart(6, '0')}`, was = outline(S), path = (l) => `M${l.map(([y, x]) => `${x.toFixed(2)},${(-y).toFixed(2)}`).join('L')}Z`;
+    const one = (i) => { const q = b.worn[i], now = outline(S, Math.min(q.in, most) / 1000, Math.min(q.out, most) / 1000, STRIP_KEYS.map((k) => q[k] / 1000)), rc = Math.min(S.rc * 1000, ...now.map((p) => p[0]).slice(20, -20)), side = i ? 1 : -1;
+      return `<g transform="translate(${side * gap} 0) scale(${side} -1)"><path d="${path(was)}" fill="none" stroke="#fff" stroke-width=".9" stroke-dasharray="2.4 2" opacity=".75"/><path d="${path(now)}" fill="${hex}"/><rect x="${-S.core[0] * 1000}" y="${-rc}" width="${(S.core[0] + S.core[1]) * 1000}" height="${rc - 10}" fill="#4d5663"/>${L.y.map((y, k) => `<rect data-load="${i}" x="${(-y - L.w[k] / 2 + 0.3).toFixed(2)}" y="${-R - 2}" width="${(L.w[k] - 0.6).toFixed(2)}" height="0" fill="#ffb454"/>`).join('')}</g>`; };
+    cut.innerHTML = `<svg viewBox="${-2 * gap} 8 ${4 * gap} ${R - 8 + TALL + 3}" role="img" aria-label="Both front wheels cut through the axle, new and now, with the load on each part while they slide">${one(0)}${one(1)}</svg><small>Front wheels from behind. Bars: load while sliding</small>`; bars = [0, 1].map((i) => [...cut.querySelectorAll(`[data-load="${i}"]`)]); loads();
+  }
+  /** How hard each part of the two wheels is pressed on the road right now, N per mm. */
+  function loads() {
+    const sim = W.body.sim, w = stripsOf(sectionOf(W.build.wheels)).w, R = W.build.wheels.dia / 2;
+    bars.forEach((list, i) => { const share = sim.board.leans(i), N = sim.s[i ? 'nFR' : 'nFL']; list.forEach((r, k) => { const h = share ? Math.min(TALL, share[k] * N / w[k] * 1.3) : 0; r.setAttribute('height', h.toFixed(1)); r.setAttribute('y', (-R - 1.5 - h).toFixed(1)); }); });
   }
   function draw(dt) {
     const s = W.body.s, w = canvas.clientWidth, h = canvas.clientHeight, d = Math.min(2, devicePixelRatio || 1); if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { r.setPixelRatio(d); r.setSize(w, h, false); }
@@ -72,7 +79,7 @@ export function createWheelsPage({ THREE, root = document.body, onClose }) {
     const view = (c, sc, [x, yy, ww, hh], lift) => { r.setViewport(x, yy, ww, hh); r.setScissor(x, yy, ww, hh); r.setScissorTest(true); c.aspect = ww / hh; c.setViewOffset(ww, hh, 0, lift, ww, hh); c.updateProjectionMatrix(); r.clear(); r.render(sc, c); };
     cam.position.set(s.x - 5.2, y + 2.5, s.z + 1.9); cam.lookAt(s.x + 1.2, y + 0.35, s.z); view(cam, scene, far, wide ? low * 0.35 : 0);
     const X = board.end('front'), Z = W.body.sim.hw.front.trackWidth / 2, drop = -0.045, a = 0.75 + 0.5 * Math.sin(frame / 160); eye.fov = wide ? 28 : 22; eye.position.set(X + 0.36 * Math.cos(a), drop + 0.1, Z + 0.36 * Math.sin(a)); eye.lookAt(X, drop - 0.012, Z - 0.012); view(eye, near, big, wide ? low * 0.35 : 0);
-    speed.textContent = `${Math.round(s.speed * 2.237)} mph · slide ${W.slides}`;
+    loads(); speed.textContent = `${Math.round(s.speed * 2.237)} mph · slide ${W.slides}`;
   }
   function tick(now) { if (!live) return; requestAnimationFrame(tick); const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; frame++; if (playing) { owed += dt; while (owed >= TICK) { owed -= TICK; W.step(); } } if (dirty || (playing && frame % 20 === 0)) show(); draw(playing ? dt : 0); }
   W.show = () => { if (live) return; if (!r) make(); live = true; page.hidden = false; last = performance.now(); requestAnimationFrame(tick); }; W.hide = () => { live = false; page.hidden = true; };

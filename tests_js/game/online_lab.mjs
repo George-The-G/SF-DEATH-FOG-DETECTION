@@ -25,8 +25,8 @@ export const labOn = ({ city, load, mode: usual, route }) => ({ ms = 40, jitter 
         if (k % 3 === 0) room.tick(); for (const d of devices) d.frame(); if (devices.some((d) => d.online.stale)) await new Promise((ok) => setTimeout(ok, 1)); else if (k % 4 === 0) await breathe(); // unpacking a snapshot takes real time
       }
     },
-    async join(name, { mode = usual, drive = () => IDLE, more = {}, newSkater = false, sim2 = false } = {}) {
-      const own = await load({ newSkater, sim2 }), d = { name, drive, toasts: [], results: [], log: [], active: true, acc: 0, resets: 0, max: 0, old: 0 };
+    async join(name, { mode = usual, drive = () => IDLE, more = {}, newSkater = false, sim2 = false, falls = false } = {}) {
+      const own = await load({ newSkater, sim2, falls }), d = { name, drive, toasts: [], results: [], log: [], active: true, acc: 0, resets: 0, max: 0, old: 0 };
       const p = join({ open: L.open, F: own.F, data: own.data, world: own.world, weatherId: own.weatherId, name, now: () => t, later: (f, w) => at(t + w, f), onToast: (x) => d.toasts.push(x), onResult: (x) => d.results.push(x), onOld: () => { d.old++; }, onParty: (...m) => d.partied?.(...m), onReset: () => { d.resets++; d.begin(d.mode); }, ...more });
       let o = null, err = null; p.then((x) => { o = x; }, (e) => { err = e; }); for (let i = 0; i < 700 && !o && !err; i++) { await L.run(1 / 60); await new Promise((ok) => setTimeout(ok, 1)); } if (err) throw err; d.online = o;
       d.begin = (m) => { d.mode = m; if (d.game) d.game.dispose(); d.game = o.start({ mode: m, route }); };

@@ -42,7 +42,7 @@ test('a wheel left alone has the usual shape, a deeper or narrower ring gives mo
   const w = freshBuild('single').wheels, at = (o) => wheelShape({ ...w, ...o }), hw = (o) => { const b = freshBuild('single'); Object.assign(b.wheels, o); return mountBoard(specOf(b)); };
   assert.ok(at({ coreDia: 46 }).flex < 1 && at({ coreDia: 28 }).flex > 1); assert.ok(at({ width: 70 }).flex < 1 && at({ width: 70 }).heavy > 1); assert.ok(at({ coreW: 45 }).centerOut > at({ coreW: 20 }).centerOut);
   assert.ok(hw({ coreW: 45 }).front.trackWidth > hw({ coreW: 20 }).front.trackWidth); assert.ok(hw({ coreDia: 46 }).wheel.onRough > hw({ coreDia: 32 }).wheel.onRough);
-  const lip = (r) => hw({ lipR: r }).wheel, r = [0, 1.5, 4, 5, 8, 12].map(lip); for (let i = 1; i < r.length; i++) { assert.ok(r[i].muPeak < r[i - 1].muPeak, `grip ${i}`); assert.ok(r[i].alphaPeakRad <= r[i - 1].alphaPeakRad, `lets go no later ${i}`); }
+  const lip = (r) => hw({ lipR: r }).wheel, r = [0, 1.5, 4, 5, 8, 12].map(lip); for (const q of r) for (const k of ['muPeak', 'muSlideBase', 'alphaPeakRad']) assert.ok(Math.abs(q[k] / r[3][k] - 1) < 0.06, `${k}: an edge radius changes little (tools/gear-lab/lips_lab.mjs)`);
   for (const lip of ['square', 'thin_square', 'beveled', 'round']) { const b = freshBuild('single'); b.wheels.lip = lip; Object.assign(b.wheels, lipped(b.wheels)); const a = specOf(b), c = structuredClone(a); delete c.wheels.lipR; assert.deepEqual(mountBoard(a).wheel, mountBoard(c).wheel, `${lip} at its own edge radius is the lip as it was`); }
 });
 

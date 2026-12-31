@@ -22,6 +22,7 @@ node tools/gear-lab/calibrate.mjs                       where the three calibrat
 | `friction.mjs` | Friction of urethane sliding on a rough road at a pressure, sliding speed and surface temperature. Hysteresis from the road's texture kneading the surface, adhesion where it really touches, and the heat of sliding that takes both away | Persson's rubber friction theory, Grosch's adhesion, heat partition after Blok and Jaeger |
 | `wheel.mjs` | Where the load sits across the running surface (lip shape, core size and set, side force leaning on the leading lip), then side force at any slip angle, load and speed: each bit of the surface sticks until the road can't hold it and then slides | Hertz contact, the brush model of tire mechanics, radiation damping after Rice (1993) |
 | `wheel3d.mjs`, `wheel3d_store.mjs`, `tables/wheels3d/` | The urethane between core and road as one piece of rubber in 3D: where the load sits across the wheel at any load and side force, lips, overhang and core set included. `wheel.mjs` reads it for every shape that was solved | Finite elements at large deformation with contact and friction (`solid.mjs`, built for the bushings), checked against Hertz's line contact |
+| `core3d.mjs`, `core_shapes.mjs`, `core3d_lab.mjs` | A whole wheel with a drawn core that bends: diameter, width, set, valleys, ribs, plastic, spokes. See "Core shapes". `wheel.mjs` doesn't read it yet |
 | `summary.mjs` | A wheel's numbers as a rider asks for them, and in the form `compileWheel` in the live game uses | |
 | `warm.mjs` | How warm the urethane is through a ride: heat from sliding, holding and rolling, soaking in, cooling to road and air. Command `warm_lab.mjs` | Carslaw & Jaeger (conduction), Hilpert (air); depth of the inner heat and the cooling are guesses |
 | `board.mjs` | The whole board in a steady turn: both trucks in 3D on their solved bushings (`truck.mjs`), four wheels each with its own load, the rider's weight where his feet put it (`mass.mjs`), and the load the turn's own drag moves to the front wheels. Radius, slip of each end, what the feet hold, which end lets go first. Command `board_lab.mjs` | Steady-state cornering of a two-axle vehicle (as in Gillespie, *Fundamentals of Vehicle Dynamics*, ch. 6), with this bench's own parts |
@@ -108,6 +109,59 @@ One table serves every durometer and rebound of a shape, because the solve is in
 - Against the strips' springs the limit comes at a smaller angle (15 against 21 degrees), the wheel is stiffer near straight (8.5 against 8.0 per radian) and about a third as stiff straight down (453 against 1274 N/mm): the old springs knew the contact, not the urethane behind it. In the solve the load grows with the sink to the power 1.3, between a flat punch's 1 and a ball's 1.5, and the spring is that curve's slope at the load.
 
 **Guesses in it.** Side walls are straight from the lip to the core's edge. The core is `wheelOf`'s 40 by 30 mm unless given: how far a lip overhangs it decides more than the lip's radius, and no maker prints it. The axle is rigid and level, so the wheel never tips. The road in the solve holds with a friction of 1.5, and the core is pushed up to 3 to 4.5 mm. That reaches a side force of 1.1 to 1.2 times the load on a lightly pressed wheel, 0.9 at about 400 N on the usual wheel and 0.7 at 800 N. Past that the load stays where it was at the last solved push, so for heavy loads and soft wheels near their limit the lean on the leading lip is cut short. Loads beyond the solved ones (about 160 to 830 N on the usual wheel) are scaled from the nearest.
+
+## Core shapes
+
+`core3d.mjs` solves a whole wheel with a drawn core: urethane bonded to plastic that bends too, held at its two bearings, pressed on the road and pushed sideways. It splits the round wheel into waves round the axle, so that each is a flat problem on the cross section. A wheel takes about ten seconds instead of 13 minutes, and valleys, ribs and thin edges can be meshed finely. The price is small strain: no large bending of the urethane. The outer and the inner lip may differ: give `patch`, `lipR` or `lipThick` as a pair [outer, inner] (`ride()` and `compare` take one value for both sides).
+
+    node tools/gear-lab/core3d_lab.mjs compare [name ...]   the cores in core_shapes.mjs side by side (two minutes for all)
+    node tools/gear-lab/core3d_lab.mjs spokes               over a spoke against between two, solved all the way round (a minute and a half)
+    node tools/gear-lab/core3d_lab.mjs mesh base            the same wheel on finer blocks
+    node tools/gear-lab/core3d_lab.mjs against usual        a reference wheel beside the 3D slice's table
+    node tools/gear-lab/core3d_lab.mjs strips out.json      load on every point across the width for 14 wheels, as in tables/core_strips.json (a minute)
+    node tools/gear-lab/core3d_lab.mjs draw cores.svg       cuts through wheels in a hard corner
+
+**Checks.** Against the stored tables of the 3D slice (large deformation, rigid 40 x 30 mm block; 11 of the 13 shapes, review of PR 537): straight down it carries 2 to 5 % less at 0.4 mm of sink, 3 to 7 % at 0.9 and 6 to 11 % at 1.6; side force is off by at most 4 to 11 % of the load depending on the shape, cores off the middle most; the load's middle by up to 1.5 mm. At 233 N a wheel sinks about 0.6 mm. The other two shapes can't be solved here: their core is flush with one side, and a lip's rounding is followed for 60 degrees only, so the core reaches past the end of it. A separate 3D solver written for the review agrees within 2 % on closed discs, and the contact with the textbook's (Hertz) within 1 %. A thick tube on a rigid core comes out as the textbook has it within 1 %. Finer blocks (0.6 against 1.1 mm at the lips, checked on three cores) move the stiffness by up to 4 %, the lip's by up to 6 % and the load's middle by 0.1 mm. So differences of a few percent between two cores mean nothing. Nothing here has been compared with a real wheel.
+
+**What it shows**: 72 mm wheel, 52 mm contact, 78A, 233 N; the core 44 mm across and 36 wide unless named. "Lip" is how hard its outer 8 mm are to press in when only they find road.
+
+| Core | Wheel straight down, N/mm | Sideways, N/mm | Lip, N/mm |
+|---|---|---|---|
+| 36, 44, 52 mm across | 430, 544, 790 | 131, 155, 190 | 50, 52, 62 |
+| 26, 36, 48 mm wide | 443, 544, 616 | 141, 155, 162 | 37, 52, 73 |
+| 28 mm wide, lips 6 and 11 mm thick | 447, 501 | 141, 151 | 34, 48 |
+| 46 mm wide, lips 6 and 11 mm thick | 611, 614 | 161, 162 | 68, 74 |
+| valley 3 and 4.5 mm deep in the middle | 505, 491 | 149, 147 | 52, 52 |
+| grooves 2 to 4 mm deep | 528 to 532 | 154 to 155 | 52 |
+| edges raised, lowered 3 mm | 625, 505 | 171, 150 | 55, 51 |
+| hard urethane (0.1 GPa), 1 GPa, aluminium | 425, 534, 554 | 130, 153, 158 | 46, 51, 52 |
+
+- **Width holds the lips.** From 26 to 48 mm the lip gets twice as hard to push in. With a narrow core the lip's own thickness counts (34 against 48 N/mm); with a wide one it hardly does.
+- **Diameter sets how the whole wheel gives.** From 36 to 52 mm it is 1.8 times as stiff straight down and 1.45 times sideways. The lip gains little until the urethane is thin.
+- **Set moves the support**: a core 6 mm off the middle gives 74 N/mm at the lip it is near and 35 at the other.
+- **Valleys, grooves and rim shape do little**: up to 10 % on the ride, nothing on the lips. What counts is how far out the core's edges reach.
+- **Any firm plastic is stiff enough.** From 1 GPa to aluminium the wheel changes by 4 %. A core of hard urethane is 22 % softer than plastic. A 1.5 mm rim with only the disc under it loses 13 %, ribs under it bring that back.
+- **Spokes.** Eight, or a closed disc with eight ribs, sink the same within 2 % over a spoke and between two, so the flat section with its spokes smeared round will do. Five spokes: 2 %, three: 7 %. On a 52 mm core with a 2 mm rim five sink 22 % deeper between spokes and three 46 % (the review's 3D solver, without friction: 44 %): a wheel that should hum. Those need the solve all the way round. What stands in the gaps is a ten thousandth of the plastic's stiffness: at a hundredth it is stiffer than the urethane and holds the rim up.
+- **Grip hardly moves** (1.04 to 1.09, within what the friction law gives for any footprint). That law is known to miss what lips do ("Open", Lips), so this says nothing about a core's grip on the road.
+
+**In a corner the way there counts**: one big shove or many small ones differ by 4 % in side force near the limit, because the sink is corrected after each shove (review of PR 537).
+
+**Guesses in it**: the plastic's stiffness (2 GPa), rim, disc and rib sizes, how a side wall curves, bearings that hold the core rigidly. Core sizes a maker prints are in `core_shapes.mjs`. Not in it: large bending of a thin lip, warmth, the wheel tipping, a core that comes off its bearings. A drawing with a very steep step can turn a block inside out on a finer mesh; the solver then says so.
+
+## Lips in the game
+`lips_lab.mjs` solves the wheel as the board page draws it (72 mm, 78A, usual core made solid) with each of its four lips, on contact patches of 44 and 56 mm at 130, 233 and 400 N, at 10 m/s. Mean of the six against the beveled lip, on the same contact patch:
+
+| Lip | most it holds | angle of it | sliding | load on the middle third |
+|---|---|---|---|---|
+| square | -3 % | +1 % | +1 % | -1 % |
+| thin square | +0.4 % | -2 % | -1 % | +4.5 % |
+| round | +1 % | -3 % | 0 % | -7 % |
+
+- The angles are read from a flat top and scatter by some 5 %; there is no trend in them. Stiffness near straight is the same within 1 %.
+- A round lip comes out ahead here only because its wheel is wider for the same patch. On wheels of one whole width, 57 mm (`same-width`), thin square holds most: at 233 N 2.6 % more than round and 3.7 % more than thick square. So George's thought, that a soft thin lip flexes to the road, is right in direction and small in size.
+- `worn`: a round lipped wheel with 3 to 11 mm gone, its edge sharp and undercut, holds 2 to 4 % more at the limit and slides within 5 % of new on average (up to 10 % more at 233 N and above, less at 130). The game: 2 % less at the limit, 6 % more sliding at 11 mm.
+- `SOLVED` in `site/v3/game/skater/hardware.js` holds the table, rounded. The beveled lip is the anchor: it rides as it always did, the others only differ from it by this.
+- **What it can't show:** the strain is small, so no lip folds over; the friction law hardly cares where the load sits (Open, Lips), and no edge digs into the road. If real lips matter more than this, it is through one of those. MEASURE.md number 1 with two wheels that differ only in their lips would tell.
 
 ## Warmth carried from slide to slide
 
@@ -467,7 +521,7 @@ Neither side is the truth. The live game was compared with one rider's recorded 
 - *Agree in direction and about in size:* wheelbase (26 in against 17 turns 1.43 times as wide in the game, 1.52 in the bench; plain geometry says 1.53), baseplate angle (8 degrees flatter against 8 steeper: 1.72 against 1.82 times), a narrow contact patch gripping less, and that hanger width, wheel size, core set and rider weight hardly change the turn for a lean. Bushings change how far a thumb leans the deck in the game, and the turn per degree of lean hardly in either.
 - *How far the bench's "most" can be read:* it is good to about 0.1 g ("The whole board in a turn"). The race board at about 0.8 against 1.05 in the game stands, and so do 86A and 55 % rebound; differences under 0.1 g between lines of that column do not (75A at 0.89 against 0.80 as it is: borderline). The wheel's own limit beside it is read off the wheel's curve and has no such doubt.
 - *Same direction, bench far stronger:* wheel hardness (86A against 75A: the game's hardest turn falls 14 %, the bench's 39 %; in a slide 33 against 46 %) and rebound (55 against 90 %: the game's hardest turn rises 4 %, the bench's 40 %, its wheel's limit 61 %). The bench's size for rebound is George's report fed back through one fitted number (`perLoss`), so neither size is measured.
-- *Only the game has it:* lips. Round lips against square ones cost 14 % of the hardest turn and 26 % in a slide there; in the bench the lip's radius does nothing (Open, below). Here the game is the one that says what riders say. Own boards since 2026-12-31: square lips also let go later (9.7 degrees of slip against 8.0 for round), so they are harder to kick out. Before, the game's table had them let go earlier (7.2 against 9.5), which cancelled their extra grip in a kick: George, "Wheels with lips are harder to kick out". That more grip and a later limit go together is assumed, and the bench neither shows nor denies it.
+- *Only the game had it:* lips. Its hand-set table let round lips cost 14 % of the hardest turn and 26 % in a slide against square ones; the bench never showed that. Since 2026-12-31 lips on own boards follow the bench (Lips in the game, below), ready-made boards the table until the next body training.
 - *Only the bench has it:* one degree of lean turns 9 to 17 % wider in the bench on every line, and a passenger's shake grows faster with a heavier rider, a shorter wheelbase, narrower or smaller wheels, and softer wheels. (Wheel shapes that were not solved in 3D, here every size, width and set but the race board's own, read about 0.3 a second higher than the solved one: compare them among themselves.)
 
 **What this means for tables.** The game's wheel takes its numbers from one place (`compileWheel`), and `summary.mjs` gives a bench wheel in that form (`lab.mjs live`). So wheels went first: the next part. Truck tables, taken "on bearings" so that no guessed hold reaches the game (review of PR 444), would change little: the geometry already agrees. What would change the ride most is what is least sure: wider turns at speed and the race board's rear letting go at 0.8 g. Each is a proposal to George before it is built, and each has a measurement that would settle it first.
