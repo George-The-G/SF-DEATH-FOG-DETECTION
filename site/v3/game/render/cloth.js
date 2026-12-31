@@ -101,7 +101,7 @@ export function* knitting(net, limbs, fill, { gap = 0.03, stretch = () => 1, fir
     /** Everything lies where it is cut to be, and still. */
     reset() { calmFor = 0; cover.fill(0); sink.fill(0); hits = 0; turn = 0; fill(T, B); B0.set(B); X.set(T); T0.set(T); V.fill(0); normals(); },
     /** Goes on from how the same clothes in another weave (a cloth like this one) lie and move. from: for each point the nearest one there. */
-    take(old, from) { for (let i = 0; i < n; i++) if (free1[i]) for (let k = 0; k < 3; k++) { const a = 3 * i + k, b = 3 * from[i] + k; X[a] = T[a] + old.X[b] - old.T[b]; V[a] = old.speed[b]; } normals(); }, speed: V,
+    take(old, from) { for (let i = 0; i < n; i++) if (free1[i] && from[i] >= 0) for (let k = 0; k < 3; k++) { const a = 3 * i + k, b = 3 * from[i] + k; X[a] = T[a] + old.X[b] - old.T[b]; V[a] = old.speed[b]; } normals(); }, speed: V,
     /** A place for point i to be drawn at: [x, y, z] in Z at 3 * i, kept out of the body like the points themselves. */
     outside(i, Z) { if (!free1[i]) return; const k = 3 * i; clear(i, Z[k], Z[k + 1], Z[k + 2], B, 0); Z[k] = ex; Z[k + 1] = ey; Z[k + 2] = ez; },
     /** dt: seconds since the last picture. air: { x, y, z } the wind he feels, m/s. gravity: m/s2, less while he falls. wet 0..1. floor: height nothing goes below. most: at most this many steps a picture. */

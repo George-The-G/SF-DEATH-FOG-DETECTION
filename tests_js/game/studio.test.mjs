@@ -91,3 +91,9 @@ test('on the Ride page the leaning board rolls round its circle with every wheel
     assert.ok(least > -0.004, `frame ${k}: ${least} m`); assert.equal(low.filter((y) => y < 0.004).length, 4, `frame ${k}: four wheels on the road, ${low}`);
   } studio.dispose();
 });
+
+test('where a new board is chosen, a tap on each of the three gives its shape, a tap beside them nothing', { skip: THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)' }, async () => {
+  const { createStudio } = await import('../../site/v3/game/open/studio.js'), renderer = { getSize: (v) => v.set(390, 760), getRenderTarget: () => null, setRenderTarget() {}, render() {} }, free = { x: 0, y: 0, w: 390, h: 360 };
+  const studio = createStudio({ THREE, renderer, me: createMe({ real: true }), F: { createPlayerBody: createBody, dress, sim2: true } }); studio.show('board'); studio.bench = { shapes: true }; for (let i = 0; i < 90; i++) studio.frame(1 / 60, free); studio.scene.updateMatrixWorld(true);
+  const got = []; for (let y = 0; y < 360; y += 6) { const s = studio.pick(195, y)?.shape; if (s && got.at(-1) !== s) got.push(s); } assert.deepEqual(got.sort(), ['double', 'none', 'single']); assert.equal(studio.pick(195, 740), null); studio.dispose();
+});

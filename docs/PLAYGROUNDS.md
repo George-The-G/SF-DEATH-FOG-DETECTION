@@ -24,7 +24,7 @@ It names the playgrounds that cover what your branch changed.
 | [Pushing and tricks](https://claude.ai/artifact/KrBNCdCNdLzwH3oAuPtpHE) (`tricks`) | Pushes, ollies, flips, grabs, manuals and falls | Rides on the live page's physics (slide.js), not on beta's (sim2.js). |
 | [Camera and sense of speed](https://claude.ai/artifact/QubaJuDGHDt8mhBsQgvY4k) (`camera`) | The follow camera, blur, wind and shake at speed |  |
 | [Skater animations](https://claude.ai/artifact/Frp8ryWSqNHxbMe6ArVHzy) (`animations`) | Poses, movements and walking of the skaters, and the realistic skater (Physics Lab) | Compare: up to four boards or versions side by side, any gear setting from low to high, with beta's code as the old one. Add one in `site/v3/animations/comparisons.js`, try it with `tools/play/compare.mjs` (see Compare boards below). Moves, Clips and Poses show the figure of the other skaters. |
-| [Clothes in the wind](https://claude.ai/artifact/JWRcsyxXvFN2BqY3Zeyre9) (`clothes`) | How the skater's clothes move in wind, at speed and in a storm |  |
+| [Clothes editor](https://claude.ai/artifact/JWRcsyxXvFN2BqY3Zeyre9) (`clothes`) | Build outfits for the skater, and see how his clothes move in wind, at speed and in a storm |  |
 | [Skater form check](https://claude.ai/artifact/FuyRVT71yg6qHua1AyA41x) (`form`) | The skater's form: George marks a body part and a stretch of a ride and says what is off | Beta's realistic skater. George's notes are in the page's database; read them with `tools/play/form.mjs`. To ask him which version looks right, `form.mjs ask` (see Ask George about the skater's form below); no build needed. |
 <!-- /playgrounds -->
 

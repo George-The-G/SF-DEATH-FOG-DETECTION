@@ -65,10 +65,10 @@
  },
  {
   "id": "clothes",
-  "name": "Clothes in the wind",
+  "name": "Clothes editor",
   "link": "https://claude.ai/artifact/JWRcsyxXvFN2BqY3Zeyre9",
-  "covers": "How the skater's clothes move in wind, at speed and in a storm",
-  "paths": ["site/v3/game/render/cloth.js","site/v3/game/render/garments.js"],
+  "covers": "Build outfits for the skater, and see how his clothes move in wind, at speed and in a storm",
+  "paths": ["site/v3/game/render/cloth.js","site/v3/game/render/garments.js","site/v3/game/open/rack.js","site/v3/game/open/outfits.js"],
   "build": {"page":"spikes/playgrounds/clothes/index.html"}
  },
  {
