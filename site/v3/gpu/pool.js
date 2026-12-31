@@ -48,7 +48,7 @@ export function createPools(W, renderer) {
     A.update(old, kind); /* what was laid since the last picture */ const was = old.array, bytes = n * old.itemSize * was.BYTES_PER_ELEMENT, T = was.constructor; let array;
     if (was.buffer.transfer && was.byteLength === was.buffer.byteLength) array = new T(was.buffer.transfer(bytes)); else { array = new T(n * old.itemSize); array.set(was); }
     const q = new old.constructor(array, old.itemSize, old.normalized); if (old.gpuType) q.gpuType = old.gpuType;
-    const to = device.createBuffer({ label: old.name, size: Math.ceil(bytes / 4) * 4, usage: from.usage }), E = device.createCommandEncoder(); E.copyBufferToBuffer(from, 0, to, 0, Math.min(from.size, to.size)); device.queue.submit([E.finish()]);
+    const to = device.createBuffer({ label: old.name, size: Math.ceil(bytes / 4) * 4, usage: from.usage, mappedAtCreation: true }); to.unmap(); /* mapped, as three makes its own: a phone keeps such a buffer where the page can write to it, others get every small change by way of a second buffer */ const E = device.createCommandEncoder(); E.copyBufferToBuffer(from, 0, to, 0, Math.min(from.size, to.size)); device.queue.submit([E.finish()]);
     B.get(q).buffer = to; q.version = 1; A.update(q, kind); drop(old); return q; // three finds a buffer and sends nothing
   }
 
