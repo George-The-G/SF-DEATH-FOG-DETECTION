@@ -27,5 +27,5 @@ test('the same numbers whoever asks first: a ride picked up half way is the same
 test('in the ride: unlike wheels shake the board, all of them slow it, and it lets go sooner in a hard turn', () => {
   const go = (worn, v, steer, n) => { const o = mount({ build: made(worn), lb: 200 }, 0, v), s = o.sim.s; let shake = 0, limit = 0; for (let k = 0; k < n; k++) { const was = s.phiF; o.step({ steer, thr: 0, btn: 0 }, {}, () => {}); if (k > 60) { shake = Math.max(shake, Math.abs(s.phiF - was) * 60); limit = Math.max(limit, s.uFL, s.uFR, s.uRL, s.uRR); } } return { shake, limit, v: s.speed, felt: o.s.flats }; };
   const round = go({}, 7, 0, 240), odd = go((i) => (i ? {} : { flat: 2 }), 7, 0, 240), all = go({ flat: 1, flat2: 1, at2: 120, flat3: 1, at3: -110 }, 7, 0, 240); assert.ok(round.shake < 2e-3 && round.felt === 0); assert.ok(odd.shake > 0.03, `${odd.shake}`); assert.ok(all.v < round.v - 0.2); assert.ok(all.felt > 0.1);
-  assert.ok(go({ flat: 1 }, 11, 127, 180).limit > go({}, 11, 127, 180).limit + 0.2);
+  assert.ok(go({ flat: 1 }, 11, 85, 180).limit > 1.15 * go({}, 11, 85, 180).limit);
 });
