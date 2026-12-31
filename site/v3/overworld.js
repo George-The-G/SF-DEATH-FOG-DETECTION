@@ -31,8 +31,8 @@ const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], 
 const BETA = !['0', null].includes(new URLSearchParams(location.search).get('beta')), SIM2 = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-sim2'), SF_PAGE = buildPlayUrl(null, { beta: BETA, sim2: SIM2 }); // the city this page came from
 const OUTLOOK = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-outlook'), store = (() => { try { return localStorage; } catch { return null; } })();
 const phone = () => innerWidth <= 720; // as overworld.css has it
-const ASK = BETA && new URLSearchParams(location.search).has('ask'); // the map for marking roads one would like to have (request.html, overworld_ask.js): no levels to choose, no game
 const HOME = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+const ASK = BETA && (HOME || /^deathfog-beta\./.test(location.hostname)) && new URLSearchParams(location.search).has('ask'); // the map for marking roads one would like to have (request.html, overworld_ask.js): no levels to choose, no game. Not on the live page yet
 
 // @sec: Web Mercator projection & slippy map canvas
 const TILE = 256;

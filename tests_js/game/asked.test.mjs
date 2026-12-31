@@ -20,6 +20,14 @@ test('a list comes back out of its link, its file and a pasted message', async (
   assert.match((await findLists('hello')).bad[0], /no list/); assert.match((await findLists(`#r=${code.slice(0, 40)}`)).bad[0], /not complete/);
 });
 
+test('a line that is not that of its points, or far too long, is dropped', () => {
+  const l = line(0, 3000), sent = (pts, ln) => read({ v: 1, r: [{ n: 'x', p: pts.map((p) => [...p, 0, '']), l: lineText(ln) }] }).roads[0].line.length;
+  assert.ok(sent([l[0], l.at(-1)], l) > 1); assert.equal(sent([l[0], line(0, 4000).at(-1)], l), 0); assert.equal(sent([l[0], l.at(-1)], line(0, 3000, 900)), 0);
+  assert.equal(read({ v: 1, r: [{ p: [[...l[0], 0, ''], [...line(0, 3000, 900)[20], 2, ''], [...l.at(-1), 0, '']], l: lineText(l) }] }).roads[0].line.length, 0, 'nor one that leaves out where it was sent through');
+  const many = read({ v: 1, r: Array.from({ length: 20 }, () => ({ p: [[...line(0, 40000)[0], 0, ''], [...line(0, 40000).at(-1), 0, '']], l: lineText(line(0, 40000)) })) }).roads.filter((r) => r.line.length); assert.equal(many.length, 7, 'and a list has 300 km of lines at most');
+  const zig = Array.from({ length: 40 }, (_, i) => [37 + (i % 2), -122]); assert.equal(sent([zig[0], zig.at(-1)], zig), 0);
+});
+
 test('ten long roads stay a link that messengers take', async () => {
   const wiggle = (k) => Array.from({ length: 600 }, (_, i) => [37 + k * 0.1 - i * 15 * M, -122 + Math.sin(i / 9 + k) * 0.0011 + Math.sin(i / 31) * 0.002]);
   const code = await pack({ by: 'Ana', note: '', roads: Array.from({ length: 10 }, (_, k) => asked(wiggle(k))) }); assert.ok(code.length < 8000, `${code.length} characters`);
@@ -49,6 +57,7 @@ test('how a road lies to one that is there', () => {
   const have = line(0, 5000), kind = (l) => alike(l, have).kind;
   assert.deepEqual([kind(line(100, 4950, 8)), kind(line(1000, 3000)), kind(line(-3000, 6000)), kind(line(3000, 9000)), kind(line(0, 5000, 200)), kind(line(0, 5000, 3000))], ['same', 'part', 'longer', 'shares', 'near', 'new']);
   assert.equal(alike(have.slice().reverse(), have).up, true); near(alike(line(3000, 9000), have).metres, 2000, 120);
+  assert.equal(alike(line(0, 10700), line(0, 10000)).kind, 'longer', '700 m more is not the same road'); assert.equal(alike(line(0, 10000), line(0, 10700)).kind, 'part'); assert.equal(alike(line(-600, 9400), line(0, 10000)).kind, 'shares');
   const across = Array.from({ length: 41 }, (_, i) => [37 - 2500 * M, -122.02 + i * 0.001]); assert.equal(alike(across, have).kind, 'near', 'a crossing is not the same road');
   assert.equal(likest(line(0, 5000), [{ line: line(4000, 9000), n: 1 }, { line: have, n: 2 }]).of.n, 2, 'the most alike');
 });
@@ -62,6 +71,7 @@ test('a suggestion for each way two roads can meet', () => {
   const levels = [{ id: 'hill', name: 'Hill', road: 'hill-run', roadName: 'Hill', line: line(0, 5000) }], best = (l, more) => judge({ key: 'a', ...asked(l, more) }, levels).best;
   assert.equal(best(line(0, 5000)), 'marks:hill/hill-run'); assert.equal(best(line(0, 5000), { points: asked(line(0, 5000)).points.filter((p) => !p.stop) }), 'leave'); assert.equal(best(line(1000, 3000)), 'stops:hill/hill-run');
   assert.equal(best(line(-3000, 6000)), 'longer:hill/hill-run'); assert.equal(best(line(3000, 9000)), 'road:hill'); assert.equal(best(line(0, 5000, 200)), 'new'); assert.equal(best(line(0, 5000, 9000)), 'new'); assert.equal(best(line(0, 5000).reverse()), 'leave');
+  assert.equal(judge({ key: 'a', ...asked(line(-3000, 6000)) }, levels, [], new Set(['hill/hill-run'])).best, 'road:hill', 'a road is made longer once');
   const city = line(0, 1500).map(([la, lo]) => [la + 0.76, lo - 0.44]); assert.equal(best(city), 'leave'); assert.match(judge({ key: 'a', ...asked(city) }, levels).say.join(), /San Francisco/);
   const first = { key: 'b', by: 'Ana', joins: true, ...asked(line(0, 3000, 9000), { name: 'First' }) }, j = judge({ key: 'a', ...asked(line(2000, 6000, 9000)) }, levels, [first]); assert.equal(j.best, 'with:b'); assert.match(j.say.join(), /First from Ana/);
   assert.equal(judge({ key: 'a', ...asked(line(0, 3000, 9000)) }, levels, [first]).best, 'leave'); assert.match(judge({ key: 'a', ...asked(line(0, 900)), line: [] }, levels).say[0], /not compared/);

@@ -3,7 +3,7 @@
    Whoever sends one is a stranger: read() takes only what it knows, cuts it to size, and gives plain numbers and plain text. The page still escapes the text. */
 
 export const MOST_ROADS = 40, MOST_POINTS = 12, MOST_STOPS = 6; // points and stops: what tools/tracks takes for a road (validate_waypoints, levels.MOST)
-const MOST_BYTES = 300000, MOST_LINE = 4000;
+const MOST_BYTES = 300000, MOST_LINE = 4000, MOST_LONG = 60000, MOST_ALL = 300000, ENDS = 150; // LONG, ALL, ENDS (m): the generator takes 45 km a road, all lines of a list are compared with each other; a line further than ENDS from its road's points belongs to another road
 
 // @sec: measuring
 export const metres = (a, b) => Math.hypot((a[1] - b[1]) * 111320 * Math.cos((a[0] + b[0]) / 2 * Math.PI / 180), (a[0] - b[0]) * 110574);
@@ -54,16 +54,22 @@ const whole = (v, most) => (Number.isFinite(v) ? Math.round(Math.min(most, Math.
 
 /// What goes into the link: short names, so that it stays short.
 const small = (list) => ({ v: 1, b: list.by || '', n: list.note || '', r: list.roads.map((r) => ({ n: r.name, o: r.note || '', p: r.points.map((q) => [+q.at[0].toFixed(5), +q.at[1].toFixed(5), (q.stop ? 1 : 0) | (q.way ? 2 : 0), q.name || '']), l: lineText(thinned(r.line || [])), m: Math.round(r.length || 0), d: Math.round(r.drop || 0) })) });
+/// The line of a road that was sent, or none: one that is too long, or does not go through the points of its road. The points are what is built, so what is compared has to be the same road.
+function ownLine(text, points) {
+  const line = textLine(text), far = line.length > 1 ? measured(line) : null; if (!far || !(far.at(-1)[3] <= MOST_LONG)) return [];
+  return metres(line[0], points[0].at) <= ENDS && metres(line.at(-1), points.at(-1).at) <= ENDS && points.every((p) => !p.way || nearest(p.at, far).off <= ENDS) ? line : [];
+}
 /// What somebody sent, checked. Throws, in words for the page, when it is no list of roads.
 export function read(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.r)) throw new Error('This is not a list of roads.');
   if (raw.v !== 1) throw new Error('This list was made by a newer version of the page. Reload this page first.');
-  const roads = [];
+  const roads = []; let all = 0;
   for (const r of raw.r.slice(0, MOST_ROADS)) {
     const pts = (Array.isArray(r?.p) ? r.p : []).filter(onEarth).map((p, i, all) => ({ at: [Number(p[0]), Number(p[1])], name: plain(p[3], 60), stop: i > 0 && i < all.length - 1 && !!(p[2] & 1), way: i > 0 && i < all.length - 1 && !!(p[2] & 2) }));
     if (pts.length < 2) continue;
     let stops = 0; const mid = pts.slice(1, -1).filter((q) => (q.stop || q.way) && (!q.stop || ++stops <= MOST_STOPS)).slice(0, MOST_POINTS - 2);
-    roads.push({ name: plain(r.n, 80) || 'Road without a name', note: plain(r.o, 400), points: [pts[0], ...mid, pts.at(-1)], line: textLine(typeof r.l === 'string' ? r.l : ''), length: Math.max(0, whole(r.m, 1e6)), drop: whole(r.d, 1e4) });
+    const points = [pts[0], ...mid, pts.at(-1)]; let line = ownLine(typeof r.l === 'string' ? r.l : '', points); if (line.length && (all += measured(line).at(-1)[3]) > MOST_ALL) line = [];
+    roads.push({ name: plain(r.n, 80) || 'Road without a name', note: plain(r.o, 400), points, line, length: Math.max(0, whole(r.m, 1e6)), drop: whole(r.d, 1e4) });
   }
   if (!roads.length) throw new Error('There is no road in this list.');
   return { by: plain(raw.b, 60), note: plain(raw.n, 600), roads };
@@ -109,14 +115,22 @@ function every(line, step) {
   for (let i = 1; i < line.length; i++) { const [a, b] = [line[i - 1], line[i]], L = metres(a, b); for (; left < L; left += step) out.push([a[0] + (b[0] - a[0]) * left / L, a[1] + (b[1] - a[1]) * left / L]); left -= L; }
   out.push(line.at(-1)); return out;
 }
-function nearest(p, line) { let best = { off: Infinity, s: 0 }; for (let i = 1; i < line.length; i++) { const q = away(p, line[i - 1], line[i]); if (q.off < best.off) best = { off: q.off, s: line[i - 1][3] + (line[i][3] - line[i - 1][3]) * q.t }; } return best; }
-/// The share of road a that lies on road b, in stretches long enough to be the same road, those stretches, whether they go the same way, and the smallest distance between the two.
+/// Where p is nearest to a measured line: { off, s } in metres. Runs millions of times for a long list, so it makes nothing on the way.
+function nearest(p, line) {
+  const kx = 111320 * Math.cos(p[0] * Math.PI / 180); let off = Infinity, s = 0, x = (line[0][1] - p[1]) * kx, y = (line[0][0] - p[0]) * 110574;
+  for (let i = 1; i < line.length; i++) {
+    const u = (line[i][1] - p[1]) * kx, v = (line[i][0] - p[0]) * 110574, dx = u - x, dy = v - y, t = Math.min(1, Math.max(0, -(x * dx + y * dy) / (dx * dx + dy * dy || 1))), ex = x + dx * t, ey = y + dy * t, d = ex * ex + ey * ey;
+    if (d < off) { off = d; s = line[i - 1][3] + (line[i][3] - line[i - 1][3]) * t; } x = u; y = v;
+  }
+  return { off: Math.sqrt(off), s };
+}
+/// The share of road a that lies on road b, in stretches long enough to be the same road, those stretches, whether they go the same way, over: how far a goes on beyond b at one of its ends (m), and the smallest distance between the two.
 function share(a, b, near) {
-  const pts = every(a, STEP), on = measured(b); let gap = Infinity, run = [], along = 0; const stretches = [];
-  const close = () => { if ((run.length - 1) * STEP >= LEAST || run.length === pts.length) { stretches.push(run.map((q) => q.p)); along += run.at(-1).s - run[0].s; } run = []; };
-  for (const p of pts) { const q = nearest(p, on); gap = Math.min(gap, q.off); if (q.off <= near) run.push({ p, s: q.s }); else if (run.length) close(); }
+  const pts = every(a, STEP), on = measured(b); let gap = Infinity, run = [], along = 0, first = pts.length, last = -1; const stretches = [];
+  const close = () => { if ((run.length - 1) * STEP >= LEAST || run.length === pts.length) { stretches.push(run.map((q) => q.p)); along += run.at(-1).s - run[0].s; first = Math.min(first, run[0].i); last = run.at(-1).i; } run = []; };
+  for (const [i, p] of pts.entries()) { const q = nearest(p, on); gap = Math.min(gap, q.off); if (q.off <= near) run.push({ i, p, s: q.s }); else if (run.length) close(); }
   if (run.length) close();
-  return { of: stretches.reduce((n, r) => n + r.length, 0) / pts.length, stretches, same: along >= 0, gap };
+  return { of: stretches.reduce((n, r) => n + r.length, 0) / pts.length, stretches, same: along >= 0, gap, over: Math.max(first, pts.length - 1 - last) * STEP };
 }
 const RANK = ['same', 'part', 'longer', 'shares', 'near', 'new'];
 /// How a road that is asked for (a) lies to one that is there (b), both [[lat, lon], ..] from top to bottom:
@@ -125,7 +139,7 @@ export function alike(a, b, near = NEAR) {
   const none = { kind: 'new', metres: 0, stretches: [], up: false }; if (!(a?.length > 1) || !(b?.length > 1)) return none;
   const [p, q] = [boxOf(a), boxOf(b)], lat = BESIDE / 110574, lon = BESIDE / (111320 * Math.cos(p[0] * Math.PI / 180)); if (p[0] - lat > q[2] || q[0] - lat > p[2] || p[1] - lon > q[3] || q[1] - lon > p[3]) return none;
   const ab = share(a, b, near), ba = share(b, a, near), long = measured(a).at(-1)[3], m = Math.round(ab.of * long); if (!ab.stretches.length) return { ...none, kind: ab.gap <= BESIDE ? 'near' : 'new' };
-  const inside = (of) => of >= 0.9, kind = inside(ab.of) && inside(ba.of) ? 'same' : inside(ab.of) ? 'part' : inside(ba.of) ? 'longer' : 'shares';
+  const inside = (q) => q.of >= 0.9 && q.over <= LEAST, kind = inside(ab) && inside(ba) ? 'same' : inside(ab) ? 'part' : inside(ba) ? 'longer' : 'shares';
   return { kind, metres: m, stretches: ab.stretches, up: !ab.same };
 }
 /// The road most like it, of those there are: { ...alike(), of: the one it is like } or null when it is new. roads: [{ line, .. }]; of two alike the first.

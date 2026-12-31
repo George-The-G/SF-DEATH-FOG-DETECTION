@@ -311,3 +311,18 @@ def test_an_asked_road_waits_on_the_list(tracks: Path, tmp_path: Path) -> None:
     level_api.build(TID, {"wait": True, "add": "Side", "waypoints": ["37.15,-122.16", "37.14,-122.15"], **asked(v, 0.5)}, b, tracks)
     assert not b.running and b.jobs[0]["state"] == "waiting" and b.jobs[0]["changes"][0]["asked"]["instead"] is True
     assert "Side" in level_api.changed(TID, b.jobs[0]["changes"], tracks)
+    longer = {"wait": True, "road": v["road"]["id"], "waypoints": [v["waypoints"][0], "37.13,-122.15"], **asked(v, 0.5)}
+    level_api.build(TID, longer, b, tracks)
+    with pytest.raises(ValueError, match="on the list already"):
+        level_api.build(TID, longer, b, tracks)
+    assert len(b.jobs[0]["changes"]) == 2
+    with pytest.raises(ValueError, match="at most 21"):
+        level_api.new_level("hill", "Hill", [(37.2, -122.0), (37.18, -122.0)], {"more": [{}] * 21})
+
+
+def test_a_named_run_goes_with_the_checkpoint_it_began_at(tracks: Path, tmp_path: Path) -> None:
+    v = level_api.view(TID, tracks, tmp_path)
+    level_api.save(TID, {"checkpoint": [{"id": "old", "name": "Old", "at": at(v, 0.5)}], "run": [{"id": "old-run", "name": "Old run", "start": "old", "end": "bottom"}]}, tracks)
+    level_api.put_spots(TID, level_api.asked_for(asked(v, 0.3), v["waypoints"], True), tracks)
+    v = level_api.view(TID, tracks, tmp_path)
+    assert len(v["checkpoint"]) == 1 and not v["run"]

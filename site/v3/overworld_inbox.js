@@ -11,7 +11,8 @@ const inCity = (line) => { const [[s, w], [n, e]] = SF_ENTRY.areaBounds; return 
 /// What a road that was asked for is, beside the levels and the other requests, and what can be done with it.
 /// road: { key, name, points, line }; levels: [{ id, name, road, roadName, line }]; others: requests before it that are to be built, as { key, name, line, joins: whether this one can go into the same level }.
 /// -> { say: [sentence], does: [[value, words], ..], best: value, hits: [the stretches that are there already] }
-export function judge(road, levels, others = []) {
+/// longer: the roads (level/road) that a request before it makes longer already: that can be done once in a build.
+export function judge(road, levels, others = [], longer = new Set()) {
   const line = road.line.length > 1 ? road.line : null, say = [], does = [], hits = [], add = (v, words) => { if (!does.some((d) => d[0] === v)) does.push([v, words]); }; let best = '';
   if (!line) say.push('Its road could not be looked up when it was marked, so it is not compared with yours. Look at it on the map.');
   const ends = line && [line[0], line.at(-1)], stops = road.points.filter((p) => p.stop).length;
@@ -21,11 +22,11 @@ export function judge(road, levels, others = []) {
     const { of, up, kind } = at, name = of.roadName && of.roadName !== of.name ? `${of.roadName} in ${of.name}` : of.name, id = `${of.id}/${of.road}`; hits.push(...at.stretches);
     const holds = kind === 'longer' && !up && [of.line[0], of.line.at(-1)].every((p) => Math.min(...line.map((q) => metres(p, q)), nearestTo(p, line)) < 40);
     if (up && ['same', 'part', 'longer'].includes(kind)) { say.push(`It is ${name} the other way round, so mostly uphill.`); best ||= 'leave'; }
-    else if (kind === 'same') { say.push(`You have this road: ${name}.`); best ||= stops ? `marks:${id}` : 'leave'; if (stops) add(`marks:${id}`, `Only add its checkpoints to ${name}`); }
+    else if (kind === 'same') { const more = measured(line).at(-1)[3] - at.metres; say.push(`You have this road: ${name}${more >= 150 ? `, all but ${km(more)} of it` : ''}.`); best ||= stops ? `marks:${id}` : 'leave'; if (stops) add(`marks:${id}`, `Only add its checkpoints to ${name}`); }
     else if (kind === 'part') { say.push(`It is a piece of ${name}. Its top and bottom can become checkpoints there, with no build.`); best ||= `stops:${id}`; add(`stops:${id}`, `Add its top, bottom and checkpoints to ${name}`); }
-    else if (holds) { say.push(`It is ${name}, but longer: ${km(at.metres)} of ${km(measured(line).at(-1)[3])} are built.`); best ||= `longer:${id}`; add(`longer:${id}`, `Make ${name} longer, today's run stays`); }
+    else if (holds && !longer.has(id)) { say.push(`It is ${name}, but longer: ${km(at.metres)} of ${km(measured(line).at(-1)[3])} are built.`); best ||= `longer:${id}`; add(`longer:${id}`, `Make ${name} longer, today's run stays`); }
     else if (kind === 'near') say.push(`It is next to ${name}, but no part of it.`);
-    else { say.push(`${km(at.metres)} of it are ${name}. As its own level that stretch would be there twice.`); best ||= `road:${of.id}`; }
+    else { if (holds) say.push('Another request makes that road longer already.'); say.push(`${km(at.metres)} of it are ${name}. As its own level that stretch would be there twice.`); best ||= `road:${of.id}`; }
     if (kind !== 'same' && kind !== 'part') add(`road:${of.id}`, `Another road in the level ${of.name}`);
   }
   if (as) {
@@ -58,10 +59,10 @@ export function stepsOf(roads, chosen, lidar = true) {
 /** go = { pane, post(url, body), showBatch(list), fitPoints(points), queueDraw(), worldToScreen(lat, lon, w, h), lines() every road of every level, inUS(lat, lon) }. Drawn and touched as overworld_level.js. */
 export function createInbox(go) {
   const { pane, post, queueDraw } = go, batch = document.getElementById('batch'), batchHome = batch.parentElement, el = document.createElement('div'); el.className = 'lv'; pane.replaceChildren(el, batch);
-  let lists = [], levels = [], cur = '', said = '', bad = false, busy = false, sure = true; // lists: [{ code, by, note, roads: [{ key, state: '' or 'done', told, choice, .. }] }]; sure: the levels could be read
+  let lists = [], levels = [], cur = '', said = '', bad = false, busy = false, sure = true, typed = ''; // lists: [{ code, by, note, roads: [{ key, state: '' or 'done', told, choice, .. }] }]; sure: the levels could be read
   const $ = (q) => el.querySelector(q), every = () => lists.flatMap((l) => l.roads.map((r) => ({ ...r, by: l.by, own: r }))), waiting = () => every().filter((r) => r.state !== 'done');
   let seen = new Map(); const chosen = (k) => { const r = every().find((q) => q.key === k), j = seen.get(k); return r?.choice && j?.does.some((d) => d[0] === r.choice) ? r.choice : j?.best || 'leave'; };
-  function look() { seen = new Map(); const before = []; for (const r of waiting()) { const j = judge(r, levels, before.map((o) => ({ ...o, act: chosen(o.key).split(':')[0] })).filter((o) => ['new', 'with', 'road', 'longer'].includes(o.act)).map((o) => ({ ...o, joins: o.act === 'new' || o.act === 'with' }))); if (!r.points.every((p) => go.inUS(...p.at))) { j.say.unshift('Outside the United States: there are no aerial photos that a level may use.'); j.best = 'leave'; } seen.set(r.key, j); before.push(r); } }
+  function look() { seen = new Map(); const before = []; for (const r of waiting()) { const j = judge(r, levels, before.map((o) => ({ ...o, act: chosen(o.key).split(':')[0] })).filter((o) => ['new', 'with', 'road', 'longer'].includes(o.act)).map((o) => ({ ...o, joins: o.act === 'new' || o.act === 'with' })), new Set(before.map((o) => chosen(o.key)).filter((c) => c.startsWith('longer:')).map((c) => c.slice(7)))); if (!r.points.every((p) => go.inUS(...p.at))) { j.say.unshift('Outside the United States: there are no aerial photos that a level may use.'); j.best = 'leave'; } seen.set(r.key, j); before.push(r); } }
 
   // @sec: keeping them. Only the link and what became of each road: the rest is read, and checked, anew each time
   const keep = () => { try { localStorage.setItem(KEPT, JSON.stringify(lists.map((l) => ({ code: l.code, roads: l.roads.map((r) => [r.key, r.state, r.told, r.choice || '']) })))); } catch { /* not kept */ } };
@@ -73,7 +74,7 @@ export function createInbox(go) {
   }
   async function takeIn(texts) {
     let n = 0, twice = 0; const no = []; for (const t of texts) { const got = await findLists(t); no.push(...got.bad); for (const l of got.lists) if (await put(l)) n += l.roads.length; else twice++; }
-    look(); keep(); say([n && `${n} road${n > 1 ? 's' : ''} added.`, twice && `${twice} list${twice > 1 ? 's were' : ' was'} here already.`, ...new Set(no)].filter(Boolean).join(' '), !n && !twice); show(); if (n) all();
+    if (n || twice) typed = ''; look(); keep(); say([n && `${n} road${n > 1 ? 's' : ''} added.`, twice && `${twice} list${twice > 1 ? 's were' : ' was'} here already.`, ...new Set(no)].filter(Boolean).join(' '), !n && !twice); show(); if (n) all();
   }
 
   // @sec: the pane
@@ -86,14 +87,14 @@ export function createInbox(go) {
       <div class="lv-acts"><button type="button" class="ow-chip" data-do="off">Take off</button></div></div>`;
   }
   function show() {
-    const top = pane.scrollTop, n = waiting().filter((r) => chosen(r.key) !== 'leave').length, done = every().some((r) => r.state === 'done');
+    const a = document.activeElement, writing = a?.matches?.('textarea') && el.contains(a) ? [a.selectionStart, a.selectionEnd] : null, top = pane.scrollTop, n = waiting().filter((r) => chosen(r.key) !== 'leave').length, done = every().some((r) => r.state === 'done');
     el.innerHTML = `<section><p class="lv-note">Give others this address: <a class="ow-chip" href="https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/request.html" target="_blank" rel="noopener noreferrer">the page for asking</a>. What they send back goes in here.</p>
-      <textarea rows="3" placeholder="Paste their messages here, as many as you like" aria-label="Messages with links"></textarea><div class="lv-acts"><button type="button" class="ow-btn" data-do="add">Add</button><label class="ow-chip">Open files<input type="file" accept=".json,application/json" multiple hidden></label></div>
+      <textarea rows="3" placeholder="Paste their messages here, as many as you like" aria-label="Messages with links">${esc(typed)}</textarea><div class="lv-acts"><button type="button" class="ow-btn" data-do="add">Add</button><label class="ow-chip">Open files<input type="file" accept=".json,application/json" multiple hidden></label></div>
       <p class="ow-status${bad ? ' bad' : ''}"${said ? '' : ' hidden'} role="status">${esc(said)}</p>${sure ? '' : '<p class="bad">Your levels could not be read, so nothing is compared with them. Reload the page.</p>'}</section>
       ${lists.filter((l) => l.roads.length).map((l) => `<section><h2>${esc(l.by || 'Without a name')}</h2>${l.note ? `<p class="lv-note">${esc(l.note)}</p>` : ''}${l.roads.map(card).join('')}</section>`).join('')}
       ${waiting().length ? `<div class="lv-acts"><button type="button" class="ow-btn primary" data-do="go"${n && sure && !busy ? '' : ' disabled'}>${busy ? 'Adding…' : `Do this for ${n} road${n === 1 ? '' : 's'}`}</button></div><p class="lv-note">New and longer roads go on the list below, and "Build all" builds them. Checkpoints are added at once. Names from here become public with the level.</p>` : ''}
       ${done ? '<div class="lv-acts"><button type="button" class="ow-chip" data-do="tidy">Take off what is done</button></div>' : ''}`;
-    pane.scrollTop = top; queueDraw();
+    pane.scrollTop = top; if (writing) { const t = $('textarea'); t.focus({ preventScroll: true }); t.setSelectionRange(...writing); } queueDraw();
   }
   const lineOf = (r) => (r.line.length > 1 ? r.line : r.points.map((p) => p.at)), all = () => { const pts = waiting().flatMap(lineOf); if (pts.length) go.fitPoints(pts); };
   const pick = (key, move = true) => { cur = cur === key && move ? '' : key; show(); const r = every().find((q) => q.key === cur); if (r && move) go.fitPoints(lineOf(r)); };
@@ -108,6 +109,7 @@ export function createInbox(go) {
   const DO = { add: () => { const t = $('textarea').value.trim(); if (t) takeIn([t]); }, pick: (e) => pick(e.target.closest('[data-key]').dataset.key), go: doAll,
     off: (e) => { const k = e.target.closest('[data-key]').dataset.key; for (const l of lists) l.roads = l.roads.filter((r) => r.key !== k); lists = lists.filter((l) => l.roads.length); look(); keep(); show(); }, tidy: () => { for (const l of lists) l.roads = l.roads.filter((r) => r.state !== 'done'); lists = lists.filter((l) => l.roads.length); look(); keep(); show(); } };
   el.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b && !b.disabled && !busy) DO[b.dataset.do](e); });
+  el.addEventListener('input', (e) => { if (e.target.matches('textarea')) typed = e.target.value; });
   el.addEventListener('change', async (e) => {
     const t = e.target; if (t.type === 'file') { const fs = [...t.files]; takeIn(await Promise.all(fs.map((f) => (f.size > 600000 ? '' : f.text())))); return; }
     if ('choice' in t.dataset) { every().find((r) => r.key === t.closest('[data-key]').dataset.key).own.choice = t.value; look(); keep(); show(); }

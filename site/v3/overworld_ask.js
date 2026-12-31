@@ -6,10 +6,11 @@ import { analyzeElevationProfile, smartRoadName } from './game/tracks/registry.j
 import { MOST_POINTS, MOST_ROADS, MOST_STOPS, fileText, findLists, heading, likest, measured, metres, pack, streetView, textLine, lineText, thinned, unpack } from './overworld_asked.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const START = '#5ef2ff', END = '#f2c230', STOP = '#ffffff', LOOK = '#ff9d8a', GRAB = 24, ON_ROAD = 60, DRAFT = 'overworld-ask'; // colours as on the map; how near the pointer picks a pin up (px); how far from the road still means the road (m)
+const START = '#5ef2ff', END = '#f2c230', STOP = '#ffffff', LOOK = '#ff9d8a', GRAB = 24, ON_ROAD = 60, DRAFT = 'overworld-ask', PATIENCE = 8000; // colours as on the map; how near the pointer picks a pin up (px); how far from the road still means the road (m); how long a map service may take (ms)
+const ask = async (u) => (await fetch(u, { signal: AbortSignal.timeout(PATIENCE) })).json();
 const miles = (m) => (m < 320 ? `${Math.round(m * 3.28084 / 10) * 10} ft` : `${(m / 1609.344).toFixed(1)} mi`), feet = (m) => `${Math.round(m * 3.28084).toLocaleString('en-US')} ft`;
-const fresh = () => ({ name: '', named: false, note: '', points: [], line: [], length: 0, drop: 0, say: '', warn: false });
-const copyOf = (r) => ({ ...fresh(), ...r, named: true });
+const fresh = () => ({ name: '', named: false, note: '', points: [], line: [], length: 0, drop: 0, say: '', warn: false, again: false });
+const copyOf = (r) => { const named = r.name !== 'Road without a name'; return { ...fresh(), ...r, named, name: named ? r.name : '' }; };
 
 /// Put the points between top and bottom in the order in which the road passes them, and the checkpoints on the road itself. off: a checkpoint the road no longer passes.
 export function settle(points, line) {
@@ -38,26 +39,27 @@ export function createAsk(go) {
 
   // @sec: the road between the points
   async function reroute(r = road()) {
-    look = null; r.say = ''; r.warn = false; if (r.points.length < 2) { r.line = []; show(); return; }
+    look = null; Object.assign(r, { say: '', warn: false, again: false, line: [], length: 0, drop: 0 }); keep(); // the line of the points before is not that of these
+    if (r.points.length < 2) { show(); return; }
     const mine = r.asked = ++asked, still = () => r.asked === mine && list.roads.includes(r), ways = r.points.filter((p, i, all) => i === 0 || i === all.length - 1 || p.way); r.say = 'Looking up the road…'; show();
     let line = null, name = '';
     try {
-      const u = `https://router.project-osrm.org/route/v1/driving/${ways.map((p) => `${p.at[1].toFixed(5)},${p.at[0].toFixed(5)}`).join(';')}?overview=full&geometries=geojson&steps=true&continue_straight=true`, j = await (await fetch(u)).json(), way = j.routes?.[0], c = way?.geometry?.coordinates;
+      const u = `https://router.project-osrm.org/route/v1/driving/${ways.map((p) => `${p.at[1].toFixed(5)},${p.at[0].toFixed(5)}`).join(';')}?overview=full&geometries=geojson&steps=true&continue_straight=true`, j = await ask(u), way = j.routes?.[0], c = way?.geometry?.coordinates;
       if (c?.length > 1) { line = textLine(lineText(thinned(c.map(([lo, la]) => [la, lo]), 3))); name = smartRoadName(way, j.waypoints); }
     } catch { /* said below */ }
     if (!still()) return;
     const lost = line && [r.points[0], r.points.at(-1)].some((p, i) => metres(p.at, line.at(-i)) > 150);
     r.line = line || []; r.length = line ? measured(line).at(-1)[3] : 0; r.drop = 0; if (line && !lost) r.points = settle(r.points, line); if (!r.named) r.name = name;
-    const notes = []; if (!line) notes.push('The road could not be looked up just now. Your points are kept, and you can send them.'); if (lost) notes.push('There is no public road right at your top or bottom. Drag it onto the road.');
+    const notes = []; if (!line) { r.again = true; notes.push('The road could not be looked up just now. Your points are kept, and you can send them.'); } if (lost) notes.push('There is no public road right at your top or bottom. Drag it onto the road.');
     if (![r.points[0], r.points.at(-1)].every((p) => go.inUS(...p.at))) notes.push('This is outside the United States, where no level can be built yet.');
     const like = line && known(r.line); if (like) notes.push(like);
     if (line) {
-      r.say = 'Reading the heights…'; show(); let prof = null;
+      r.say = 'Reading the heights…'; show(); keep(); let prof = null;
       try {
         const n = Math.min(60, Math.max(2, Math.ceil(r.length / 60))), far = measured(line), at = Array.from({ length: n }, (_, i) => { const s = far.at(-1)[3] * i / (n - 1); let k = 1; while (k < far.length - 1 && far[k][3] < s) k++; const [p, q] = [far[k - 1], far[k]], t = (s - p[3]) / ((q[3] - p[3]) || 1); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; });
-        const h = (await (await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${at.map((p) => p[0].toFixed(5)).join(',')}&longitude=${at.map((p) => p[1].toFixed(5)).join(',')}`)).json()).elevation; if (h?.length === n) prof = analyzeElevationProfile(at.map((p, i) => [...p, h[i]]));
+        const h = (await ask(`https://api.open-meteo.com/v1/elevation?latitude=${at.map((p) => p[0].toFixed(5)).join(',')}&longitude=${at.map((p) => p[1].toFixed(5)).join(',')}`)).elevation; if (h?.length === n) prof = analyzeElevationProfile(at.map((p, i) => [...p, h[i]]));
       } catch { /* without heights */ }
-      if (!still()) return; if (prof) { r.drop = prof.drop_m; if (prof.drop_m < 0) notes.push(`It goes uphill, ${feet(-prof.drop_m)}. Press "Turn it around".`); else if (prof.drop_m < 15) notes.push('It hardly goes downhill. Roads here start high and end low.'); }
+      if (!still()) return; if (!prof) { r.again = true; notes.push('Its heights could not be read just now.'); } else { r.drop = prof.drop_m; if (prof.drop_m < 0) notes.push(`It goes uphill, ${feet(-prof.drop_m)}. Press "Turn it around".`); else if (prof.drop_m < 15) notes.push('It hardly goes downhill. Roads here start high and end low.'); }
     }
     if (r.points.some((p) => p.off)) notes.push('A checkpoint is no longer on the road. Drag it there or remove it.');
     r.say = notes.join(' '); r.warn = notes.length > 0; show(); keep();
@@ -83,7 +85,7 @@ export function createAsk(go) {
     const n = r.points.length, hint = n === 0 ? 'Find your road on the map, then tap its <b>top</b>, where the run starts.' : n === 1 ? 'Now tap its <b>bottom</b>, where the run ends.' : 'Tap the road to add a checkpoint, or any spot to look at it in Street View. Drag a point to move it.';
     return `<section><input class="lv-name" value="${esc(r.name)}" placeholder="${n > 1 ? 'Name of this road' : 'New road'}" maxlength="80" aria-label="Name of this road">
       <p class="lv-note">${hint}</p>${look && n > 1 ? spot(r) : ''}${n > 1 && r.length ? `<p class="ow-meta">${miles(r.length)}${r.drop > 0 ? ` · ${feet(r.drop)} drop` : ''}</p>` : ''}${r.say ? `<p class="ow-verdict${r.warn ? ' warn' : ''}">${esc(r.say)}</p>` : ''}
-      ${n ? `<ul class="lv-rows">${rows(r)}</ul>` : ''}${n > 1 ? `<label class="ow-field"><span>Anything to know about this road?</span><input data-note value="${esc(r.note)}" maxlength="400" placeholder="Rough patch, gate, best time of day"></label>` : ''}
+      ${r.again ? '<div class="lv-acts"><button type="button" class="ow-btn" data-do="again">Try again</button></div>' : ''}${n ? `<ul class="lv-rows">${rows(r)}</ul>` : ''}${n > 1 ? `<label class="ow-field"><span>Anything to know about this road?</span><input data-note value="${esc(r.note)}" maxlength="400" placeholder="Rough patch, gate, best time of day"></label>` : ''}
       <div class="lv-acts">${n > 1 ? '<button type="button" class="ow-btn" data-do="turn">Turn it around</button>' : ''}${n || list.roads.length > 1 ? '<button type="button" class="ow-btn ghost" data-do="drop">Remove this road</button>' : ''}</div></section>`;
   }
   const row = (r, i) => (i === cur ? '' : `<li><button type="button" class="lv-fold" data-do="open" data-road="${i}">${esc(r.name || 'Road without a name')}<small>${[r.length ? miles(r.length) : '', r.drop > 0 ? `${feet(r.drop)} drop` : '', ((n) => (n ? `${n} checkpoint${n > 1 ? 's' : ''}` : ''))(r.points.filter((p) => p.stop).length)].filter(Boolean).join(' · ') || 'Not finished'}</small></button></li>`);
@@ -111,7 +113,7 @@ export function createAsk(go) {
   const DO = {
     open: (e) => { cur = Number(e.target.closest('[data-road]').dataset.road); look = null; show(); frame(); }, more: () => { list.roads = list.roads.filter((r) => r.points.length); list.roads.push(fresh()); cur = list.roads.length - 1; look = null; show(); pane.scrollTop = 0; go.showMap(); },
     drop: () => { const r = road(); if (r.points.length > 1 && !confirm(`Remove ${r.name || 'this road'} from your list?`)) return; list.roads.splice(cur, 1); if (!list.roads.length) list.roads.push(fresh()); cur = Math.min(cur, list.roads.length - 1); look = null; show(); keep(); frame(); },
-    turn: () => { const r = road(); r.points.reverse(); reroute(); }, off: (e) => { const r = road(), [p] = r.points.splice(Number(e.target.closest('li').dataset.i), 1); if (p.way) reroute(); else { if (!r.points.some((q) => q.off)) r.say = r.say.replace(/ ?A checkpoint is no longer.*$/, ''); show(); keep(); } },
+    again: () => reroute(), turn: () => { const r = road(); r.points.reverse(); reroute(); }, off: (e) => { const r = road(), [p] = r.points.splice(Number(e.target.closest('li').dataset.i), 1); if (p.way) reroute(); else { if (!r.points.some((q) => q.off)) r.say = r.say.replace(/ ?A checkpoint is no longer.*$/, ''); show(); keep(); } },
     stop: () => { const k = insert({ at: look.at, stop: true }); look = null; show(); keep(); $(`li[data-i="${k}"] input`)?.focus(); }, via: () => { insert({ at: look.at, way: true }); reroute(); },
     send: async () => { if (!navigator.share) { copy(); return; } try { await navigator.share({ title: 'Roads to skate', url: link }); say('Handed over to your app.'); } catch (e) { if (e.name !== 'AbortError') copy(); } }, copy, file: saveFile,
     own: async () => { lent = false; try { take(await unpack(store(DRAFT))); } catch { take({ by: '', note: '', roads: [fresh()] }); } history.replaceState(history.state, '', location.pathname + location.search); show(); keep(); frame(); },
@@ -121,7 +123,9 @@ export function createAsk(go) {
     const t = e.target, r = road(), li = t.closest('li[data-i]'); if (t.type === 'file') return;
     if (li) r.points[Number(li.dataset.i)].name = t.value; else if (t.name === 'by') list.by = t.value; else if (t.name === 'msg') list.note = t.value; else if ('note' in t.dataset) r.note = t.value; else if (t.classList.contains('lv-name')) { r.name = t.value; r.named = !!t.value.trim(); } queueDraw(); keep();
   });
-  el.addEventListener('change', async (e) => { if (e.target.type !== 'file') return; const f = e.target.files[0]; if (!f) return; const { lists, bad } = f.size > 600000 ? { lists: [], bad: ['This file is too large.'] } : await findLists(await f.text()); if (!lists.length) { alert(bad[0]); return; } lent = true; take(lists[0]); show(); keep(); all(); });
+  el.addEventListener('change', async (e) => { if (e.target.type !== 'file') return; const f = e.target.files[0]; if (!f) return; const { lists, bad } = f.size > 600000 ? { lists: [], bad: ['This file is too large.'] } : await findLists(await f.text()); if (!lists.length) { alert(bad[0]); return; } lent = true; take(lists[0]); show(); keep(); all(); missing(); });
+  /** Roads whose line is not known yet, one after another: looked up again when a list is opened. */
+  const missing = async () => { for (const r of [...list.roads]) if (r.points.length > 1 && r.line.length < 2) await reroute(r); };
   const all = () => { const pts = good().flatMap((r) => (r.line.length > 1 ? r.line : r.points.map((p) => p.at))); if (pts.length) go.fitPoints(pts); return pts.length > 0; };
 
   // @sec: what the page asks
@@ -131,7 +135,7 @@ export function createAsk(go) {
     async open() {
       const code = /^#r=([zj][\w-]+)/.exec(location.hash)?.[1], draft = store(DRAFT);
       if (code) { try { take(await unpack(code)); lent = true; } catch (e) { alert(e.message); } } if (!lent && draft) { try { take(await unpack(draft)); } catch { /* begins anew */ } }
-      show(); keep(); return all();
+      show(); keep(); missing(); return all();
     },
     close() { pane.replaceChildren(); },
     draw(ctx, w, h, pin) {

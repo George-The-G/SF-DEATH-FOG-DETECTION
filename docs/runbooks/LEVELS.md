@@ -29,7 +29,7 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 
 ## Roads that others ask for
 
-**The page to give away** is `request.html` (on beta: https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/request.html). Anybody marks the top and the bottom of a road on the map, taps the road for checkpoints, adds more roads, and sends the list back: a link that holds the whole list after its `#`, or a file. There is no server, account or storage; a list that is not sent yet is kept in the visitor's own browser. It opens on beta and on one's own computer only: for the live page, George's yes, then the check of the host in `request.html` goes.
+**The page to give away** is `request.html` (on beta: https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/request.html). Anybody marks the top and the bottom of a road on the map, taps the road for checkpoints, adds more roads, and sends the list back: a link that holds the whole list after its `#`, or a file. There is no server, account or storage; a list that is not sent yet is kept in the visitor's own browser. It opens on beta and on one's own computer only: for the live page, George's yes, then the check of the host in `request.html` and at `ASK` in `overworld.js` goes.
 
 **Street View** is a plain link that opens Google Maps at the spot ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started), no key). Nothing of it is shown, loaded or kept here, and the page says so. Keep it that way: never embed it or read anything from it.
 
@@ -40,7 +40,7 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 | New, or only next to a level | Build it as a new level |
 | The same road | Only add its checkpoints; without any, leave it out |
 | A piece of a road | Its top, bottom and checkpoints become checkpoints there, no build |
-| A road, but longer | Make that road longer; today's run stays |
+| A road, but longer | Make that road longer; today's run stays. Once per road and build: for the next request, another road in that level |
 | Shares a stretch | Another road in that level, so that the stretch is not there twice |
 | Shares a stretch with another request | Both in one level |
 | The other way round, in San Francisco, or outside the United States | Leave it out |
