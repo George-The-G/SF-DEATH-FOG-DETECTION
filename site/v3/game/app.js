@@ -251,7 +251,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     start: (c) => { practise?.stop(); start({ ...c, street: true }); }, ride: (r) => { if (!roaming() || game.mode.ride) start({ modeId: 'roam', route: spotRoute(r.end.x, r.end.z, 0) }); else if (phase === 'pause') resume(); if (game.mode.board(game.parts.traffic.lines.findIndex((l) => l.id === r.id))) rides.changed(); } } }) : null;
   // @sec: hilltop: how much is going on on a level's road, chosen at its top
   const hilltop = trackDir ? createHilltop({ storage: store, menu, outlook, go: { parts: () => game && game.parts, at: () => game.mode.body.s, hold: () => hold(), resume: () => resume(), changed: () => rides.changed(), shared: () => { const o = shared.session; return o && using === o ? { id: o.session?.seed, alone: !o.net.names.size, cars: (n) => o.cars(n) } : null; }, company: () => !!partner && !game.parts.net.online } }) : null;
-  const lead = createLead({ world }), leadView = own(createLeadView({ THREE, scene, camera, pixels: () => innerHeight })), leadHud = own(createLeadHud({ doc, root }), 'destroy');
+  const lead = createLead({ world, named: !trackDir }), leadView = own(createLeadView({ THREE, scene, camera, pixels: () => innerHeight })), leadHud = own(createLeadHud({ doc, root }), 'destroy');
   const roaming = () => !!game && game.modeId === 'roam', goingUp = () => !!game && (choice.modeId === 'drive_up' || choice.modeId === 'ride_along');
   const message = own(createMessage({ doc, root, win, onReset: () => input.respawn?.(), may: () => choice.modeId !== 'ride_along', touch: () => !!input.schemes() }), 'destroy');
   /* what is wrong, if anything: off the road of a level with nothing to put you back, or a vehicle on the gas that goes nowhere */
@@ -328,7 +328,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   // @sec: clips. Both ways of filming (modes/follow.js on a board, modes/film.js in the car) are kept as they happen, and so is your own ride (core/reel.js). All are watched and shared from here
   const reel = createReel(), own1 = setup.clipCam ? createRideReel() : null, store1 = createClipStore({ idb: (() => { try { return win.indexedDB; } catch { return null; } })() }), aimed = {}; let clips = [], fresh = null, longest = null;
   const listClips = () => store1.list().then((l) => { clips = setup.clipCam ? l : l.filter((c) => !c.own); }); listClips();
-  const streetOf = (s) => { const r = world.nearestRoad(s.x, s.z, 40); return (r && data.graph.streets && data.graph.streets[data.graph.edgeStreet[r.edge]]) || worldName; };
+  const streetOf = (s) => { const r = !trackDir && world.nearestRoad(s.x, s.z, 40); return (r && data.graph.streets && data.graph.streets[data.graph.edgeStreet[r.edge]]) || worldName; }; // a level goes by its nickname alone, never by the road's own name
   /* a clip can only be played where it was made: the city, or the road of a level. page is the way back there */
   const worldId = trackDir ? setup.track : 'sf', worldName = trackDir ? (meta && meta.name) || data.run.name : 'San Francisco';
   const madeHere = () => { const q = new URLSearchParams(location.search); for (const k of ['clip', 'crew']) q.delete(k); return { world: worldId, worldName, ground: data.worldId, ...(meta && Number.isFinite(meta.x0) ? { zero: [meta.x0, meta.y0] } : {}), page: `${location.pathname.split('/').pop() || 'index.html'}?${q}` }; };

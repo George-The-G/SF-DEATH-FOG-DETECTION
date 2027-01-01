@@ -1,6 +1,6 @@
 {
  "id": "old-san-marcos",
- "name": "Old San Marcos Road (Santa Barbara)",
+ "name": "SMR",
  "online": true,
  "crs": "EPSG:32611",
  "x0": 241380.0,
@@ -52,7 +52,7 @@
  "routes": [
   {
    "id": "old-san-marcos-run",
-   "name": "Old San Marcos: Hwy 154 to Cathedral Oaks",
+   "name": "SMR",
    "length": 6900.9,
    "drop": 395.1,
    "climb_m": 2.7,

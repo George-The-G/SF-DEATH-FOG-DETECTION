@@ -2,12 +2,12 @@
 [track]
 online = true
 id = "hwy35-skyline-r4w"
-name = "HWY 35 Skyline Blvd"
+name = "Skyline"
 has_ocean = false
 
 [[route]]
 id = "hwy35-skyline-r4w-run"
-name = "HWY 35 Skyline (r4wrun 172f662d)"
+name = "Skyline"
 color = "#5ef2ff"
 waypoints = [
   "37.477405,-122.358852",

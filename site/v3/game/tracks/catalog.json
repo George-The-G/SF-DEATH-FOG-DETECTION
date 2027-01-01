@@ -262,7 +262,7 @@
   },
   {
    "id": "hwy35-skyline-r4w",
-   "name": "HWY 35 Skyline Blvd",
+   "name": "Skyline",
    "lat": 37.48591,
    "lon": -122.36341,
    "start_ll": [
@@ -442,7 +442,7 @@
    "routes": [
     {
      "id": "hwy35-skyline-r4w-run",
-     "name": "HWY 35 Skyline (r4wrun 172f662d)",
+     "name": "Skyline",
      "color": "#5ef2ff",
      "length": 2877.3,
      "drop": 155.2,
@@ -485,7 +485,7 @@
     },
     {
      "id": "hwy35-skyline-r4w-top-pull-off-at-1-9-km",
-     "name": "HWY 35 Skyline (r4wrun 172f662d): Top to Pull off at 1.9 km",
+     "name": "Skyline: Top to Pull off at 1.9 km",
      "color": "#5ef2ff",
      "length": 1915.8,
      "drop": 104.3,
@@ -506,7 +506,7 @@
     },
     {
      "id": "hwy35-skyline-r4w-top-pull-off-at-1-1-km",
-     "name": "HWY 35 Skyline (r4wrun 172f662d): Top to Pull off at 1.1 km",
+     "name": "Skyline: Top to Pull off at 1.1 km",
      "color": "#5ef2ff",
      "length": 1051.8,
      "drop": 53.9,
@@ -527,7 +527,7 @@
     },
     {
      "id": "hwy35-skyline-r4w-pull-off-at-1-1-km-bottom",
-     "name": "HWY 35 Skyline (r4wrun 172f662d): Pull off at 1.1 km to Bottom",
+     "name": "Skyline: Pull off at 1.1 km to Bottom",
      "color": "#5ef2ff",
      "length": 1825.5,
      "drop": 101.3,
@@ -548,7 +548,7 @@
     },
     {
      "id": "hwy35-skyline-r4w-pull-off-at-1-1-km-pull-off-at-1-9-km",
-     "name": "HWY 35 Skyline (r4wrun 172f662d): Pull off at 1.1 km to Pull off at 1.9 km",
+     "name": "Skyline: Pull off at 1.1 km to Pull off at 1.9 km",
      "color": "#5ef2ff",
      "length": 864.0,
      "drop": 50.3,
@@ -570,7 +570,7 @@
     },
     {
      "id": "hwy35-skyline-r4w-pull-off-at-1-9-km-bottom",
-     "name": "HWY 35 Skyline (r4wrun 172f662d): Pull off at 1.9 km to Bottom",
+     "name": "Skyline: Pull off at 1.9 km to Bottom",
      "color": "#5ef2ff",
      "length": 961.6,
      "drop": 51.0,
@@ -593,7 +593,7 @@
   },
   {
    "id": "jamison-creek",
-   "name": "Jamison Creek Road",
+   "name": "Jaws",
    "lat": 37.14574,
    "lon": -122.1751,
    "start_ll": [
@@ -773,7 +773,7 @@
    "routes": [
     {
      "id": "jamison-creek-run",
-     "name": "Jamison Creek Road",
+     "name": "Jaws",
      "color": "#5ef2ff",
      "length": 4155.6,
      "drop": 417.9,
@@ -824,7 +824,7 @@
     },
     {
      "id": "jamison-creek-top-pull-off-at-2-9-km",
-     "name": "Jamison Creek Road: Top to Pull off at 2.9 km",
+     "name": "Jaws: Top to Pull off at 2.9 km",
      "color": "#5ef2ff",
      "length": 2893.8,
      "drop": 345.5,
@@ -845,7 +845,7 @@
     },
     {
      "id": "jamison-creek-top-pull-off-at-2-2-km",
-     "name": "Jamison Creek Road: Top to Pull off at 2.2 km",
+     "name": "Jaws: Top to Pull off at 2.2 km",
      "color": "#5ef2ff",
      "length": 2155.9,
      "drop": 263.1,
@@ -866,7 +866,7 @@
     },
     {
      "id": "jamison-creek-top-pull-off-at-1-0-km",
-     "name": "Jamison Creek Road: Top to Pull off at 1.0 km",
+     "name": "Jaws: Top to Pull off at 1.0 km",
      "color": "#5ef2ff",
      "length": 1003.8,
      "drop": 121.3,
@@ -887,7 +887,7 @@
     },
     {
      "id": "jamison-creek-pull-off-at-1-0-km-bottom",
-     "name": "Jamison Creek Road: Pull off at 1.0 km to Bottom",
+     "name": "Jaws: Pull off at 1.0 km to Bottom",
      "color": "#5ef2ff",
      "length": 3151.8,
      "drop": 296.6,
@@ -908,7 +908,7 @@
     },
     {
      "id": "jamison-creek-pull-off-at-1-0-km-pull-off-at-2-9-km",
-     "name": "Jamison Creek Road: Pull off at 1.0 km to Pull off at 2.9 km",
+     "name": "Jaws: Pull off at 1.0 km to Pull off at 2.9 km",
      "color": "#5ef2ff",
      "length": 1890.0,
      "drop": 224.3,
@@ -930,7 +930,7 @@
     },
     {
      "id": "jamison-creek-pull-off-at-1-0-km-pull-off-at-2-2-km",
-     "name": "Jamison Creek Road: Pull off at 1.0 km to Pull off at 2.2 km",
+     "name": "Jaws: Pull off at 1.0 km to Pull off at 2.2 km",
      "color": "#5ef2ff",
      "length": 1152.0,
      "drop": 141.8,
@@ -952,7 +952,7 @@
     },
     {
      "id": "jamison-creek-pull-off-at-2-2-km-bottom",
-     "name": "Jamison Creek Road: Pull off at 2.2 km to Bottom",
+     "name": "Jaws: Pull off at 2.2 km to Bottom",
      "color": "#5ef2ff",
      "length": 1999.8,
      "drop": 154.8,
@@ -973,7 +973,7 @@
     },
     {
      "id": "jamison-creek-pull-off-at-2-2-km-pull-off-at-2-9-km",
-     "name": "Jamison Creek Road: Pull off at 2.2 km to Pull off at 2.9 km",
+     "name": "Jaws: Pull off at 2.2 km to Pull off at 2.9 km",
      "color": "#5ef2ff",
      "length": 738.0,
      "drop": 82.5,
@@ -995,7 +995,7 @@
     },
     {
      "id": "jamison-creek-pull-off-at-2-9-km-bottom",
-     "name": "Jamison Creek Road: Pull off at 2.9 km to Bottom",
+     "name": "Jaws: Pull off at 2.9 km to Bottom",
      "color": "#5ef2ff",
      "length": 1261.8,
      "drop": 72.3,
@@ -1018,7 +1018,7 @@
   },
   {
    "id": "montevina-road",
-   "name": "Montevina Road",
+   "name": "Big Vine",
    "lat": 37.20575,
    "lon": -122.00885,
    "start_ll": [
@@ -1198,7 +1198,7 @@
    "routes": [
     {
      "id": "montevina-road-road2",
-     "name": "Montevina Road",
+     "name": "Big Vine",
      "color": "#5ef2ff",
      "length": 5577.5,
      "drop": 511.7,
@@ -1207,7 +1207,7 @@
      "checkpoints": [
       {
        "id": "top",
-       "name": "Upper Montevina",
+       "name": "Upper Big Vine",
        "at": [
         37.21353,
         -122.02384
@@ -1223,7 +1223,7 @@
       },
       {
        "id": "first-bottom",
-       "name": "Lower Montevina",
+       "name": "Lower Big Vine",
        "at": [
         37.2031,
         -122.00285
@@ -1241,7 +1241,7 @@
     },
     {
      "id": "montevina-road-top-first-bottom",
-     "name": "Montevina Road: Upper Montevina to Lower Montevina",
+     "name": "Big Vine: Upper Big Vine to Lower Big Vine",
      "color": "#5ef2ff",
      "length": 3765.7,
      "drop": 351.9,
@@ -1250,18 +1250,18 @@
      "of": "montevina-road-road2",
      "from": {
       "id": "top",
-      "name": "Upper Montevina"
+      "name": "Upper Big Vine"
      },
      "to": {
       "id": "first-bottom",
-      "name": "Lower Montevina"
+      "name": "Lower Big Vine"
      },
      "a": 0.0,
      "b": 3765.7
     },
     {
      "id": "montevina-road-top-first-top",
-     "name": "Montevina Road: Upper Montevina to Mid run",
+     "name": "Big Vine: Upper Big Vine to Mid run",
      "color": "#5ef2ff",
      "length": 1225.3,
      "drop": 131.5,
@@ -1270,7 +1270,7 @@
      "of": "montevina-road-road2",
      "from": {
       "id": "top",
-      "name": "Upper Montevina"
+      "name": "Upper Big Vine"
      },
      "to": {
       "id": "first-top",
@@ -1281,7 +1281,7 @@
     },
     {
      "id": "montevina-road-first-top-bottom",
-     "name": "Montevina Road: Mid run to El Corto",
+     "name": "Big Vine: Mid run to El Corto",
      "color": "#5ef2ff",
      "length": 4352.2,
      "drop": 380.2,
@@ -1301,7 +1301,7 @@
     },
     {
      "id": "montevina-road-run",
-     "name": "Montevina Road: Mid run to Lower Montevina",
+     "name": "Big Vine: Mid run to Lower Big Vine",
      "color": "#5ef2ff",
      "length": 2540.3,
      "drop": 220.5,
@@ -1314,14 +1314,14 @@
      },
      "to": {
       "id": "first-bottom",
-      "name": "Lower Montevina"
+      "name": "Lower Big Vine"
      },
      "a": 1225.3,
      "b": 3765.7
     },
     {
      "id": "montevina-road-first-bottom-bottom",
-     "name": "Montevina Road: Lower Montevina to El Corto",
+     "name": "Big Vine: Lower Big Vine to El Corto",
      "color": "#5ef2ff",
      "length": 1811.8,
      "drop": 159.7,
@@ -1330,7 +1330,7 @@
      "of": "montevina-road-road2",
      "from": {
       "id": "first-bottom",
-      "name": "Lower Montevina"
+      "name": "Lower Big Vine"
      },
      "to": {
       "id": "bottom",
@@ -1343,7 +1343,7 @@
   },
   {
    "id": "mt-hamilton",
-   "name": "Mount Hamilton Road (CA-130)",
+   "name": "Ham",
    "lat": 37.33263,
    "lon": -121.65541,
    "start_ll": [
@@ -1523,7 +1523,7 @@
    "routes": [
     {
      "id": "mt-hamilton-run",
-     "name": "Mount Hamilton Road (CA-130)",
+     "name": "Ham",
      "color": "#5ef2ff",
      "length": 10186.7,
      "drop": 604.3,
@@ -1574,7 +1574,7 @@
     },
     {
      "id": "mt-hamilton-top-pull-off-at-7-4-km",
-     "name": "Mount Hamilton Road (CA-130): Top to Pull off at 7.4 km",
+     "name": "Ham: Top to Pull off at 7.4 km",
      "color": "#5ef2ff",
      "length": 7352.1,
      "drop": 449.1,
@@ -1595,7 +1595,7 @@
     },
     {
      "id": "mt-hamilton-top-pull-off-at-5-9-km",
-     "name": "Mount Hamilton Road (CA-130): Top to Pull off at 5.9 km",
+     "name": "Ham: Top to Pull off at 5.9 km",
      "color": "#5ef2ff",
      "length": 5942.1,
      "drop": 360.9,
@@ -1616,7 +1616,7 @@
     },
     {
      "id": "mt-hamilton-top-pull-off-at-2-4-km",
-     "name": "Mount Hamilton Road (CA-130): Top to Pull off at 2.4 km",
+     "name": "Ham: Top to Pull off at 2.4 km",
      "color": "#5ef2ff",
      "length": 2353.9,
      "drop": 144.2,
@@ -1637,7 +1637,7 @@
     },
     {
      "id": "mt-hamilton-pull-off-at-2-4-km-bottom",
-     "name": "Mount Hamilton Road (CA-130): Pull off at 2.4 km to Bottom",
+     "name": "Ham: Pull off at 2.4 km to Bottom",
      "color": "#5ef2ff",
      "length": 7832.8,
      "drop": 460.1,
@@ -1658,7 +1658,7 @@
     },
     {
      "id": "mt-hamilton-pull-off-at-2-4-km-pull-off-at-7-4-km",
-     "name": "Mount Hamilton Road (CA-130): Pull off at 2.4 km to Pull off at 7.4 km",
+     "name": "Ham: Pull off at 2.4 km to Pull off at 7.4 km",
      "color": "#5ef2ff",
      "length": 4998.2,
      "drop": 304.9,
@@ -1680,7 +1680,7 @@
     },
     {
      "id": "mt-hamilton-pull-off-at-2-4-km-pull-off-at-5-9-km",
-     "name": "Mount Hamilton Road (CA-130): Pull off at 2.4 km to Pull off at 5.9 km",
+     "name": "Ham: Pull off at 2.4 km to Pull off at 5.9 km",
      "color": "#5ef2ff",
      "length": 3588.2,
      "drop": 216.7,
@@ -1702,7 +1702,7 @@
     },
     {
      "id": "mt-hamilton-pull-off-at-5-9-km-bottom",
-     "name": "Mount Hamilton Road (CA-130): Pull off at 5.9 km to Bottom",
+     "name": "Ham: Pull off at 5.9 km to Bottom",
      "color": "#5ef2ff",
      "length": 4244.6,
      "drop": 243.4,
@@ -1723,7 +1723,7 @@
     },
     {
      "id": "mt-hamilton-pull-off-at-5-9-km-pull-off-at-7-4-km",
-     "name": "Mount Hamilton Road (CA-130): Pull off at 5.9 km to Pull off at 7.4 km",
+     "name": "Ham: Pull off at 5.9 km to Pull off at 7.4 km",
      "color": "#5ef2ff",
      "length": 1410.1,
      "drop": 88.1,
@@ -1745,7 +1745,7 @@
     },
     {
      "id": "mt-hamilton-pull-off-at-7-4-km-bottom",
-     "name": "Mount Hamilton Road (CA-130): Pull off at 7.4 km to Bottom",
+     "name": "Ham: Pull off at 7.4 km to Bottom",
      "color": "#5ef2ff",
      "length": 2834.5,
      "drop": 155.3,
@@ -1768,7 +1768,7 @@
   },
   {
    "id": "old-san-marcos",
-   "name": "Old San Marcos Road (Santa Barbara)",
+   "name": "SMR",
    "lat": 34.46672,
    "lon": -119.79634,
    "start_ll": [
@@ -1948,7 +1948,7 @@
    "routes": [
     {
      "id": "old-san-marcos-run",
-     "name": "Old San Marcos: Hwy 154 to Cathedral Oaks",
+     "name": "SMR",
      "color": "#ffd166",
      "length": 6900.9,
      "drop": 395.1,
@@ -1957,7 +1957,7 @@
      "checkpoints": [
       {
        "id": "top",
-       "name": "San Marcos Pass / Hwy 154 (2,160 ft)",
+       "name": "Top",
        "at": [
         34.49125,
         -119.79539
@@ -1981,7 +1981,7 @@
       },
       {
        "id": "bottom",
-       "name": "Cathedral Oaks Rd (240 ft)",
+       "name": "Bottom",
        "at": [
         34.4422,
         -119.7973
@@ -1991,7 +1991,7 @@
     },
     {
      "id": "old-san-marcos-top-pull-off-at-3-6-km",
-     "name": "Old San Marcos: Hwy 154 to Cathedral Oaks: San Marcos Pass / Hwy 154 (2,160 ft) to Pull off at 3.6 km",
+     "name": "SMR: Top to Pull off at 3.6 km",
      "color": "#5ef2ff",
      "length": 3613.9,
      "drop": 289.6,
@@ -2000,7 +2000,7 @@
      "of": "old-san-marcos-run",
      "from": {
       "id": "top",
-      "name": "San Marcos Pass / Hwy 154 (2,160 ft)"
+      "name": "Top"
      },
      "to": {
       "id": "pull-off-at-3-6-km",
@@ -2012,7 +2012,7 @@
     },
     {
      "id": "old-san-marcos-top-pull-off-at-1-5-km",
-     "name": "Old San Marcos: Hwy 154 to Cathedral Oaks: San Marcos Pass / Hwy 154 (2,160 ft) to Pull off at 1.5 km",
+     "name": "SMR: Top to Pull off at 1.5 km",
      "color": "#5ef2ff",
      "length": 1537.8,
      "drop": 122.7,
@@ -2021,7 +2021,7 @@
      "of": "old-san-marcos-run",
      "from": {
       "id": "top",
-      "name": "San Marcos Pass / Hwy 154 (2,160 ft)"
+      "name": "Top"
      },
      "to": {
       "id": "pull-off-at-1-5-km",
@@ -2033,7 +2033,7 @@
     },
     {
      "id": "old-san-marcos-pull-off-at-1-5-km-bottom",
-     "name": "Old San Marcos: Hwy 154 to Cathedral Oaks: Pull off at 1.5 km to Cathedral Oaks Rd (240 ft)",
+     "name": "SMR: Pull off at 1.5 km to Bottom",
      "color": "#5ef2ff",
      "length": 5363.1,
      "drop": 272.4,
@@ -2047,14 +2047,14 @@
      },
      "to": {
       "id": "bottom",
-      "name": "Cathedral Oaks Rd (240 ft)"
+      "name": "Bottom"
      },
      "a": 1537.8,
      "b": 6900.9
     },
     {
      "id": "old-san-marcos-pull-off-at-1-5-km-pull-off-at-3-6-km",
-     "name": "Old San Marcos: Hwy 154 to Cathedral Oaks: Pull off at 1.5 km to Pull off at 3.6 km",
+     "name": "SMR: Pull off at 1.5 km to Pull off at 3.6 km",
      "color": "#5ef2ff",
      "length": 2076.0,
      "drop": 166.8,
@@ -2076,7 +2076,7 @@
     },
     {
      "id": "old-san-marcos-pull-off-at-3-6-km-bottom",
-     "name": "Old San Marcos: Hwy 154 to Cathedral Oaks: Pull off at 3.6 km to Cathedral Oaks Rd (240 ft)",
+     "name": "SMR: Pull off at 3.6 km to Bottom",
      "color": "#5ef2ff",
      "length": 3287.0,
      "drop": 105.5,
@@ -2090,7 +2090,7 @@
      },
      "to": {
       "id": "bottom",
-      "name": "Cathedral Oaks Rd (240 ft)"
+      "name": "Bottom"
      },
      "a": 3613.9,
      "b": 6900.9
@@ -2099,7 +2099,7 @@
   },
   {
    "id": "san-jose-r4w",
-   "name": "Metcalf Road (San Jose)",
+   "name": "Metcalf",
    "lat": 37.23327,
    "lon": -121.7419,
    "start_ll": [
@@ -2279,7 +2279,7 @@
    "routes": [
     {
      "id": "san-jose-r4w-run",
-     "name": "Metcalf Road (r4wrun 8630e531)",
+     "name": "Metcalf",
      "color": "#ff5ec8",
      "length": 1173.7,
      "drop": 128.3,
@@ -2314,7 +2314,7 @@
     },
     {
      "id": "san-jose-r4w-top-pull-off-at-0-5-km",
-     "name": "Metcalf Road (r4wrun 8630e531): Top to Pull off at 0.5 km",
+     "name": "Metcalf: Top to Pull off at 0.5 km",
      "color": "#5ef2ff",
      "length": 529.8,
      "drop": 65.0,
@@ -2335,7 +2335,7 @@
     },
     {
      "id": "san-jose-r4w-pull-off-at-0-5-km-bottom",
-     "name": "Metcalf Road (r4wrun 8630e531): Pull off at 0.5 km to Bottom",
+     "name": "Metcalf: Pull off at 0.5 km to Bottom",
      "color": "#5ef2ff",
      "length": 643.9,
      "drop": 63.4,
@@ -2358,7 +2358,7 @@
   },
   {
    "id": "tuna-canyon",
-   "name": "Tuna Canyon Road (Malibu)",
+   "name": "Tuna",
    "lat": 34.0584,
    "lon": -118.59986,
    "start_ll": [
@@ -2538,7 +2538,7 @@
    "routes": [
     {
      "id": "tuna-canyon-drop",
-     "name": "Tuna Canyon: One-Way Drop to PCH",
+     "name": "Tuna Lower",
      "color": "#ff7b54",
      "length": 4561.1,
      "drop": 424.6,
@@ -2547,7 +2547,7 @@
      "checkpoints": [
       {
        "id": "top",
-       "name": "Tuna Canyon Park (1,580 ft)",
+       "name": "Top",
        "at": [
         34.06058,
         -118.6103
@@ -2579,7 +2579,7 @@
       },
       {
        "id": "bottom",
-       "name": "Pacific Coast Hwy (15 ft)",
+       "name": "Bottom",
        "at": [
         34.03951,
         -118.58944
@@ -2589,7 +2589,7 @@
     },
     {
      "id": "tuna-canyon-full",
-     "name": "Tuna Canyon: Ridge to Ocean",
+     "name": "Tuna Full",
      "color": "#5ef2ff",
      "length": 8949.1,
      "drop": 399.3,
@@ -2598,7 +2598,7 @@
      "checkpoints": [
       {
        "id": "top",
-       "name": "Saddle Peak Ridge (2,100 ft)",
+       "name": "Top",
        "at": [
         34.07738,
         -118.60641
@@ -2622,7 +2622,7 @@
       },
       {
        "id": "bottom",
-       "name": "Pacific Coast Hwy (15 ft)",
+       "name": "Bottom",
        "at": [
         34.03951,
         -118.58944
@@ -2632,7 +2632,7 @@
     },
     {
      "id": "tuna-canyon-top-pull-off-at-3-4-km",
-     "name": "Tuna Canyon: One-Way Drop to PCH: Tuna Canyon Park (1,580 ft) to Pull off at 3.4 km",
+     "name": "Tuna Lower: Top to Pull off at 3.4 km",
      "color": "#5ef2ff",
      "length": 3386.0,
      "drop": 329.4,
@@ -2641,7 +2641,7 @@
      "of": "tuna-canyon-drop",
      "from": {
       "id": "top",
-      "name": "Tuna Canyon Park (1,580 ft)"
+      "name": "Top"
      },
      "to": {
       "id": "pull-off-at-3-4-km",
@@ -2653,7 +2653,7 @@
     },
     {
      "id": "tuna-canyon-top-pull-off-at-2-8-km",
-     "name": "Tuna Canyon: One-Way Drop to PCH: Tuna Canyon Park (1,580 ft) to Pull off at 2.8 km",
+     "name": "Tuna Lower: Top to Pull off at 2.8 km",
      "color": "#5ef2ff",
      "length": 2816.0,
      "drop": 250.1,
@@ -2662,7 +2662,7 @@
      "of": "tuna-canyon-drop",
      "from": {
       "id": "top",
-      "name": "Tuna Canyon Park (1,580 ft)"
+      "name": "Top"
      },
      "to": {
       "id": "pull-off-at-2-8-km",
@@ -2674,7 +2674,7 @@
     },
     {
      "id": "tuna-canyon-top-pull-off-at-1-2-km",
-     "name": "Tuna Canyon: One-Way Drop to PCH: Tuna Canyon Park (1,580 ft) to Pull off at 1.2 km",
+     "name": "Tuna Lower: Top to Pull off at 1.2 km",
      "color": "#5ef2ff",
      "length": 1171.8,
      "drop": 48.8,
@@ -2683,7 +2683,7 @@
      "of": "tuna-canyon-drop",
      "from": {
       "id": "top",
-      "name": "Tuna Canyon Park (1,580 ft)"
+      "name": "Top"
      },
      "to": {
       "id": "pull-off-at-1-2-km",
@@ -2695,7 +2695,7 @@
     },
     {
      "id": "tuna-canyon-pull-off-at-1-2-km-bottom",
-     "name": "Tuna Canyon: One-Way Drop to PCH: Pull off at 1.2 km to Pacific Coast Hwy (15 ft)",
+     "name": "Tuna Lower: Pull off at 1.2 km to Bottom",
      "color": "#5ef2ff",
      "length": 3389.3,
      "drop": 375.8,
@@ -2709,14 +2709,14 @@
      },
      "to": {
       "id": "bottom",
-      "name": "Pacific Coast Hwy (15 ft)"
+      "name": "Bottom"
      },
      "a": 1171.8,
      "b": 4561.1
     },
     {
      "id": "tuna-canyon-pull-off-at-1-2-km-pull-off-at-3-4-km",
-     "name": "Tuna Canyon: One-Way Drop to PCH: Pull off at 1.2 km to Pull off at 3.4 km",
+     "name": "Tuna Lower: Pull off at 1.2 km to Pull off at 3.4 km",
      "color": "#5ef2ff",
      "length": 2214.1,
      "drop": 280.6,
@@ -2738,7 +2738,7 @@
     },
     {
      "id": "tuna-canyon-pull-off-at-1-2-km-pull-off-at-2-8-km",
-     "name": "Tuna Canyon: One-Way Drop to PCH: Pull off at 1.2 km to Pull off at 2.8 km",
+     "name": "Tuna Lower: Pull off at 1.2 km to Pull off at 2.8 km",
      "color": "#5ef2ff",
      "length": 1644.2,
      "drop": 201.3,
@@ -2760,7 +2760,7 @@
     },
     {
      "id": "tuna-canyon-pull-off-at-2-8-km-bottom",
-     "name": "Tuna Canyon: One-Way Drop to PCH: Pull off at 2.8 km to Pacific Coast Hwy (15 ft)",
+     "name": "Tuna Lower: Pull off at 2.8 km to Bottom",
      "color": "#5ef2ff",
      "length": 1745.2,
      "drop": 174.4,
@@ -2774,14 +2774,14 @@
      },
      "to": {
       "id": "bottom",
-      "name": "Pacific Coast Hwy (15 ft)"
+      "name": "Bottom"
      },
      "a": 2816.0,
      "b": 4561.1
     },
     {
      "id": "tuna-canyon-pull-off-at-2-8-km-pull-off-at-3-4-km",
-     "name": "Tuna Canyon: One-Way Drop to PCH: Pull off at 2.8 km to Pull off at 3.4 km",
+     "name": "Tuna Lower: Pull off at 2.8 km to Pull off at 3.4 km",
      "color": "#5ef2ff",
      "length": 570.0,
      "drop": 79.2,
@@ -2803,7 +2803,7 @@
     },
     {
      "id": "tuna-canyon-pull-off-at-3-4-km-bottom",
-     "name": "Tuna Canyon: One-Way Drop to PCH: Pull off at 3.4 km to Pacific Coast Hwy (15 ft)",
+     "name": "Tuna Lower: Pull off at 3.4 km to Bottom",
      "color": "#5ef2ff",
      "length": 1175.2,
      "drop": 95.2,
@@ -2817,14 +2817,14 @@
      },
      "to": {
       "id": "bottom",
-      "name": "Pacific Coast Hwy (15 ft)"
+      "name": "Bottom"
      },
      "a": 3386.0,
      "b": 4561.1
     },
     {
      "id": "tuna-canyon-full-pull-off-at-5-6-km-bottom",
-     "name": "Tuna Canyon: Ridge to Ocean: Pull off at 5.6 km to Pacific Coast Hwy (15 ft)",
+     "name": "Tuna Full: Pull off at 5.6 km to Bottom",
      "color": "#5ef2ff",
      "length": 3391.1,
      "drop": 375.9,
@@ -2838,14 +2838,14 @@
      },
      "to": {
       "id": "bottom",
-      "name": "Pacific Coast Hwy (15 ft)"
+      "name": "Bottom"
      },
      "a": 5558.0,
      "b": 8949.1
     },
     {
      "id": "tuna-canyon-full-pull-off-at-5-6-km-pull-off-at-7-2-km",
-     "name": "Tuna Canyon: Ridge to Ocean: Pull off at 5.6 km to Pull off at 7.2 km",
+     "name": "Tuna Full: Pull off at 5.6 km to Pull off at 7.2 km",
      "color": "#5ef2ff",
      "length": 1644.1,
      "drop": 201.3,
@@ -2867,7 +2867,7 @@
     },
     {
      "id": "tuna-canyon-full-pull-off-at-7-2-km-bottom",
-     "name": "Tuna Canyon: Ridge to Ocean: Pull off at 7.2 km to Pacific Coast Hwy (15 ft)",
+     "name": "Tuna Full: Pull off at 7.2 km to Bottom",
      "color": "#5ef2ff",
      "length": 1747.0,
      "drop": 174.6,
@@ -2881,7 +2881,7 @@
      },
      "to": {
       "id": "bottom",
-      "name": "Pacific Coast Hwy (15 ft)"
+      "name": "Bottom"
      },
      "a": 7202.1,
      "b": 8949.1
