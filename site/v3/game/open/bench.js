@@ -8,7 +8,7 @@ import { createTryout } from './tryout.js';
 import { turnDrawing, leanDrawing, slideDrawing, wobbleDrawing } from './drawings.js';
 import { PART_ICONS } from '../../icons.js';
 import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, LIGHTEST, NAME_MAX, facts, setDeck, setAngle, deckFields, lineOf, footFields, footIn, feetOf, heightOf, withHeight, bushingsFor, fit, cleanBuild, cleanName, lipped, HIGH, weightFields, weightsOf, plateOf, wornOf, MOST_WEIGHTS, CORES, LEAST_RING, coreRoom, wheelFields } from '../skater/workshop.js';
-import { KINDS, READY, take, putOn, samePart } from './parts.js';
+import { KINDS, READY, take, putOn, putReady, samePart } from './parts.js';
 import { isMetric, mph, mphNum, short, prose, weightNum, weightToLb, weightUnit } from '../core/units.js';
 
 const RISER = TRUCK.find((f) => f.key === 'riser'); // sits between deck and truck, so it is set with the deck
@@ -38,7 +38,7 @@ const PARTS = [['deck', 'Deck'], ['trucks', 'Trucks'], ['bushings', 'Bushings'],
 const SHAPES = [['double', 'Double kick', 'Cruising and tricks'], ['single', 'Single kick', 'Freeride'], ['none', 'No kick', 'Downhill and race']];
 /* whose measurements the trucks of a new board start from, by what each of them measured (tools/gear-lab/TRUCK.md) */
 const link = (to, name) => `<a href="${to}" target="_blank" rel="noopener">${name}</a>`;
-const CREDIT = `<p class="credit">Truck measurements: ${link('https://riot-mfg.com/riot-truck-database/', 'Riot Truck Database')}, by Riot and the riders who measured for it. How far the axle sits from the bolts: checked against whole trucks measured by ${link('https://nelsonlongboards.com/blogs/blog/15600437-4-truck-specs-that-manufacturers-dont-bother-telling-you-the-longboard-truck-showdown-part-2', 'Nelson Longboards')}.</p>`;
+const CREDIT = `<p class="credit">Truck measurements: ${link('https://riot-mfg.com/riot-truck-database/', 'Riot Truck Database')}, by Riot and the riders who measured for it. Ride heights, and how far the axle sits from the bolts: checked against whole trucks measured by ${link('https://nelsonlongboards.com/blogs/blog/15600437-4-truck-specs-that-manufacturers-dont-bother-telling-you-the-longboard-truck-showdown-part-2', 'Nelson Longboards')}, and a LiteRey by ${link('https://stokedrideshop.com/blogs/product-reviews/product-thrash-rey-precision-lite-reys', 'Stoked')}.</p>`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), n1 = (v, d = 1) => String(+v.toFixed(d));
 const PART8 = ['', '⅛', '¼', '⅜', '½', '⅝', '¾', '⅞'];
 /** A number as riders say it. */
@@ -111,11 +111,11 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}), 
     const own = mine.map((q) => one(q.name, q.part, `data-do="putMine" data-v="${esc(q.name)}"`, `<button type="button" class="df-rack-drop" data-do="dropPart" data-v="${esc(q.name)}" aria-label="Delete ${esc(q.name)}">${doubt === `part${q.name}` ? 'Delete?' : '×'}</button>`)).join('');
     return `<h3>${KINDS[part][0]}</h3><div class="df-bench-card"><button type="button" data-do="shelf" aria-expanded="${open}">${onCard(p, name)}</button><button type="button" data-do="askPart">Save ${it}</button></div>`
       + (asking ? `<div class="df-rack-ask"><input type="text" data-b="part" maxlength="${NAME_MAX}" value="${esc(asking.name)}" placeholder="Name of ${one1 ? 'this' : 'these'} ${it}" aria-label="Name of ${one1 ? 'this' : 'these'} ${it}" autocomplete="off" spellcheck="false" enterkeyhint="done"><button type="button" data-do="keepPart">${keeps()}</button><button type="button" data-do="noPart">Cancel</button></div>${asking.say ? `<p role="status">${asking.say}</p>` : ''}` : '')
-      + (open ? `<div class="df-shelf-all"><h5>Yours</h5>${own ? `<div class="df-rack-cards">${own}</div>` : `<p>Save ${one1 ? 'this' : 'these'} ${it} to use ${one1 ? 'it' : 'them'} on any board.</p>`}<h5>Ready-made</h5><div class="df-rack-cards">${READY[part].map(([id1, n, q]) => one(n, q, `data-do="putReady" data-v="${id1}"`)).join('')}</div></div>` : '');
+      + (open ? `<div class="df-shelf-all"><h5>Yours</h5>${own ? `<div class="df-rack-cards">${own}</div>` : `<p>Save ${one1 ? 'this' : 'these'} ${it} to use ${one1 ? 'it' : 'them'} on any board.</p>`}${[['Ready-made', READY[part].filter((q) => !q[3]), ''], ['Real trucks', READY[part].filter((q) => q[3]), '<p>Put on with a baseplate angle they are sold with, and no riser. Most ride heights are estimates, and the bushings stay yours.</p>']].filter((g) => g[1].length).map(([head, list, say]) => `<h5>${head}</h5>${say}<div class="df-rack-cards">${list.map(([id1, n, q]) => one(n, q, `data-do="putReady" data-v="${id1}"`)).join('')}</div>`).join('')}</div>` : '');
   }
   const keeps = () => (garage.parts(part).some((q) => q.name === cleanName(asking.name)) ? 'Replace' : 'Save'), shelfRow = () => `<div class="df-ward-row df-shelf" data-shelf>${shelved()}</div>`;
   /* something off the shelf goes on. The line that is drawn over the picture belongs to a setting, and none was touched */
-  const fitted = (p, name) => { garage.put(putOn(part, B(), end, p)); last[spot()] = name; };
+  const fitted = (b, name) => { garage.put(b); last[spot()] = name; };
 
   // @sec: what comes of it
   /* as far as the bushings let it go */
@@ -199,7 +199,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}), 
   function bench() {
     const q = garage.bench, b = q.build, about1 = { deck: () => shelfRow() + rows('', of(deckFields(b), 'wb', 'length', 'width')) + fine(more('outline', '') + more('flex', '') + more('contour', '') + more('rocker', '') + group('micro', rows('', of(deckFields(b), 'micro', 'dropLen', 'dropAt'))) + group('mount', rows('', MORE.mount[1]) + ['front', 'rear'].map((e) => range(e, { ...RISER, name: `${END[e]} riser`, quiet: e === 'rear', say: e === 'front' ? RISER.say : '' })).join('')) + group('weights', weights()), 'Flex', 'rocker', 'weights'),
       wheels: () => shelfRow() + rows('wheels', of(WHEELS, 'dia', 'duro', 'patch')) + fine(more('edge', 'wheels') + more('urethane', 'wheels') + group('core', `<div class="df-ward-row pick" data-cores>${cores()}</div>${rows('wheels', MORE.core[1].filter((f) => f.key !== 'disc').map((f) => field('wheels', f.key)))}<div data-middle>${middle()}</div>`) + group('wear', `<div class="df-ward-row"><div data-wear>${wearSays()}</div>${act('reshoe', 'Put on new wheels', wornOf(worn()).worn ? '' : ' disabled')}</div>${wearPick()}`), 'Lips', 'core', 'wear'),
-      trucks: () => ends() + shelfRow() + rows(end, of(TRUCK, 'angle', 'height', 'hanger')) + fine(`${more('ends', end)}${group('base', `<p>How the truck is built up. They add up to the ride height. Riot measures its numbers of similar names along other lines, so one truck's numbers can't be copied in here.</p>${rows(end, MORE.base[1])}`)}${more('pivot', end)}`, 'Rake', 'baseplate', 'pivot cup') + CREDIT,
+      trucks: () => ends() + shelfRow() + rows(end, of(TRUCK, 'angle', 'height', 'hanger')) + fine(`${more('ends', end)}${group('base', `<p>How the truck is built up. They add up to the ride height. Riot measures its numbers of similar names along other lines, so they can't be typed in here. The real trucks above have them worked out.</p>${rows(end, MORE.base[1])}`)}${more('pivot', end)}`, 'Rake', 'baseplate', 'pivot cup') + CREDIT,
       bushings: () => ends() + shelfRow() + act('fit', `Set bushings for ${weightNum(garage.lb)} ${weightUnit()}`) + [['bs', 'Boardside hardness'], ['rs', 'Roadside hardness']].map(([q, name]) => range(`${end}.${q}`, { ...BUSHING[0], name })).join('') + rows(end, of(STACK, 'nut')) + fine(more('bs', `${end}.bs`) + more('rs', `${end}.rs`) + more('height', end), 'Shape', 'size', 'washers'),
       ride: () => `<div class="df-does" data-does="turn">${large('turn')}</div>${TRIAL.map((f) => range('trial', f)).join('')}<h4>Where you stand</h4><div class="df-ward-row"><p>Counts in the turn above, and when you skate</p></div>${footFields(B()).map((f) => range('', f)).join('')}<h4>Slides and speed</h4>${['lean', 'slide', 'wobble'].map((k) => `<div class="df-does" data-does="${k}">${large(k)}</div>`).join('')}` };
     const to = PARTS[PARTS.findIndex((p) => p[0] === part) + 1];
@@ -212,7 +212,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}), 
   const touch = (o) => { const { b, at } = o.dataset; held = b === 'name' || (b === 'lb' && !at) ? null : { key: b, path: at }; };
   const DO = {
     why(v) { const [path, key] = v.split('|'); if (!asked.delete(v)) asked.add(v); if (path !== 'trial') held = { key, path }; },
-    shelf() { shelf = shelf === part ? '' : part; asking = null; }, putReady(v) { fitted(READY[part].find((q) => q[0] === v)[2], ''); }, putMine(v) { fitted(garage.parts(part).find((q) => q.name === v).part, v); },
+    shelf() { shelf = shelf === part ? '' : part; asking = null; }, putReady(v) { fitted(putReady(part, B(), end, v), ''); }, putMine(v) { fitted(putOn(part, B(), end, garage.parts(part).find((q) => q.name === v).part), v); },
     askPart() { asking = { name: known(onNow()) === last[spot()] ? '' : last[spot()] || '' }; }, noPart() { asking = null; },
     keepPart() { const name = cleanName(asking.name), kept = garage.keepPart(part, end, name); if (kept) { last[spot()] = kept; asking = null; shelf = part; } else asking.say = name ? 'No room for more. Delete one first.' : 'Give it a name first.'; },
     dropPart(v) { if (doubt !== `part${v}`) { doubt = `part${v}`; return true; } garage.dropPart(part, v); return false; },

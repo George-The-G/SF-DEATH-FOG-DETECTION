@@ -4,7 +4,7 @@ import { createTouch } from './touch.js';
 import { createThumbUi } from './thumb_ui.js';
 import { createFlickUi } from './flick_ui.js';
 import { createDriveUi } from './drive_ui.js';
-import { createPad, createShake, padsOf, touched, DRIVE_BUTTONS, PADS } from './pad.js';
+import { createPad, createShake, padsOf, touched, DRIVE_BUTTONS, PADS, noEcho, padBusy } from './pad.js';
 import { padHeld } from '../../ui/padnav.js';
 
 export const BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64, HOLD: 128 };
@@ -112,9 +112,9 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   const blurPad = () => { const gp = padOn ? thePad() : null; state.gamepad(gp); state.reset(); pad?.reset(gp); };
   const other = () => usePad(-1), gone = () => { if (padOn && !thePad()) { usePad(-1); pause(); } };
   /* a stick or button moved that was at rest: seen on every frame, in the menus too. What a hand still holds while the other goes to the keys does not count. Menu pauses from here, also as the first thing pressed */
-  const scan = () => { let menu = false; padsOf(win, doc).forEach((gp, n) => { const now = touched(gp), fresh = now & ~(held[n] || 0); held[n] = now; if (fresh) usePad(n); if (fresh & (1 << PADS.MENU)) menu = true; }); if (menu) pause(); };
+  const scan = () => { padBusy(win); let menu = false; padsOf(win, doc).forEach((gp, n) => { const now = touched(gp), fresh = now & ~(held[n] || 0); held[n] = now; if (fresh) usePad(n); if (fresh & (1 << PADS.MENU)) menu = true; }); if (menu) pause(); };
   let watch = 0; const look = () => { watch = win.requestAnimationFrame(look); scan(); };
-  if (pads) { doc.body.dataset.dfPad = ''; watch = win.requestAnimationFrame(look); for (const n of ['keydown', 'pointerdown']) win.addEventListener(n, other, true); win.addEventListener('gamepaddisconnected', gone); }
+  if (pads) { noEcho(win); doc.body.dataset.dfPad = ''; watch = win.requestAnimationFrame(look); for (const n of ['keydown', 'pointerdown']) win.addEventListener(n, other, true); win.addEventListener('gamepaddisconnected', gone); }
   let pace = 0, beat = 0, afoot = false, feetPad = false, way = 0, view = 0; // m/s, and ticks forward has been held
   /* with keys or a stick, forward pushes off while slow and crouches once rolling fast */
   const pushes = (i) => { if (afoot || i.thr < MAX || i.btn & (BTN.SLIDE | BTN.JUMP | BTN.GRAB) || (pace > 6 && beat % 60 === 0)) { beat = 0; return i; } if (beat++ % 60 < 18) { i.btn |= BTN.GRAB; i.thr = 76; } else i.thr = 0; return i; };
