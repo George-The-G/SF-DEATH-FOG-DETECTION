@@ -236,6 +236,7 @@ function cityHost() {
     place: PLACE, ownCity: OWNCITY, // with whom one rides online (city/cities.js)
     crowds: shipped('crowds'), // groups of mixed sizes, now and then a parade, and short huddles at bus stops instead of long queues (game/npc/); ?feat=-crowds shows the ones before. Online has none of it.
     friends: FRIENDS && (LINK ? LINK.code : true), // riding online with friends (game/open/crew.js); ?feat=-friends leaves it out.
+    travel: featOn('travel', true), // beta: a crew changes to another level together (game/open/crew.js, game/net/places.js); ?feat=-travel leaves it out
     tidyMenus: MENUS, // a shorter pause menu, with the settings behind one button
     graphics: { get: () => $('tm-picture')?.value ?? null, set: (v) => { const s = $('tm-picture'); if (s) { s.value = v; s.dispatchEvent(new Event('change')); } } }, // the map's own choice (menus.js), so the two cannot differ
     pads: shipped('pads'), // a controller has controls of its own, button names on screen and rumble (game/ui/pad.js); ?feat=-pads brings the plain ones back

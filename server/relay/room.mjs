@@ -10,6 +10,7 @@ import { createEventQueue } from '../../site/v3/game/core/events.js';
 import { createCityClock, cityHash } from '../../site/v3/game/net/sync.js';
 import { RELAY_DELAY, PROTO, FRAME, isPose, MAX_RUN_TICKS, cleanName, isParty, PARTY_MAX, PARTY_REACH, cleanEvent, ownsWho, unpackPose, packPoses, packFrame, packState, readFrame, readInputs, readMinds } from '../../site/v3/game/net/protocol.js';
 import { cleanLook } from '../../site/v3/game/open/gear.js';
+import { isSafeTrackId } from '../../site/v3/game/tracks/registry.js';
 import { makeParts } from './city.mjs';
 import { createMatches } from './match.mjs';
 
@@ -120,6 +121,8 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     },
     /// Call the crew together. They hear who calls, and the caller that it went out; coming is up to them.
     regroup(p) { const t = now(); if (!p.party || !p.pose || t - p.calledAt < L.call || !p.mayParty()) return; p.calledAt = t; for (const o of inParty(p.party)) tell(o, { t: 'regroup', id: p.id }); },
+    /// Off to another level, which has a session of its own: the crew hears where, and the one who goes that it went out. Coming along is up to them.
+    travel(p, m) { if (!p.party || !isSafeTrackId(m.to) || !p.mayParty()) return; for (const o of inParty(p.party)) tell(o, { t: 'travel', id: p.id, to: m.to }); },
     /// Looking at the map: their crew is told that nobody stands where they were last seen. Over with their next pose.
     map(p) { if (p.map) return; p.map = true; if (p.party && p.mayParty()) inParty(p.party).forEach((o) => o !== p && tellParty(o)); },
     sync(p) { if (p.mayAsk()) snapshot(p); if (p.run) p.run = null; },

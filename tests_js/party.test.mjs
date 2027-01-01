@@ -33,7 +33,7 @@ test('the QR code is the one another program makes', () => { // tests_js/party_q
   for (const { text, mask, rows } of JSON.parse(readFileSync(new URL('./party_qr.json', import.meta.url)))) assert.deepEqual(qrOf(text, mask).map((r) => r.map((d) => (d ? '1' : '0')).join('')), rows, `${text.length} letters, mask ${mask}`);
   assert.throws(() => qrOf('x'.repeat(300)));
 });
-test('the game asks for its seat before any script of its own', () => { const html = readFileSync(new URL('../site/v3/index.html', import.meta.url), 'utf8'); assert.ok(html.indexOf('__party') > 0 && html.indexOf('__party') < html.indexOf('type="module"')); });
+test('the game asks for its seat before any script of its own', () => { for (const f of ['index.html', 'game.html']) { const html = readFileSync(new URL(`../site/v3/${f}`, import.meta.url), 'utf8'); assert.ok(html.indexOf('__party') > 0 && html.indexOf('__party') < html.indexOf('type="module"'), f); } });
 test('a new party begins with the usual settings, and the others keep their skater', () => {
   const real = box({ 'deathfog.me': '{"look":{"jacket":"rose"}}', 'party1.deathfog.me': '{"look":{"jacket":"teal"}}', 'party1.x': '1', 'party2.deathfog.me': 'mine', 'party2.x': '1' }), one = shelf(real, 'party1.', aloneFor(1)), two = shelf(real, 'party2.', aloneFor(2));
   furnish(one, 1, 'rose'); assert.equal(JSON.parse(one.getItem('deathfog.me')).look.jacket, 'teal'); furnish(one, 1, 'rose', true); furnish(two, 2, 'rose', true);

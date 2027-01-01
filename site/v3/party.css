@@ -14,8 +14,9 @@ button:focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 3px; }
 #open { position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 2; background: var(--ui-panel); opacity: 0; pointer-events: none; transition: opacity .2s; }
 #open.near, #open:focus-visible { opacity: 1; pointer-events: auto; }
 #panel { position: fixed; inset: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 48px; align-items: safe center; align-content: safe center; justify-content: safe center; padding: 24px; overflow: auto; background: var(--ui-panel); }
-.card { display: grid; gap: 18px; width: min(460px, 100%); }
+.card { display: grid; gap: 18px; width: min(620px, 100%); }
 #seats { list-style: none; margin: 0; padding: 0; } #seats li { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 5px 0; border-top: 1px solid var(--ui-line); } #seats li:last-child { border-bottom: 1px solid var(--ui-line); }
 #seats b { font-weight: 600; } #seats span { margin-left: auto; color: var(--ui-soft); }
 #shapes, .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 #invite { display: grid; gap: 12px; justify-items: center; } #code { width: 200px; height: 200px; background: #fff; }
+#places { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; } #places button { display: grid; align-content: center; min-height: 52px; padding: 4px 14px; text-align: left; line-height: 1.25; } #places small { color: var(--ui-soft); font-size: var(--ui-t2); font-weight: 500; }

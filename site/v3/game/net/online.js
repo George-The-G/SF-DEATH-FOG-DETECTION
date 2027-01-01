@@ -36,7 +36,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
     else if (what === 'cars') onCars(m);
     else if (what === 'run') onResult(m);
     else if (what === 'match' || what === 'match_now' || what === 'match_no' || what === 'match_none') onMatch(what, m);
-    else if (what === 'party' || what === 'party_ask' || what === 'regroup') onParty(what, m);
+    else if (what === 'party' || what === 'party_ask' || what === 'regroup' || what === 'travel') onParty(what, m);
   } });
 
   function build() {

@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { takeLink, crewLink, newCrew, readCrew, keepCrew } from '../../site/v3/game/net/invite.js';
+import { placesOf, placeLink, placeFor } from '../../site/v3/game/net/places.js';
+import { readFileSync } from 'node:fs';
 import { isParty } from '../../site/v3/game/net/protocol.js';
 import { besideOf } from '../../site/v3/game/world/beside.js';
 import { createCrew, findMate } from '../../site/v3/game/open/crew.js';
@@ -29,10 +31,10 @@ test('"Go to" lands a little uphill of a friend on every run, on the street, fac
   assert.ok(n > 60 && close > n * 0.9, `${close} of ${n}`); assert.equal(besideOf(world, { x: 1e6, z: 1e6, h: 1 }).x, 1e6);
 });
 
-function table({ code = null, at = 0, link = null, up = true } = {}) {
+function table({ code = null, at = 0, link = null, up = true, travel = null, win = {} } = {}) {
   const storage = store(), log = []; let t = 1e6; if (code) keepCrew(storage, code, at); const net = { player: 50, session: { seed: 1 }, party: { code: null, who: new Map() }, names: new Map(), spots: new Map(), joinParty(c) { if (c !== net.party.code) net.party.who.clear(); net.party.code = c; log.push(['join', c]); }, askParty: (id) => log.push(['ask', id]), acceptParty: (id) => log.push(['yes', id]), where: (id) => net.spots.get(id) || null, onMap: (id) => id === net.above };
   const T = { net, log, storage, up, paused: false, me: { x: 0, z: 0 }, wait: (ms) => { t += ms; }, sheet: async () => {} }, menu = T.menu = { passing: false, showNotice: (...a) => { log.push(['notice', ...a.slice(0, 2)]); menu.passing = true; menu.go = a[3]; menu.lost = a[5]; }, showPanel: (p) => { menu.panel = p; }, hide() {} };
-  const crew = T.crew = createCrew({ link, now: () => t, win: { matchMedia: () => ({ matches: true }), navigator: { share: () => T.sheet() } }, menu, hud: { toast: (x) => log.push(['toast', x]) }, world: { nearestRoad: () => null }, storage, go: { net: () => (T.up ? net : null), online: () => log.push(['online']), ready: () => T.ready !== false, paused: () => T.paused, to: (q) => log.push(['to', q.x]), base: () => 'https://x.dev/' } });
+  const crew = T.crew = createCrew({ link, now: () => t, win: { ...win, matchMedia: () => ({ matches: true }), navigator: { share: () => T.sheet() } }, menu, hud: { toast: (x) => log.push(['toast', x]) }, world: { nearestRoad: () => null }, storage, go: { net: () => (T.up ? net : null), online: () => log.push(['online']), ready: () => T.ready !== false, paused: () => T.paused, to: (q) => log.push(['to', q.x]), travel, base: () => 'https://x.dev/' } });
   /* as the relay has it: a new arrival has no place yet */
   T.came = (id, name) => { net.names.set(id, name); net.party.who.set(id, null); crew.news('party', { came: [id], left: [] }); }; T.stands = (id, x) => net.spots.set(id, { x, z: 0, h: 0 }); T.n = (k) => log.filter((l) => l[0] === k).length; T.go = (dt = 0.1, peers = []) => crew.frame(T.me, peers, dt); return T;
 }
@@ -93,4 +95,32 @@ test('a friend out of the picture is at the edge on their side, with an arrow th
 test('a friend who looks at the map is nobody to go to, and says so', () => {
   const T = table({ code: CODE }); T.crew.connected(); T.came(4, 'Ann'); T.stands(4, 900); T.net.above = 4; T.go(); assert.equal(T.n('notice'), 0); assert.equal(T.crew.goTo(4), false); assert.equal(T.n('to'), 0); assert.equal(T.crew.spot(4), null); assert.equal(T.crew.mates[0].map, true);
   T.crew.news('regroup', { id: 4 }); assert.equal(T.crew.caller, null); T.net.above = 0; assert.deepEqual(T.crew.caller, { id: 4, name: 'Ann' }); assert.ok(T.crew.spot(4)); assert.equal(T.crew.caller, null, 'answered');
+});
+
+/* to another level with the crew */
+const LEVELS = [{ id: 'sf', name: 'San Francisco', area: '' }, { id: 'tuna-canyon', name: 'Tuna Canyon Road', area: 'Los Angeles' }], soon = () => new Promise((r) => setTimeout(r, 5));
+const trips = (win = {}) => { const T = table({ code: CODE, travel: { here: 'sf', places: async () => LEVELS, open: (id, code) => T.log.push(['open', id, code]) }, win }); T.net.up = true; T.net.travel = (to) => T.log.push(['travel', to]); T.crew.connected(); T.came(4, 'Ann'); T.stands(4, 20); T.go(); T.menu.passing = false; T.log.length = 0; return T; };
+test('changing the level: the crew hears of it before one leaves, with the same crew', async () => {
+  const T = trips(); T.crew.show(() => {}); assert.ok(T.menu.panel.buttons.some((b) => b.id === 'level')); T.menu.panel.onButton('level'); await soon(); assert.deepEqual(T.menu.panel.sections[0].cards.map((c) => c.note), ['You are here', '']);
+  T.menu.panel.onPick('level', 'tuna-canyon'); assert.equal(T.n('travel'), 1); await soon(); assert.equal(T.n('open'), 0, 'not before the relay has it'); T.crew.news('travel', { id: T.net.player, to: 'tuna-canyon' }); await soon(); assert.deepEqual(T.log.at(-1), ['open', 'tuna-canyon', CODE]);
+});
+test('a friend who goes to another level: one tap follows, without telling the others again', async () => {
+  const T = trips(); T.ready = false; T.crew.news('travel', { id: 4, to: 'tuna-canyon' }); T.net.party.who.clear(); T.net.names.delete(4); await soon(); T.go(); assert.equal(T.n('notice'), 0, 'not in a run'); assert.equal(T.crew.label, 'Go to Tuna Canyon Road'); T.ready = true; T.go(); assert.deepEqual(T.log.at(-1), ['notice', 'Tuna Canyon Road', 'Ann went there']);
+  T.menu.go(); await soon(); assert.deepEqual([T.log.at(-1), T.n('travel')], [['open', 'tuna-canyon', CODE], 0]);
+  for (const to of ['sf', 'nowhere', '../x']) { const Q = trips(); Q.crew.news('travel', { id: 4, to }); await soon(); Q.go(); assert.equal(Q.n('notice'), 0, to); }
+  const L = trips(); L.crew.news('travel', { id: 4, to: 'tuna-canyon' }); await soon(); L.wait(601e3); L.go(); assert.equal(L.n('notice'), 0, 'too long ago');
+});
+test('on a split screen the whole screen goes, and its own departure is no news there', async () => {
+  const went = [], seat = { n: 2, travel: (id, tell) => went.push([id, typeof tell]), moving: () => true }, T = trips({ __seat: seat }); assert.equal(typeof seat.tell, 'function'); T.crew.news('travel', { id: 4, to: 'tuna-canyon' }); await soon(); T.go(); assert.equal(T.n('notice'), 0);
+  T.crew.show(() => {}); T.menu.panel.onButton('level'); await soon(); T.menu.panel.onPick('level', 'tuna-canyon'); await soon(); assert.deepEqual([went, T.n('open')], [[['tuna-canyon', 'function']], 0]);
+});
+test('the places to go to: the city and every level with online play, each with a link into the same crew', () => {
+  const list = placesOf(JSON.parse(readFileSync(new URL('../../site/v3/game/tracks/catalog.json', import.meta.url)))); assert.equal(list[0].id, 'sf'); assert.ok(list.length > 5 && list.every((p) => p.name && p.area && !p.name.includes('(')));
+  assert.equal(placeLink('sf', CODE, 'https://x.dev/v3/game.html?track=a&beta=1'), `https://x.dev/v3/?beta=1&crew=${CODE}`);
+  const u = new URL(placeLink('tuna-canyon', CODE, 'https://x.dev/v3/?beta=1')); assert.equal(u.pathname, '/v3/game.html'); assert.equal(u.searchParams.get('track'), 'tuna-canyon'); assert.equal(u.searchParams.get('friends'), '1'); assert.equal(takeLink(u.search).code, CODE);
+  assert.equal(new URL(placeFor('tuna-canyon', CODE, 'https://x.dev/v3/?beta=1&feat=-sim2')).searchParams.get('feat'), '-sim2'); assert.deepEqual(placesOf({ tracks: [{ id: 'off', name: 'Off', lat: 37, lon: -122 }] }).map((p) => p.id), ['sf']);
+});
+test('a trip ends with its crew, and who is offline says that nobody was told', async () => {
+  const T = trips(); T.crew.news('travel', { id: 4, to: 'tuna-canyon' }); await soon(); assert.equal(T.crew.label, 'Go to Tuna Canyon Road'); T.net.party.code = 'zyxwvuts9876'; T.net.party.who.clear(); T.crew.news('party', { came: [], left: [4] }); assert.equal(T.crew.label, 'Friends');
+  const seat = { n: 1 }, Q = trips({ __seat: seat }); Q.net.up = false; assert.equal(await seat.tell('tuna-canyon'), false); assert.equal(Q.n('travel'), 0); Q.net.up = true; const p = seat.tell('tuna-canyon'); Q.crew.news('travel', { id: Q.net.player, to: 'tuna-canyon' }); assert.equal(await p, true);
 });
