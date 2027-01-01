@@ -322,7 +322,8 @@ body:has(.df-clip.cams:not([hidden])) .df-lesson { visibility: hidden; }
   .df-panel h2 { margin: 0; }
   .df-blurb { display: block; }
   .df-foot { flex-direction: row; }
-  .df-acts, .df-row { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 1fr; }
+  .df-row { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 1fr; }
+  .df-acts { grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); } /* as many as fit in a line */
   .df-acts > *, .df-row > * { grid-column: auto !important; }
   .df-tune { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
   .df-help summary { min-height: var(--ui-tap); }

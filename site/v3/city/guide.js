@@ -129,7 +129,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   // @sec: friends
   const metres = (o) => { const at = lastSpot(), d = at ? Math.hypot(o.x - at.x, o.z - at.z) : 0; return !at ? '' : d < 60 ? ', right by your skater' : `, ${farWords(d)} from your skater`; };
   function friend(o) { const q = o.q; if (want?.pin === o) { choose(null); return; } if (q.map) { open(esc(q.name), 'Looking at the map too. This is where they left the street.', []); return; } const follow = () => { const p = o.q; if (p.map) return null; const { L, d } = nearest(p.p.x, p.p.z); return { words: where(L, d).replace(/^o/, 'O') + metres(p.p) }; };
-    choose({ label: `Go to ${q.name}`, ...follow(), route: null, go: () => visit(q.id), pin: o, follow }); }
+    choose({ label: `Teleport to ${q.name}`, ...follow(), route: null, go: () => visit(q.id), pin: o, follow }); }
   /* what friends ask of us while we look at the map: to join an event, or to come (Regroup). An event is joined at once, for it waits only seconds; the way down leads to where our skater stands, and from there it begins */
   let offered = 0;
   function call() {
