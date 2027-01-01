@@ -36,6 +36,7 @@ Last verified: 2026-11-18
 
 ## Architecture & Pipeline Atlas
 - [`runbooks/RELEASE.md`](runbooks/RELEASE.md) — **Beta and the live page:** put work on beta with one command; publish, check, undo live, with buttons or `tools/release.py`.
+- [`../tools/desktop/README.md`](../tools/desktop/README.md) — **The game as a program for Windows and Steam:** a window around the website with Steam's overlay; install, add to Steam, rename, and the page's side of it (`site/v3/desk.js`).
 - [`runbooks/LEVELS.md`](runbooks/LEVELS.md) — **New levels from real roads:** build several at once on the Overworld page, choose online play, put them on beta.
 - [`architecture/branches_and_deploy.md`](architecture/branches_and_deploy.md) — How `main`, `v3-dev`, `data`, and `live-archive` interact in GitHub Actions.
 - [`architecture/webgpu.md`](architecture/webgpu.md) — The WebGPU port behind `gpu=1`: how the game's shaders get there, what it shares to be fast, how to compare pictures and time it.
