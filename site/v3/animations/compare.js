@@ -11,6 +11,7 @@ import { settings } from '../game/open/settings.js';
 import { wearOf, gearOf, builtOf, DRAWN_AS } from '../game/open/gear.js';
 import { newThumb } from '../game/ui/hand.js';
 import { J } from '../game/render/rig.js';
+import { BTN } from '../game/core/const.js';
 import * as slide_sense from '../game/skater/slide_sense.js';
 import * as board_sim from '../game/skater/board_sim.js';
 import * as biomech from '../game/skater/biomech.js';
@@ -27,10 +28,10 @@ export const MOST = 4, SECONDS = 20;
 export const SHAPES = { none: 'No kick', single: 'Single kick', double: 'Double kick' };
 export const ROADS = { good: ['Good pavement', 0.02], bad: ['Bad pavement', 0.034], dirt: ['Dirt', 0.062] }; // name, how steep: about what keeps his speed
 export const PACES = { 1: 'Full speed', 0.5: 'Half speed', 0.2: '5 times slower' };
-/** What he does. mph: how fast unless the comparison says. wide, every: how far the thumb goes to each side (px) and how long there and back takes (s). hold: how long a slide is held (ms). steep: how much steeper the road is, so that he keeps his speed. watch: what tells the sides apart there. */
+/** What he does. mph: how fast unless the comparison says. wide, every: how far the thumb goes to each side (px) and how long there and back takes (s). hold: how long a slide is held (ms). kick: s from one push to the next. steep: how much steeper the road is, so that he keeps his speed. watch: what tells the sides apart there. */
 export const RIDES = {
   straight: { name: 'Straight', mph: 22, watch: 'shake' }, carves: { name: 'Quick carves', mph: 12, wide: 55, every: 2.6, watch: 'lean' }, turns: { name: 'Long turns', mph: 9, wide: 55, every: 5, watch: 'lean' },
-  fast: { name: 'Speed wobble', mph: 46, steep: (mph) => 0.012 + 0.000054 * mph * mph, watch: 'shake' }, slides: { name: 'Slides', mph: 25, hold: 1200, steep: () => 0.05, watch: 'slide' }, steer: { name: 'You steer', mph: 14, watch: 'lean' } };
+  pushes: { name: 'Pushes', mph: 4, kick: 1.2, steep: () => -0.06, watch: 'ahead' }, fast: { name: 'Speed wobble', mph: 46, steep: (mph) => 0.012 + 0.000054 * mph * mph, watch: 'shake' }, slides: { name: 'Slides', mph: 25, hold: 1200, steep: () => 0.05, watch: 'slide' }, steer: { name: 'You steer', mph: 14, watch: 'lean' } };
 /** What is measured on every ride, all of it over the last four seconds. least: the smallest span the graph shows. feel: a smaller difference nobody would see [our own judgement]. */
 export const MEASURES = {
   lean: { name: 'Board leans', unit: '\u00b0', least: 5, feel: 0.5 }, turn: { name: 'Tightest turn', unit: ' ft', feel: 2 }, rise: { name: 'Rises and sinks', unit: ' cm', least: 4, feel: 0.5 }, shake: { name: 'Shakes', unit: '\u00b0/s', least: 15, feel: 1 },
@@ -122,6 +123,7 @@ export function createCompare({ before = null, alone = false } = {}) {
     each((q) => {
       if (p) { if (first || !q.on) { q.th.down(1, 195, 690, ms); q.on = true; } q.th.move(1, 195 + p[0], 690 + p[1], ms); }
       const s = q.body.s, bs = q.body.sim.s; let i = { steer: 0, thr: 0, btn: 0 }; q.th.feel(s.air > 0, s.on); if (p || set.ride === 'steer') { const k = q.th.read(ms); i = { steer: k.steer, thr: k.thr, btn: k.btn, intent: q.th.intent(ms, bs.speed) }; }
+      const kick = RIDES[set.ride].kick; if (kick && C.t % kick < 0.15) i = { steer: 0, thr: 80, btn: BTN.GRAB };
       if (nudge) { bs.phiFV += 0.6; bs.phiRV += 0.6; bs.r += 0.15; } // a small knock every four seconds
       if (set.keep && set.ride === set.home && RIDES[set.ride].hold && C.t % 4 < 0.9) { const f = 1 + (C.mph() / MPH / Math.max(1, bs.speed) - 1) * 0.12; bs.vx *= f; bs.vz *= f; bs.speed *= f; } // every slide begins at the same speed
       tuned(q.side.tune, () => q.body.step(i, {}, () => {})); if (alone) { C.draw(q, 1, 0, {}); q.pose.ownBody?.(mem, q.pose, TICK, q.pose.slide); } note(q);

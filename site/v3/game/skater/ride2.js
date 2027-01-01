@@ -21,6 +21,7 @@ export const LEG = {
   share: [0.3, 1],     // of his weight that is on the pushing foot, softly and hard: in a hard push he falls onto it
   hip: [90, 420],      // Nm the hip swings the leg back with
   shoe: 0.95,          // grip of a rubber sole on asphalt
+  stamp: 0.25, whip: 60, // a leg that swung forward first: how much more of his weight meets the road as it comes down (at most 1.25 times his weight, a brisk step; running is over 2), and Nm more its swing back gives
   top: 8.9408, fades: 0.85, // m/s, 20 mph: a leg can go no faster, so it pushes nothing (George, 2026-12-28; a setting of the skater), and from which share of that it gives less
   stance: 0.8, ahead: 0.1, // m from hip to road, and how far the hip is ahead of the middle of the board
 };
@@ -37,10 +38,10 @@ export const RIDE = {
   firm: 4,             // how quickly his knees are firm again behind a bump, 1/s
   fade: 0.9,           // what is left each tick of lean and twist when the wheels carry nobody
 };
-/** m/s2 a leg gives him. hard 0..1, v m/s, back: m the foot is behind the middle of the board, mass: kg, strength: 1 as people are, top: m/s at which his leg can go no faster. */
-export function legPush(hard, v, back, mass, strength, top = LEG.top) {
-  const mix = (r) => r[0] + (r[1] - r[0]) * hard, load = mix(LEG.share) * mass * G;
-  const line = clamp((back + LEG.ahead) / LEG.stance, -0.2, 0.8), pull = (mix(LEG.hip) * strength) / LEG.stance;
+/** m/s2 a leg gives him. hard 0..1, v m/s, back: m the foot is behind the middle of the board, mass: kg, strength: 1 as people are, top: m/s at which his leg can go no faster, swing: 0..1, what is left of a forward swing. */
+export function legPush(hard, v, back, mass, strength, top = LEG.top, swing = 0) {
+  const mix = (r) => r[0] + (r[1] - r[0]) * hard, load = mix(LEG.share) * mass * G * (1 + LEG.stamp * swing);
+  const line = clamp((back + LEG.ahead) / LEG.stance, -0.2, 0.8), pull = (mix(LEG.hip) * strength + LEG.whip * swing) / LEG.stance;
   return (clamp(line * load + pull, 0, LEG.shoe * load) / mass) * clamp((1 - v / top) / (1 - LEG.fades), 0, 1);
 }
 
@@ -142,7 +143,7 @@ export function createRide(course, sim, wish) {
   return {
     s, opt, place, step, show, loosen, refresh, /** After the simulation was put somewhere from outside (tools/play/watch.mjs). */ read: give, heels: () => onHeels(s, opt.stance),
     asked, bind(m) { moves = m; },
-    shove: (hard, v, back) => legPush(hard, v, back, sim.bio.cfg.mass, clamp(sim.bio.cfg.strength, 0.5, 1.6), opt.top),
+    shove: (hard, v, back, swing) => legPush(hard, v, back, sim.bio.cfg.mass, clamp(sim.bio.cfg.strength, 0.5, 1.6), opt.top, swing),
     save() { const out = new Float64Array(n1 + n2 + W.length); sim.save(out.subarray(0, n1)); keep.save(out.subarray(n1, n1 + n2)); W.forEach((k, i) => { out[n1 + n2 + i] = wish[k]; }); return out; },
     load(a) { sim.load(a.subarray(0, n1)); keep.load(a.subarray(n1, n1 + n2)); W.forEach((k, i) => { wish[k] = a[n1 + n2 + i]; }); },
   };
