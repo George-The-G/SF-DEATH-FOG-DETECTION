@@ -1249,7 +1249,7 @@ function pictureChosen() {
 }
 async function tidyMenus() { // shorter menus, once the settings they are made of are built
   if (!MENUS || !BX) return;
-  try { await FOG_MENU; await (await import('./menus.js')).tidy({ setSheet, picture: setPicture, chosen: pictureChosen(), oneFog: SOFT, engine }); } catch (e) { console.warn('short menus unavailable', e); }
+  try { await FOG_MENU; await (await import('./menus.js')).tidy({ setSheet, picture: setPicture, chosen: pictureChosen(), oneFog: SOFT, engine, split: SPLIT }); } catch (e) { console.warn('short menus unavailable', e); }
 }
 /* every kind of input and every download can change what is on screen: draw a few frames after each (render-on-demand) */
 if (PERFON) {
