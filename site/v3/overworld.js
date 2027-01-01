@@ -1,6 +1,7 @@
 /* Death Fog Overworld: one map for choosing worlds, flying down their roads, and dropping custom roads. Seen from afar it is flat; at a road it tips over into that level's own ground (overworld_flyover.js). What George manages a level with is overworld_level.js, on his own computer only.
    Self-contained Web Mercator canvas + OSRM road/name snapping + Open-Meteo elevation gravity check. */
 import { padNav, whenPad } from './ui/padnav.js';
+import { keepRows } from './game/ui/rows.js';
 import { ICON_SKATER } from './icons.js';
 import {
   SF_ENTRY,
@@ -1341,6 +1342,7 @@ function arrive() {
 document.getElementById('ow-back').href = SF_PAGE;
 const asked = location.hash.slice(1); // ids are plain letters, digits and dashes
 loadCatalog().then(() => { if (ASK) askRoads(); else if (LIFT) riseHere().catch(LIFT.failed); else if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { how: 'cut' }); else arrive(); if (!LIFT?.waits) setTimeout(askRegion, 600); if (BUILDS && !ASK && !spared()) setTimeout(() => { for (const f of ['flyover', 'build']) import(`./overworld_${f}.js`).catch(() => {}); }, 1200); }); // what every place needs is here before the first one is chosen
+keepRows($('ow-panel'));
 new ResizeObserver(() => { const s = document.documentElement.style, p = $('ow-panel'); s.setProperty('--ow-panel', `${p.offsetHeight}px`); s.setProperty('--ow-side', `${p.offsetWidth}px`); follow(); }).observe($('ow-panel')); // what stands on the panel moves with it
 layout();
 window.__overworld = { ahead, get drop() { return drop; }, get stage() { return stage; }, setSplit, state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };

@@ -327,6 +327,7 @@ html, body {
 .lv-dot.end { background: #f2c230; }
 .lv-dot.stop { background: #fff; }
 .lv-acts { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 10px 0; }
+.df-full > * { flex: 1 1 auto !important; } /* no line with a single leftover: game/ui/rows.js */
 .lv-note { margin: 8px 0; color: var(--ui-soft); font-size: var(--ui-t1); }
 .lv-next { margin-top: 12px; padding-left: 12px; border-left: 2px solid #ff9d8a; }
 .lv-next p { margin: 4px 0 8px; }
