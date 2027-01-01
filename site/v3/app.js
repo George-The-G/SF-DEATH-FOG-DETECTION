@@ -229,6 +229,7 @@ function cityHost() {
     get tapStreets() { return longPress(); }, // a short tap on a street chooses it as the start (city/guide.js); on the plain page that tap opens the card of the street
     newSkater: shipped('newskater'), // the skater whose slides and body are worked out by physics and rules (game/skater/) as the player; ?feat=-newskater brings today's back
     sim2: shipped('sim2'), // the realistic skater, four wheels and a body with weight (game/skater/player2.js); ?feat=-sim2 brings the one before back
+    strangers: featOn('strangers', true), // beta: the other skaters on the street move like your new skater, from a table instead of physics, and those near you wear hoodies, caps and helmets (game/render/easy.js); ?feat=-strangers shows the ones before
     wearIcon: featOn('wearicon', true), // beta: the wheels of your own board at a glance on the street, a tap opens your boards, and wheels can be set not to wear (game/ui/wear.js); ?feat=-wearicon leaves it out
     falls: featOn('falls', true), // beta: a fall is worked out, a body with weight that tries to save itself and can be steered (game/skater/fallen.js); ?feat=-falls brings the ones before back
     parking: BUILT.id !== 'today' && shipped('parking'), // not in the old city: the server knows no parked cars there. beta: fewer parked cars, unevenly spread and some in driveways; one runs into them, and a bus on the boost goes through them and the traffic (game/world/parking.js); ?feat=-parking shows the ones before.
