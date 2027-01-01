@@ -101,6 +101,12 @@ This is the weak side of the style, so it has fixed rules:
 
 Everything that can be tapped is at least 44 px high, or has a target that size around it.
 
+## Lines of choices
+
+- **No line with a single leftover** (George, 2027-01-01: "having just one item on a new line looks bad for vertical spacing inside the game UI"). Choices that wrap first try to stand in one line, a little closer together; if they don't fit, the lines share them out (3 + 2, not 4 + 1), and cards in columns end in a line of three. A main button may have the first line to itself, and a last button may take a whole line.
+- `game/ui/rows.js` does this by measuring: `keepRows(root)` for a page or panel that draws itself again. The skater page, the riding menus, the map's settings and the card on the map have it. A new kind of list that wraps is one more name in its `WRAPS` or `CARDS`. Look at it at 320, 375, 390 and 430 px.
+- **A choice never costs him his place** (George, same day: "It should save my place"). What he pressed stays where it was on the screen while the page is drawn again, also when lines above it change. Only going to another page or part starts at the top.
+
 ## With a controller
 
 One navigation for every page: `site/v3/ui/padnav.js`. A menu calls `padNav(window).layer({ el, zones, back })` and gets all of this; no menu reads a gamepad itself.

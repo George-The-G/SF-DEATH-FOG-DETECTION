@@ -6,6 +6,7 @@
      rows() -> [{ kind, title, sel, cards: [{ id, name }] }] of the View panel, choose(kind, id) }. */
 import { ICON_LAYERS, ICON_PLAY, ICON_SKATER, ICON_WORLD } from '../../icons.js';
 import { long, height, mphNum, speedUnit, fromF, rain } from '../core/units.js';
+import { keepRows } from '../ui/rows.js';
 
 const API = 'https://api.open-meteo.com/v1/forecast', AGAIN = 15 * 60e3; // the weather is asked for again after so long (ms)
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], fin = Number.isFinite;
@@ -49,6 +50,7 @@ export function createMapFrame({ doc = document, name, runs, go }) {
     <div class="lv-rail"><button type="button" data-a="skaters" aria-label="Skaters and traffic on the level">${ICON_SKATER}<span>Skaters</span></button><button type="button" data-a="world" aria-label="Zoom out to the Overworld: roads in other places">${ICON_WORLD}<span>World</span></button><button type="button" data-a="map" aria-expanded="false" aria-label="View: weather, time of day, traffic">${ICON_LAYERS}<span>View</span></button></div>
     <footer class="lv-dock"><section class="lv-set" aria-label="Map settings" hidden></section><div class="lv-line"><div class="lv-wx"></div><button type="button" class="lv-clock" aria-label="Time of day"><b></b><small></small></button></div></footer>`;
   const $ = (q) => root.querySelector(q), run = $('.lv-run'), fly = $('.lv-fly'), list = $('.lv-list'), set = $('.lv-set'), dock = $('.lv-dock'), [skaters, , map] = root.querySelectorAll('.lv-rail button'), wx = $('.lv-wx'), clock = $('.lv-clock');
+  const offRows = keepRows(set);
   let sel = -1, flying = false, told = '', zone; // zone: where the level is, as the weather service says it; until then the reader's own
   const open = (what, on) => { what.hidden = !on; (what === list ? run : map).setAttribute('aria-expanded', String(on)); root.classList.toggle(what === list ? 'listing' : 'setting', on); doc.body.classList.toggle(what === list ? 'lv-listing' : 'lv-setting', on); measure(); };
   const shut = () => { if (!list.hidden) open(list, false); if (!set.hidden) open(set, false); };
@@ -85,6 +87,6 @@ export function createMapFrame({ doc = document, name, runs, go }) {
     show(on) {
       if (on === !root.hidden) return; if (on) { doc.body.append(root); root.hidden = false; head(); switches(); told = ''; tick(); weather(); measure(); addEventListener('resize', measure); doc.addEventListener('pointerdown', away); } else { shut(); root.hidden = true; for (const p of ['--top-h', '--cl-dock']) doc.body.style.removeProperty(p); removeEventListener('resize', measure); doc.removeEventListener('pointerdown', away); }
     },
-    dispose() { this.show(false); root.remove(); },
+    dispose() { this.show(false); offRows(); root.remove(); },
   };
 }
