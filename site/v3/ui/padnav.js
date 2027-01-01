@@ -12,7 +12,7 @@
        turn(x): the right stick to a side, on a page without a map
        strip: true: only after the cross up, for a few seconds; pads(gamepad): whose buttons count
    Rules: docs/DESIGN_LANGUAGE.md, "With a controller". Tests: tests_js/game/padnav.test.mjs. */
-import { touched, pressed, stick, PADS } from '../game/ui/pad.js';
+import { touched, pressed, stick, PADS, noEcho, padBusy } from '../game/ui/pad.js';
 
 export const WAYS = { up: 12, down: 13, left: 14, right: 15 };
 const AGAIN = [380, 105], SLIDE = [300, 55], REST = 350, STRIP = 6000, EDGE = 700; // ms until a held way repeats and between repeats, the same on a slider; ms a slider rests before it says it is done; ms a strip stays without a press; ms the trigger is held at the end of a map before it leads out
@@ -37,11 +37,17 @@ export function stepTo(list, i, way, aim = null) {
 }
 /** What one aims with: near the left end of wide things, for that is where the lettering begins. */
 export const aimOf = (b) => b.x0 + Math.min((b.x1 - b.x0) / 2, 60);
-/** A slider's next value. */
-export function slideTo({ min, max, step, value }, d) { const lo = +(min || 0), hi = max === '' || max === undefined ? 100 : +max, own = +step > 0 ? +step : 0, by = Math.max(own, own ? Math.ceil((hi - lo) / 40 / own - 1e-9) * own : (hi - lo) / 48); return clamp(+value + d * by, lo, hi); }
+/** Nothing further up or down: the thing at the other end of the screen, not one in the own row. -> index */
+export function endOf(list, i, way) {
+  const a = list[i], s = way === 'down' ? 1 : -1; let best = way === 'down' ? 0 : list.length - 1, y = Infinity;
+  list.forEach((b, k) => { const at = s > 0 ? b.y0 : -b.y1; if (k !== i && (b.y1 <= a.y0 + 1 || b.y0 >= a.y1 - 1) && at < y - 1) { y = at; best = k; } }); return best;
+}
+/** A slider's next value: its own smallest step, or, held, a fortieth of its way. */
+export function slideTo({ min, max, step, value }, d, held = true) { const lo = +(min || 0), hi = max === '' || max === undefined ? 100 : +max, own = +step > 0 ? +step : 0, by = Math.max(own, own ? (held ? Math.ceil((hi - lo) / 40 / own - 1e-9) * own : 0) : (hi - lo) / 48); return clamp(+value + d * by, lo, hi); }
 
 const LOOK = `.pn-ring { position: fixed; left: 0; top: 0; z-index: 2147483600; pointer-events: none; border-radius: 4px; box-shadow: 0 0 0 2.5px var(--ui-ink, #fff), 0 0 0 5px rgba(9, 15, 30, .75), 0 0 16px 4px rgba(255, 255, 255, .28); transition: transform .09s ease-out, width .09s ease-out, height .09s ease-out; }
 .pn-ring[hidden], .pn-mark[hidden], .pn-hint[hidden] { display: none; }
+body[data-ui-pad="on"], body[data-ui-pad="on"] * { cursor: none !important; }
 body[data-ui-pad="on"] :focus, body[data-ui-pad="on"] .seat-at { outline: none !important; }
 .pn-mark { position: fixed; left: 0; top: 0; z-index: 60; width: 26px; height: 26px; margin: -13px 0 0 -13px; pointer-events: none; border-radius: 50%; box-shadow: inset 0 0 0 2px #fff, 0 0 0 1.5px rgba(9, 15, 30, .7); }
 .pn-mark::after { content: ''; position: absolute; left: 11px; top: 11px; width: 4px; height: 4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(9, 15, 30, .7); }
@@ -57,7 +63,7 @@ body[data-ui-pad="on"] :focus, body[data-ui-pad="on"] .seat-at { outline: none !
 export function padNav(win = window) { return (win.__padNav ||= create(win)); }
 
 function create(win) {
-  const doc = win.document, layers = [], was = new Map(), kept = new WeakMap(); let raf = 0, slot = -1, on = false, last = null, blocked = 0, then = 0, way = '', wayAt = 0, moved = null, movedT = 0, edge = 0, strip = 0, ui = null, told = '', mode = 'ui';
+  noEcho(win); const doc = win.document, layers = [], was = new Map(), kept = new WeakMap(); let raf = 0, slot = -1, on = false, last = null, blocked = 0, then = 0, way = '', wayAt = 0, moved = null, movedT = 0, edge = 0, strip = 0, ui = null, told = '', mode = 'ui';
   const seen = (e) => !!e && !e.hidden && e.getClientRects().length > 0 && (e.checkVisibility?.({ visibilityProperty: true }) ?? true);
   const rootOf = (L) => (typeof L.el === 'function' ? L.el() : L.el) || null, up = (L) => (L.open ? !!L.open() : seen(rootOf(L)));
   const top = () => { let b = null; for (const L of layers) if ((!b || (L.z || 0) >= (b.z || 0)) && up(L)) b = L; return b; };
@@ -69,7 +75,7 @@ function create(win) {
   const can = (e) => !e.disabled && e.getAttribute('aria-disabled') !== 'true' && e.type !== 'hidden' && !e.closest('[hidden], [inert]') && !folded(e) && !strange(e) && (seen(e) || (e.tagName === 'INPUT' && seen(e.closest('label'))));
   const items = (L) => { const r = rootOf(L) || doc.body, q = L.only || (L.items ? `${ITEMS}, ${L.items}` : ITEMS); return [...r.querySelectorAll(q)].filter((e) => can(e) && !(L.not && e.closest(L.not))); };
   const zoneOf = (L, e) => (L.zones && e.closest(L.zones.join(','))) || rootOf(L);
-  const boxes = (L, list) => list.map((e) => { const r = box(e); return { e, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, zone: zoneOf(L, e), roll: scroller(e) }; });
+  const boxes = (L, list) => list.map((e) => { const r = box(e); return { e, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, zone: (L.zones && e.closest(L.zones.join(','))) || e.parentElement, roll: scroller(e) }; });
   const keyOf = (e) => [e.tagName, e.id, ...[...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `${a.name}=${a.value}`), e.id || e.dataset?.id ? '' : e.getAttribute('aria-label') || (e.tagName === 'BUTTON' && !Object.keys(e.dataset).length ? e.textContent : '')].join('|');
   const mem = (L) => { let m = kept.get(L); if (!m) kept.set(L, m = { mode: L.map ? 'map' : 'ui', zones: new WeakMap() }); return m; };
   const at = (L) => { const a = doc.activeElement; if (!a || a === doc.body || !(rootOf(L) || doc.body).contains(a)) return null; return can(a) && (a.matches(ITEMS) || (L.items && a.matches(L.items))) && !(L.only && !a.matches(L.only)) && !(L.not && a.closest(L.not)) ? a : null; };
@@ -95,12 +101,12 @@ function create(win) {
     return z.getBoundingClientRect().height < box(sel[0]).height * 2.2 ? sel[0] : e;
   }
   function move(L, d, again = false) {
-    const e = at(L); if (!e) { to(L, find(L)); return; } if ((d === 'left' || d === 'right') && sideways(L, e, d === 'right' ? 1 : -1)) return;
+    const e = at(L); if (!e) { to(L, find(L)); return; } if ((d === 'left' || d === 'right') && sideways(L, e, d === 'right' ? 1 : -1, again)) return;
     const list = boxes(L, items(L)), i = list.findIndex((b) => b.e === e), m = mem(L), aim = m.aim ?? (list[i] ? aimOf(list[i]) : null), go = stepTo(list, i, d, aim), r = list[go]?.roll, k = r && r !== list[i].roll && (d === 'up' || d === 'down') ? list[d === 'down' ? 'findIndex' : 'findLastIndex']((b) => b.roll === r) : go; // into a list from above at its top, from below at its end, wherever it was scrolled to
-    if (k < 0) { if ((d === 'up' || d === 'down') && !((scroller(e) || list.length < 3) && read(L, d === 'down' ? 160 : -160)) && !again && list.length > 2 && !L.map) to(L, list[d === 'down' ? 0 : list.length - 1].e); return; } /* nothing further: the page itself goes on, and at its end the other end follows */ to(L, enter(L, list.map((b) => b.e), list[k].e), d === 'up' || d === 'down' ? aim : null);
+    if (k < 0) { if ((d === 'up' || d === 'down') && !((scroller(e) || list.length < 3) && read(L, d === 'down' ? 160 : -160)) && !again && list.length > 2 && !L.map) to(L, list[endOf(list, i, d)].e); return; } /* nothing further: the page itself goes on, and at its end the other end follows */ to(L, enter(L, list.map((b) => b.e), list[k].e), d === 'up' || d === 'down' ? aim : null);
   }
-  function sideways(L, e, d) {
-    if (L.side?.(e, d)) return true; if (e.type !== 'range') return false; const v = slideTo(e, d); if (moved && moved !== e) settle(); e.value = v; moved = e; movedT = win.performance.now(); e.dispatchEvent(new win.Event('input', { bubbles: true })); return true;
+  function sideways(L, e, d, again) {
+    if (L.side?.(e, d)) return true; if (e.type !== 'range') return false; const v = slideTo(e, d, again); if (moved && moved !== e) settle(); e.value = v; moved = e; movedT = win.performance.now(); e.dispatchEvent(new win.Event('input', { bubbles: true })); return true;
   }
   const settle = () => { const e = moved; moved = null; if (e?.isConnected) e.dispatchEvent(new win.Event('change', { bubbles: true })); };
   function sections(L) {
@@ -173,7 +179,7 @@ function create(win) {
   function frame(now) {
     raf = win.requestAnimationFrame(frame); const dt = Math.min(.05, then ? (now - then) / 1000 : 0); then = now;
     let list = []; try { list = [...win.navigator.getGamepads()]; } catch { /* no controllers here */ }
-    if (!on && !list.some(Boolean)) return;
+    if (!on && !list.some(Boolean)) return; padBusy(win); // what comes from the mouse and the keys meanwhile is its echo
     let fresh = 0, held = 0, gp = null; const L = top(); for (const g of list) {
       if (!g || g.connected === false || g.mapping !== 'standard') continue; const down = touched(g), one = down & ~(was.get(g.index) || 0); if (!was.has(g.index) && !on && !L?.pads && used()) { slot = g.index; use(true); } was.set(g.index, down); if (L?.pads && !L.pads(g)) continue; if (one) { slot = g.index; use(true); } fresh |= one; held |= down; if (g.index === slot) gp = g;
     }
@@ -201,7 +207,9 @@ function create(win) {
   }
   function step(L, d, again) { if (L.map && mode === 'map') { mode = 'ui'; if (!at(L)) to(L, find(L)); return; } move(L, d, again); }
 
-  const away = (e) => { if (on && (e.type !== 'pointermove' || (e.pointerType === 'mouse' && Math.hypot(e.movementX, e.movementY) > 3))) use(false); };
+  /* the mouse takes over when it is really moved: a thumb that rests on the pad of a Steam Controller moves it a little all the time */
+  let way0 = 0, way0T = 0; const far = (e) => { if (e.timeStamp - way0T > 300) { way0 = 0; way0T = e.timeStamp; } way0 += Math.hypot(e.movementX, e.movementY); return way0 > 40; };
+  const away = (e) => { if (on && (e.type !== 'pointermove' || (e.pointerType === 'mouse' && far(e)))) use(false); };
   const start = () => { if (!raf) raf = win.requestAnimationFrame(frame); };
   const api = {
     layer(L) { layers.push(L); start(); return () => { const i = layers.indexOf(L); if (i >= 0) layers.splice(i, 1); }; },
