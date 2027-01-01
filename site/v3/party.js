@@ -36,10 +36,10 @@ function sit(win) {
 }
 /// The page has one keyboard focus, and it belongs to who plays with the keys. In a controller's frame the game's menus point at a button in name only: the frame says it is the active one, and it is drawn as such.
 function pointing(win, seat) {
-  const doc = win.document, H = win.HTMLElement.prototype, { focus, blur } = H, real = Object.getOwnPropertyDescriptor(win.Document.prototype, 'activeElement').get, writes = (el) => el.matches('input[type="text"]'); let at = null;
+  const doc = win.document, H = win.HTMLElement.prototype, { focus, blur } = H, real = Object.getOwnPropertyDescriptor(win.Document.prototype, 'activeElement').get; let at = null;
   const point = (el) => { if (at === el) return; at?.classList.remove('seat-at'); at = el; el?.classList.add('seat-at'); }, style = doc.createElement('style');
   style.textContent = '#splitbtn, #worldbtn, .cl-back, .cl-out { display: none !important; }'; doc.documentElement.append(style); // the ways out to the maps: no controller works there
-  H.focus = function (o) { if (seat.who === KEYS || writes(this)) { point(null); focus.call(this, o); return; } if (!this.isConnected) return; point(this); if (!o?.preventScroll) this.scrollIntoView({ block: 'nearest' }); this.dispatchEvent(new win.FocusEvent('focusin', { bubbles: true })); };
+  H.focus = function (o) { if (seat.who === KEYS) { point(null); focus.call(this, o); return; } if (!this.isConnected) return; point(this); if (!o?.preventScroll) this.scrollIntoView({ block: 'nearest' }); this.dispatchEvent(new win.FocusEvent('focusin', { bubbles: true })); };
   H.blur = function () { if (at === this) point(null); blur.call(this); };
   doc.addEventListener('focusin', (e) => { if (e.isTrusted) point(null); }, true); // a click
   Object.defineProperty(doc, 'activeElement', { configurable: true, get: () => (at?.isConnected ? at : real.call(doc)) });
@@ -81,13 +81,14 @@ function choose(id) { shape = id; keep(); fit(); draw(); }
 function toPanel() { open = true; said = ''; draw(); $('go').focus(); }
 function toGame() { if (!seats.list.length) return; open = false; on = true; said = ''; for (const g of pads()) hushed.add(g.index); seats.list.forEach(show); draw(); toKeys(); wake(); }
 $('alone').onclick = () => { location.href = './?beta=1'; };
-function finish() { for (const s of [...seats.list]) drop(s); on = false; open = true; said = ''; draw(); }
-function quit(seat) { drop(seat); said = ''; if (on && !seats.list.length) finish(); else draw(); }
+function finish() { for (const s of seats.list) hush(s); for (const s of [...seats.list]) drop(s); on = false; open = true; said = ''; draw(); }
+const hush = (s) => { if (typeof s.who === 'number') hushed.add(s.who); }; // the press that gave up the place takes none again
+function quit(seat) { hush(seat); drop(seat); said = ''; if (on && !seats.list.length) finish(); else draw(); }
 function join(who) { const got = seats.press(who); if (!got) return; if (typeof who === 'number') hushed.add(who); if (!open) show(got.seat); else if (on) said = `Player ${got.seat.n} is in.`; draw(); toKeys(); }
 
 for (const [id] of LAYOUTS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = id; b.onclick = () => choose(id); $('shapes').append(b); }
 $('go').onclick = toGame; $('end').onclick = finish; $('open').onclick = toPanel;
-$('copy').onclick = () => navigator.clipboard.writeText(link).then(() => { $('copy').textContent = 'Copied'; }, () => window.prompt('Send this link to a friend', link));
+$('copy').onclick = () => navigator.clipboard.writeText(link).then(() => { $('copy').textContent = 'Copied'; }, () => { $('copy').textContent = 'Copying is blocked, use the code'; });
 { const q = qrOf(link), s = $('code'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', `-4 -4 ${q.length + 8} ${q.length + 8}`); s.setAttribute('shape-rendering', 'crispEdges'); path.setAttribute('d', qrPath(q)); s.append(path); }
 addEventListener('keydown', (e) => {
   if (e.repeat) return; if (!open) { if (e.code === 'Escape') toPanel(); return; } const plain = !e.target.closest?.('button');
@@ -102,7 +103,7 @@ function look(now) {
   requestAnimationFrame(look);
   for (const g of pads()) {
     const k = g.index, down = touched(g), fresh = down & ~(was.get(k) ?? down), hit = (b) => !!(fresh & (1 << b)); was.set(k, down); if (!down) hushed.delete(k); // what is down when it is first seen is no press, except A, with which a browser shows a controller at all
-    if (hit(PADS.A) || (!seats.of(k) && pressed(g.buttons[PADS.A]) && !hushed.has(k))) { if (!seats.of(k)) { join(k); joining.add(k); continue; } } if (!pressed(g.buttons[PADS.A]) && joining.delete(k) && open) nav.take(k);
+    if (!seats.of(k) && pressed(g.buttons[PADS.A]) && !hushed.has(k)) { join(k); joining.add(k); continue; } if (!pressed(g.buttons[PADS.A]) && joining.delete(k) && open) nav.take(k);
     if (!seats.of(k)) continue; const menu = pressed(g.buttons[PADS.MENU]);
     if (open) { if (hit(PADS.MENU)) toGame(); else if (hit(PADS.B)) { if (on) outs.set(k, now); else quit(seats.of(k)); } else if (!pressed(g.buttons[PADS.B])) outs.delete(k); else if (now - outs.get(k) > LONG) { outs.delete(k); quit(seats.of(k)); } held.delete(k); } else if (hushed.has(k)) held.delete(k); else if (!menu) { if (held.delete(k)) tapped.set(k, performance.now() + TAP); } else if (!held.has(k)) held.set(k, now); else if (now - held.get(k) > LONG) { held.delete(k); toPanel(); }
   }
