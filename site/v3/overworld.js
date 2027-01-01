@@ -538,9 +538,15 @@ function drawRegions(w, h) {
     if (x > 0 && x < w && y > 0 && y < h) circles++;
     const on = state.area === g.id, act = () => pickArea(g.id), count = runs(g.tracks.length);
     ctx.save(); ctx.beginPath(); ctx.arc(x, y, Math.max(22, r), 0, Math.PI * 2); ctx.fillStyle = `rgba(255, 255, 255, ${on ? 0.16 : 0.06})`; ctx.fill(); ctx.lineWidth = on ? 2.5 : 1.5; ctx.strokeStyle = `rgba(255, 255, 255, ${on ? 1 : 0.7})`; ctx.stroke();
-    ctx.font = NAME_FONT; const wide = ctx.measureText(g.area).width, R = Math.max(22, r), beside = g.label === 'right' && x + R + 10 + wide < w - 8, lx = beside ? x + R + 10 : clamp(x, wide / 2 + 8, w - wide / 2 - 8), ly = beside ? y - 4 : y + R + 22;
-    ctx.textAlign = beside ? 'left' : 'center'; ctx.fillStyle = '#fff'; ctx.shadowColor = '#090f1e'; ctx.shadowBlur = 6; ctx.fillText(g.area, lx, ly); ctx.font = LABEL_FONT; ctx.fillStyle = 'rgba(255, 255, 255, 0.84)'; ctx.fillText(count, lx, ly + 19); ctx.restore();
-    const text = { x0: beside ? lx : lx - wide / 2, x1: beside ? lx + wide : lx + wide / 2, y0: ly - 20, y1: ly + 24 };
+    ctx.font = NAME_FONT; const wide = ctx.measureText(g.area).width, R = Math.max(22, r), beside = g.label === 'right' && x + R + 10 + wide < w - 8;
+    let lines = [g.area], lw = wide, side = beside, lx = beside ? x + R + 10 : clamp(x, wide / 2 + 8, w - wide / 2 - 8), ly = beside ? y - 4 : y + R + 22;
+    const c = canvas.getBoundingClientRect(), tall = ctx.measureText(count).width, over = (m, half, top, bottom) => m.height && lx - half < m.right - c.left && lx + half > m.left - c.left && bottom > m.top - c.top && top < m.bottom - c.top;
+    if (!side && [...$('ow-credit').children].some((a) => { const t = document.createRange(); t.selectNodeContents(a); const m = t.getBoundingClientRect(); /* the words: the link itself is as wide as the page */ return over(m, lw / 2, ly - 16, ly + 4) || over(m, tall / 2, ly + 6, ly + 23); })) { // on a small phone: beside the circle, a word a line, clear of the map credits
+      side = true; lines = g.area.split(' '); lw = Math.max(...lines.map((l) => ctx.measureText(l).width)); lx = x + R + 10; ly = y + 6 - lines.length * 9.5;
+    }
+    ctx.textAlign = side ? 'left' : 'center'; ctx.fillStyle = '#fff'; ctx.shadowColor = '#090f1e'; ctx.shadowBlur = 6; lines.forEach((l, i) => ctx.fillText(l, lx, ly + i * 19));
+    const last = ly + (lines.length - 1) * 19; ctx.font = LABEL_FONT; ctx.fillStyle = 'rgba(255, 255, 255, 0.84)'; ctx.fillText(count, lx, last + 19); ctx.restore();
+    const text = { x0: side ? lx : lx - lw / 2, x1: side ? lx + lw : lx + lw / 2, y0: ly - 20, y1: last + 24 };
     areaTaps.push({ box: text, act }, { box: { x0: x - R, x1: x + R, y0: y - R, y1: y + R }, act });
   }
 }
