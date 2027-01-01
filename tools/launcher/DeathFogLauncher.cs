@@ -254,7 +254,9 @@ sealed class BrowserSession : IDisposable
         args.Append("--user-data-dir=\"").Append(profile).Append("\" ");
         args.Append("--app=\"").Append(url).Append("\" ");
         args.Append("--start-fullscreen --no-first-run --no-default-browser-check ");
-        args.Append("--disable-background-mode");
+        args.Append("--disable-background-mode ");
+        // Controller buttons do not count as the click or key that unlocks sound.
+        args.Append("--autoplay-policy=no-user-gesture-required");
 
         Process p = Process.Start(new ProcessStartInfo(edge, args.ToString()) { UseShellExecute = false });
         if (!Native.AssignProcessToJobObject(s.job, p.Handle))
