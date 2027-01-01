@@ -4,6 +4,7 @@
 import { createFilm, movedBy } from '../core/clip.js';
 import { openRide, closeRide } from '../core/reel.js';
 import { createLens, camOf, mountOf, rigOf, orbitFrom, hides, blocks } from '../render/lens.js';
+import { createFilmRoad } from '../render/marks.js';
 import { createClipView, VIDEO_MOST } from '../ui/clip.js';
 import { createVideo, sizeFor, FPS } from '../ui/video.js';
 import { drawY } from '../render/scale.js';
@@ -12,7 +13,7 @@ const TICK = 60, WARM = 24, SEEK = 20, NEAREST = 1.6; // pictures drawn before t
 
 export function createCinema({ cams = false, THREE, camera, entities, groundAt, roofAt = null, canvas, doc, root, paint, sharp = () => {}, store, saveFile, dress = null, wear = null, ground = '', meta = null, win = doc.defaultView, make = createVideo, turning = null /* (p, dt): while time runs backwards in the clip, once a picture; p: whoever it is, or null */ }) {
   let old = ''; /* what is said of a video that was made before the camera was moved */ let clip = null, film = null, row = 0, playing = false, back = null, job = null, file = null, was = 0, made = 0; const focus = { x: 0, y: 0, z: 0 }, filming = {}, rig = {}, seen = {};
-  const lens = createLens({ THREE, camera, entities, groundAt, roofAt });
+  const road = createFilmRoad(entities), lens = createLens({ THREE, camera, entities, groundAt, roofAt });
   const view = createClipView({ doc, root, cams, on: {
     toggle() { if (job) return; playing = !playing; if (playing && (row >= clip.b - 1 || row < clip.a)) row = clip.a; },
     camera(change) { if (job) return; clip.cam = Object.assign(camOf(clip.cam), change.zoom === 'fixed' ? { mm: Math.round(lens.mm) } : null, change); clip.cam = cam = camOf(clip.cam); view.camera(cam); moved(); if (!playing || change.view || change.from) lens.cut(); }, // a fixed lens starts from the zoom that is on
@@ -20,7 +21,7 @@ export function createCinema({ cams = false, THREE, camera, entities, groundAt, 
     /* the finger on the picture: from any view the camera is taken in hand where it is, and then goes along with the skater from that side. The video is filmed from there too */
     orbit(a, b) { if (!hand()) return; clip.cam = cam = camOf({ ...cam, turn: cam.turn + a, rise: cam.rise + b }); moved(); }, zoom(f) { if (!hand()) return; clip.cam = cam = camOf({ ...cam, dist: cam.dist * f }); moved(); },
     /* the ride as it was in the end, or with every try and the way back between them (core/reel.js) */
-    tries(all) { if (job || !clip.back) return; clip = openRide(closeRide(clip), all); film = createFilm(clip, dress, wear, clip.ground !== ground ? groundAt : null, movedBy(clip, meta)); file = null; mounted = ''; row = was = clip.a; playing = true; lens.cut(); view.show(clip); view.camera(cam); ready(); },
+    tries(all) { if (job || !clip.back) return; clip = openRide(closeRide(clip), all); film = createFilm(clip, dress, wear, clip.ground !== ground ? groundAt : null, movedBy(clip, meta)); road.play(clip, film); file = null; mounted = ''; row = was = clip.a; playing = true; lens.cut(); view.show(clip); view.camera(cam); ready(); },
     trim(a, b, at) { playing = false; clip.a = a; clip.b = b; row = at; stale(); },
     make: () => { film1().catch((e) => { console.warn('clip video:', e); stopJob('The video could not be made. Try a shorter one.'); }); }, cancel: () => stopJob(''),
     share, save: () => save(), close: () => close(true),
@@ -69,7 +70,7 @@ export function createCinema({ cams = false, THREE, camera, entities, groundAt, 
       const s = film.scene(row), key = `${s} ${clip.a} ${clip.b} ${cam.view} ${cam.from}`;
       if (key !== mounted) { let a = Math.floor(row), b = a; while (a > 0 && film.scene(a - 1) === s) a--; while (b < clip.n - 1 && film.scene(b + 1) === s) b++; const lo = Math.max(a, clip.a), hi = Math.min(b, clip.b); mount = lo < hi ? mountOf(eye, lo, hi) : mountOf(eye, a, b); mounted = key; }
     }
-    const q = film.at(row), by = rigOf(film, row, cam, rig), at = by ? q.it : q.me; if (Math.abs(row - was) > SEEK || (!dt && row !== was)) lens.cut(); was = row; // also a small step while it stands still: with no time to ease in, the camera would stay behind
+    road.to(row); const q = film.at(row), by = rigOf(film, row, cam, rig), at = by ? q.it : q.me; if (Math.abs(row - was) > SEEK || (!dt && row !== was)) lens.cut(); was = row; // also a small step while it stands still: with no time to ease in, the camera would stay behind
     entities.from(at.x, at.z); entities.begin();
     if (!film.own) { // whoever filmed is there too, and with a camera that is not theirs one sees them do it
       Object.assign(filming, { x: q.it.x, y: q.it.y, z: q.it.z, air: q.it.air || 0, unseen: !by }); if (!by) lens.toward(q.me, q.it, filming); q.me.filming = filming;
@@ -79,13 +80,13 @@ export function createCinema({ cams = false, THREE, camera, entities, groundAt, 
     seen.me = by || q.me; seen.it = q.it; seen.scene = q.scene; lens.update(seen, dt, cam, mount, job ? 0 : view.low); focus.x = at.x; focus.z = at.z; focus.y = drawY(at.y, at.air || 0); paint(focus, dt);
   }
   function close(told) {
-    if (!clip) return; if (job) stopJob(''); view.hide(); if (dirty) store.trim(clip); const f = back; clip = film = back = file = null; dirty = false; if (told && f) f();
+    if (!clip) return; if (job) stopJob(''); view.hide(); road.close(); if (dirty) store.trim(clip); const f = back; clip = film = back = file = null; dirty = false; if (told && f) f();
   }
   const ready = (said = '') => view.state('idle', { can: !!win.VideoEncoder, said: win.VideoEncoder ? said : (said ? `${said}${said.endsWith('.') ? '' : '.'} ` : '') + 'This browser cannot make videos. On an iPhone it takes iOS 16.4 or later.' });
   const trying = () => (clip.all && clip.tries ? (clip.fast[Math.floor(row)] ? 'Back in time' : `Try ${clip.tries[Math.floor(row)]} of ${clip.back.length + 1}`) : '');
   return {
     get clip() { return clip; }, get file() { return file; }, get row() { return row; }, get making() { return !!job; }, get count() { return made; }, focus, view,
-    open(c, done, said = '') { close(false); clip = c; film = createFilm(c, dress, wear, c.ground !== ground ? groundAt : null, movedBy(c, meta)); back = done; cam = camOf(cams ? c.cam : null); mounted = ''; row = was = c.a; playing = true; lens.cut(); view.show(c); view.camera(cam); ready(said); },
+    open(c, done, said = '') { close(false); clip = c; film = createFilm(c, dress, wear, c.ground !== ground ? groundAt : null, movedBy(c, meta)); road.play(c, film); back = done; cam = camOf(cams ? c.cam : null); mounted = ''; row = was = c.a; playing = true; lens.cut(); view.show(c); view.camera(cam); ready(said); },
     close: () => close(false),
     frame(dt) {
       if (!clip) return; if (job && !job.busy) { shoot(); view.frame(row, false, trying(), dt); return; }

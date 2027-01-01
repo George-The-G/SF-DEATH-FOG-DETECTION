@@ -32,6 +32,7 @@ import { HOLDS, MOVES } from './moves.js';
 import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
 import { STATE } from '../core/const.js';
 import { createKit } from './kit.js';
+import { createMarks } from './marks.js';
 import { createEasy, dressStranger, isStranger } from './easy.js';
 import { sample } from './sample.js';
 import { createGarments, endsOf, formOf } from './garments.js';
@@ -153,31 +154,19 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const PUFFS = 320;
   const fx = { smoke: inst(puff, smokeMat, PUFFS), spark: inst(cube, glow, PUFFS) };
 
-  /* skid marks: a ring of flat quads that stay on the road until newer ones replace them; one draw call */
-  const SKIDS = 4800, skidPos = new THREE.BufferAttribute(new Float32Array(SKIDS * 18), 3), skidCol = new THREE.BufferAttribute(new Float32Array(SKIDS * 24), 4), skidUp = new Float32Array(SKIDS * 18); for (let i = 1; i < skidUp.length; i += 3) skidUp[i] = 1;
-  const skidGeo = own(new THREE.BufferGeometry());
-  skidPos.setUsage(THREE.DynamicDrawUsage); skidCol.setUsage(THREE.DynamicDrawUsage);
-  skidGeo.setAttribute('position', skidPos); skidGeo.setAttribute('color', skidCol); skidGeo.setAttribute('normal', new THREE.BufferAttribute(skidUp, 3)); skidGeo.setDrawRange(0, 0);
-  const film = { vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }, skidMat = ghost ? new THREE.MeshBasicMaterial(film) : lit(film); // an echo leaves no lines, and its own cloth reads things this mesh doesn't have; lit like the road, or light urethane would glow at night
-  const skids = new THREE.Mesh(skidGeo, skidMat); skids.name = 'skids'; skids.frustumCulled = false; skids.renderOrder = 1; group.add(skids);
-  const tracks = new Map(); // body -> where its two marking wheels were last
-  let skidNext = 0, skidUsed = 0, skidNew = 0;
-  function quad(ax, ay, az, bx, by, bz, half, hex, alpha = 0.72) {
-    let dx = bx - ax, dz = bz - az; const len = Math.hypot(dx, dz) || 1; const nx = (-dz / len) * half, nz = (dx / len) * half;
-    const o = skidNext * 18, v6 = [ax + nx, ay, az + nz, bx + nx, by, bz + nz, ax - nx, ay, az - nz, bx + nx, by, bz + nz, bx - nx, by, bz - nz, ax - nx, ay, az - nz]; // seen from above
-    skidPos.array.set(v6, o); tmpC.setHex(hex);
-    for (let i = skidNext * 24, n = 0; n < 6; n++, i += 4) { skidCol.array[i] = tmpC.r; skidCol.array[i + 1] = tmpC.g; skidCol.array[i + 2] = tmpC.b; skidCol.array[i + 3] = alpha; }
-    skidNext = (skidNext + 1) % SKIDS; skidUsed = Math.min(SKIDS, skidUsed + 1); skidNew = Math.min(SKIDS, skidNew + 1);
-  }
+  /* the lines wheels leave on the road (marks.js). An echo leaves none */
+  const marks = ghost ? null : createMarks({ THREE, material: lit({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }) }); // lit like the road, or light urethane would glow at night
+  if (marks) group.add(marks.mesh);
+  const OWN = '#0', draws = (key) => marks && marks.hold !== 'all' && !(marks.hold && key === OWN); // the player has no id and is drawn first
   const onDirt = (p) => { if (!groundAt || !groundAt.rough) return false; groundAt(p.x, p.z, p.y); return groundAt.o.pave === 2; }; // world/pave.js
   /* wheels: [along, across] offsets from the body centre, along the way it points */
   function mark(key, p, yaw, wheels, half) {
     // only a real slide marks the road: the sim can carry a small angle while rolling or pulling away
     if ((p.state != null && p.state !== STATE.SLIDE) || Math.abs(p.slide || 0) < 0.25 || (p.speed || 0) < 3 || (p.air || 0) > 0.05) return;
-    let t = tracks.get(key);
-    const c = Math.cos(yaw), sn = Math.sin(yaw), fresh = !t || frame - t.frame > 2;
-    if (!t) { t = { at: [0, 0, 0, 0, 0, 0], frame }; tracks.set(key, t); }
-    t.frame = frame;
+    let t = marks.tracks.get(key);
+    const c = Math.cos(yaw), sn = Math.sin(yaw), fresh = !t || marks.beat - t.beat > 2;
+    if (!t) { t = { at: [0, 0, 0, 0, 0, 0], beat: 0 }; marks.tracks.set(key, t); }
+    t.beat = marks.beat;
     const hex = p.chargeLvl ? SKID_HOT[Math.min(3, p.chargeLvl) - 1] : onDirt(p) ? 0x4a3824 : 0x020205; // on dirt no rubber stays, only a furrow
     for (let w = 0; w < 2; w++) {
       const [along, across] = wheels[w], x = p.x + c * along - sn * across, z = p.z + sn * along + c * across, i = w * 3;
@@ -186,7 +175,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       const g = groundAt ? groundAt(x, z) : p.y, kerb = (groundAt && groundAt.o && groundAt.o.kerb) || 0, y = drawY(Math.abs(g - p.y) < 2.5 ? g + kerb : p.y) + 0.06;
       const gap = fresh ? 0 : Math.hypot(x - t.at[i], z - t.at[i + 2]);
       if (!fresh && gap < 0.25) continue;                       // wait until there is something to draw
-      if (!fresh && gap < 4) quad(t.at[i], t.at[i + 1], t.at[i + 2], x, y, z, half, hex);
+      if (!fresh && gap < 4) marks.quad(t.at[i], t.at[i + 1], t.at[i + 2], x, y, z, half, hex);
       t.at[i] = x; t.at[i + 1] = y; t.at[i + 2] = z;
     }
   }
@@ -194,9 +183,10 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const FILM = 0.9e-6, OTHERS = [[0.3, -0.1], [0.3, 0.1], [-0.3, -0.1], [-0.3, 0.1]], GRIME = new THREE.Color(0x26262a), CREAM = 0xe9e0c6, tmpD = new THREE.Color(); // FILM: m of urethane that hides about two thirds of the road [ASSUMED]
   function lines(key, p, yaw) {
     const R = p.rolls, slid = Math.abs(p.slide || 0), slides = (p.state == null || p.state === STATE.SLIDE) && slid >= 0.25;
+    if (p.warp) { marks.tracks.delete(key); return; } // somebody online who goes back in time flies, he doesn't roll
     if ((p.speed || 0) < (R ? 1 : 3) || (p.air || 0) > 0.05 || !(R || slides)) return;
-    let t = tracks.get(key); const fresh = !t || !t.shed || frame - t.frame > 2, c = Math.cos(yaw), sn = Math.sin(yaw), dirt = onDirt(p), across = Math.abs(Math.sin(slid)), square = Math.abs(Math.cos(slid));
-    if (!t || !t.shed) { t = { at: new Array(12).fill(0), shed: [0, 0, 0, 0], frame }; tracks.set(key, t); } t.frame = frame;
+    let t = marks.tracks.get(key); const fresh = !t || !t.shed || marks.beat - t.beat > 2, c = Math.cos(yaw), sn = Math.sin(yaw), dirt = onDirt(p), across = Math.abs(Math.sin(slid)), square = Math.abs(Math.cos(slid));
+    if (!t || !t.shed) { t = { at: new Array(12).fill(0), shed: [0, 0, 0, 0], beat: 0 }; marks.tracks.set(key, t); } t.beat = marks.beat;
     tmpD.setHex(p.kit?.wheels ?? CREAM).lerp(GRIME, 0.22); const own = tmpD.getHex();
     for (let w = 0; w < 4; w++) {
       const [along, side] = R ? R.at[w] : OTHERS[w], u = along * SKATER_SCALE, o = side * SKATER_SCALE, x = p.x + c * u - sn * o, z = p.z + sn * u + c * o, i = w * 3, g = groundAt ? groundAt(x, z) : p.y, kerb = (groundAt && groundAt.o && groundAt.o.kerb) || 0, y = drawY(Math.abs(g - p.y) < 2.5 ? g + kerb : p.y) + 0.06;
@@ -204,7 +194,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       if (!fresh && gap < 4) {
         const wide = R ? R.wide[w] * square + R.long[w] * across : 0.042 * square + 0.022 * across, film = R ? Math.max(0, R.shed[w] - t.shed[w]) / (gap * wide) : slides ? 1.0e-6 * Math.min(1, 2.5 * (slid - 0.2)) : 0;
         const alpha = dirt ? (slides ? 0.6 : 0) : p.chargeLvl && slides ? 0.72 : 0.9 * (1 - Math.exp(-film / FILM)); // on dirt nothing stays, only a furrow
-        if (alpha > 0.04) quad(t.at[i], t.at[i + 1], t.at[i + 2], x, y, z, 0.5 * wide * SKATER_SCALE, dirt ? 0x4a3824 : p.chargeLvl ? SKID_HOT[Math.min(3, p.chargeLvl) - 1] : R && R.core[w] > 0.9 ? 0x8b9096 : own, alpha);
+        if (alpha > 0.04) marks.quad(t.at[i], t.at[i + 1], t.at[i + 2], x, y, z, 0.5 * wide * SKATER_SCALE, dirt ? 0x4a3824 : p.chargeLvl ? SKID_HOT[Math.min(3, p.chargeLvl) - 1] : R && R.core[w] > 0.9 ? 0x8b9096 : own, alpha, key === OWN);
       }
       t.at[i] = x; t.at[i + 1] = y; t.at[i + 2] = z; if (R) t.shed[w] = R.shed[w];
     }
@@ -394,7 +384,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     if (plain) simple(world, mem, p, name); else figure(world, mem, p, name, facing, hoodie, pants, away, jumped);
     shade(p, facing, wk ? yy : gy, hillX, hillZ, plain || wk || p.bare || bailing || p.fallen || p.air > 0.45 || p.trick ? null : board);
     if (!ghost) drift(p, 0.3, 0.26, WHEELS);
-    if (!ghost) lines(id, p, facing);
+    if (draws(id)) lines(id, p, facing);
   }
   /* A fall the simulation worked out itself (skater/tumble.js): p.fallen = { j: 17 joints in m from where he is (p.x, the road, p.z), k: 1 that is all of him, 0 he stands as posed }. Whatever he was drawn as before goes over into it in a moment. */
   const tossed = new Float32Array(JOINTS * 3), posed = new Float32Array(JOINTS * 3);
@@ -597,7 +587,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     local.compose(pos.set(k.len / 2 + 3.4, 0.08, 0), q.identity(), scl.set(7, 1, k.width * 1.7));
     push(beams, root, local, 0x8a7a52);
     drift(p, k.len * 0.4, k.width, TYRES);
-    if (p.slide) mark(`v${p.id ?? nV}`, p, facing, carWheels[kind], 0.16);
+    if (p.slide && draws('')) mark(`v${p.id ?? nV}`, p, facing, carWheels[kind], 0.16);
   }
 
   return {
@@ -612,7 +602,13 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     begin() { nS = 0; nF = 0; nK = 0; nD = 0; nV = 0; for (const x of meshes) x.userData.n = 0; wear?.begin(dtLast); },
     /** The weather that moves the clothes (createEntities fabric), as fx.setWeather takes it: { wx, wz, rain }, read every picture; null for a light breeze. */
     setAir(w) { wear?.setAir(w); }, clothesOf: (id) => wear?.of(id), clothesAt: (id) => wear?.at(id) || null, glow: (id, names, amount) => wear?.glow(id, names, amount), hit: (id, ray) => wear?.hit(id, ray) || null,
-    skater, vehicle,
+    skater, vehicle, marks,
+    /// Lines only, for somebody in a recording who isn't drawn now: what the wheels of this skater, car or bus leave at marks.at.
+    lay(p) {
+      if (p.move || !marks) return; const car = p.kind !== undefined && p.kind !== 'skater'; if (car && !p.slide) return;
+      const facing = (p.yaw ?? p.h) + (!car && p.rawSlide ? 0 : shownSlide(p.slide || 0, ...(car ? [0.35] : [])) - (p.slide || 0));
+      if (car) mark(`v${p.id}`, p, facing, carWheels[p.kind === 'bus' ? KIND.BUS : p.kind === 'car' ? KIND.CAR : p.kind] || carWheels[KIND.CAR], 0.16); else lines(p.id, p, facing);
+    },
     /// The height of the middle of a skater as drawn last, between head and board: low in a slide. NaN when they were not drawn.
     middleOf: (id) => { const m1 = memory.get(id); return m1 ? (m1.joints[J.HEAD * 3 + 1] + 0.12 + Math.min(m1.joints[J.ANKN * 3 + 1], m1.joints[J.ANKT * 3 + 1])) / 2 : NaN; },
     /// How high the head of this skater is over their feet as drawn last, in drawn metres: down in a tuck. NaN when they were not drawn.
@@ -622,15 +618,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     end(dt = 1 / 60) {
       dtLast = Math.min(0.1, Math.max(0, dt)); clock += dtLast; frame++;
       drawFx();
-      if (skidNew) { // send only what was written, unless the ring wrapped
-        const first = (skidNext - skidNew + SKIDS) % SKIDS;
-        for (const at of [skidPos, skidCol]) {
-          at.clearUpdateRanges();
-          if (first + skidNew <= SKIDS) at.addUpdateRange(first * 6 * at.itemSize, skidNew * 6 * at.itemSize);
-          at.needsUpdate = true;
-        }
-        skidGeo.setDrawRange(0, skidUsed * 6); skidNew = 0;
-      }
+      if (marks) { marks.flush(); if (marks.hold !== 'all') marks.beat++; }
       for (const x of meshes) {
         x.count = x.userData.n; x.visible = x.count > 0; const u = x.userData.under; if (u) { u.count = x.count; u.visible = x.visible; }
         for (const at of [x.instanceMatrix, x.instanceColor]) { // send only the used part of each buffer
@@ -639,7 +627,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       }
       if (frame % 120 === 0) { wear?.tidy();
         for (const [id, mem] of memory) if (frame - mem.seen > 120) memory.delete(id);
-        for (const [key, t] of tracks) if (frame - t.frame > 120) tracks.delete(key);
+        marks?.tidy();
       }
     },
     /** Read-only copy of an active skater's exact drawn world joints, board-frame rig joints, and board matrix. */
@@ -655,13 +643,12 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     },
     /** Reset cached rigs, skid marks, and pooled smoke/spark particles (used by the animations playground). */
     clear() {
-      memory.clear(); tracks.clear(); playing.clear();
-      skidUsed = skidNew = skidNext = 0; skidGeo.setDrawRange(0, 0);
+      memory.clear(); marks?.clear(); playing.clear();
       for (const o of pool) o.t = o.life;
       for (const x of meshes) { x.userData.n = 0; x.count = 0; x.visible = false; if (x.userData.under) x.userData.under.visible = false; }
     },
     dispose() {
-      scene.remove(group); tracks.clear(); for (const x of meshes) x.dispose(); for (const x of owned) x.dispose(); cars1.dispose(); memory.clear(); wear?.dispose();
+      scene.remove(group); marks?.dispose(); for (const x of meshes) x.dispose(); for (const x of owned) x.dispose(); cars1.dispose(); memory.clear(); wear?.dispose();
     },
   };
 }

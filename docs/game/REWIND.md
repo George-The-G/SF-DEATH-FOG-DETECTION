@@ -45,6 +45,17 @@ George, 2026-12-31: pick a point once and get back to it at the press of a butto
 - You wear a fringe and a dial on the road while you are outside of time. On the way back you fly through your own poses, trailing copies.
 - Alone, time starts again slowly for about a second. Not online.
 
+## The lines on the road (`render/marks.js`)
+
+George, 2027-01-01: lines must be painted fresh in a rewind or a saved ride, not over the old ones.
+
+- Every piece of a line knows the row it was made at. While you choose, only what was there at that moment is shown, both ways along the bar. Nobody who is moved about draws lines meanwhile.
+- Riding on forgets what came after. Cancel brings all of it back. Alone that is everybody's lines, online only yours. A spot keeps a copy of the road, about 0.8 MB at most.
+- A saved ride puts the road aside, starts bare, draws its lines as its wheels roll, and gives the road back when it is closed. What it has drawn it only shows or hides, so watching it again adds nothing. Under "Every try" the lines of a try go as time runs backwards.
+- There is room for 4800 pieces, always the same; the oldest give way. The copies along your way draw no lines and keep no room for them.
+- A saved ride doesn't know how worn or warm the wheels were, so its lines are as strong as everybody else's: by how far he is slid round.
+- Known: others online who go back in time leave their undone lines on your road.
+
 ## One set of controls with saved rides
 
 George, 2027-01-01: the two should feel like one system, each tuned to its purpose. Going back is about the place, so a finger moves the road, and Save spot and Skate from here lead. A saved ride is about looks, so a finger turns the camera around the skater (`open/cinema.js`, `ui/clip.js`).
@@ -67,4 +78,4 @@ The recording keeps every try. The clip opens as the best take, as if nothing ha
 
 Bit 8 of the pose's flags (`net/protocol.js`) says that somebody is outside of time. While you choose, your last pose is sent again; on the way back, the poses you fly through (`beam()` in `net/client.js`). Others see you frozen with the fringe and dial, then flying back.
 
-Tests: `tests_js/game/rewind.test.mjs`, `timecam.test.mjs`, and "one player goes back in time" in `net.test.mjs`.
+Tests: `tests_js/game/rewind.test.mjs`, `timecam.test.mjs`, `marks.test.mjs`, and "one player goes back in time" in `net.test.mjs`.

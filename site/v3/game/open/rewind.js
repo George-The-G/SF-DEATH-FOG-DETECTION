@@ -15,7 +15,7 @@ const LOOK = 240, POINTS = 40, FAR = 12, CLEAR = 60, DOT = 0.017, DOTS = 40;    
 const FLY = [0.55, 0.06, 1.5], SLOW = [0.2, 1.1]; // seconds the way back takes, and more for each second gone back, and at most; how slowly time starts again, and for how long
 const HINT = 'Slide the bar. Drag the road to look around';
 
-export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, dress, doc, root, win, go, seconds, storage = null, spots = false, trees }) {
+export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, dress, doc, root, win, go, seconds, storage = null, spots = false, trees, marks = null }) {
   const past = createPast(seconds), echoes = createEchoes({ THREE, scene, groundAt, dress }), cam = createTimeCam({ THREE, camera, groundAt, roofAt, trees }), here = {}, a = {}, b = {}, v = new THREE.Vector3(), w = new THREE.Vector3();
   let stage = '', sel = 0, at = 0, t = 0, to = 0, from = 0, long = 1, slow = 9, fade = 1, gap = 0.95, padWas = null, spot = null, home = false, moving = 0 /* s: the choice was moved just now */, size = 1, news = false /* a spot; is one on the way to it; is it to be told */, used = false; try { used = !!storage?.getItem('deathfog.rewound'); } catch { /* blocked */ }
   const clampSel = (r) => Math.max(past.first, Math.min(past.last, r)), ago = () => (past.last - sel) / TICK_HZ;
@@ -34,8 +34,10 @@ export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, d
   const seen = () => { view.hint(''); view.held(cam.held); };
   /* the way as points, even in metres */
   function way() { const out = [], all = past.way(past.last) - past.way(past.first), add = (r) => { past.body(r, a); out.push({ x: a.x, y: drawY(a.y, a.air || 0), z: a.z }); }; let m = -1; for (let r = past.first; r < past.last; r += 6) { const d = past.way(r) - past.way(past.first); if (m < 0 || d - m >= all / POINTS) { m = d; add(r); } } add(past.last); return out; }
-  function open() { if (stage || !go.can() || !past.ready) return; stage = 'pick'; sel = at = past.last; t = moving = 0; fade = size = 1; cam.begin(way()); view.held(false); go.freeze(); view.show(true, used ? '' : HINT); cam.clear(view.tall); }
-  function cancel() { if (stage !== 'pick') return; stage = ''; view.show(false); view.clear(); cam.end(); go.thaw(null); tell(); }
+  function open() { if (stage || !go.can() || !past.ready) return; stage = 'pick'; sel = at = past.last; t = moving = 0; fade = size = 1; cam.begin(way()); view.held(false); go.freeze(); still(); view.show(true, used ? '' : HINT); cam.clear(view.tall); }
+  function cancel() { if (stage !== 'pick') return; stage = ''; view.show(false); view.clear(); cam.end(); rolling(); go.thaw(null); tell(); }
+  /* the lines on the road: while time stands still only those that were there at the moment shown, and nobody who is moved about draws new ones. Online only yours go: the others ride on */
+  let ownOnly = false; const still = () => { ownOnly = go.online(); if (marks) marks.hold = ownOnly ? 'own' : 'all'; }, rolling = (row) => { if (!marks) return; if (row === undefined) { marks.tracks.clear(); marks.all(); } else marks.cut(row, ownOnly); marks.hold = ''; };
   const tell = () => { if (news) { news = false; go.saved(); } };
   /* keep: the moment becomes the spot, too */
   function confirm(keep = false) {
@@ -44,10 +46,10 @@ export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, d
     if (!go.online()) past.back(go.game(), to, { keep: true }); // the city is as it was then, already on the way
     if (keep) save(row, past.last - row);
   }
-  function save(row, ago) { const m = past.mark(go.game(), row); if (!m) return; spot = { past: m, ride: go.mark(ago) }; news = true; }
+  function save(row, ago) { const m = past.mark(go.game(), row); if (!m) return; spot = { past: m, ride: go.mark(ago), marks: marks?.save(row) }; news = true; }
   const saved = () => !!spot && spot.past.game === go.game();
   function toSpot() {
-    if (stage || !go.can() || !saved()) return; go.freeze(); past.recall(go.game(), spot.past); echoes.hide(); if (!go.online()) past.back(go.game(), spot.past.row);
+    if (stage || !go.can() || !saved()) return; go.freeze(); still(); marks?.load(spot.marks, ownOnly); past.recall(go.game(), spot.past); echoes.hide(); if (!go.online()) past.back(go.game(), spot.past.row);
     to = at = spot.past.row; home = true; view.away(); there();
   }
   /* standing there, until something is touched */
@@ -57,7 +59,7 @@ export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, d
     if (stage !== 'wait' || e?.repeat) return; for (const n of ['pointerdown', 'keydown']) win.removeEventListener(n, ride, true); let undone;
     if (home) { undone = 0; if (go.online()) past.back(go.game(), to, { now: go.clock() ? go.tick() : undefined }); }
     else if (go.online()) undone = past.back(go.game(), to, { now: go.clock() ? go.tick() : undefined }); else undone = past.cut(to);
-    stage = ''; slow = go.online() ? 9 : 0; go.thaw(undone, home ? spot.ride : null); home = false; tell();
+    rolling(to); stage = ''; slow = go.online() ? 9 : 0; go.thaw(undone, home ? spot.ride : null); home = false; tell();
   }
   const api = {
     past, get stage() { return stage; }, get on() { return stage !== ''; }, get row() { return to; }, get warped() { return stage === 'pick' || stage === 'fly'; }, /** Seconds back, while choosing. */ get ago() { return stage ? ago() : 0; },
@@ -65,7 +67,7 @@ export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, d
     /// After every tick.
     tick(game, input, riding) { past.tick(game, input, riding); },
     /// Whatever else is about to happen: the game stops, or another one begins.
-    drop() { spot = null; home = news = false; if (!stage) return; for (const n of ['pointerdown', 'keydown']) win.removeEventListener(n, ride, true); stage = ''; view.show(false); view.clear(); past.clear(); echoes.hide(); },
+    drop() { spot = null; home = news = false; if (!stage) return; for (const n of ['pointerdown', 'keydown']) win.removeEventListener(n, ride, true); rolling(stage === 'pick' ? undefined : to); stage = ''; view.show(false); view.clear(); past.clear(); echoes.hide(); },
     /// How fast time runs, once it runs again.
     pace(dt) { if (slow >= SLOW[1]) return 1; slow += dt; const f = Math.min(1, slow / SLOW[1]); return SLOW[0] + (1 - SLOW[0]) * f * f * (3 - 2 * f); },
     /// Every frame, before anything is drawn. can: may the button be there. Returns you as you are to be drawn, or null when time runs.
@@ -76,7 +78,7 @@ export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, d
         const f = Math.min(1, t / long), e = f * f * (3 - 2 * f); at = from + (to - from) * e; fade = 1 - f;
         if (f >= 1) { cam.end(); there(); }
       } else if (padsOf(win, doc).some((g, i) => touched(g) & ~(padWas[i] || 0))) { ride(); if (!stage) return null; } else padWas = padsOf(win, doc).map(touched).map((m, i) => m & (padWas[i] ?? m));
-      return past.body(at, here);
+      marks?.show(at, ownOnly); return past.body(at, here);
     },
     begin() { echoes.begin(); },
     /// With the others drawn: you, outside of time, and everything you were. s: as frame() gave you, dressed.

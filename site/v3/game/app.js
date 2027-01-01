@@ -317,7 +317,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const ticker = createTicker(tick);
   /* back in time in the middle of a ride. turned: how often in this game */
   const free = () => { const g = game && game.mode; return !!g && (g.body.kind || 'skater') === 'skater' && !g.ride && !g.aboard && !g.done && !g.body.s.afoot && !practise?.on && (g.status.timeMs === undefined || g.status.timeMs > 0 || roaming()); };
-  if (setup.rewind && newSkater) rewind = own(createRewind({ trees: () => world.trees?.stand, spots: !!setup.spots, THREE, scene, camera, canvas: renderer.domElement, groundAt, roofAt, dress: F.dress, doc, root, win, storage: store, seconds: Number(setup.rewind) > 1 ? Number(setup.rewind) : undefined, go: {
+  if (setup.rewind && newSkater) rewind = own(createRewind({ marks: entities.marks, trees: () => world.trees?.stand, spots: !!setup.spots, THREE, scene, camera, canvas: renderer.domElement, groundAt, roofAt, dress: F.dress, doc, root, win, storage: store, seconds: Number(setup.rewind) > 1 ? Number(setup.rewind) : undefined, go: {
     can: () => phase === 'play' && free(), game: () => game, online: () => !!game.parts.net.online, clock: () => !!choice.crew, look: (p) => street.me.dressUp(p), tick: () => (using && using.tick) ?? game.tick,
     freeze() { phase = 'rewind'; input.show(false); input.reset(); audio.suspend(); message.hide(); lessons.hide(); },
     ready() { hud.show(true); hud.update(game.mode.status); input.show(true, 'skater'); cam.reset(rewind.past.body(rewind.past.snap(rewind.row), {})); },
@@ -619,7 +619,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (phase === 'idle' || phase === 'clip' || phase === 'above') return;
     entities.begin(); let s = orbit, wet = 0, minute = defaultTod;
     if (game) {
-      const g = game.mode; s = phase === 'rewind' && held ? held : between(g.body.s, alpha, prev, pose); if (rewind) rewind.begin(); const air = s.air; s.kind = g.body.kind || s.kind; if (s.figure && F.dress) F.dress(s, street.me.style); minute = minuteAt(game.parts.session, game.tick);
+      const g = game.mode; s = phase === 'rewind' && held ? held : between(g.body.s, alpha, prev, pose); if (rewind) { rewind.begin(); if (phase !== 'rewind' && entities.marks) entities.marks.at = rewind.past.last - 1 + alpha; } const air = s.air; s.kind = g.body.kind || s.kind; if (s.figure && F.dress) F.dress(s, street.me.style); minute = minuteAt(game.parts.session, game.tick);
       const a10 = Math.min(1, (((clockNow() + SLOW_EVERY - 1) % SLOW_EVERY) + alpha) / SLOW_EVERY); // tick was already advanced; traffic last moved on the tick before this one or up to 5 earlier
       const car = g.aboard ? carOf() : null, riding = !!g.ride || !!g.aboard; if (car) Object.assign(s, { x: car.x, y: car.y, z: car.z, h: car.h, speed: car.speed, vx: car.vx, vz: car.vz, kind: 'car' }); if (g.ride) s.kind = 'bus';
       else if (s.kind === 'skater') { if (newSkater) street.me.dressUp(s); else { s.color = street.me.color; s.deck = street.me.deck; } } // aboard a bus the traffic view draws, not a skater
