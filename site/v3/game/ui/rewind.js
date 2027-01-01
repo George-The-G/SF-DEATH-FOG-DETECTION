@@ -61,6 +61,8 @@ export function createRewindView({ doc = document, root = doc.body, win = doc.de
     /** Every frame. can: are the buttons there; ready: is there anything to go back to; spot: is one saved. */
     frame(dt, can, ready, spot = false) { if (flag.hidden === (can && spot)) flag.hidden = !(can && spot); if (btn.hidden === can) btn.hidden = !can; if (btn.disabled === ready) btn.disabled = !ready; pad(dt); if (!open) return; if (nudge) { nudged += dt; if (nudged > 0.3) on.step(nudge * HOLD * 0.5 * dt); } let w = 0; for (const c of down) w += WAY[c]; keys = w ? keys + dt : 0; if (keys > 0.25) on.step(Math.sign(w) * HOLD * Math.min(1, keys) * dt); },
     show(v, note = '') { open = v; el.hidden = !v; fingers.clear(); down.clear(); keys = nudge = 0; grip = null; said = ''; hint.textContent = note; if (v) { btn.hidden = flag.hidden = true; el.focus({ preventScroll: true }); doc.body.dataset.dfBack = ''; } },
+    /** How much of the screen the controls take, from below: 0 to 1. */
+    get tall() { const r = el.getBoundingClientRect(), q = el.querySelector('.df-back-top').getBoundingClientRect(); return r.height > 0 ? Math.max(0, (r.bottom - q.top) / r.height) : 0.3; },
     /** Neither button, until frame() brings them back. */
     away() { btn.hidden = flag.hidden = true; },
     /** The rest of the screen comes back. */
