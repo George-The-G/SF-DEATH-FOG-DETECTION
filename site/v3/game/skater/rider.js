@@ -55,7 +55,7 @@ export const RIDER = {
 export const SWING = {
   from: [0.8, 3], first: 0.35, again: 1.8, // m/s at which it begins and is whole; how much of it a first kick has; s after a kick in which the next one still counts as following it
   ahead: 0.3, up: 0.13, soft: 0.45,        // m the foot goes further forward than it lands, and above the deck; the share of that in the softest kick
-  time: 0.17, down: 0.14,                  // s it takes longer; s of it on the way back and down
+  time: [0.07, 0.17], down: [0.1, 0.14], quick: [0.6, 0.4], // s it takes longer when kicks follow quickly and when they don't; s of it on the way back and down; share of the way forward that is left when quick, and s from foot up to the next kick in which it is calm again
   back: 1, falls: 1.3, fades: 0.12,        // m/s the foot comes back quicker than the road, and how fast it meets it; s in which what the swing adds is used up
   plain: 0.2,                              // on slide.js, which knows no leg: how much harder the shove is at first
 };
@@ -88,6 +88,8 @@ export function createRider(course, opt0 = {}, make = createSlider) {
   const front = (btn) => (btn & (LEFT | RIGHT) ? ((btn & LEFT ? 1 : 0) === ((opt.stance > 0) !== s.fakie ? 1 : 0) ? 0 : 1) : 0);
   /** The foot sets off for the road. */
   const reach = () => { m.wind = soft((s.speed - SWING.from[0]) / (SWING.from[1] - SWING.from[0])) * (m.again > 0 ? 1 : SWING.first); stage(FOOT.REACH); };
+  /** 0..1: how calm the rhythm is, by how long the foot had been up when this kick began. */
+  const calm = () => soft((SWING.again - m.again - m.ft) / SWING.quick[1]);
   /** How much of a swing there is in this kick: the thumb may still be making it harder. */
   const swung = () => m.wind * mix(SWING.soft, 1, m.kf);
   /** From a, standing still, to b, arriving with speed v after n s. k 0..1. Never turning round on the way. */
@@ -102,13 +104,13 @@ export function createRider(course, opt0 = {}, make = createSlider) {
     if (asked) { if (same && (m.foot === FOOT.ON || (m.foot >= FOOT.BEHIND && m.foot !== FOOT.SWAP))) { if (v < (opt.top || 7.6)) lift(hard, mongo); } else { m.next = hard; m.nextM = mongo; } } // the other foot has to wait until this one is home
     if (held && m.foot !== FOOT.ON && (m.foot < FOOT.BEHIND || m.foot === FOOT.SWAP) && !m.next) m.kf = Math.max(m.kf, hard); else if (held && m.next && mongo === m.nextM) m.next = Math.max(m.next, hard); // the swipe is still going
     if (m.foot === FOOT.ON) { m.off = Math.max(0, m.off - dt * 6); if (v < 0.25) { m.mongo = 0; m.fx = -FEET; stage(FOOT.REST); } else return; }
-    m.ft += dt * (hurry && m.foot === FOOT.REACH ? 1 + SWING.time * m.wind / R.swing : 1); /* something else is asked for: the swing takes no longer than a plain step */ m.off = Math.min(1, m.off + dt * 9); const f = m.kf, T = m.ft, g = m.mongo, z = g ? -1 : 1, at = g ? R.stand[1] - R.stand[0] : 0; // z: the side of the board that foot is on; at: how much further back everything is
+    m.ft += dt * (hurry && m.foot === FOOT.REACH ? 1 + mix(SWING.time[0], SWING.time[1], calm()) * m.wind / R.swing : 1); /* something else is asked for: the swing takes no longer than a plain step */ m.off = Math.min(1, m.off + dt * 9); const f = m.kf, T = m.ft, g = m.mongo, z = g ? -1 : 1, at = g ? R.stand[1] - R.stand[0] : 0; // z: the side of the board that foot is on; at: how much further back everything is
     if (m.foot === FOOT.REACH) { // forward past the board and down, already going back as fast as the road by the time it lands
-      const n = R.swing + SWING.time * m.wind, k = clamp(T / n, 0, 1), q = soft(k); m.fx = mix(m.x0, R.land + at, q) + 0.05 * sin(PI * k); m.fz = mix(m.z0, R.wide * z, g ? soft(k * 1.6) : q); m.fu = mix(m.u0, -DECK, k * k) + (g ? 0.08 : 0.05) * sin(PI * k); m.tilt *= 1 - dt / Math.max(dt, 0.8 * n - T + dt); // not at once: a foot that lay back out behind him would pull his hips down with a jerk
+      const easy = calm(), n = R.swing + mix(SWING.time[0], SWING.time[1], easy) * m.wind, k = clamp(T / n, 0, 1), q = soft(k); m.fx = mix(m.x0, R.land + at, q) + 0.05 * sin(PI * k); m.fz = mix(m.z0, R.wide * z, g ? soft(k * 1.6) : q); m.fu = mix(m.u0, -DECK, k * k) + (g ? 0.08 : 0.05) * sin(PI * k); m.tilt *= 1 - dt / Math.max(dt, 0.8 * n - T + dt); // not at once: a foot that lay back out behind him would pull his hips down with a jerk
       const w = swung(); if (w > 0) { // forward and up, low past the board like any leg that swings, then back and down
-        const turn = 1 - SWING.down / n, x1 = R.land + at + SWING.ahead, a = soft(k / turn), b = clamp((k - turn) / (1 - turn), 0, 1);
-        m.fx = mix(m.fx, k < turn ? mix(m.x0, x1, a) : whip(x1, R.land + at, -v / SIZE - SWING.back, SWING.down, b), w);
-        m.fu = mix(m.fu, k < turn ? mix(m.u0, SWING.up, a) - 0.25 * Math.max(0, m.u0) * sin(PI * k / turn) : whip(SWING.up, -DECK, -SWING.falls, SWING.down, b), w);
+        const down = mix(SWING.down[0], SWING.down[1], easy), turn = 1 - down / n, x1 = R.land + at + SWING.ahead * mix(SWING.quick[0], 1, easy), a = soft(k / turn), b = clamp((k - turn) / (1 - turn), 0, 1);
+        m.fx = mix(m.fx, k < turn ? mix(m.x0, x1, a) : whip(x1, R.land + at, -v / SIZE - SWING.back, down, b), w);
+        m.fu = mix(m.fu, k < turn ? mix(m.u0, SWING.up, a) - 0.25 * Math.max(0, m.u0) * sin(PI * k / turn) : whip(SWING.up, -DECK, -SWING.falls, down, b), w);
       }
       if (k >= 1) stage(FOOT.DOWN);
     } else if (m.foot === FOOT.DOWN) {

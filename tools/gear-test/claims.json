@@ -87,7 +87,7 @@
  "gear.back": [{"is": "nothing"}],
  "gear.wind": [{"is": "nothing"}],
  "gear.kick": [{"is": "nothing"}],
- "gear.strength": [{"measure": "pushMph", "at": {"0": 16.7, "1": 18.5}}, {"measure": "startMs", "sign": -1}],
+ "gear.strength": [{"measure": "pushMph", "at": {"0": 15.7, "1": 17.9}}, {"measure": "startMs", "sign": -1}],
  "gear.height": [{"is": "nothing"}],
  "gear.push": [{"measure": "pushMph", "at": {"0": 9.9, "0.5": 18.2}}],
  "gear.skill": [{"measure": "wobbleMph", "at": {"0": 41.7}}, {"measure": "wobbleMph", "sign": 1}, {"measure": "startMs", "sign": -1}, {"measure": "lostPct", "sign": -1}],
