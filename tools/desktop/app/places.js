@@ -11,4 +11,9 @@ function channelOf(url, game = GAME) {
 const isWeb = (url) => /^https?:\/\//i.test(String(url));
 /** Where to start: the version chosen last, if there is such a one. */
 const startAt = (kept, game = GAME) => (kept === 'live' || kept === 'beta' ? kept : game.first);
-module.exports = { GAME, channelOf, isWeb, startAt };
+/** What the game's page may ask of the computer without a question: no camera, no microphone, and above all no other programs (openExternal). */
+const MAY = ['fullscreen', 'pointerLock', 'keyboardLock', 'clipboard-sanitized-write', 'screen-wake-lock'];
+const allowed = (what, url, game = GAME) => MAY.includes(what) && !!channelOf(url, game);
+/** The browser's own name, without that of the program in it, whatever the game is called. */
+const plainAgent = (agent) => agent.replace(/ (?!AppleWebKit\/|Chrome\/|Safari\/)[^\s()]+\/\S+/g, '');
+module.exports = { GAME, channelOf, isWeb, startAt, allowed, plainAgent };

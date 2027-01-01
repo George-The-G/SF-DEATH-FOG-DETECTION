@@ -1,6 +1,6 @@
 # Puts the program in %USERPROFILE%\Games\<name of the game>, or brings the one there up to date. Needs Node.js.
 # Usage: .\install.ps1 [-Out <folder>] [-Electron <version>]
-# The game itself is the website and always current. Run this again now and then for a newer Electron (the browser inside), with the program closed. What was saved stays.
+# The game itself is the website and always current. Run this again now and then for a newer Electron (the browser inside), with the program closed. What was saved is in another folder and stays.
 param([string]$Out, [string]$Electron = 'latest')
 $ErrorActionPreference = 'Stop'
 $name = (Get-Content (Join-Path $PSScriptRoot 'app\game.json') -Raw | ConvertFrom-Json).name

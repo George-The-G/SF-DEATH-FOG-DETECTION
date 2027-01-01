@@ -7,6 +7,7 @@
 import { ICON_LAYERS, ICON_PLAY, ICON_SKATER, ICON_WORLD } from '../../icons.js';
 import { long, height, mphNum, speedUnit, fromF, rain } from '../core/units.js';
 import { keepRows } from '../ui/rows.js';
+import { deskButtons } from '../../desk.js';
 
 const API = 'https://api.open-meteo.com/v1/forecast', AGAIN = 15 * 60e3; // the weather is asked for again after so long (ms)
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], fin = Number.isFinite;
@@ -63,7 +64,7 @@ export function createMapFrame({ doc = document, name, runs, go }) {
     const row = (i, title, stats, color) => `<button type="button" class="lv-row${i === sel ? ' on' : ''}" role="option" aria-selected="${i === sel}" data-i="${i}"><i style="${color ? `background:${esc(color)}` : ''}"></i><b>${esc(title)}</b><small>${esc(stats)}</small></button>`; let group = '';
     list.innerHTML = row(-1, name, 'All of it') + runs.map((r, i) => (r.group && r.group !== group ? `<h2>${esc(group = r.group)}</h2>` : '') + row(i, r.name, r.stats, r.color)).join('');
   }
-  function settings() { set.innerHTML = `<button type="button" class="lv-grab" aria-label="Close"></button>${go.rows().map((s) => `<h2>${esc(s.title)}</h2><div class="lv-seg">${s.cards.map((c) => `<button type="button" data-k="${esc(s.kind)}" data-id="${esc(c.id)}" aria-pressed="${c.id === s.sel}">${esc(c.name)}</button>`).join('')}</div>`).join('')}`; }
+  function settings() { set.innerHTML = `<button type="button" class="lv-grab" aria-label="Close"></button>${go.rows().map((s) => `<h2>${esc(s.title)}</h2><div class="lv-seg">${s.cards.map((c) => `<button type="button" data-k="${esc(s.kind)}" data-id="${esc(c.id)}" aria-pressed="${c.id === s.sel}">${esc(c.name)}</button>`).join('')}</div>`).join('')}`; const own = deskButtons(); if (own.length) { const d = doc.createElement('div'); d.className = 'lv-seg'; d.append(...own); set.append(d); } /* in the program for the computer only */ }
   function pick(i, tell = true) { sel = i; flying = false; head(); shut(); if (tell) go.pick(i); }
 
   run.onclick = () => { if (list.hidden) { rows(); open(set, false); } open(list, list.hidden); };
