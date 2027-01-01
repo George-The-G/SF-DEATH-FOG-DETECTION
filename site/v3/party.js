@@ -112,8 +112,8 @@ $('copy').onclick = () => navigator.clipboard.writeText(link).then(() => { $('co
 function invite() { const q = qrOf(link), s = $('code'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', `-4 -4 ${q.length + 8} ${q.length + 8}`); s.setAttribute('shape-rendering', 'crispEdges'); path.setAttribute('d', qrPath(q)); s.replaceChildren(path); $('copy').textContent = 'Copy link'; }
 invite();
 addEventListener('keydown', (e) => {
-  if (e.repeat || padBusy(window)) return; if (!open) { if (e.code === 'Escape') toPanel(); return; } const plain = !e.target.closest?.('button');
-  if (e.code === 'Enter' && !seats.of(KEYS) && (plain || e.target === $('go'))) { e.preventDefault(); join(KEYS); } else if (e.code === 'Backspace' && seats.of(KEYS)) quit(seats.of(KEYS)); else if (e.code === 'Enter' && plain) toGame(); else if (e.code === 'Escape' && on) toGame();
+  if (e.repeat || padBusy(window, true)) return; if (!open) { if (e.code === 'Escape') toPanel(); return; } const plain = !e.target.closest?.('button');
+  if (e.code === 'Enter' && !seats.of(KEYS) && (plain || e.target === $('go') || nav.on /* the ring is a controller's, not theirs */)) { e.preventDefault(); join(KEYS); } else if (e.code === 'Backspace' && seats.of(KEYS)) quit(seats.of(KEYS)); else if (e.code === 'Enter' && plain) toGame(); else if (e.code === 'Escape' && on) toGame();
 });
 /* the button for the mouse: over the views only while it moves. The frames get the mouse, so they are asked too */
 const near = () => { $('open').classList.add('near'); clearTimeout(hide); hide = setTimeout(() => $('open').classList.remove('near'), SHOWN); };

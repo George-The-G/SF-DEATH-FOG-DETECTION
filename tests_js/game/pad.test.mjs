@@ -114,7 +114,7 @@ test('what is in a closed fold can not be reached, the line that opens it can', 
   assert.ok(reachable(b('INPUT', false)) && reachable(b('SUMMARY', true))); assert.ok(!reachable(b('INPUT', true)) && !reachable(b('BUTTON', false, { disabled: true })) && !reachable(b('BUTTON', false, { tabIndex: -1 })));
 });
 test('mouse and keys are an echo while a controller is in use and just after, but not beside a stick that is stuck', () => {
-  let now = 0, gp = null; const win = { navigator: { getGamepads: () => [gp] }, performance: { now: () => now } }, pad = (x) => ({ index: 0, connected: true, buttons: [], axes: [0, x, 0, 0] });
+  let now = 0, gp = null; const win = { navigator: { getGamepads: () => [gp] }, performance: { now: () => now } }, pad = (x, mapping = 'standard') => ({ index: 0, connected: true, mapping, buttons: [], axes: [0, x, 0, 0] });
   assert.ok(!padBusy(win)); gp = pad(1); assert.ok(padBusy(win)); gp = pad(0); now = 300; assert.ok(padBusy(win)); now = 500; assert.ok(!padBusy(win));
-  gp = pad(1); assert.ok(padBusy(win)); now = 9000; assert.ok(padBusy(win)); now = 12000; assert.ok(!padBusy(win)); assert.ok(!padBusy({ ...win, __seat: { busy: () => false } }));
+  gp = pad(1); assert.ok(padBusy(win)); now = 9000; assert.ok(padBusy(win)); now = 12000; assert.ok(!padBusy(win)); gp = pad(.9); assert.ok(padBusy(win) && !padBusy(win, true)); gp = pad(-1, ''); now = 20000; assert.ok(!padBusy(win)); assert.ok(!padBusy({ ...win, __seat: { busy: () => false } }));
 });
