@@ -1,7 +1,7 @@
 /** The one navigation of all menus with a controller (ui/padnav.js): where a step leads, and what a slider does. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stepTo, aimOf, slideTo } from '../../site/v3/ui/padnav.js';
+import { stepTo, aimOf, slideTo, endOf } from '../../site/v3/ui/padnav.js';
 
 const b = (n, x0, y0, w, h, zone = 'a') => ({ n, x0, y0, x1: x0 + w, y1: y0 + h, zone });
 const walk = (list, from, ...ways) => { let i = list.findIndex((q) => q.n === from); for (const w of ways) i = stepTo(list, i, w); return i < 0 ? null : list[i].n; };
@@ -26,6 +26,10 @@ test('to a side only what is level counts within a section, and far off slants a
   const list = [b('one', 0, 0, 100, 40), b('low', 110, 60, 100, 40), b('far', 300, 700, 100, 40, 'b')];
   assert.equal(walk(list, 'one', 'right'), null);
 });
-test('a slider moves in its own steps, at least a fortieth of its way, and stops at the ends', () => {
-  assert.equal(slideTo({ min: '0', max: '10', step: '1', value: '3' }, 1), 4); assert.equal(slideTo({ min: '0', max: '400', step: '1', value: '0' }, 1), 10); assert.equal(slideTo({ min: '0', max: '1', step: '0.1', value: '1' }, 1), 1); assert.equal(slideTo({ min: '', max: '', step: 'any', value: '0' }, -1), 0);
+test('past the last thing it goes on at the other end, never to itself or its neighbour', () => {
+  const list = [b('turn', 0, 700, 100, 80), b('lean', 110, 700, 100, 80), b('deck', 1000, 0, 70, 70), b('save', 1000, 300, 70, 40)];
+  assert.equal(list[endOf(list, 0, 'down')].n, 'deck'); assert.equal(list[endOf(list, 2, 'up')].n, 'turn');
+});
+test('a slider moves in its own steps, held at least a fortieth of its way, and stops at the ends', () => {
+  assert.equal(slideTo({ min: '0', max: '10', step: '1', value: '3' }, 1), 4); assert.equal(slideTo({ min: '0', max: '400', step: '1', value: '0' }, 1), 10); assert.equal(slideTo({ min: '0', max: '400', step: '1', value: '0' }, 1, false), 1); assert.equal(slideTo({ min: '0', max: '1', step: '0.1', value: '1' }, 1), 1); assert.equal(slideTo({ min: '', max: '', step: 'any', value: '0' }, -1), 0);
 });
