@@ -122,6 +122,12 @@ Nothing of it holds up the first picture. With data saver or a slow connection i
 
 **The line of the road** has three layers (`line()`): a thin faint one where a hill hides it, a dark rim, and the line itself. The stencil paints each pixel once per layer, because the pieces of a `Line2` overlap.
 
+## Areas instead of places (beta)
+
+So that the map does not tell where a spot is, the flat map shows two hand-set circles (`REGIONS` in `game/tracks/registry.js`) in place of the levels, and the list folds the levels under them with Show and Hide, without their pictures.
+Tapping a run still zooms into it. A new level joins the area it is nearest to by its `lat` and `lon`, with nothing to do; one more than 300 km from both stands in a list "Elsewhere" without a circle.
+Never work a circle out from the roads in it: its edge would point at the outermost ones. The tool's tabs (New road, Requests, a level) still draw the roads. Off: `&feat=-areas`.
+
 ## A place builds itself (beta)
 
 `site/v3/overworld_build.js`. While the camera flies in, the place is built from the game's own files with the game's own code: ground, streets, freeways, buildings, trees, poles and wires (`PARTS`, one list for San Francisco and every generated road).
