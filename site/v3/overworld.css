@@ -297,7 +297,7 @@ html, body {
 #ow-credit a { color: var(--ui-soft); text-shadow: var(--ui-halo); }
 #ow-zoom { gap: 0; }
 #ow-zoom .ow-pill { width: var(--ui-tap); height: var(--ui-tap); font-size: 28px; font-weight: 400; }
-:is(#ow-wrap) :is(button, a, input, select):focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 2px; }
+:is(#ow-wrap) :is(button, a, input, select):focus-visible { outline: 4px solid var(--ui-at); outline-offset: 2px; }
 .ow-search input:focus-visible { outline: 0 !important; }
 
 /* One level, managed (overworld_level.js) */

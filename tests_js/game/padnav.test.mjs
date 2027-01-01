@@ -22,6 +22,10 @@ test('a list that scrolls goes on below its edge before the button that stands o
   const row = (n, y) => ({ ...b(n, 0, y, 200, 40, n), roll: 'list' }), list = [row('one', 0), row('two', 300), b('done', 0, 100, 200, 40, 'foot')];
   assert.equal(walk(list, 'one', 'down'), 'two'); assert.equal(walk(list, 'two', 'down'), null); assert.equal(walk([...list.slice(0, 1), list[2]], 'one', 'down'), 'done');
 });
+test('two loose buttons, each a section of its own, do not jump over the sliders between them', () => {
+  const list = [b('set', 0, 0, 370, 48, 'set'), b('hard', 50, 78, 260, 44, 'range1'), b('nut', 50, 156, 260, 44, 'range2'), b('next', 0, 230, 370, 48, 'next')];
+  assert.equal(walk(list, 'set', 'down'), 'hard'); assert.equal(walk(list, 'set', 'down', 'down', 'down'), 'next'); assert.equal(walk(list, 'next', 'up'), 'nut');
+});
 test('to a side only what is level counts within a section, and far off slants are left alone', () => {
   const list = [b('one', 0, 0, 100, 40), b('low', 110, 60, 100, 40), b('far', 300, 700, 100, 40, 'b')];
   assert.equal(walk(list, 'one', 'right'), null);
