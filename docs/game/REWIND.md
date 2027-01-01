@@ -7,7 +7,9 @@ George, 2026-12-30: a button in the middle of a run that stops the skater, shows
 | | Touch | Keys and mouse | Controller |
 |---|---|---|---|
 | Open | the arrow beside Pause | Z | D-pad left |
-| Choose | drag along your way, or tap a copy; pinch to zoom | Z, arrows, A D, drag, wheel | D-pad, either stick |
+| Choose | slide the bar, tap its arrows, tap a copy, or drag yourself along | the same, or Z, arrows, A D | D-pad, left stick |
+| Look around | drag the road; two fingers zoom and turn | drag, wheel; the right button turns | right stick, triggers zoom |
+| All of your way, and back to you | Whole path, Back to you | F | X |
 | Go there | Skate from here | Enter, Space | A |
 | Leave | Cancel | Esc, P | B |
 | Keep it as a spot, and go there | Save spot | C | Y |
@@ -37,7 +39,9 @@ George, 2026-12-31: pick a point once and get back to it at the press of a butto
 
 - `picks()` chooses the snapshots: even steps in time (0.1, 0.2, 0.4 or 0.8 s, so 10 to about 1 a second), longer where copies would overlap, and longer further back. About 30 stand there.
 - They run from the color of now to that of long ago. A line on the road joins them, with a stroke for every second.
-- The camera swings round in front of you and looks back up the road: from behind, nothing you did is in the picture.
+- The camera swings round in front of you and looks back up the road: from behind, nothing you did is in the picture. `start()` tries views from near to far, on both sides and steeper, and takes the nearest that shows over half of the way. Going further out has to pay for itself (`PRICE`, `MOST_OUT`), so behind a bend or a hill it may show less: you would be too small to see.
+- Once it is moved by hand it stays there, and comes along only when you would leave the picture. Whole path fits all of it from above; the line, its strokes and the dial grow with the distance, and haze thins, or nothing would be seen from there.
+- It looks over houses, hills and low trees in between.
 - You wear a fringe and a dial on the road while you are outside of time. On the way back you fly through your own poses, trailing copies.
 - Alone, time starts again slowly for about a second. Not online.
 
@@ -55,4 +59,4 @@ The recording keeps every try. The clip opens as the best take, as if nothing ha
 
 Bit 8 of the pose's flags (`net/protocol.js`) says that somebody is outside of time. While you choose, your last pose is sent again; on the way back, the poses you fly through (`beam()` in `net/client.js`). Others see you frozen with the fringe and dial, then flying back.
 
-Tests: `tests_js/game/rewind.test.mjs`, and "one player goes back in time" in `net.test.mjs`.
+Tests: `tests_js/game/rewind.test.mjs`, `timecam.test.mjs`, and "one player goes back in time" in `net.test.mjs`.

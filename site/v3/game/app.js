@@ -317,7 +317,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const ticker = createTicker(tick);
   /* back in time in the middle of a ride. turned: how often in this game */
   const free = () => { const g = game && game.mode; return !!g && (g.body.kind || 'skater') === 'skater' && !g.ride && !g.aboard && !g.done && !g.body.s.afoot && !practise?.on && (g.status.timeMs === undefined || g.status.timeMs > 0 || roaming()); };
-  if (setup.rewind && newSkater) rewind = own(createRewind({ spots: !!setup.spots, THREE, scene, camera, canvas: renderer.domElement, groundAt, roofAt, dress: F.dress, doc, root, win, storage: store, seconds: Number(setup.rewind) > 1 ? Number(setup.rewind) : undefined, go: {
+  if (setup.rewind && newSkater) rewind = own(createRewind({ trees: () => world.trees?.stand, spots: !!setup.spots, THREE, scene, camera, canvas: renderer.domElement, groundAt, roofAt, dress: F.dress, doc, root, win, storage: store, seconds: Number(setup.rewind) > 1 ? Number(setup.rewind) : undefined, go: {
     can: () => phase === 'play' && free(), game: () => game, online: () => !!game.parts.net.online, clock: () => !!choice.crew, look: (p) => street.me.dressUp(p), tick: () => (using && using.tick) ?? game.tick,
     freeze() { phase = 'rewind'; input.show(false); input.reset(); audio.suspend(); message.hide(); lessons.hide(); },
     ready() { hud.show(true); hud.update(game.mode.status); input.show(true, 'skater'); cam.reset(rewind.past.body(rewind.past.snap(rewind.row), {})); },
@@ -651,8 +651,9 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (laserGroup && laserGroup.userData.refine) laserGroup.userData.refine(camera.position);
     const ms = outside.epochMs ? outside.epochMs() : trackDir ? levelTime() : Date.UTC(2026, 9, 1, 7) + minute * 60000; sky.setTime(ms);
     if (clouds && sky.setCloud) sky.setCloud(clouds.air(ms)?.low || 0); sky.update(); city.update(focus, t); roads.update(focus, game ? world.minute : 0, phase === 'above'); if (edgeView) edgeView.update(focus); if (fenceView) fenceView.update(focus); fx.update(focus, dt, wet); if (roadAir) roadAir.update(focus, dt, fx.weather, fx.fog);
+    const air = rewind && rewind.haze < 1 ? scene.fog : null, thick = air?.density; if (thick) air.density = thick * rewind.haze;
     if (render) render(scene, camera); else if (clouds) clouds.render(ms, sky.dome, sky.light.night); else if (fx.render) fx.render(); else if (sky.render) sky.render(renderer, scene, camera); else renderer.render(scene, camera);
-    if (!render) smear();
+    if (thick) air.density = thick; if (!render) smear();
   }
 
   return {

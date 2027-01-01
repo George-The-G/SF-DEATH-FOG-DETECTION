@@ -38,7 +38,7 @@ const BASICS = [
   ['Walk', 'The Walk button, once you are slow enough'], ['Stuck', 'Tap the message at the top, or Pause, then Reset'],
 ];
 const SPOT = ['Practise one spot', 'Go back in time to where it begins and tap Save spot. The flag beside the arrow then takes you back there at once'];
-const BACK_IN_TIME = ['Go back in time', 'The arrow beside Pause. Drag along your way to a moment, then Skate from here, and touch the screen to ride on'];
+const BACK_IN_TIME = ['Go back in time', 'The arrow beside Pause. Slide the bar to a moment, then Skate from here, and touch the screen to ride on. Drag the road to look around, pinch to zoom'];
 /* the realistic skater (skater/player2.js): the thumb keeps turning him all through a slide */
 const IN_A_SLIDE = [
   ['Turn the slide', 'In a slide, thumb further out turns the board further, back closes it. Small moves near where the thumb rests do little'],
