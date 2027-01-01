@@ -50,7 +50,7 @@ George, 2026-12-31: pick a point once and get back to it at the press of a butto
 George, 2027-01-01: lines must be painted fresh in a rewind or a saved ride, not over the old ones.
 
 - Every piece of a line knows the row it was made at. While you choose, only what was there at that moment is shown, both ways along the bar. Nobody who is moved about draws lines meanwhile.
-- Riding on forgets what came after. Cancel brings all of it back. Alone that is everybody's lines, online only yours. A spot keeps a copy of the road, about 0.8 MB at most.
+- Riding on forgets what came after. Cancel brings all of it back. Alone that is everybody's lines, online only yours. A spot keeps a copy of the road, up to about 0.9 MB.
 - A saved ride puts the road aside, starts bare, draws its lines as its wheels roll, and gives the road back when it is closed. What it has drawn it only shows or hides, so watching it again adds nothing. Under "Every try" the lines of a try go as time runs backwards.
 - There is room for 4800 pieces, always the same; the oldest give way. The copies along your way draw no lines and keep no room for them.
 - A saved ride doesn't know how worn or warm the wheels were, so its lines are as strong as everybody else's: by how far he is slid round.

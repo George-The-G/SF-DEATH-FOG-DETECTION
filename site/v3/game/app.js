@@ -406,7 +406,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const makeCity = (seed, density = Math.min(3, Math.max(0, (setup.density ?? 2) | 0))) => createCitySession({ F, data, world, seed: seed ?? setup.seed ?? Math.random() * 4294967296, minute: defaultTod, density, weatherId, epochMs: Date.now(), crowd: crowdSize, crowds: !!setup.crowds });
   /* c.on = { body, kind }: the game before this one ended here, so ride on from it without a cut */
   function start(c = {}) {
-    rewind?.drop(); turned = 0; offMap();
+    rewind?.drop(); cinema.close(); turned = 0; offMap();
     if (c.modeId === 'film_crew' && !c.match) c = { ...c, modeId: 'film' }; // there is nobody to drive for any more
     message.hide(); if (c.modeId === 'ride_along' && !c.match) c = { ...c, modeId: 'roam' }; // nor to drive with
     const m = F.modes.find((x) => x.meta.id === c.modeId) || F.modes[0], route = c.route || routes.find((r) => r.id === c.routeId) || routes[0];

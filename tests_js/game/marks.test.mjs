@@ -5,14 +5,14 @@ import assert from 'node:assert/strict';
 let THREE = null;
 for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) { try { THREE = await import(p); break; } catch { /* not installed */ } }
 const skip = THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)';
-const { createMarks, createFilmRoad } = await import('../../site/v3/game/render/marks.js');
+const { createMarks, createFilmRoad, triesOf } = await import('../../site/v3/game/render/marks.js');
 const { createEntities } = await import('../../site/v3/game/render/entities.js');
 const { createFilm } = await import('../../site/v3/game/core/clip.js');
 const { createRideReel, openRide } = await import('../../site/v3/game/core/reel.js');
 const { STATE } = await import('../../site/v3/game/core/const.js');
 
 const make = (most) => createMarks({ THREE, material: new THREE.MeshBasicMaterial(), most });
-const line = (m, at, own = true) => { m.at = at; m.quad(at, 0, 0, at + 1, 0, 0, 0.1, 0xffffff, 0.5, own); };
+const line = (m, at, own = true) => { m.at = at; m.quad(at, 0, 0, at + 1, 0, 0, 0.1, 0xffffff, 0.5, own ? 1 : 0); };
 /* where the lines that can be seen begin, as the graphics card gets them */
 const seen = (m) => { const g = m.mesh.geometry, p = g.attributes.position.array, c = g.attributes.color.array, out = []; m.flush(); for (let i = 0; i < g.drawRange.count / 6; i++) if (c[i * 24 + 3] > 0) out.push(Math.round(p[i * 18])); return out.sort((a, b) => a - b); };
 const upTo = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
@@ -54,10 +54,24 @@ test('a saved ride draws its own lines, the same each time, and gives the road b
   road.close(); assert.deepEqual(seen(m), before); assert.equal(m.hold, ''); ride(e, 401, 410); assert.ok(seen(m).length > before.length, 'and he goes on drawing'); e.dispose();
 });
 
-test('with every try shown, the lines of an undone one go as time runs back', { skip }, () => {
-  const clip = openRide(ridden(900, 300), true), e = ents(), road = createFilmRoad(e), count = (k) => { road.to(k); return seen(e.marks).length; }; road.play(clip, createFilm(clip));
-  const n = clip.fast.indexOf(1), end = clip.fast.lastIndexOf(1), full = count(n - 1), half = count((n + end) >> 1), back = count(end + 1); assert.ok(full > half && half > back && Math.abs(back / full - 2 / 3) < 0.03, `${full} ${half} ${back}`);
-  assert.ok(count(clip.n - 1) > full); assert.equal(count(n - 1), full);
+test('friends keep their lines however often you return to a spot', { skip }, () => {
+  const m = make(100); for (let i = 1; i <= 40; i++) line(m, i); for (let i = 41; i <= 80; i++) line(m, i, false); const kept = m.save(30);
+  for (let k = 0; k < 20; k++) { m.load(kept, true); assert.deepEqual(seen(m), [...upTo(1, 30), ...upTo(41, 80)]); for (let i = 31; i <= 40; i++) line(m, i); m.cut(35, true); assert.deepEqual(seen(m), [...upTo(1, 35), ...upTo(41, 80)]); }
+});
+
+/* which rows of the recording the lines on the road belong to, by where they are: x = 0.2 m a row, each try on a z of its own */
+const places = (m) => { m.flush(); const g = m.mesh.geometry, p = g.attributes.position.array, c = g.attributes.color.array, out = []; for (let i = 0; i < g.drawRange.count / 6; i++) if (c[i * 24 + 3] > 0) out.push([p[i * 18], Math.round(p[i * 18 + 2])]); return out; };
+test('with every try shown, the lines of an undone one go as time runs back, to the last piece', { skip }, () => {
+  for (const turn of [120, 300, 600, 850]) {
+    const clip = openRide(ridden(900, turn), true), e = ents(), road = createFilmRoad(e), at = (k) => { road.to(k); return places(e.marks); }; road.play(clip, createFilm(clip));
+    const n = clip.fast.indexOf(1), end = clip.fast.lastIndexOf(1), full = at(n - 1).length, half = at((n + end) >> 1).length, back = at(end + 1); assert.ok(full > half && half >= back.length && back.length > 0, `${full} ${half} ${back.length}`);
+    for (const list of [back, at(clip.n - 1)]) assert.equal(list.filter(([x, z]) => z === 0 && x > (900 - turn) * 0.2 + 0.7).length, 0, `${turn}: nothing of the undone stretch`); assert.ok(at(clip.n - 1).some(([, z]) => z === 1)); assert.equal(at(n - 1).length, full, 'and back again');
+  }
+});
+
+test('back to a spot past which he had gone back: the way up to the spot has its lines again', { skip }, () => {
+  assert.deepEqual(triesOf([[900, 300], [1000, 600]]), [[[0, Infinity]], [[0, 300], [900, Infinity]], [[0, 600], [1000, Infinity]]]);
+  assert.deepEqual(triesOf([[100, 60], [150, 120], [200, 90]]).at(-1), [[0, 90], [200, Infinity]]);
 });
 
 test('while time stands still nobody who is moved about draws lines, online the others do', { skip }, () => {
