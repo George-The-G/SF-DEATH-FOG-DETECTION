@@ -8,6 +8,8 @@ import { createFilm } from '../../site/v3/game/core/clip.js';
 import { physicsId } from '../../site/v3/game/core/ride.js';
 import { cleanInput } from '../../site/v3/game/core/inputlog.js';
 import { createBody as realBody } from '../../site/v3/game/skater/player2.js';
+import { freshBuild } from '../../site/v3/game/skater/workshop.js';
+import { createGarage } from '../../site/v3/game/open/garage.js';
 import { gameFor } from '../../tools/game/playtest/ride.mjs';
 
 const W = await import('../../site/v3/game/world/index.js'), session = { v: 1, seed: 77, epochMs: 1760000000000, weatherId: 'none', todStartMin: 1290, todRate: 1, density: 1, worldId: '' };
@@ -53,6 +55,16 @@ test('in an event no way of going back wins time: after a return to a spot, and 
   const g = await fresh(RUN), past = createPast(20); g.parts.net.online = true; let t = 0; const ride = (n) => { for (; n > 0; n--, t++) { const i = thumb(t); g.step(i); g.takeEvents(); past.tick(g, i, true); } };
   ride(900); const ahead = g.tick * 1000 / 60 - g.mode.status.timeMs, right = (what) => assert.ok(Math.abs(g.tick * 1000 / 60 - g.mode.status.timeMs - ahead) <= 2, what), back = (n) => past.back(g, past.snap(past.last - n), { now: g.tick });
   const m = past.mark(g, past.snap(past.last - 60)); ride(600); past.recall(g, m); past.back(g, m.row, { now: g.tick }); right('at the spot'); ride(120); back(300); right('before the spot'); ride(60); back(180); right('further back again'); ride(30); back(30); right('and near');
+});
+
+test('the wheels are as worn as they were, alone, with others and at a spot, and the garage hears of it', async () => {
+  for (const online of [false, true]) {
+    const g = await fresh(RUN), past = createPast(), build = freshBuild('single'), b = g.mode.body, worn = [], sum = () => b.wear.worn.reduce((n, q) => n + Object.values(q).reduce((k, v) => k + v, 0), 0); g.parts.net.online = online; b.setPreset(null, { build, lb: 200 });
+    for (let t = 0; t < 900; t++) { const k = t % 200, i = cleanInput({ steer: k > 60 ? 127 : 0, thr: k > 60 ? -80 : 0, btn: 0 }); if (!k) { b.place(b.s.x, b.s.z, b.s.h, 15); past.changed(); } g.step(i); g.takeEvents(); past.tick(g, i, true); worn.push(sum()); }
+    const row = past.snap(past.last - 500), now = sum(), garage = createGarage({ on: 'b1', boards: [{ id: 'b1', ...build }] }), kept = () => garage.riding.worn.reduce((n, q) => n + Object.values(q).reduce((k, v) => k + v, 0), 0), tell = () => garage.wear({ ...b.wear, set: garage.riding.sets }); tell(); assert.ok(Math.abs(kept() - now) < 0.01); past.back(g, row, { keep: true }); const m = past.mark(g, row); past.cut(row);
+    assert.ok(now > worn[row] * 1.2 && worn[row] > 0, `${now} ${worn[row]}`); assert.equal(sum(), worn[row]); tell(); assert.ok(Math.abs(kept() - worn[row]) < 0.01);
+    for (let t = 0; t < 300; t++) { const i = cleanInput({ steer: 127, thr: -80, btn: 0 }); g.step(i); g.takeEvents(); past.tick(g, i, true); } past.recall(g, m); past.back(g, m.row); assert.equal(sum(), worn[row]);
+  }
 });
 
 test('in a car or a menu nothing is kept, and what is drawn is what was there', async () => {
