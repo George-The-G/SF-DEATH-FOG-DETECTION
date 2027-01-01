@@ -194,12 +194,13 @@ function create(win) {
   const hold = (v) => { strip = v ? win.performance.now() : 0; if (v) doc.body.dataset.uiPadHold = ''; else delete doc.body.dataset.uiPadHold; };
   /* another page lies over this one, or this one waits unseen under another (overworld_lift.js, overworld_drop.js) */
   const asleep = () => { try { if (win.frameElement?.inert) return true; } catch { /* another site's frame */ } return [...doc.querySelectorAll('iframe')].some((f) => !f.inert && f.offsetWidth >= win.innerWidth * .9 && f.offsetHeight >= win.innerHeight * .9 && f.style.opacity !== '0'); };
+  const pressT = []; // by button: which controller pressed it last, and when. One controller may show up as two (Steam's copy beside the real one): the same press a moment later is not a second one, except where several people press together (pads)
   function frame(now) {
     raf = win.requestAnimationFrame(frame); const dt = Math.min(.05, then ? (now - then) / 1000 : 0); then = now;
     let list = []; try { list = [...win.navigator.getGamepads()]; } catch { /* no controllers here */ }
     if (!on && !list.some(Boolean)) return; padBusy(win); // what comes from the mouse and the keys meanwhile is its echo
     let fresh = 0, held = 0, gp = null; const L = top(); for (const g of list) {
-      if (!g || g.connected === false || g.mapping !== 'standard') continue; const down = touched(g), one = down & ~(was.get(g.index) || 0); if (!was.has(g.index) && !on && !L?.pads && used()) { slot = g.index; use(true); } was.set(g.index, down); if (L?.pads && !L.pads(g)) continue; if (one) { slot = g.index; use(true); } fresh |= one; held |= down; if (g.index === slot) gp = g;
+      if (!g || g.connected === false || g.mapping !== 'standard') continue; const down = touched(g), one = down & ~(was.get(g.index) || 0); if (!was.has(g.index) && !on && !L?.pads && used()) { slot = g.index; use(true); } was.set(g.index, down); if (L?.pads && !L.pads(g)) continue; let real = one; if (!L?.pads) for (let q = 0; q < 17; q++) if (one & (1 << q)) { const t = pressT[q]; if (t && t[0] !== g.index && now - t[1] < 80) real &= ~(1 << q); else pressT[q] = [g.index, now]; } if (real) { slot = g.index; use(true); } fresh |= real; held |= down; if (g.index === slot) gp = g;
     }
     if (on && slot >= 0 && !list[slot]) use(false);
     if (L !== last) { if (last && on) { if (moved) settle(); if (last.map) mem(last).mode = mode; } last = L; blocked = held; way = ''; if (strip) hold(false); if (L) { mode = L.map ? mem(L).mode : 'ui'; if (!L.map) mem(L).fresh = true; } } // what is held as a screen comes up means nothing in it
@@ -216,7 +217,7 @@ function create(win) {
       const px = win.innerHeight * dt; if (push) { if (mode !== 'map') { mode = 'map'; at(L)?.blur(); } map.pan(lx * px, -ly * px); } if (Math.hypot(rx, ry) > .05 && (free(2) || free(3))) map.turn(rx * px * .7, -ry * px * .7);
       const z = (is(PADS.RT) ? gp.buttons[PADS.RT].value : 0) - (is(PADS.LT) ? gp.buttons[PADS.LT].value : 0); if (z) { edge = z < 0 && map.end?.() ? edge + dt * 1000 : 0; if (!edge || edge > EDGE) map.zoom(z * dt); } else edge = 0; map.rest?.(!push && !z && Math.hypot(rx, ry) <= .05);
     } else if (L.look) { if (Math.hypot(rx, ry) > .05 && (free(2) || free(3))) L.look.turn(rx * dt, ry * dt); const z = (is(PADS.RT) ? gp.buttons[PADS.RT].value : 0) - (is(PADS.LT) ? gp.buttons[PADS.LT].value : 0); if (z) L.look.zoom(z * dt); } else if (!L.strip) { if (Math.abs(ry) > .05 && free(3)) read(L, -ry * 1000 * dt); if (L.turn && Math.abs(rx) > .05 && free(2)) L.turn(rx * dt); }
-    let d = ['up', 'down', 'left', 'right'].find((k) => is(WAYS[k])) || ''; if (!d && !L.map && push && Math.hypot(lx, ly) > (way ? .4 : .55)) d = Math.abs(lx) > Math.abs(ly) * 1.15 ? (lx > 0 ? 'right' : 'left') : ly > 0 ? 'up' : 'down';
+    let d = ['up', 'down', 'left', 'right'].find((k) => is(WAYS[k])) || ''; if (!d && !L.map && push && Math.hypot(lx, ly) > (way ? .4 : .55)) /* near the slant it stays with the way it has */ d = Math.abs(lx) > Math.abs(ly) * (way === 'left' || way === 'right' ? .8 : way ? 1.6 : 1.15) ? (lx > 0 ? 'right' : 'left') : ly > 0 ? 'up' : 'down';
     const bar = at(L)?.type === 'range' && (d === 'left' || d === 'right'), pace = bar ? SLIDE : AGAIN; if (d !== way) { way = d; wayAt = now + pace[0]; if (d) step(L, d); } else if (d && now >= wayAt) { wayAt = now + pace[1]; step(L, d, true); }
     if (hit(PADS.A)) { if (L.map && mode === 'map') { if (map) map.pick(...map.mid()); } else if (own(L, 'A')) own(L, 'A')[1](); else press(L); return; }
     if (hit(PADS.B)) { if (L.map && mode === 'ui' && map) { mode = 'map'; at(L)?.blur(); } else L.back?.(); return; } if (hit(PADS.MENU)) { (L.menu || L.back)?.(); return; }
