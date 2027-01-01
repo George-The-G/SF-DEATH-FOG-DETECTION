@@ -150,7 +150,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
       if (!up || (tick >= beamed && tick - beamed < POSE_EVERY) || !s.figure || s.figure.length !== FIGURE) return; beamed = tick; told = null; const { warp, speed } = s; if (undo) undo.until = tick + SAY; s.warp = true; s.back = ago(true); s.speed = 0; const n = packBody(poseView, 0, tick, s, kind); s.warp = warp; s.speed = speed; link.send(poseBuf.slice(0, n));
     },
     /// We go back to what we were at this tick, and what we did after it is undone; without one nothing is. Goes with our poses for a while, so that a lost one does no harm.
-    undoing(to) { undo = to === undefined ? null : { to, until: tick + SAY }; },
+    undoing(to) { undo = to === undefined ? null : { to: undo?.to === to ? to - 1 : to, until: tick + SAY }; }, // the same spot again is a tick less, so that it is news even if nobody heard us stand there
     /// After peers(): fn(id, after, upTo) for everybody who is drawn outside of time by now and wasn't before: what they did between these ticks is undone.
     undone(fn) { undos = undos.filter((u) => { if (peers.get(u.id - PEER_ID) === u.o && shown1 - u.o.delay < u.tick) return true; fn(u.id, u.to, u.tick); return false; }); },
     peers(t, out) {
