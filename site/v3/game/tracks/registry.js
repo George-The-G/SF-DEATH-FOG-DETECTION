@@ -233,7 +233,7 @@ const REACH_KM = 300;
 export const areasOn = (search = '') => { const q = new URLSearchParams(search); return !['0', null].includes(q.get('beta')) && !(q.get('feat') || '').split(',').includes('-areas'); };
 const kmFrom = (t, a) => Math.hypot(t.lat - a.lat, (t.lon - a.lon) * Math.cos(t.lat * Math.PI / 180)) * 111.2;
 export function regionOf(t) { const a = REGIONS.reduce((p, q) => (kmFrom(t, q) < kmFrom(t, p) ? q : p)); return kmFrom(t, a) <= REACH_KM ? a.id : 'elsewhere'; }
-/** The areas that have levels: [{ id, area, tracks }] and for those with a circle { lat, lon, km, label }. San Francisco first, then from north to south. */
+/** The areas that have levels: [{ id, area, tracks }] and for those with a circle { lat, lon, km, label }. San Francisco first, then by name. */
 export function byRegion(tracks) {
-  return [...REGIONS, { id: 'elsewhere', name: 'Elsewhere' }].map(({ name, ...a }) => ({ ...a, area: name, tracks: tracks.filter((t) => regionOf(t) === a.id).sort((p, q) => (q.id === 'sf') - (p.id === 'sf') || q.lat - p.lat) })).filter((g) => g.tracks.length);
+  return [...REGIONS, { id: 'elsewhere', name: 'Elsewhere' }].map(({ name, ...a }) => ({ ...a, area: name, tracks: tracks.filter((t) => regionOf(t) === a.id).sort((p, q) => (q.id === 'sf') - (p.id === 'sf') || String(p.name).localeCompare(String(q.name))) })) /* by name: an order by place would tell who lies north of whom */.filter((g) => g.tracks.length);
 }

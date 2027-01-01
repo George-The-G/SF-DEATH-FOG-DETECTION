@@ -365,7 +365,7 @@ function drawMap() {
     canvas.height = Math.round(h * dpr);
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if ($('ow-in3d').hidden === (!!stage?.on && !stage.sheet)) show3d(); // also when the graphics gave up
+  if ($('ow-in3d').hidden === ((!!stage?.on && !stage.sheet) || adrift())) show3d(); // also when the graphics gave up
   $('ow-wrap').classList.toggle('sheet', !!sheet || !!stage?.sheet); if (sheet && !sheet.rim && !sheet.middle) { ctx.clearRect(0, 0, w, h); return; }
   if (stage?.on) { stage.aim(); if (!stage.flat) { ctx.clearRect(0, 0, w, h); if (!stage.sheet) drawPlaces(w, h); stage.draw(); return; } }
   ctx.fillStyle = '#090f1e';
@@ -526,12 +526,16 @@ function drawPlaces(w, h) {
 }
 
 // @sec: grouped: the areas on the flat map
+let circles = 0; // how many are in the picture
+const adrift = () => grouped() && !stage?.on && !circles && !move.until && !leaving && state.tracks.length > 1; // none: All roads leads back
 const regions = () => byRegion(state.tracks).filter((g) => g.km);
 const runs = (n) => `${n} ${n === 1 ? 'run' : 'runs'}`;
 /** A circle with its name and count for each area. Both take a tap. One that has grown far past the window is left out. */
 function drawRegions(w, h) {
+  circles = 0;
   for (const g of regions()) {
     const [x, y] = worldToScreen(g.lat, g.lon, w, h), r = g.km * 1000 / metresPerPixel(g.lat, state.zoom); if (r > Math.max(w, h)) continue;
+    if (x > 0 && x < w && y > 0 && y < h) circles++;
     const on = state.area === g.id, act = () => pickArea(g.id), count = runs(g.tracks.length);
     ctx.save(); ctx.beginPath(); ctx.arc(x, y, Math.max(22, r), 0, Math.PI * 2); ctx.fillStyle = `rgba(255, 255, 255, ${on ? 0.16 : 0.06})`; ctx.fill(); ctx.lineWidth = on ? 2.5 : 1.5; ctx.strokeStyle = `rgba(255, 255, 255, ${on ? 1 : 0.7})`; ctx.stroke();
     ctx.font = NAME_FONT; const wide = ctx.measureText(g.area).width, R = Math.max(22, r), beside = g.label === 'right' && x + R + 10 + wide < w - 8, lx = beside ? x + R + 10 : clamp(x, wide / 2 + 8, w - wide / 2 - 8), ly = beside ? y - 4 : y + R + 22;
@@ -544,7 +548,7 @@ function drawRegions(w, h) {
 const regionView = () => viewOf(regions().flatMap((g) => { const dy = g.km / 111.2, dx = dy / Math.cos(g.lat * Math.PI / 180); return [[g.lat + dy, g.lon - dx], [g.lat - dy, g.lon + dx]]; }));
 /** Open an area's list, or with null fold it away. */
 function pickArea(id) {
-  state.area = id; renderTrackList(); queueDraw();
+  state.area = id; renderTrackList(); queueDraw(); if (id && $('ow-wrap').classList.contains('peek')) setTimeout(() => setSplit(null), 80); // with the map alone the levels would be out of reach. A moment later: the tap's click would land on the line that comes up under it
   const head = id && $('ow-list').querySelector(`[data-area="${id}"]`); if (head) requestAnimationFrame(() => { const pane = $('pane-tracks'); pane.scrollTop = Math.max(0, head.offsetTop - pane.offsetTop - 4); });
 }
 
@@ -649,12 +653,12 @@ const move3d = { id: 0 }; // counts what a hand does to the map: whoever takes h
 function leave3d(then = null) { const hand = move3d.id; stage.leave(!glides(), (v) => { Object.assign(state, viewUnder(v)); show3d(); queueDraw(); if (hand === move3d.id) then?.(); }); }
 /** All roads, from above. */
 function allRoads() { stayUp(); newVisit(); flyTo(overview()); }
-function show3d() { const on = !!stage?.on && !stage.sheet; $('ow-in3d').hidden = !on; $('ow-wrap').classList.toggle('in3d', on); }
+function show3d() { const on = !!stage?.on && !stage.sheet; $('ow-in3d').hidden = !(on || adrift()); $('ow-again').hidden = !on; $('ow-wrap').classList.toggle('in3d', on); }
 $('ow-again').onclick = () => { if (stage?.on) stage.again(); };
 $('ow-all').onclick = allRoads;
 /** Zooming far enough in on a road tips the map over into its ground. */
 function intoRoad() {
-  if (state.tab !== 'tracks' || stage?.on || AREAS) return; // grouped: no road to come upon by looking for it const w = canvas.clientWidth, h = canvas.clientHeight, f = free(), mid = [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]; let best = null, bd = Math.min(f.x1 - f.x0, f.y1 - f.y0) * 0.5;
+  if (state.tab !== 'tracks' || stage?.on || AREAS) return; /* grouped: no road to come upon by looking for it */ const w = canvas.clientWidth, h = canvas.clientHeight, f = free(), mid = [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]; let best = null, bd = Math.min(f.x1 - f.x0, f.y1 - f.y0) * 0.5;
   for (const t of state.tracks) { const pts = t.id === 'sf' ? null : pointsOf(t); if (!(pts?.length > 1) || state.zoom < viewOf(pts).zoom - 0.1) continue; const d = pointToPolylineDist(...mid, pts.map(([la, lo]) => worldToScreen(la, lo, w, h))); if (d < bd) { bd = d; best = t; } }
   if (!best) return; if (ONE) { goInto(best.id); return; } state.selectedId = best.id; loadAhead(best); renderTrackList(); const mine = newVisit(), hand = move3d.id;
   needStage().then((s) => mine === visit && s && s.load(best)).then((ok) => { if (!ok || mine !== visit || hand !== move3d.id || state.tab !== 'tracks') return; stage.choose(primaryRoute(best)); stage.enter(viewSeen(), glides() ? 'tip' : 'cut'); show3d(); });
@@ -667,6 +671,7 @@ function renderTrackList() {
   box.innerHTML = '';
 
   $('ow-peek').replaceChildren();
+  if (AREAS) queueMicrotask(() => (box.querySelector('.ow-card.sel a.primary') || box.querySelector('.ow-fold[aria-expanded="true"]') || box.querySelector('.ow-fold'))?.classList.add('ow-first')); // where a controller begins
   for (const g of AREAS ? byRegion(state.tracks) : byArea(state.tracks)) for (const t of g.tracks) {
     if (t === g.tracks[0]) box.appendChild(areaHead(g));
     if (AREAS && state.area !== g.id) continue;
@@ -1004,7 +1009,7 @@ $('tab-drop').onclick = () => { $('btn-batch').hidden = !state.localApi; $('btn-
 /** The buttons zoom around the middle of the map one can see. */
 const zoomStep = (d) => { if (stage?.on) { zoom3d(d * 0.7); return; } const f = free(); move3d.id++; zoomBy(d, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, d > 0 ? intoRoad : null); };
 /** In 3D: further out than the road goes back to the flat map, and far enough into San Francisco is the city itself. */
-function zoom3d(d) { if (stage.leaving) return; move3d.id++; newVisit(); const past = stage.zoom(d); if (past === 'out') leave3d(); else if (past === 'in') { if (stage.id === 'sf') toCity(); else explore(stage.id); } }
+function zoom3d(d) { if (stage.leaving) return; move3d.id++; newVisit(); const past = stage.zoom(d); if (past === 'out') leave3d(); else if (past === 'in') { if (stage.id === 'sf') toCity(); else { openAreaOf(stage.id); explore(stage.id); } } }
 $('z-in').onclick = () => zoomStep(1);
 $('z-out').onclick = () => zoomStep(-1);
 $('btn-swap').onclick = () => { [state.start, state.end] = [state.end, state.start]; previewDrop(); };
@@ -1313,13 +1318,13 @@ function tapAt(x, y, near = 10) {
 whenPad(window, () => Promise.resolve().then(() => {
   const wrap = $('ow-wrap'), mid = () => { const f = free(); return [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]; }, start = () => $('ow-list').querySelector('.ow-card.sel a.primary'), hand = () => { stayUp(); if (move.until || move.zoom !== null) halt(); move3d.id++; };
   padNav(window).layer({
-    el: wrap, open: () => !leaving && !wrap.classList.contains('dropping') && !wrap.classList.contains('unseen'), items: '.ow-card:not(.sel), .ow-card.sel .ow-card-mini', ordered: true, zones: ['.ow-tabs', '.ow-list', '.ow-pane', '#ow-back', '.ow-search', '.ow-layers', '#ow-in3d', '#ow-desk', '#ow-zoom'], first: '.ow-card.sel a.primary', lift: 26, again: start,
+    el: wrap, open: () => !leaving && !wrap.classList.contains('dropping') && !wrap.classList.contains('unseen'), items: '.ow-card:not(.sel), .ow-card.sel .ow-card-mini', ordered: true, zones: ['.ow-tabs', '.ow-list', '.ow-pane', '#ow-back', '.ow-search', '.ow-layers', '#ow-in3d', '#ow-desk', '#ow-zoom'], first: AREAS ? '.ow-first' : '.ow-card.sel a.primary', lift: 26, again: start,
     map: {
       what: 'Choose', on: () => !stage?.leaving, mid, pick: (x, y) => tapAt(x, y, 44),
       pan(x, y) { hand(); if (stage?.on) { stage.push(-x, -y); return; } const z = state.zoom; state.lon = clamp(x2lon(lon2x(state.lon, z) + x, z), -179.9, 179.9); state.lat = clamp(y2lat(lat2y(state.lat, z) + y, z), -84, 84); queueDraw(); },
       turn(x, y) { if (stage?.on) { move3d.id++; stage.turn(-x, y); } }, zoom(d) { const [x, y] = mid(); canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -d * 260, clientX: x, clientY: y, cancelable: true })); },
     },
-    back: () => { if (stage?.on) allRoads(); else if (state.tab !== 'tracks') setTab('tracks'); },
+    back: () => { if (stage?.on) allRoads(); else if (state.tab !== 'tracks') setTab('tracks'); else if (adrift()) allRoads(); },
     keys: { X: ['Start skating', () => start()?.click(), () => !!start()], Y: ['San Francisco', () => $('ow-back').click(), () => !$('ow-back').hidden] },
   });
 }).catch((e) => console.warn('no controller on the map', e)));
