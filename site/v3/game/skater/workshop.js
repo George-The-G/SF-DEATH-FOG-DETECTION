@@ -178,14 +178,15 @@ export function unpack(a) {
 }
 
 /** A board of his own and his weight as plain numbers, [lb or 0, 1 with a board, the board]: what a ride keeps and what a run is handed in with. Either may be missing; null: neither. */
-export const packOwn = (mine) => (mine && (mine.build || mine.lb) ? [mine.lb || 0, mine.build ? 1 : 0, ...(mine.build ? pack(cleanBuild(mine.build)) : new Array(PACKED).fill(0))].map((v) => v || 0) : null); // || 0: no -0, which JSON does not keep
+/* The second number: 0 no board, 1 a board, 2 a board whose wheels don't wear (open/garage.js `fresh`), so that whoever replays the ride leaves them new too. */
+export const packOwn = (mine) => (mine && (mine.build || mine.lb) ? [mine.lb || 0, mine.build ? (mine.fresh ? 2 : 1) : 0, ...(mine.build ? pack(cleanBuild(mine.build)) : new Array(PACKED).fill(0))].map((v) => v || 0) : null); // || 0: no -0, which JSON does not keep
 const WEARS = new Set(RIDDEN.flatMap(([path], i) => (path[0] === 'worn' ? [i + 2] : []))), SET_AT = 2 + RIDDEN.findIndex(([, f]) => f === SETS);
 /** Two of packOwn's: are they the same board under the same rider, however worn the wheels? And which set of wheels one has. */
 export const sameBut = (a, b) => a.length === b.length && a.every((v, i) => v === b[i] || WEARS.has(i)), setIn = (a) => a[SET_AT] ?? 1;
 /** Is this what packOwn makes of a board and a weight the workshop allows? For numbers from somebody else (server/relay/check.mjs). There is no heaviest rider. Only today's length: an older one comes from an older page, whose ride is another one, and it is told to reload. Old saved rides come in through player2.load. */
 export function soundOwn(a) {
-  if (!Array.isArray(a) || a.length !== PACKED + 2 || !a.every(Number.isFinite) || (a[0] !== 0 && a[0] < LIGHTEST) || (a[1] !== 0 && a[1] !== 1)) return false;
-  const b = packOwn({ lb: a[0], build: a[1] ? unpack(a.slice(2)) : null }); return !!b && b.every((v, i) => v === a[i]);
+  if (!Array.isArray(a) || a.length !== PACKED + 2 || !a.every(Number.isFinite) || (a[0] !== 0 && a[0] < LIGHTEST) || ![0, 1, 2].includes(a[1])) return false;
+  const b = packOwn({ lb: a[0], build: a[1] ? unpack(a.slice(2)) : null, fresh: a[1] === 2 }); return !!b && b.every((v, i) => v === a[i]);
 }
 
 /** What a wheel's shape does, for hardware.js. centerOut: from the hanger's end to the middle of the wheel (m), half the core and what the core sits off the wheel's middle.

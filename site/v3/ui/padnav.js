@@ -7,7 +7,7 @@
        first: selector of where one begins; items: selector of more things to press; again(): where to go on when what was pressed is gone
        back(): B; menu(): the Menu button, else as B; keys: { X, Y: [what it does, f, may()] }; press(el), side(el, d) -> true when that was all
        map: { on(), pan(x, y), turn(x, y), zoom(d), pick(x, y), mid() -> [x, y] }: px, and steps of the map's zoom, since the last picture; what: 'Choose'
-       lift: px (or a function) the line of buttons stands above the bottom; left(): stands it at the left instead
+       lift: px (or a function) the line of buttons stands above the bottom; left(): stands it at the left instead; room(): its width in px, so that it breaks into lines beside what else is there
        over: true: also while frames lie on the page (../party.js)
        turn(x): the right stick to a side, on a page without a map
        strip: true: only after the cross up, for a few seconds; pads(gamepad): whose buttons count
@@ -153,7 +153,7 @@ function create(win) {
     const map = active && L.map && mode === 'map' && L.map.on(), e = active && !map && (!L.strip || strip) ? at(L) : null; ui.mark.hidden = !map; ui.ring.hidden = !e;
     if (map) { const [x, y] = L.map.mid(); ui.mark.style.transform = `translate(${x}px, ${y}px)`; }
     if (e) { const r = box(e), s = ui.ring.style, p = 3; s.transform = `translate(${r.left - p}px, ${r.top - p}px)`; s.width = `${r.width + 2 * p}px`; s.height = `${r.height + 2 * p}px`; }
-    const say = active ? hints(L, e, map) : [], t = say.map((h) => h.join()).join(';'); ui.hint.hidden = !say.length; const lift = typeof L?.lift === 'function' ? L.lift() : L?.lift; ui.hint.style.bottom = lift ? `${lift}px` : ''; ui.hint.classList.toggle('left', !!(active && L.left?.())); if (t !== told) { told = t; ui.hint.innerHTML = say.map(([k, w]) => `<span>${k.split(' ').map((q) => `<kbd>${q}</kbd>`).join('')}${esc(w)}</span>`).join(''); }
+    const say = active ? hints(L, e, map) : [], t = say.map((h) => h.join()).join(';'); ui.hint.hidden = !say.length; const lift = typeof L?.lift === 'function' ? L.lift() : L?.lift; ui.hint.style.bottom = lift ? `${lift}px` : ''; ui.hint.style.maxWidth = active && L.room ? `${Math.max(200, L.room())}px` : ''; ui.hint.classList.toggle('left', !!(active && L.left?.())); if (t !== told) { told = t; ui.hint.innerHTML = say.map(([k, w]) => `<span>${k.split(' ').map((q) => `<kbd>${q}</kbd>`).join('')}${esc(w)}</span>`).join(''); }
   }
   function hints(L, e, map) {
     if (L.strip) return strip ? [['A', 'Select'], ['B', 'Leave']] : L.calls?.() ? [['▲', 'Answer']] : [];
