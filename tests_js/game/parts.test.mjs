@@ -3,6 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as W from '../../site/v3/game/skater/workshop.js';
 import * as P from '../../site/v3/game/open/parts.js';
+import { REAL_TRUCKS } from '../../site/v3/game/skater/real_trucks.js';
+import { truckPoints } from '../../site/v3/game/skater/truck_points.js';
+import { TRUCKS } from '../../tools/gear-lab/trucks.mjs';
 import { createGarage } from '../../site/v3/game/open/garage.js';
 import { createBench } from '../../site/v3/game/open/bench.js';
 
@@ -56,4 +59,17 @@ test('the fine tuning is shut at first and, once opened, open on every part and 
   const p = page(), fine = /<details class="fine" data-g="fine" open>/, toggle = (open) => p.bench.toggled({ matches: () => true, dataset: { g: 'fine' }, open }); assert.doesNotMatch(p.bench.html(), fine); toggle(true); p.DO('part', 'trucks'); assert.match(p.bench.html(), fine);
   assert.match(page('none', JSON.parse(JSON.stringify(p.garage.data))).bench.html(), fine); toggle(false); assert.equal('fine' in p.garage.data, false);
   assert.match(p.bench.html(), /<p hidden>How steep/); p.DO('why', 'front|angle'); assert.match(p.bench.html(), /<p>How steep/); assert.equal(p.bench.at.key, 'angle', 'and the picture shows it'); p.DO('why', 'front|angle'); assert.match(p.bench.html(), /<p hidden>How steep/);
+});
+
+test('real trucks fit the workshop as they are, and sit where the truck model has them', () => {
+  const real = P.READY.trucks.filter((q) => q[3]), at = (t) => truckPoints({ ...W.freshBuild('none').front, riser: 0, ...t }); assert.equal(real.length, REAL_TRUCKS.length);
+  for (const [id, name, part] of REAL_TRUCKS) { assert.deepEqual(P.cleanPart('trucks', part), part, `${id}: inside what the workshop allows, nothing left out`); assert.ok(name.length <= W.NAME_MAX); const p = at(part); assert.ok(p.axle[1] > 50 && p.axle[1] < 72 && p.tip[1] > 5, id); }
+  for (const [id, k] of [['caliber-2', 'caliber44'], ['caliber-3', 'caliber3'], ['paris-v3', 'paris50'], ['bear-g6-f', 'bear50'], ['atlas', 'atlas48'], ['aera-rf1', 'aera46'], ['zm1-f', 'zm55']]) {
+    const mine = REAL_TRUCKS.find((q) => q[0] === id)[2], lab = TRUCKS[k], a = at(mine), b = at({ ...lab, riser: 0 }); for (const q of ['axle', 'tip', 'hub']) for (const i of [0, 1]) assert.ok(Math.abs(a[q][i] - b[q][i]) < 0.02, `${id} ${q}`); for (const q of ['angle', 'hanger', 'rake']) assert.equal(mine[q], lab[q], `${id} ${q}`); for (const q of ['offset', 'gap', 'piv', 'seatDepth']) assert.ok(Math.abs(mine[q] - lab[q]) < 0.03, `${id} ${q}`);
+  }
+});
+
+test('a real truck goes on by a tap, its name stands there, and the bushings and the other end stay', () => {
+  const p = page('single'); p.DO('part', 'trucks'); assert.doesNotMatch(p.bench.html(), /Real trucks/, 'not before he opens the shelf'); p.DO('shelf'); assert.match(p.bench.html(), /<h5>Real trucks<\/h5>/); const was = structuredClone(p.b()); p.DO('putReady', 'paris-v3');
+  assert.match(p.bench.html(), /<strong>Paris V3<\/strong>/); assert.deepEqual([p.b().front.angle, p.b().front.hanger, p.b().front.bs, p.b().rear], [50, 165, was.front.bs, was.rear]); p.DO('part', 'wheels'); p.DO('shelf'); assert.doesNotMatch(p.bench.html(), /Real trucks/);
 });

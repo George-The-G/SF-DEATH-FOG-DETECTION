@@ -20,7 +20,7 @@ Trucks are given in the tuning page's fields (mm, degrees, and the nut in eighth
 
 ## Where the inputs come from
 
-- **[MEASURED]** by Riot on real parts, [truck database](https://riot-mfg.com/riot-truck-database/), read 2026-12-29: angle, hanger, rake, axle offset, pivot length and diameter, gap and bias of the bushings, seat depth, kingpin hole, pivot cavity. The cup's wall is the difference of cavity and pivot. Every record as downloaded: `/mnt/project-files/game/gear-lab/riot-truck-database-2026-12-29.json`.
+- **[MEASURED]** by Riot on real parts, [truck database](https://riot-mfg.com/riot-truck-database/), read 2026-12-29: hanger, rake, axle offset, pivot length and diameter, gap and bias of the bushings, seat depth, kingpin hole, pivot cavity. The cup's wall is the difference of cavity and pivot. The list has no baseplate angles: those are the makers'. The trucks the game offers by name follow the same rules, in `site/v3/game/skater/real_trucks.js`. Every record as downloaded: `/mnt/project-files/game/gear-lab/riot-truck-database-2026-12-29.json`.
 - **[LIT]** Hardness to stiffness (`urethane.mjs`); a thin confined strip is stiffer (Gent and Lindley 1959); 3/8-24 kingpin thread, 1.058 mm a turn.
 - **[RIDER], maker** the claims in `trucks.mjs`. Riot on harder cups, by way of [Stoked](https://stokedrideshop.com/blogs/other/the-ultimate-guide-to-pivot-cups); [angle against effort](https://stokedrideshop.com/knowledge-base/truck-baseplate-angles-turn-vs-lean.html).
 - **[MEASURED]** height of the axle and its place along the board, by Nelson Longboards: see the shape, below.
