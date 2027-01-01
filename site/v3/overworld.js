@@ -398,7 +398,7 @@ function drawMap() {
   // Draw tracks: merge start/finish into a clean area circle when close on screen; reveal road + TOP/END pins when zoomed in
   const MERGE_PX = 48, chosen = chosenNow(w, h), small = !!chosen && chosen.m < 1, dim = !!chosen?.pin;
   const ordered = [...state.tracks].sort((a, b) => (a.id === state.selectedId) - (b.id === state.selectedId));
-  for (const t of ordered) {
+  for (const t of ASK ? [] : ordered) { // the map for asking has the roads' real names, so no level is marked on it
     if (stage?.on && !stage.flat && t.id === state.selectedId) continue; // the ground has it
     if (state.tab === 'level' && t.id === state.level?.id) continue;
     const sel = t.id === state.selectedId && state.tab === 'tracks';
@@ -544,7 +544,7 @@ async function loadCatalog() {
     if (r.ok) { apiCat = await r.json(); state.localApi = true; }
   } catch { /* ignore */ }
   $('tab-asked').hidden = !state.localApi; $('tab-drop').hidden = !canBuild(); $('ow-tabs').hidden = !canBuild() || ASK; // one list alone needs no tabs
-  showGlide(); if (state.localApi) askBatch();
+  showGlide(); document.querySelector('[data-layer="topo"]').hidden = !state.localApi || ASK; if (state.localApi) askBatch(); // its map has the roads' names, which players are not told
   if (state.cfg.r2CatalogUrl) {
     try {
       const r = await fetch(state.cfg.r2CatalogUrl, { cache: 'no-store' });
