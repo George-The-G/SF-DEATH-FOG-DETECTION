@@ -101,6 +101,18 @@ This is the weak side of the style, so it has fixed rules:
 
 Everything that can be tapped is at least 44 px high, or has a target that size around it.
 
+## With a controller
+
+One navigation for every page: `site/v3/ui/padnav.js`. A menu calls `padNav(window).layer({ el, zones, back })` and gets all of this; no menu reads a gamepad itself.
+
+- A ring shows where one is. The D-pad and the left stick move it by where things stand on the screen, first within the section, then to the next one. A presses, B goes back, the right stick reads on.
+- LB and RB jump from section to section (`zones`) and come back to where one was in it. On a page with tabs they turn the tabs, and LT and RT jump.
+- Over a map the left stick moves the map, the right one turns it, the triggers zoom, and A takes what is under the mark in the middle. The D-pad, LB or RB lead to the buttons around it, B back to the map.
+- X and Y are for the one or two things done most on that page, never the only way to them.
+- The line at the lower right names what works here. It goes away with the first move of the mouse, and so does the ring.
+- While one rides, D-pad up leads to what stands on the screen.
+- What can be pressed is a `button`, a link or an input, or is named in the layer's `items`: a `div` with a click handler is out of reach. Text fields and lists get letters and choices of their own.
+
 ## Adding something
 
 1. Look for a part above that already does the job.

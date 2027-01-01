@@ -7,7 +7,7 @@
        first: selector of where one begins; items: selector of more things to press; again(): where to go on when what was pressed is gone
        back(): B; menu(): the Menu button, else as B; keys: { X, Y: [what it does, f, may()] }; press(el), side(el, d) -> true when that was all
        map: { on(), pan(x, y), turn(x, y), zoom(d), pick(x, y), mid() -> [x, y] }: px, and steps of the map's zoom, since the last picture; what: 'Choose'
-       lift: px (or a function) the line of buttons stands above the bottom; left(): stands it at the left instead
+       lift: px (or a function) the line of buttons stands above the bottom; left(): stands it at the left instead; room(): its width in px, so that it breaks into lines beside what else is there
        over: true: also while frames lie on the page (../party.js)
        turn(x): the right stick to a side, on a page without a map
        strip: true: only after the cross up, for a few seconds; pads(gamepad): whose buttons count
@@ -20,13 +20,13 @@ const ITEMS = 'button, a[href], input, select, textarea, summary, [role="button"
 const CHOICE = '.df-cards, .df-ward-picks, .df-ward-colours, .seg, .lv-seg, .ow-layers, #shapes, [role="tablist"], [role="listbox"]', CHOSEN = '[aria-selected="true"], [aria-pressed="true"], [aria-current="true"], .sel, .on';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), out = (v, a, b) => Math.max(a - v, v - b, 0);
 
-/** Where a step leads: list = [{ x0, y0, x1, y1, zone }], i = where one is, way, aim = the x one came down with. The own section comes first. -> index, -1 for nowhere. */
+/** Where a step leads: list = [{ x0, y0, x1, y1, zone, roll: what it scrolls in }], i = where one is, way, aim = the x one came down with. The own section comes first. -> index, -1 for nowhere. */
 export function stepTo(list, i, way, aim = null) {
   const a = list[i], flat = way === 'left' || way === 'right', s = way === 'down' || way === 'right' ? 1 : -1; if (!a) return -1;
   const x = aim ?? aimOf(a), y = (a.y0 + a.y1) / 2; let best = -1, least = Infinity;
-  for (const own of [true, false]) {
-    list.forEach((b, k) => {
-      if (k === i || (b.zone === a.zone) !== own) return;
+  for (const ring of [0, 1, 2]) { // the own section, then the rest of the list that scrolls under it, also what is out of sight there, then everything else
+    const own = ring === 0; list.forEach((b, k) => {
+      if (k === i || (b.zone === a.zone ? 0 : a.roll && b.roll === a.roll ? 1 : 2) !== ring) return;
       const [a0, a1, b0, b1] = flat ? [a.x0, a.x1, b.x0, b.x1] : [a.y0, a.y1, b.y0, b.y1], slack = Math.min(a1 - a0, b1 - b0) * .4, gap = s > 0 ? b0 - a1 : a0 - b1; if (gap < -slack) return;
       const off = flat ? Math.max(0, b.y0 - a.y1, a.y0 - b.y1) : out(x, b.x0, b.x1), near = Math.max(0, gap); if (flat && (own ? off > 0 : off > near * 1.2 + 12)) return;
       const score = near + off * (flat ? 3 : own ? 1.2 : 1.6) + .02 * Math.abs(flat ? (b.y0 + b.y1) / 2 - y : aimOf(b) - x); if (score < least) { least = score; best = k; }
@@ -69,7 +69,7 @@ function create(win) {
   const can = (e) => !e.disabled && e.getAttribute('aria-disabled') !== 'true' && e.type !== 'hidden' && !e.closest('[hidden], [inert]') && !folded(e) && !strange(e) && (seen(e) || (e.tagName === 'INPUT' && seen(e.closest('label'))));
   const items = (L) => { const r = rootOf(L) || doc.body, q = L.only || (L.items ? `${ITEMS}, ${L.items}` : ITEMS); return [...r.querySelectorAll(q)].filter((e) => can(e) && !(L.not && e.closest(L.not))); };
   const zoneOf = (L, e) => (L.zones && e.closest(L.zones.join(','))) || rootOf(L);
-  const boxes = (L, list) => list.map((e) => { const r = box(e); return { e, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, zone: zoneOf(L, e) }; });
+  const boxes = (L, list) => list.map((e) => { const r = box(e); return { e, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, zone: zoneOf(L, e), roll: scroller(e) }; });
   const keyOf = (e) => [e.tagName, e.id, ...[...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `${a.name}=${a.value}`), e.id || e.dataset?.id ? '' : e.getAttribute('aria-label') || (e.tagName === 'BUTTON' && !Object.keys(e.dataset).length ? e.textContent : '')].join('|');
   const mem = (L) => { let m = kept.get(L); if (!m) kept.set(L, m = { mode: L.map ? 'map' : 'ui', zones: new WeakMap() }); return m; };
   const at = (L) => { const a = doc.activeElement; if (!a || a === doc.body || !(rootOf(L) || doc.body).contains(a)) return null; return can(a) && (a.matches(ITEMS) || (L.items && a.matches(L.items))) && !(L.only && !a.matches(L.only)) && !(L.not && a.closest(L.not)) ? a : null; };
@@ -96,8 +96,8 @@ function create(win) {
   }
   function move(L, d, again = false) {
     const e = at(L); if (!e) { to(L, find(L)); return; } if ((d === 'left' || d === 'right') && sideways(L, e, d === 'right' ? 1 : -1)) return;
-    const list = boxes(L, items(L)), i = list.findIndex((b) => b.e === e), m = mem(L), aim = m.aim ?? (list[i] ? aimOf(list[i]) : null), k = stepTo(list, i, d, aim);
-    if (k < 0) { if ((d === 'up' || d === 'down') && !read(L, d === 'down' ? 160 : -160) && !again && list.length > 2 && !L.map) to(L, list[d === 'down' ? 0 : list.length - 1].e); return; } /* nothing further: the page itself goes on, and at its end the other end follows */ to(L, enter(L, list.map((b) => b.e), list[k].e), d === 'up' || d === 'down' ? aim : null);
+    const list = boxes(L, items(L)), i = list.findIndex((b) => b.e === e), m = mem(L), aim = m.aim ?? (list[i] ? aimOf(list[i]) : null), go = stepTo(list, i, d, aim), r = list[go]?.roll, k = r && r !== list[i].roll && (d === 'up' || d === 'down') ? list[d === 'down' ? 'findIndex' : 'findLastIndex']((b) => b.roll === r) : go; // into a list from above at its top, from below at its end, wherever it was scrolled to
+    if (k < 0) { if ((d === 'up' || d === 'down') && !((scroller(e) || list.length < 3) && read(L, d === 'down' ? 160 : -160)) && !again && list.length > 2 && !L.map) to(L, list[d === 'down' ? 0 : list.length - 1].e); return; } /* nothing further: the page itself goes on, and at its end the other end follows */ to(L, enter(L, list.map((b) => b.e), list[k].e), d === 'up' || d === 'down' ? aim : null);
   }
   function sideways(L, e, d) {
     if (L.side?.(e, d)) return true; if (e.type !== 'range') return false; const v = slideTo(e, d); if (moved && moved !== e) settle(); e.value = v; moved = e; movedT = win.performance.now(); e.dispatchEvent(new win.Event('input', { bubbles: true })); return true;
@@ -153,7 +153,7 @@ function create(win) {
     const map = active && L.map && mode === 'map' && L.map.on(), e = active && !map && (!L.strip || strip) ? at(L) : null; ui.mark.hidden = !map; ui.ring.hidden = !e;
     if (map) { const [x, y] = L.map.mid(); ui.mark.style.transform = `translate(${x}px, ${y}px)`; }
     if (e) { const r = box(e), s = ui.ring.style, p = 3; s.transform = `translate(${r.left - p}px, ${r.top - p}px)`; s.width = `${r.width + 2 * p}px`; s.height = `${r.height + 2 * p}px`; }
-    const say = active ? hints(L, e, map) : [], t = say.map((h) => h.join()).join(';'); ui.hint.hidden = !say.length; const lift = typeof L?.lift === 'function' ? L.lift() : L?.lift; ui.hint.style.bottom = lift ? `${lift}px` : ''; ui.hint.classList.toggle('left', !!(active && L.left?.())); if (t !== told) { told = t; ui.hint.innerHTML = say.map(([k, w]) => `<span>${k.split(' ').map((q) => `<kbd>${q}</kbd>`).join('')}${esc(w)}</span>`).join(''); }
+    const say = active ? hints(L, e, map) : [], t = say.map((h) => h.join()).join(';'); ui.hint.hidden = !say.length; const lift = typeof L?.lift === 'function' ? L.lift() : L?.lift; ui.hint.style.bottom = lift ? `${lift}px` : ''; ui.hint.style.maxWidth = active && L.room ? `${Math.max(200, L.room())}px` : ''; ui.hint.classList.toggle('left', !!(active && L.left?.())); if (t !== told) { told = t; ui.hint.innerHTML = say.map(([k, w]) => `<span>${k.split(' ').map((q) => `<kbd>${q}</kbd>`).join('')}${esc(w)}</span>`).join(''); }
   }
   function hints(L, e, map) {
     if (L.strip) return strip ? [['A', 'Select'], ['B', 'Leave']] : L.calls?.() ? [['▲', 'Answer']] : [];
@@ -186,7 +186,7 @@ function create(win) {
   }
   function act(L, gp, fresh, held, now, dt) {
     const hit = (b) => !!(fresh & (1 << b)), is = (b) => !!(held & (1 << b)), [lx, ly] = stick(gp.axes[0], gp.axes[1]), [rx, ry] = stick(gp.axes[2], gp.axes[3]), free = (i) => !(blocked & (1 << (20 + i))), m = mem(L);
-    if (L.strip) { if (!strip) { if (hit(WAYS.up) && items(L).length) { hold(true); m.key = ''; to(L, find(L)); } return; } if (fresh) strip = now; if (now - strip > STRIP || hit(PADS.B) || hit(PADS.MENU)) { hold(false); at(L)?.blur(); return; } if (hit(PADS.A)) { press(L); hold(false); at(L)?.blur(); return; } }
+    if (L.strip) { if (!strip) { if (hit(WAYS.up) && items(L).length) { hold(true); way = 'up'; wayAt = now + AGAIN[0]; m.key = ''; to(L, find(L)); } return; } if (fresh) strip = now; if (now - strip > STRIP || hit(PADS.B) || hit(PADS.MENU)) { hold(false); at(L)?.blur(); return; } if (hit(PADS.A)) { press(L); hold(false); at(L)?.blur(); return; } }
     const map = L.map?.on() ? L.map : null, push = !L.strip && (free(0) || free(1)) && Math.hypot(lx, ly) > .1;
     if (map) {
       const px = win.innerHeight * dt; if (push) { if (mode !== 'map') { mode = 'map'; at(L)?.blur(); } map.pan(lx * px, -ly * px); } if (Math.hypot(rx, ry) > .05 && (free(2) || free(3))) map.turn(rx * px * .7, -ry * px * .7);

@@ -31,7 +31,7 @@ export function checkRun(town, job, cache = {}) {
   const own = real ? job.own ?? null : null; if (own !== null && !soundOwn(own)) return { ok: false, why: 'the server does not know this board: reload the page' };
   city.load(job.start); city.run(job.from);
   const g = createGame({ parts, mode, route, match: job.match && !rulesOf(job.mode).lone ? job.match : null }), body = g.mode.body && g.mode.body.s; if (body && body.stance) body.stance = stance; city.enter(g); let n = 0;
-  if (real && body && g.mode.body.setPreset) { Object.assign(body, TOGETHER, { kit: null }); g.mode.body.setPreset(preset, own && { lb: own[0], build: own[1] ? unpack(own.slice(2)) : null }); } // as app.js sets him up when online
+  if (real && body && g.mode.body.setPreset) { Object.assign(body, TOGETHER, { kit: null }); g.mode.body.setPreset(preset, own && { lb: own[0], build: own[1] ? unpack(own.slice(2)) : null, fresh: own[1] === 2 }); } // as app.js sets him up when online
  
   log.replay((i) => { if (g.mode.done) return false; g.step(i); g.events.length = 0; n++; return true; });
   const r = g.mode.result; if (!g.mode.done || !r || r.failed) return { ok: false, why: 'the inputs do not finish the run' };
