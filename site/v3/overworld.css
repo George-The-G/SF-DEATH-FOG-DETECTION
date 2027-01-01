@@ -428,3 +428,4 @@ html.see, html.see body { background: none; } /* the place itself shows through 
 .asked.gone { opacity: .6; }
 .asking #ow-in3d { display: none; }
 @media (max-width: 720px) { #ow-panel.wide { width: auto; } .asking .ow-layers { display: flex; } .asking .ow-title { min-width: 0; } }
+#ow-desk { display: flex; gap: 14px; } /* in the program for the computer only (desk.js) */

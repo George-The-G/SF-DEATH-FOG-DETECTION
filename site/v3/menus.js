@@ -1,12 +1,13 @@
 /* Shorter menus (beta; George, 2026-12-25). Fog joins one short "Map" menu, and the night and time range open from the clock.
    It moves the elements the page already has, so what each one does is unchanged. ?beta=1&feat=-menus keeps the old menus. */
 import { isMetric, setUnits, onUnits } from './game/core/units.js';
+import { deskButtons } from './desk.js';
 const $ = (id) => document.getElementById(id);
 const make = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const two = (name, sub) => `<i class="bx-tt"><b>${name}</b><small>${sub}</small></i>`;
 
-/** setSheet(open) and picture(choice) are app.js's, chosen the choice in force for the three performance switches. oneFog: the fog menu is the short one (clouds and quality), so its two settings move here and its button goes. engine: which renderer draws (gpu/index.js), null where there is no choice. */
-export async function tidy({ setSheet, picture, chosen, oneFog, engine }) {
+/** setSheet(open) and picture(choice) are app.js's, chosen the choice in force for the three performance switches. oneFog: the fog menu is the short one (clouds and quality), so its two settings move here and its button goes. engine: which renderer draws (gpu/index.js), null where there is no choice. split(): to the split screen, or null. */
+export async function tidy({ setSheet, picture, chosen, oneFog, engine, split }) {
   const sheet = $('sheet'), colour = $('bx-g-color'), map = $('bx-g-map'), time = $('bx-g-play'), gear = $('gear');
   if (!sheet || !colour || !map || !time || !gear || document.body.classList.contains('tidy')) return;
   await new Promise((done) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('ui/menus.css', import.meta.url).href; l.onload = l.onerror = done; document.head.appendChild(l); });
@@ -50,7 +51,7 @@ export async function tidy({ setSheet, picture, chosen, oneFog, engine }) {
   onUnits(() => { unit.value = isMetric() ? 'metric' : 'imperial'; }); // also set while skating
   for (const x of [units, quality, drawn, bench, bench && bench.nextElementSibling]) if (x) set.appendChild(x);
   for (const x of [$('bx-g-obs'), $('bx-g-data'), colour.querySelector('.bx-hint')]) if (x) more.appendChild(x);
-  sheet.append(colour, map, set, more, time);
+  sheet.append(colour, map, set, more, ...deskButtons('tm-row', split ? [{ id: 'split', label: 'Split screen', go: split }] : []), time); // the last ones in the program for the computer only
 
   /* the night, from the clock: tonight and one past night, the rest a tap further */
   const select = $('night'), nights = make('<div class="tm-nights"></div>'); let all = false;

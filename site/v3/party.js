@@ -8,6 +8,7 @@ import { loadPlaces, placeLink } from './game/net/places.js';
 import { touched, pressed, PADS, padBusy } from './game/ui/pad.js';
 import { padNav } from './ui/padnav.js';
 import { keepRows } from './game/ui/rows.js';
+import { deskButtons } from './desk.js';
 
 const $ = (id) => document.getElementById(id), KEPT = 'deathfog.party', LONG = 800, SHOWN = 2500, TAP = 200, GUIDE = 16; // ms Menu is held for the panel; ms the Party button stays after the mouse has moved; ms a short press of Menu lasts for the game
 const kept = (() => { try { return JSON.parse(sessionStorage.getItem(KEPT)) || {}; } catch { return {}; } })(), code = kept.code || newCrew(), HOME = new URL('./?beta=1', location.href).href;
@@ -100,7 +101,7 @@ function relabel() { for (const s of seats.list) for (const t of s.frame?.conten
 function choose(id) { shape = id; keep(); fit(); draw(); relabel(); }
 function toPanel() { open = true; said = ''; draw(); $('go').focus(); }
 function toGame() { if (!seats.list.length) return; open = false; on = true; said = ''; for (const g of pads()) hushed.add(g.index); seats.list.forEach(show); draw(); toKeys(); wake(); }
-$('alone').onclick = () => { location.href = './?beta=1'; };
+$('alone').onclick = () => { location.href = './?beta=1'; }; $('alone').after(...deskButtons().filter((b) => b.dataset.desk === 'desk-quit'));
 function finish() { for (const s of seats.list) hush(s); for (const s of [...seats.list]) drop(s); on = false; open = true; said = ''; draw(); }
 const hush = (s) => { if (typeof s.who === 'number') hushed.add(s.who); }; // the press that gave up the place takes none again
 function quit(seat) { hush(seat); drop(seat); said = ''; if (on && !seats.list.length) finish(); else draw(); }
