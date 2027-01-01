@@ -45,6 +45,14 @@ George, 2026-12-31: pick a point once and get back to it at the press of a butto
 - You wear a fringe and a dial on the road while you are outside of time. On the way back you fly through your own poses, trailing copies.
 - Alone, time starts again slowly for about a second. Not online.
 
+## One set of controls with saved rides
+
+George, 2027-01-01: the two should feel like one system, each tuned to its purpose. Going back is about the place, so a finger moves the road, and Save spot and Skate from here lead. A saved ride is about looks, so a finger turns the camera around the skater (`open/cinema.js`, `ui/clip.js`).
+
+- `ui/timebar.js` is the bar of both, with its arrows; a saved ride adds the handles of the video. `ui/hands.js` is the fingers and the mouse of both: `one: 'pan'` or `'orbit'`.
+- What is kept stays apart. Both keep the drawn body in the same form (`SELF`, `putSelf` in `core/clip.js`), but only the past has the game's state, about 85 KB a second against about 11 to 20 for a saved ride, which is why one is 20 seconds long and the other ten minutes.
+- Wheel wear, flats and warmth are part of the state: they go back too, alone and online, and the garage is told (test in `rewind.test.mjs`).
+
 ## What it does to a run
 
 - The result says "2 rewinds". Such a run never replaces your best one or meets a goal.
