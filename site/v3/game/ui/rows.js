@@ -23,8 +23,8 @@ function evened(el, l, single = false) { // single: true where no line may hold 
 /* buttons in words: even lines if there are any, or else every line is filled from edge to edge */
 function buttons(el) { el.classList.remove('df-even', 'df-full'); el.style.maxWidth = ''; const k = kids(el).length; if (k < 3 || !el.clientWidth) return; const l = lines(el); if (leftover(l) && !evened(el, l, true)) el.classList.add('df-full'); }
 function cards(el) {
-  el.classList.remove('df-thirds'); el.style.gridTemplateColumns = ''; if (el.children.length < 3 || !el.clientWidth) return;
-  const l = lines(el), lead = l[0] === 1 && l.length > 1, c = lead ? l[1] : l[0], n = el.children.length - lead, k = columns(n, c); // lead: the main button has the first line to itself
+  el.classList.remove('df-thirds'); el.style.gridTemplateColumns = ''; const all = kids(el).length; if (all < 3 || !el.clientWidth) return;
+  const l = lines(el), lead = l[0] === 1 && l.length > 1, c = lead ? l[1] : l[0], n = all - lead, k = columns(n, c); // lead: the main button has the first line to itself
   if (k === c) return; if (k) el.style.gridTemplateColumns = `repeat(${k}, 1fr)`; else if (el.querySelector('.df-rack-drop')) el.style.gridTemplateColumns = '1fr'; else el.classList.add('df-thirds'); // his own, with a × each: too tight for three, so one under the other
 }
 export function tidy(root) { for (const el of root.querySelectorAll(WRAPS)) wrapped(el); for (const el of root.querySelectorAll(CARDS)) cards(el); for (const el of root.querySelectorAll(FILL)) buttons(el); }
