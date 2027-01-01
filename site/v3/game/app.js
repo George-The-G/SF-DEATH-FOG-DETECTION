@@ -342,7 +342,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   function keepClip(clip) {
     clip.id = clip.made = Date.now(); fresh = clip; clips = [clip, ...clips]; setTimeout(() => store1.add(clip).then(listClips), 0); // not in the middle of a tick
   }
-  const cinema = own(createCinema({ cams: !!setup.clipCam, THREE, camera, entities, groundAt, canvas: renderer.domElement, doc, root, store: store1, dress: F.dress, wear: (p) => wear(p), ground: data.worldId, meta, turning: rewind ? (p, dt) => { rewind.begin(); if (p) rewind.aura(p, dt); rewind.end(dt); } : null, saveFile: createFileSaver({ win, doc, what: 'Video' }),
+  const cinema = own(createCinema({ cams: !!setup.clipCam, THREE, camera, entities, groundAt, roofAt, canvas: renderer.domElement, doc, root, store: store1, dress: F.dress, wear: (p) => wear(p), ground: data.worldId, meta, turning: rewind ? (p, dt) => { rewind.begin(); if (p) rewind.aura(p, dt); rewind.end(dt); } : null, saveFile: createFileSaver({ win, doc, what: 'Video' }),
     sharp: sharp || ((k) => { if (ownRenderer) { if (k) { renderer.setPixelRatio(k); renderer.setSize(innerWidth, innerHeight, false); } else resize(); } }),
     paint(at, dt) { const t = performance.now() / 1000; focus.x = at.x; focus.y = at.y; focus.z = at.z; mark.visible = false; if (tview) tview.hide(); gateView.update(null, focus, t); guide(null, dt, t); street.frame({ s: at, mode: null, live: false, focus, eye: camera.position, dt, t }); lessons.hide(); surroundings(dt, t, world.surface(at.x, at.z, 0, 0, groundAt.o).wet || 0); } }), 'destroy');
   let opening = false; // a second tap while a clip loads does nothing
