@@ -515,6 +515,19 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-bench-shapes button { display: grid; align-items: center; min-height: 64px; padding: 8px 14px; text-align: left; border-radius: var(--ui-round); box-shadow: var(--ui-ring); }
 .df-bench-shapes strong { align-self: end; font-size: var(--ui-t3); } .df-bench-shapes small { align-self: start; }
 .df-ward.full .df-bench { grid-column: 1 / -1; width: 100%; max-width: 760px; margin: 0 auto; }
+/* the name of a setting opens what it does; the part itself, off a shelf (open/parts.js) */
+.df-why { display: flex; align-items: center; gap: 8px; min-height: var(--ui-tap); margin: -11px 0; padding: 0; text-align: left; }
+.df-why i { flex: none; width: 18px; height: 18px; border: 1.5px solid var(--ui-line); border-radius: 50%; font-size: var(--ui-t1); font-weight: 600; font-style: normal; line-height: 15px; text-align: center; color: var(--ui-soft); }
+.df-why[aria-expanded="true"] i { background: var(--ui-ink); border-color: var(--ui-ink); color: rgb(var(--ui-deep)); }
+.df-bench [hidden] { display: none; }
+.df-bench details.fine { margin-top: 14px; } .df-bench details details { margin: 0 0 0 14px; } .df-bench details details > summary { font-size: var(--ui-t3); }
+.df-shelf [data-do="shelf"] { position: relative; padding-right: 36px; }
+.df-shelf [data-do="shelf"]::after { content: ''; position: absolute; right: 16px; top: 50%; width: 8px; height: 8px; margin-top: -7px; border: solid var(--ui-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.df-shelf [data-do="shelf"][aria-expanded="true"]::after { margin-top: -2px; transform: rotate(225deg); }
+.df-shelf h5 { margin: 10px 0 0; font-size: var(--ui-t2); font-weight: 600; color: var(--ui-soft); }
+.df-shelf .df-rack-cards { padding: 4px 0; }
+.df-shelf .df-rack-card b { display: block; overflow-wrap: anywhere; } .df-shelf .df-rack-card small { display: block; font-size: var(--ui-t2); font-weight: 400; color: var(--ui-soft); }
+.df-shelf .df-rack-drop { width: auto; min-width: 44px; } .df-shelf .df-rack-card .df-rack-drop:not(:hover) { color: var(--ui-soft); }
 body:has(.df-ward:not([hidden])) :is(.df-say, .df-hud, .df-touch, .df-ask, .df-way, .df-turn, .cl-back, .df-practise, .df-lesson) { visibility: hidden; }
 
 /* frame rate (ui/rate.js), and the menu thinned while a camera slider moves */
