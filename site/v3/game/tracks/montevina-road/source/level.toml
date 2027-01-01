@@ -10,7 +10,6 @@ id = "montevina-road-road2"
 name = "Big Vine"
 color = "#5ef2ff"
 start_label = "Upper Big Vine"
-end_label = "El Corto"
 waypoints = [
   "37.21353,-122.02384",
   "37.20588,-122.01370",

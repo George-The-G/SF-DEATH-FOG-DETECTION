@@ -1231,7 +1231,7 @@
       },
       {
        "id": "bottom",
-       "name": "El Corto",
+       "name": "Bottom",
        "at": [
         37.19797,
         -121.99386
@@ -1281,7 +1281,7 @@
     },
     {
      "id": "montevina-road-first-top-bottom",
-     "name": "Big Vine: Mid run to El Corto",
+     "name": "Big Vine: Mid run to Bottom",
      "color": "#5ef2ff",
      "length": 4352.2,
      "drop": 380.2,
@@ -1294,7 +1294,7 @@
      },
      "to": {
       "id": "bottom",
-      "name": "El Corto"
+      "name": "Bottom"
      },
      "a": 1225.3,
      "b": 5577.5
@@ -1321,7 +1321,7 @@
     },
     {
      "id": "montevina-road-first-bottom-bottom",
-     "name": "Big Vine: Lower Big Vine to El Corto",
+     "name": "Big Vine: Lower Big Vine to Bottom",
      "color": "#5ef2ff",
      "length": 1811.8,
      "drop": 159.7,
@@ -1334,7 +1334,7 @@
      },
      "to": {
       "id": "bottom",
-      "name": "El Corto"
+      "name": "Bottom"
      },
      "a": 3765.7,
      "b": 5577.5
