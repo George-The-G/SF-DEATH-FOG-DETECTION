@@ -98,7 +98,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   /* people and vehicles are drawn by one set of models, from above and on the street */
   const groundAt = (x, z, y) => world.surface(x, z, 0, 0, groundAt.o, y).y; groundAt.o = {};
-  const models = F.createEntities({ THREE, scene, groundAt, morePoses: !!host.morePoses, fabric: !!host.cloth }), entities = Object.assign(Object.create(models), { dispose() {} });
+  const models = F.createEntities({ THREE, scene, groundAt, morePoses: !!host.morePoses, strangers: !!host.strangers, fabric: !!host.cloth }), entities = Object.assign(Object.create(models), { dispose() {} });
   models.setAir?.(weather.state); // the wind that is on the street right now moves the clothes
   const above = createAbove({ THREE, scene, entities, city, heightAt: host.heightAt, covered: one, pixelRatio: () => renderer.getPixelRatio() });
   const trips = createTrips({ THREE, camera, heightAt: host.heightAt });

@@ -14,6 +14,8 @@ import { mph, bodyHeight } from '../core/units.js';
 const PAINT = [['black', 'Black', 0x1c1f26], ['grey', 'Grey', 0x7d8590], ['white', 'White', 0xf2f2f2], ['navy', 'Navy', 0x1d2b52], ['blue', 'Blue', 0x2f5fb8], ['teal', 'Teal', 0x2fae9f], ['green', 'Green', 0x3f8f4b], ['yellow', 'Yellow', 0xf2c531], ['orange', 'Orange', 0xff7a2f], ['red', 'Red', 0xd03a34], ['pink', 'Pink', 0xf07ab5], ['purple', 'Purple', 0x7a55d6]];
 const some = (...ids) => ids.map((id) => PAINT.find((q) => q[0] === id));
 const NONE = ['none', 'None', null];
+/* grip tape: black is the one every board had before there was a choice */
+const GRIPS = [['black', 'Black', 0x20242c], ...some('grey', 'white', 'blue', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'purple')];
 const SKIN = [['s1', 'Skin 1', 0xf6d3b8], ['s2', 'Skin 2', 0xe2a77a], ['s3', 'Skin 3', 0xc68655], ['s4', 'Skin 4', 0x9a5f3a], ['s5', 'Skin 5', 0x6e4128], ['s6', 'Skin 6', 0x472a1c]];
 const HAIR = [['black', 'Black', 0x17130f], ['brown', 'Brown', 0x4a2f1c], ['ginger', 'Ginger', 0xa84f20], ['blond', 'Blond', 0xd9b36a], ['grey', 'Grey', 0xa9a9a9], ['blue', 'Blue', 0x3a7be0], ['pink', 'Pink', 0xff5ec8], ['green', 'Green', 0x4fd07a]];
 /** Boards by number, as in s.ride of skater/player.js. trucks: where the Trucks slider goes when one is picked. */
@@ -60,6 +62,7 @@ export const TABS = [
     { key: 'rebound', name: 'Bushings', kind: 'range', own: true, from: 0.5, ends: ['Dead', 'Lively'], say: () => 'Lively ones stand the board up again by themselves' },
     { key: 'wheels', name: 'Wheels', kind: 'range', own: true, old: true, ends: ['Grippy', 'Slidy'] },
     { key: 'deck', name: 'Deck colour', kind: 'color', from: 'maple', old: true, list: DECKS, head: 'Colours' },
+    { key: 'gripColor', name: 'Grip tape colour', kind: 'color', from: 'black', list: GRIPS },
     { key: 'wheelColor', name: 'Wheel colour', kind: 'color', from: 'white', list: PAINT },
     { key: 'truckColor', name: 'Truck colour', kind: 'color', from: 'grey', list: some('grey', 'black', 'white', 'yellow', 'red', 'blue', 'purple') },
   ] },
@@ -97,7 +100,7 @@ const inchesOf = ({ height: h }) => (h < 0.65 ? 58 + (12 * h) / 0.65 : 70 + (8 *
 export function wearOf(g) {
   const hair = hex('hair', g.hair);
   return { tall: inchesOf(g) / 70, pants: hex('pants', g.pants), hat: g.helmet === 'none' ? hair : hex('hat', g.hat), skin: hex('skin', g.skin),
-    kit: { helmet: g.helmet, hair, glasses: g.glasses, top: g.top, legs: g.legs, fabric: g.fabric, fit: g.fit, cuffs: g.cuffs, hem: g.hem, legfit: g.legfit, ankles: g.ankles, neck: g.neck, toplen: g.toplen, sleeves: g.sleeves, rise: g.rise, leglen: g.leglen, shape: g.shape, gloves: hex('gloves', g.gloves), pads: hex('pads', g.pads), shoes: hex('shoes', g.shoes), board: g.board, wheels: hex('wheelColor', g.wheelColor), trucks: hex('truckColor', g.truckColor) } };
+    kit: { helmet: g.helmet, hair, glasses: g.glasses, top: g.top, legs: g.legs, fabric: g.fabric, fit: g.fit, cuffs: g.cuffs, hem: g.hem, legfit: g.legfit, ankles: g.ankles, neck: g.neck, toplen: g.toplen, sleeves: g.sleeves, rise: g.rise, leglen: g.leglen, shape: g.shape, gloves: hex('gloves', g.gloves), pads: hex('pads', g.pads), shoes: hex('shoes', g.shoes), board: g.board, wheels: hex('wheelColor', g.wheelColor), trucks: hex('truckColor', g.truckColor), grip: hex('gripColor', g.gripColor) } };
 }
 /** The board that is drawn for each real one. */
 export const DRAWN = { ryan_zm1: 'race', adrien_ap1: 'race', freeride: 'kick', cruiser: 'plain' };
