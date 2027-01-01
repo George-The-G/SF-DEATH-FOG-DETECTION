@@ -54,7 +54,7 @@ George, 2027-01-01: lines must be painted fresh in a rewind or a saved ride, not
 - A saved ride puts the road aside, starts bare, draws its lines as its wheels roll, and gives the road back when it is closed. What it has drawn it only shows or hides, so watching it again adds nothing. Under "Every try" the lines of a try go as time runs backwards.
 - There is room for 4800 pieces, always the same; the oldest give way. The copies along your way draw no lines and keep no room for them.
 - A saved ride doesn't know how worn or warm the wheels were, so its lines are as strong as everybody else's: by how far he is slid round.
-- Known: others online who go back in time leave their undone lines on your road.
+- Friends online who go back in time: their undone lines leave your road too. Nothing extra is broadcast. Their pose says for 3 s how many ticks ago the moment was they went back to (`back` in `net/protocol.js`), and each phone forgets what they drew since (`undone()` in `net/client.js` and `render/marks.js`). Cancel says nothing.
 
 ## One set of controls with saved rides
 

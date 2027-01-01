@@ -9,7 +9,7 @@ const PINGS = 10, PING_MS = 2000, FIRST_PINGS = 5, FIRST_MS = 150;
 const ALONE = 30, COMPANY = 200;                      // with nobody within this many metres a pose every 30 ticks (2 Hz) will do: a hosted relay counts the messages it receives
 const PATIENT = 35;                                    // after this many failed calls, about five minutes, one a minute
 const SPARE = 3, LAG_MAX = 60, CALM = 10 * TICK_HZ; // ticks an event should arrive ahead of its moment, most we hang back to get that, and how long all must go well before we hang back less
-const DELAY = 9, DELAY_MAX = 45, REACH = 15, GONE = 3 * TICK_HZ; // remote players are drawn this far behind (ticks, 9 = 150 ms); ticks a silent one glides on; ticks until they are hidden
+const DELAY = 9, DELAY_MAX = 45, REACH = 15, GONE = 3 * TICK_HZ, SAY = 3 * TICK_HZ; // remote players are drawn this far behind (ticks, 9 = 150 ms); ticks a silent one glides on; ticks until they are hidden; ticks for which it is said that we went back in time
 export const PEER_ID = 3e6;                           // drawing id of player 0
 
 /// blend(a, b, f, out): a body of the new skater between two poses (skater/player.js); without it he is drawn as today's.
@@ -18,7 +18,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
   const q = createEventQueue(), fns = [], peers = new Map(), names = new Map(), looks = new Map(), claims = new Map(); // claims: junctions we said we are in, by person
   const party = { code: null, who: new Map() }; // the crew of friends we are in, and where each of them was last known: id -> { x, z, h } or null
   let told = null, link = null, said = hello.name, shown = JSON.stringify(hello.look), up = false, closed = false, tries = 0, pings = 0, token = '', session = null, me = 0, tick = 0;
-  let samples = [], clock = null, lag = 0, calmAt = 0, tight = 1e9, least = 1e9, snap = null, recent = [], late = 0, kind = 'skater', beamed = -1e9;
+  let samples = [], clock = null, lag = 0, calmAt = 0, tight = 1e9, least = 1e9, snap = null, recent = [], late = 0, kind = 'skater', beamed = -1e9, undo = null /* { to, until }: we went back to what we were at tick `to`, said until that tick */, undos = [] /* who else did, for undone() */, shown1 = -1e9;
   const poseBuf = new Uint8Array(BODY_BYTES), poseView = new DataView(poseBuf.buffer);
 
   // @sec: connection
@@ -80,6 +80,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
       const last = o.list[o.list.length - 1]; if (last && p.tick <= last.tick) { if (last.tick - p.tick < GONE) return; o.list.length = 0; } // out of order, unless their clock was set back
       const need = clientNow() - (last && p.tick - last.tick < 60 ? last.tick : p.tick - POSE_EVERY) + 1; // how far behind we must draw to have both ends of this step
       if (need > o.want || tick - o.wantAt > 3 * TICK_HZ) { o.want = Math.min(DELAY_MAX, Math.max(DELAY, need)); o.wantAt = tick; if (o.list.length < 3) o.delay = o.want; }
+      const to = p.back ? p.tick - p.back : null; if (to !== null && (to !== o.to || (p.warp && !last?.warp))) { undos.push({ o, id: PEER_ID + id, to, tick: p.tick }); if (undos.length > 60) undos.shift(); } o.to = to; // once for each time they go back
       o.list.push({ ...p }); if (o.list.length > 16) o.list.shift();
     });
     else if (b[0] === FRAME.SNAPSHOT) snap = b;
@@ -97,7 +98,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
       if (dx * dx + dz * dz > far * far && !(b.warp && dx * dx + dz * dz < 1e4)) { if (f > 0.5) { Object.assign(out, b); out.figure = b.figure || null; } } // a respawn, not motion
       else { for (const k of ['x', 'y', 'z', 'air', 'speed', 'pitch', 'lean', 'crouch', 'tuck', 'wobble', 'bal']) mix(k, f); for (const k of ['h', 'yaw', 'slide']) swing(k, f); if (b.flip > a.flip) mix('flip', f); if (b.kick > a.kick) mix('kick', f); if (blend && a.figure && b.figure) { mix('low', f); mix('light', f); out.figure = blend(a, b, f, out); } }
     } else if (!a.warp) { const t = Math.min(REACH, Math.max(0, at - a.tick)) / TICK_HZ; out.x += Math.cos(a.h) * a.speed * t; out.z += Math.sin(a.h) * a.speed * t; }
-    out.vx = Math.cos(out.h) * out.speed; out.vz = Math.sin(out.h) * out.speed; out.id = PEER_ID + o.id; out.name = names.get(o.id) || ''; out.look = looks.get(o.id) || null; return out;
+    out.vx = Math.cos(out.h) * out.speed; out.vz = Math.sin(out.h) * out.speed; out.when = at; out.id = PEER_ID + o.id; out.name = names.get(o.id) || ''; out.look = looks.get(o.id) || null; return out;
   }
 
   /// Is anyone close enough to see how we move?
@@ -105,6 +106,9 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     for (const o of peers.values()) { const p = o.list[o.list.length - 1]; if (p && tick - p.tick < GONE && (p.x - s.x) ** 2 + (p.z - s.z) ** 2 < COMPANY * COMPANY) return true; }
     return false;
   }
+
+  /* how long ago what we went back to was, for everybody's lines on the road. Longer than 18 minutes does not fit */
+  const ago = (warp) => { if (undo && tick > undo.until) undo = null; return !undo ? 0 : tick - undo.to < 65536 ? Math.max(0, tick - undo.to) : warp ? 65535 : 0; };
 
   const api = {
     online: true, party,
@@ -138,15 +142,19 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     step(t) { tick = t; if (t - calmAt > CALM) { if (tight > 2 * SPARE && lag > 0) lag--; calmAt = t; tight = 1e9; } q.drain(t, (e) => { for (const f of fns) f(e); }); },
     save: () => null, load() {},
     pose(s) {
-      told = null; if (tick % POSE_EVERY || !up || (tick % ALONE && !company(s))) return; const whole = kind === 'skater' && s.figure && s.figure.length === FIGURE; link.send(poseBuf.slice(0, (whole ? packBody : packPose)(poseView, 0, tick, s, kind) || POSE_BYTES));
+      told = null; if (tick % POSE_EVERY || !up || (tick % ALONE && !company(s))) return; const whole = kind === 'skater' && s.figure && s.figure.length === FIGURE; s.back = ago(false); link.send(poseBuf.slice(0, (whole ? packBody : packPose)(poseView, 0, tick, s, kind) || POSE_BYTES));
       for (const c of claims.values()) if (c.stale) { c.stale = false; say({ t: 'ev', type: c.type, p: c.payload }); } // we are back: still standing there
     },
     /// While time stands still for us alone (open/rewind.js): where we are drawn, so that the others see it, and see us fly back. s.warp is set here. Call it every frame.
     beam(s) {
-      if (!up || (tick >= beamed && tick - beamed < POSE_EVERY) || !s.figure || s.figure.length !== FIGURE) return; beamed = tick; told = null; const { warp, speed } = s; s.warp = true; s.speed = 0; const n = packBody(poseView, 0, tick, s, kind); s.warp = warp; s.speed = speed; link.send(poseBuf.slice(0, n));
+      if (!up || (tick >= beamed && tick - beamed < POSE_EVERY) || !s.figure || s.figure.length !== FIGURE) return; beamed = tick; told = null; const { warp, speed } = s; if (undo) undo.until = tick + SAY; s.warp = true; s.back = ago(true); s.speed = 0; const n = packBody(poseView, 0, tick, s, kind); s.warp = warp; s.speed = speed; link.send(poseBuf.slice(0, n));
     },
+    /// We go back to what we were at this tick, and what we did after it is undone; without one nothing is. Goes with our poses for a while, so that a lost one does no harm.
+    undoing(to) { undo = to === undefined ? null : { to, until: tick + SAY }; },
+    /// After peers(): fn(id, after, upTo) for everybody who is drawn outside of time by now and wasn't before: what they did between these ticks is undone.
+    undone(fn) { undos = undos.filter((u) => { if (peers.get(u.id - PEER_ID) === u.o && shown1 - u.o.delay < u.tick) return true; fn(u.id, u.to, u.tick); return false; }); },
     peers(t, out) {
-      out.length = 0;
+      out.length = 0; shown1 = t;
       for (const o of peers.values()) {
         const L = o.list; if (!L.length || t - L[L.length - 1].tick > GONE) continue;
         if (o.eased !== tick) { o.eased = tick; o.delay += Math.min(0.25, Math.max(-0.02, o.want - o.delay)); } out.push(sample(o, t - o.delay)); // the delay drifts to what the connection needs, so nobody jumps, a step a tick however often it is asked

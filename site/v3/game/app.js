@@ -321,7 +321,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     can: () => phase === 'play' && free(), game: () => game, online: () => !!game.parts.net.online, clock: () => !!choice.crew, look: (p) => street.me.dressUp(p), tick: () => (using && using.tick) ?? game.tick,
     freeze() { phase = 'rewind'; input.show(false); input.reset(); audio.suspend(); message.hide(); lessons.hide(); },
     ready() { hud.show(true); hud.update(game.mode.status); input.show(true, 'skater'); cam.reset(rewind.past.body(rewind.past.snap(rewind.row), {})); },
-    mark: (n) => own1?.mark(n), saved: () => hud.toast('Spot saved, tap the flag', 'good'),
+    undoing: (tick) => game.parts.net.undoing?.(tick), mark: (n) => own1?.mark(n), saved: () => hud.toast('Spot saved, tap the flag', 'good'),
     thaw(undone, mark) { phase = 'play'; hud.show(true); input.show(true, 'skater'); audio.resume(); ticker.reset(); last = 0; finishAt = 0; if (undone === null) { cam.reset(game.mode.body.s); return; } turned++; if (mark) own1?.back(mark); else own1?.undo(undone); still.t = still.off = 0; still.tried = false; rides.changed(); stand(); setBoard(); keepAll(); alpha = 0; },
   } }));
 
@@ -633,7 +633,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       const he = partner?.look(alpha, his); if (he) { he.look = HIS; he.kind = 'skater'; wear(he); drawOne(he); }
       mark.visible = cam.mode === 'pack'; mark.position.set(s.x, focus.y + 2.3 * ENTITY_SCALE, s.z); mark.scale.setScalar(ENTITY_SCALE);
       if (phase === 'rewind' && held) { rewind.draw(s, dt); if (net.online) { const drawn = s.air; s.air = air; net.beam?.(s); s.air = drawn; } } // sent as it is, before dress() made it smaller
-      net.peers(clockNow(), peers); for (const p of peers) { wear(p); drawOne(p); if (rewind && p.warp && p.figure) rewind.aura(p, dt); } if (rewind) rewind.end(dt);
+      net.peers(clockNow(), peers); if (entities.marks) net.undone?.((id, after, upTo) => entities.marks.undone(id, after, upTo)); for (const p of peers) { wear(p); drawOne(p); if (rewind && p.warp && p.figure) rewind.aura(p, dt); } if (rewind) rewind.end(dt);
       const with1 = matchUp && phase === 'play' ? matchUp.frame(s, peers, dt) : ''; if (crewUp && phase === 'play') crewUp.frame(s, peers, dt); askName(dt);
       street.frame({ s, mode: roaming() ? g : null, live: phase === 'play', focus, eye: camera.position, dt, t });
       if (phase === 'play') message.frame(warning(s), dt); else message.hide(); focus.alpha = alpha; tview.update(focus, a10, dt, alpha); gateView.update(setup.gates === false ? null : (g.gates || null), focus, t, setup.gates === false ? null : (g.climbs || null)); const led = guide(s, dt, t);

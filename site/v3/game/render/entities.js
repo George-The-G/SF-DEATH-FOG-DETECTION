@@ -194,7 +194,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       if (!fresh && gap < 4) {
         const wide = R ? R.wide[w] * square + R.long[w] * across : 0.042 * square + 0.022 * across, film = R ? Math.max(0, R.shed[w] - t.shed[w]) / (gap * wide) : slides ? 1.0e-6 * Math.min(1, 2.5 * (slid - 0.2)) : 0;
         const alpha = dirt ? (slides ? 0.6 : 0) : p.chargeLvl && slides ? 0.72 : 0.9 * (1 - Math.exp(-film / FILM)); // on dirt nothing stays, only a furrow
-        if (alpha > 0.04) marks.quad(t.at[i], t.at[i + 1], t.at[i + 2], x, y, z, 0.5 * wide * SKATER_SCALE, dirt ? 0x4a3824 : p.chargeLvl ? SKID_HOT[Math.min(3, p.chargeLvl) - 1] : R && R.core[w] > 0.9 ? 0x8b9096 : own, alpha, key === OWN ? MINE : 0);
+        if (alpha > 0.04) marks.quad(t.at[i], t.at[i + 1], t.at[i + 2], x, y, z, 0.5 * wide * SKATER_SCALE, dirt ? 0x4a3824 : p.chargeLvl ? SKID_HOT[Math.min(3, p.chargeLvl) - 1] : R && R.core[w] > 0.9 ? 0x8b9096 : own, alpha, key === OWN ? MINE : typeof key === 'number' ? key : 0, p.when);
       }
       t.at[i] = x; t.at[i + 1] = y; t.at[i + 2] = z; if (R) t.shed[w] = R.shed[w];
     }

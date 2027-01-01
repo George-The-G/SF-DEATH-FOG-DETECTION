@@ -306,6 +306,16 @@ test('one player goes back in time: the others see him stand outside of it, fly 
   for (let i = 1; i < back.length; i++) assert.ok(Math.hypot(back[i].x - back[i - 1].x, back[i].z - back[i - 1].z) < 4, 'he flies, he does not jump'); assert.ok(Math.hypot(back.at(-1).x - there.x, back.at(-1).z - there.z) < 0.2);
   b.frame = normal; assert.equal(past.back(b.game, to), now - to); b.active = true; await L.run(3); assert.equal(seen.at(-1).warp, false); const s = b.game.mode.body.s; assert.ok(Math.hypot(s.x - there.x, s.z - there.z) > 5, 'on he rides from there'); await same(L, [a, b]);
 });
+test('who goes back in time takes what he did since along on every other screen, once each time, also back at a spot, and not when he cancels', async () => {
+  const L = lab({ ms: 45, jitter: 20 }), a = await L.join('Ann', { newSkater: true }), b = await L.join('Bo', { newSkater: true, drive: newRider() }), p0 = route.at(8), p1 = route.at(12), past = createPast(); b.game.mode.body.place(p0.x, p0.z, Math.atan2(p1.z - p0.z, p1.x - p0.x), 10); a.game.mode.body.place(p0.x + 3, p0.z, 0, 0);
+  const net = b.online.net, normal = b.frame, step = b.game.step; b.game.step = (i) => { step(i); past.tick(b.game, i, true); }; let drawn = [], said = 0;
+  a.frame = ((f) => () => { f(); const n = a.game.parts.net, list = n.peers(a.game.tick, []); n.undone((id, after, upTo) => { said++; assert.equal(id, PEER_ID + net.player); drawn = drawn.filter((w) => !(w > after && w <= upTo)); }); const o = list.find((p) => p.name === 'Bo'); if (o && !o.warp) drawn.push(o.when); })(a.frame);
+  const still = async (row, secs, say) => { b.active = false; net.undoing(say ? past.when(row) : undefined); b.frame = () => { normal(); net.beam(past.body(row, { kind: 'skater' })); }; await L.run(secs); b.frame = normal; }, on = async (secs) => { b.active = true; await L.run(secs); };
+  await L.run(6); const t0 = drawn.length; assert.ok(t0 > 200); await still(past.last, 1, false); await on(1); assert.equal(said, 0, 'looked and cancelled'); await L.run(3);
+  const to = past.snap(past.last - 180), tick = past.when(to), spot = past.mark(b.game, to), stopped = b.game.tick; assert.ok(tick <= stopped - 170 && tick > stopped - 190);
+  await still(to, 1, true); past.back(b.game, to); await on(4); const gap = (x, y) => drawn.filter((w) => w > x && w <= y).length; assert.equal(said, 1); assert.equal(gap(tick, stopped), 0); assert.ok(gap(0, tick) > 200 && gap(stopped, 1e9) > 100, 'what was before and what came after stay');
+  for (let k = 2; k < 4; k++) { const end = b.game.tick; past.recall(b.game, spot); await still(spot.row, 0.5, true); past.back(b.game, spot.row); await on(1.5); assert.equal(said, k, 'the same spot again'); assert.equal(gap(tick, end), 0); assert.ok(gap(end, 1e9) > 30); }
+});
 test('a new skater who takes a bus is a bus to the others, with nothing of his body left', async () => {
   const L = lab(), a = await L.join('Ann', { newSkater: true }), b = await L.join('Bo', { newSkater: true }); await L.run(2); const him = () => a.game.parts.net.peers(a.game.tick, []).find((p) => p.name === 'Bo'); assert.ok(him().figure);
   const net = b.online.net; net.kind = 'bus'; await L.run(2); const p = him(); assert.equal(p.kind, 'bus'); assert.ok(!p.figure); net.kind = 'skater'; await L.run(2); assert.ok(him().figure);

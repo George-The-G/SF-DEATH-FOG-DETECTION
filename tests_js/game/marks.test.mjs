@@ -59,6 +59,11 @@ test('friends keep their lines however often you return to a spot', { skip }, ()
   for (let k = 0; k < 20; k++) { m.load(kept, true); assert.deepEqual(seen(m), [...upTo(1, 30), ...upTo(41, 80)]); for (let i = 31; i <= 40; i++) line(m, i); m.cut(35, true); assert.deepEqual(seen(m), [...upTo(1, 35), ...upTo(41, 80)]); }
 });
 
+test('a friend who goes back in time takes his own undone lines along, and nobody else’s', { skip }, () => {
+  const m = make(40); for (let i = 1; i <= 20; i++) { m.at = 7; m.quad(i, 0, 0, i + 1, 0, 0, 0.1, 0xffffff, 0.5, i % 2 ? 3000001 : 3000002, 1000 + i); } line(m, 30);
+  m.undone(3000001, 1010, 1017); assert.deepEqual(seen(m), [...upTo(1, 10), 12, 14, 16, 18, 19, 20, 30]); m.undone(3000009, 0, 1e9); assert.equal(seen(m).length, 17);
+});
+
 /* which rows of the recording the lines on the road belong to, by where they are: x = 0.2 m a row, each try on a z of its own */
 const places = (m) => { m.flush(); const g = m.mesh.geometry, p = g.attributes.position.array, c = g.attributes.color.array, out = []; for (let i = 0; i < g.drawRange.count / 6; i++) if (c[i * 24 + 3] > 0) out.push([p[i * 18], Math.round(p[i * 18 + 2])]); return out; };
 test('with every try shown, the lines of an undone one go as time runs back, to the last piece', { skip }, () => {
