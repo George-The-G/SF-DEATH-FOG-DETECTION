@@ -1,5 +1,5 @@
 /* Going back in time in the middle of a ride (docs/game/REWIND.md): time stops, you stand along your own way as you were (render/echoes.js), you choose a moment, fly back to it and ride on from there. core/rewind.js keeps the past, this is what happens on the screen.
-     rewind = createRewind({ ..., go }); go = { can() may one now, game(), online(), clock() is it an event with friends, whose time runs on, look(p) your clothes on p, freeze(), thaw(undone or null, mark) back to riding, tick() the shared clock, mark(rows ago) your saved ride up to there, saved() a spot was saved }
+     rewind = createRewind({ ..., go }); go = { can() may one now, game(), online(), clock() is it an event with friends, whose time runs on, look(p) your clothes on p, freeze(), thaw(undone or null, mark) back to riding, tick() the shared clock, mark(rows ago) your saved ride up to there, saved() a spot was saved, undoing(tick) online: what you did after that tick of the city is undone, nothing is when left out }
    A spot is one such moment that is kept: the flag beside the arrow (or C) puts you back there at once, as often as you like, however long ago it is. One at a time; it is gone when another game begins.
    stage: '' riding, 'pick' choosing, 'fly' on the way back, 'wait' there, until a finger, key or button is touched. */
 import { TICK_HZ } from '../core/const.js';
@@ -34,7 +34,7 @@ export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, d
   const seen = () => { view.hint(''); view.held(cam.held); };
   /* the way as points, even in metres */
   function way() { const out = [], all = past.way(past.last) - past.way(past.first), add = (r) => { past.body(r, a); out.push({ x: a.x, y: drawY(a.y, a.air || 0), z: a.z }); }; let m = -1; for (let r = past.first; r < past.last; r += 6) { const d = past.way(r) - past.way(past.first); if (m < 0 || d - m >= all / POINTS) { m = d; add(r); } } add(past.last); return out; }
-  function open() { if (stage || !go.can() || !past.ready) return; stage = 'pick'; sel = at = past.last; t = moving = 0; fade = size = 1; cam.begin(way()); view.held(false); go.freeze(); still(); view.show(true, used ? '' : HINT); cam.clear(view.tall); }
+  function open() { if (stage || !go.can() || !past.ready) return; stage = 'pick'; sel = at = past.last; t = moving = 0; fade = size = 1; cam.begin(way()); view.held(false); go.freeze(); still(); go.undoing(); view.show(true, used ? '' : HINT); cam.clear(view.tall); }
   function cancel() { if (stage !== 'pick') return; stage = ''; view.show(false); view.clear(); cam.end(); rolling(); go.thaw(null); tell(); }
   /* the lines on the road: while time stands still only those that were there at the moment shown, and nobody who is moved about draws new ones. Online only yours go: the others ride on */
   let ownOnly = false; const still = () => { ownOnly = go.online(); if (marks) marks.hold = ownOnly ? 'own' : 'all'; }, rolling = (row) => { if (!marks) return; if (row === undefined) { marks.tracks.clear(); marks.all(); } else marks.cut(row, ownOnly); marks.hold = ''; };
@@ -43,14 +43,14 @@ export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, d
   function confirm(keep = false) {
     if (stage !== 'pick') return; let row = past.snap(sel); if (past.last - row < 3) { if (keep) { if (!go.online()) row = past.last; save(row, past.last - row); } cancel(); return; }
     stage = 'fly'; to = row; from = at; t = 0; long = Math.min(FLY[2], FLY[0] + FLY[1] * (past.last - row) / TICK_HZ); from = past.last; view.show(false); if (!used) { used = true; try { storage?.setItem('deathfog.rewound', '1'); } catch { /* blocked */ } }
-    if (!go.online()) past.back(go.game(), to, { keep: true }); // the city is as it was then, already on the way
+    if (go.online()) go.undoing(past.when(to)); else past.back(go.game(), to, { keep: true }); // the city is as it was then, already on the way
     if (keep) save(row, past.last - row);
   }
   function save(row, ago) { const m = past.mark(go.game(), row); if (!m) return; spot = { past: m, ride: go.mark(ago), marks: marks?.save(row) }; news = true; }
   const saved = () => !!spot && spot.past.game === go.game();
   function toSpot() {
     if (stage || !go.can() || !saved()) return; go.freeze(); still(); marks?.load(spot.marks, ownOnly); past.recall(go.game(), spot.past); echoes.hide(); if (!go.online()) past.back(go.game(), spot.past.row);
-    to = at = spot.past.row; home = true; view.away(); there();
+    to = at = spot.past.row; home = true; if (go.online()) go.undoing(past.when(to)); view.away(); there();
   }
   /* standing there, until something is touched */
   function there() { stage = 'wait'; at = to; t = 0; padWas = padsOf(win, doc).map(touched); view.clear(); go.ready(); for (const n of ['pointerdown', 'keydown']) win.addEventListener(n, ride, true); }

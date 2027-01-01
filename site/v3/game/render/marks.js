@@ -5,7 +5,7 @@
      marks.cut(row, own)               forget what came after
      marks.save(row) / load(kept, own) the whole road, put aside and brought back
    hold: '' wheels draw lines as they are drawn, 'own' the player's don't, 'all' nobody's do. */
-export const OWN = 1; // whose: the player's own. 0: somebody else's
+export const OWN = 1; // whose: the player's own. 0: nobody in particular; else the id of somebody online
 const EVER = Number.MAX_VALUE, NEVER = Infinity; // EVER: a moment after all others; NEVER: made then, a quad is never seen
 
 export function createMarks({ THREE, material, most = 4800 }) {
@@ -13,7 +13,7 @@ export function createMarks({ THREE, material, most = 4800 }) {
   const pos = new THREE.BufferAttribute(new Float32Array(most * 18), 3), col = new THREE.BufferAttribute(new Float32Array(most * 24), 4), geo = new THREE.BufferGeometry(), tint = new THREE.Color();
   pos.setUsage(THREE.DynamicDrawUsage); col.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('position', pos); geo.setAttribute('color', col); geo.setAttribute('normal', new THREE.BufferAttribute(up, 3)); geo.setDrawRange(0, 0);
   const mesh = new THREE.Mesh(geo, material); mesh.name = 'skids'; mesh.frustumCulled = false; mesh.renderOrder = 1;
-  const Q = { born: new Float64Array(most), take: new Float64Array(most), solid: new Float32Array(most), who: new Int32Array(most) }, all1 = { pos: pos.array, col: col.array, ...Q }, seen = new Uint8Array(most); // when it was made; the row of the recording it belongs to; how strong it is; whose it is
+  const Q = { born: new Float64Array(most), take: new Float64Array(most), solid: new Float32Array(most), who: new Int32Array(most) }, all1 = { pos: pos.array, col: col.array, ...Q }, seen = new Uint8Array(most); // when it was made; the row of the recording, or the tick of the city for somebody online; how strong it is; whose it is
   const tracks = new Map(); // who -> where their wheels were last
   let next = 0, used = 0, now = EVER, ownOnly = false, only = null;
   const fresh = [[pos, 18, most, -1], [col, 24, most, -1]]; // what the graphics card hasn't got yet: attribute, numbers in a quad, first and last quad
@@ -31,15 +31,17 @@ export function createMarks({ THREE, material, most = 4800 }) {
   const step = () => { const i = next; next = (next + 1) % most; if (used < most) used++; return i; };
   const api = {
     mesh, tracks, at: 0, take: 0, hold: '', /** Goes up with every picture or step in which wheels draw. */ beat: 0,
-    quad(ax, ay, az, bx, by, bz, half, hex, alpha = 0.72, who = 0) {
+    quad(ax, ay, az, bx, by, bz, half, hex, alpha = 0.72, who = 0, take = api.take) {
       const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz) || 1, nx = (-dz / len) * half, nz = (dx / len) * half, i = step();
       pos.array.set([ax + nx, ay, az + nz, bx + nx, by, bz + nz, ax - nx, ay, az - nz, bx + nx, by, bz + nz, bx - nx, by, bz - nz, ax - nx, ay, az - nz], i * 18); // seen from above
       tint.setHex(hex); for (let k = i * 24, n = 0; n < 6; n++, k += 4) { col.array[k] = tint.r; col.array[k + 1] = tint.g; col.array[k + 2] = tint.b; }
-      Q.born[i] = api.at; Q.take[i] = api.take; Q.solid[i] = alpha; Q.who[i] = who; seen[i] = there(i); paint(i); touch(i, true);
+      Q.born[i] = api.at; Q.take[i] = take; Q.solid[i] = alpha; Q.who[i] = who; seen[i] = there(i); paint(i); touch(i, true);
     },
     /** belongs(take): of a recording with every try in it, only these rows. */ show(row, own = false, belongs = null) { if (row === now && own === ownOnly && !belongs && !only) return; now = row; ownOnly = own; only = belongs; look(); },
     all() { api.show(EVER); },
     cut(row, own = false) { now = EVER; ownOnly = false; only = null; tracks.clear(); forget((i) => Q.born[i] > row && (!own || Q.who[i] === OWN)); look(); },
+    /** Somebody online went back in time: what they drew after one tick of the city and up to another is undone. */
+    undone(who, after, upTo) { forget((i) => Q.who[i] === who && Q.take[i] > after && Q.take[i] <= upTo); },
     /** Since when nothing is missing: the oldest lines give way once the ring is full. */
     get since() { return used < most ? -EVER : Q.born[next]; },
     get count() { let n = 0; for (let i = 0; i < used; i++) n += seen[i]; return n; },
