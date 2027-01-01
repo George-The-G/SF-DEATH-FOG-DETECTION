@@ -135,3 +135,10 @@ test('from one kick to the next the leg swings forward first and that gives a li
   assert.ok((1 + LEG.stamp) * LEG.share[1] <= 1.3, 'no more weight on the foot than in a brisk step');
   const with1 = go(0, push(0.6, 60), 400).speed, was = [SWING.from[0], SWING.from[1]]; SWING.from[0] = 98; SWING.from[1] = 99; try { const without = go(0, push(0.6, 60), 400).speed; assert.ok(with1 > without * 1.01 && with1 < without * 1.1, `${with1} ${without}`); } finally { [SWING.from[0], SWING.from[1]] = was; }
 });
+
+test('a thumb that wants something else does not wait for the swing of the leg', () => {
+  const down = (hurry, flat) => { // ticks until the foot of the second kick is on the road, with the thumb held to the side from then on
+    const body = createBody(road()), was = [...SWING.from]; if (flat) SWING.from = [98, 99]; let at = null; body.place(0, 0, 0, 5);
+    try { ride(body, 110, (k) => (k >= 62 && hurry ? [70, 0, 0] : k >= 60 && k < 62 || k < 10 ? [0, 100, BTN.GRAB] : [0, 0, 0]), (b, k) => { if (k > 60 && at === null && b.rider.m.foot === FOOT.DOWN) at = k - 60; }); } finally { SWING.from = was; } return at; };
+  const calm = down(false), quick = down(true), plain = down(true, true), said = `calm ${calm}, quick ${quick}, without a swing ${plain}`; assert.ok(quick <= plain + 2 && calm >= quick + 6, said);
+});
