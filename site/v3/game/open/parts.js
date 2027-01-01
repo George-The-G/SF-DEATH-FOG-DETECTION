@@ -33,6 +33,9 @@ export const READY = {
   wheels: [of('wheels', 'cruiser', 'Cruiser', 'double'), of('wheels', 'freeride', 'Freeride', 'single'), of('wheels', 'race', 'Race', 'none'), of('wheels', 'race-soft', 'Race, soft', 'other')],
 };
 
+/** One off the shelf put on. A real truck comes without a riser: its height says all, and the race board's own pad under the back one would tip the board forward. */
+export function putReady(kind, build, end, id) { const [, , part, real] = READY[kind].find((q) => q[0] === id), b = putOn(kind, build, end, part); if (real) b[end].riser = 0; return b; }
+
 /** How many of each kind one can keep. */
 export const MOST_PARTS = 24;
 const list = (kind, o) => { const seen = new Set(); return (Array.isArray(o) ? o : []).map((q) => ({ name: cleanName(q?.name), part: q?.part })).filter((q) => q.name && q.part && typeof q.part === 'object' && !seen.has(q.name) && seen.add(q.name)).slice(0, MOST_PARTS).map((q) => ({ name: q.name, part: cleanPart(kind, q.part) })); };

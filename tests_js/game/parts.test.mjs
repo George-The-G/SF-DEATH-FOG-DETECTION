@@ -73,3 +73,8 @@ test('a real truck goes on by a tap, its name stands there, and the bushings and
   const p = page('single'); p.DO('part', 'trucks'); assert.doesNotMatch(p.bench.html(), /Real trucks/, 'not before he opens the shelf'); p.DO('shelf'); assert.match(p.bench.html(), /<h5>Real trucks<\/h5>/); const was = structuredClone(p.b()); p.DO('putReady', 'paris-v3');
   assert.match(p.bench.html(), /<strong>Paris V3<\/strong>/); assert.deepEqual([p.b().front.angle, p.b().front.hanger, p.b().front.bs, p.b().rear], [50, 165, was.front.bs, was.rear]); p.DO('part', 'wheels'); p.DO('shelf'); assert.doesNotMatch(p.bench.html(), /Real trucks/);
 });
+
+test('a set of real trucks stands level on every board, also where the race board had a riser', () => {
+  const sets = [['zm1-f', 'zm1-r'], ['bear-g6-f', 'bear-g6-r'], ['rogue-v3-f', 'rogue-v3-r'], ['rogue-slalom-f', 'rogue-slalom-r'], ['caliber-2', 'caliber-2']]; assert.ok(W.freshBuild('none').rear.riser > 0);
+  for (const shape of SHAPES) for (const [f, r] of sets) { const p = page(shape); p.DO('part', 'trucks'); p.DO('putReady', f); p.DO('end', 'rear'); p.DO('putReady', r); const [a, b] = W.facts(p.b(), 200).heights; assert.ok(Math.abs(a - b) < 0.05, `${shape} ${f}: ${a} ${b}`); }
+});
