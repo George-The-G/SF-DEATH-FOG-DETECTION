@@ -7,6 +7,7 @@ import { newCrew } from './game/net/invite.js';
 import { loadPlaces, placeLink } from './game/net/places.js';
 import { touched, pressed, PADS, padBusy } from './game/ui/pad.js';
 import { padNav } from './ui/padnav.js';
+import { keepRows } from './game/ui/rows.js';
 
 const $ = (id) => document.getElementById(id), KEPT = 'deathfog.party', LONG = 800, SHOWN = 2500, TAP = 200, GUIDE = 16; // ms Menu is held for the panel; ms the Party button stays after the mouse has moved; ms a short press of Menu lasts for the game
 const kept = (() => { try { return JSON.parse(sessionStorage.getItem(KEPT)) || {}; } catch { return {}; } })(), code = kept.code || newCrew(), HOME = new URL('./?beta=1', location.href).href;
@@ -135,4 +136,4 @@ $('views').addEventListener('load', (e) => {
 }, true);
 /* the panel with a controller (ui/padnav.js), for all who have a place. The press of A that takes a place presses nothing else; Menu and B are look()'s */
 const nav = padNav(window); nav.layer({ el: $('panel'), open: () => open, over: true, z: 1, first: '#go', zones: ['#seats', '#shapes', '#places', '.row', '#invite'], pads: (g) => !!seats.of(g.index) && !joining.has(g.index) });
-draw(); requestAnimationFrame(look); window.__ready = true;
+draw(); keepRows($('panel')); requestAnimationFrame(look); window.__ready = true;
