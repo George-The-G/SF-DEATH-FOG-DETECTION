@@ -9,6 +9,7 @@
   --ui-deep: 9, 15, 30;                          /* the night blue behind everything, as r, g, b */
   --ui-panel: rgba(var(--ui-deep), .96);         /* a menu or card somebody opened: the only thing that covers the city */
   --ui-warn: #ffd479; --ui-bad: #ff9d8a;         /* a notice, a failure */
+  --ui-at: #ffc21a;                              /* where a controller is in a menu (padnav.js), and nothing else */
   /* type */
   --ui-font: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
   --ui-t1: 13px; --ui-t2: 15px; --ui-t3: 17px; --ui-t4: 20px; --ui-t5: 28px; --ui-t6: 42px; --ui-t7: 64px; /* small print, second line, button, title, clock, temperature, speed */

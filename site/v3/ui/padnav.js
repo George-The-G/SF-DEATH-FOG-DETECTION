@@ -1,4 +1,4 @@
-/* Every menu with a controller. One navigation for all pages: a ring shows where you are, the cross and the left stick move it by where things stand on the screen, LB and RB jump from section to section (or turn the
+/* Every menu with a controller. One navigation for all pages: what you are on is filled (a slider or a field gets a frame), the cross and the left stick move it by where things stand on the screen, LB and RB jump from section to section (or turn the
    tabs, and then LT and RT jump), A presses, B goes back, the right stick reads on. Over a map the left stick moves the map and A picks what is under the mark in the middle; the cross leads into the buttons around it.
    What is played has its own controls (../game/ui/pad.js); while one rides, the cross up leads into what stands on the screen, such as a finished run ("strip").
      const nav = padNav(window), off = nav.layer({ ... });     the open layer with the highest z has the controller; of equals the one added last
@@ -46,7 +46,12 @@ export function endOf(list, i, way) {
 /** A slider's next value: its own smallest step, or, held, a fortieth of its way. */
 export function slideTo({ min, max, step, value }, d, held = true) { const lo = +(min || 0), hi = max === '' || max === undefined ? 100 : +max, own = +step > 0 ? +step : 0, by = Math.max(own, own ? (held ? Math.ceil((hi - lo) / 40 / own - 1e-9) * own : 0) : (hi - lo) / 48); return clamp(+value + d * by, lo, hi); }
 
-const LOOK = `.pn-ring { position: fixed; left: 0; top: 0; z-index: 2147483600; pointer-events: none; border-radius: 4px; box-shadow: 0 0 0 2.5px var(--ui-ink, #fff), 0 0 0 5px rgba(9, 15, 30, .75), 0 0 16px 4px rgba(255, 255, 255, .28); transition: transform .09s ease-out, width .09s ease-out, height .09s ease-out; }
+const LOOK = `.pn-ring { position: fixed; left: 0; top: 0; z-index: 2147483600; pointer-events: none; border-radius: 5px; box-shadow: 0 0 0 4px var(--ui-at, #ffc21a), 0 0 0 7px rgba(9, 15, 30, .85); }
+/* where one is, is filled: a colour no button has of its own. What is switched on has a dark line along its foot */
+body[data-ui-pad-at="fill"] :is(:focus, .seat-at) { background: var(--ui-at, #ffc21a) !important; color: rgb(var(--ui-deep, 9, 15, 30)) !important; text-shadow: none !important; box-shadow: none !important; opacity: 1 !important; }
+body[data-ui-pad-at="fill"] :is(:focus, .seat-at) :not(option) { color: inherit !important; text-shadow: none !important; } body[data-ui-pad-at="fill"] :is(:focus, .seat-at) svg { filter: none !important; }
+body[data-ui-pad-at="fill"] :is(:focus, .seat-at):is([aria-selected="true"], [aria-pressed="true"], [aria-current="true"], .sel, .on) { box-shadow: inset 0 -4px rgb(var(--ui-deep, 9, 15, 30)) !important; }
+body[data-ui-pad-at] input[type="range"]:is(:focus, .seat-at) { accent-color: var(--ui-at, #ffc21a); }
 .pn-ring[hidden], .pn-mark[hidden], .pn-hint[hidden] { display: none; }
 body[data-ui-pad="on"], body[data-ui-pad="on"] * { cursor: none !important; }
 body[data-ui-pad="on"] :focus, body[data-ui-pad="on"] .seat-at { outline: none !important; }
@@ -77,6 +82,15 @@ function create(win) {
   const items = (L) => { const r = rootOf(L) || doc.body, q = L.only || (L.items ? `${ITEMS}, ${L.items}` : ITEMS); return [...r.querySelectorAll(q)].filter((e) => can(e) && !(L.not && e.closest(L.not))); };
   const zoneOf = (L, e) => (L.zones && e.closest(L.zones.join(','))) || rootOf(L);
   const boxes = (L, list) => list.map((e) => { const r = box(e); return { e, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, zone: (L.zones && e.closest(L.zones.join(','))) || e.parentElement, roll: scroller(e) }; });
+  /* a bar that sticks to the edge of a list lies over what scrolls under it. From the list it counts where it belongs, say after the last thing; from the bar, only what it leaves free counts */
+  const barOf = (b) => { if (b.roll) for (let p = b.e; p && p !== b.roll; p = p.parentElement) if (win.getComputedStyle(p).position === 'sticky') return p; return null; };
+  function laid(L, list, e) {
+    const all = boxes(L, list), bars = new Map(all.map((b) => [b, barOf(b)])), here = all.find((b) => b.e === e), own = here && bars.get(here), home = new Map(); if (own) { const r = own.getBoundingClientRect(); return all.filter((b) => b.roll !== here.roll || bars.get(b) || b.y1 <= r.top + 2 || b.y0 >= r.bottom - 2).filter((b) => b.roll !== here.roll || bars.get(b) || !under(r, here.roll, b)); }
+    for (const p of new Set(bars.values())) if (p) { const was0 = p.style.position, y = p.getBoundingClientRect().top; p.style.position = 'static'; home.set(p, p.getBoundingClientRect().top - y); p.style.position = was0; }
+    for (const b of all) { const by = home.get(bars.get(b)) || 0; b.y0 += by; b.y1 += by; } return all;
+  }
+  /* beyond a bar, out of sight: below one at the bottom, above one at the top */
+  const under = (r, roll, b) => { const s = roll.getBoundingClientRect(); return r.top + r.bottom > s.top + s.bottom ? b.y0 >= r.bottom - 2 : b.y1 <= r.top + 2; };
   const keyOf = (e) => [e.tagName, e.id, ...[...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `${a.name}=${a.value}`), e.id || e.dataset?.id ? '' : e.getAttribute('aria-label') || (e.tagName === 'BUTTON' && !Object.keys(e.dataset).length ? e.textContent : '')].join('|');
   const mem = (L) => { let m = kept.get(L); if (!m) kept.set(L, m = { mode: L.map ? 'map' : 'ui', zones: new WeakMap() }); return m; };
   const at = (L) => { const a = doc.activeElement; if (!a || a === doc.body || !(rootOf(L) || doc.body).contains(a)) return null; return can(a) && (a.matches(ITEMS) || (L.items && a.matches(L.items))) && !(L.only && !a.matches(L.only)) && !(L.not && a.closest(L.not)) ? a : null; };
@@ -103,7 +117,7 @@ function create(win) {
   }
   function move(L, d, again = false) {
     const e = at(L); if (!e) { to(L, find(L)); return; } if ((d === 'left' || d === 'right') && sideways(L, e, d === 'right' ? 1 : -1, again)) return;
-    const list = boxes(L, items(L)), i = list.findIndex((b) => b.e === e), m = mem(L), aim = m.aim ?? (list[i] ? aimOf(list[i]) : null), go = stepTo(list, i, d, aim), r = list[go]?.roll, k = r && r !== list[i].roll && (d === 'up' || d === 'down') ? list[d === 'down' ? 'findIndex' : 'findLastIndex']((b) => b.roll === r) : go; // into a list from above at its top, from below at its end, wherever it was scrolled to
+    const list = laid(L, items(L), e), i = list.findIndex((b) => b.e === e), m = mem(L), aim = m.aim ?? (list[i] ? aimOf(list[i]) : null), go = stepTo(list, i, d, aim), r = list[go]?.roll, k = r && r !== list[i].roll && (d === 'up' || d === 'down') ? list[d === 'down' ? 'findIndex' : 'findLastIndex']((b) => b.roll === r) : go; // into a list from above at its top, from below at its end, wherever it was scrolled to
     if (k < 0) { if ((d === 'up' || d === 'down') && !((scroller(e) || list.length < 3) && read(L, d === 'down' ? 160 : -160)) && !again && list.length > 2 && !L.map) to(L, list[endOf(list, i, d)].e); return; } /* nothing further: the page itself goes on, and at its end the other end follows */ to(L, enter(L, list.map((b) => b.e), list[k].e), d === 'up' || d === 'down' ? aim : null);
   }
   function sideways(L, e, d, again) {
@@ -155,11 +169,13 @@ function create(win) {
   function dress() {
     if (ui) return; const css = doc.createElement('style'); css.textContent = LOOK; doc.head.append(css); ui = {}; for (const k of ['ring', 'mark', 'hint']) { ui[k] = doc.createElement('div'); ui[k].className = `pn-${k}`; ui[k].hidden = true; ui[k].setAttribute('aria-hidden', 'true'); }
   }
+  /* a slider, a box to tick and a field keep their own look, in a thick frame */
+  const filled = (e) => !e.matches('input, textarea');
   function draw(L, active) {
     if (!ui) return; for (const k of ['ring', 'mark', 'hint']) if (!ui[k].isConnected) doc.body.append(ui[k]);
-    const map = active && L.map && mode === 'map' && L.map.on(), e = active && !map && (!L.strip || strip) ? at(L) : null; ui.mark.hidden = !map; ui.ring.hidden = !e;
+    const map = active && L.map && mode === 'map' && L.map.on(), e = active && !map && (!L.strip || strip) ? at(L) : null; ui.mark.hidden = !map; ui.ring.hidden = !e; const at1 = e ? (filled(e) ? 'fill' : 'ring') : ''; if ((doc.body.dataset.uiPadAt || '') !== at1) { if (at1) doc.body.dataset.uiPadAt = at1; else delete doc.body.dataset.uiPadAt; }
     if (map) { const [x, y] = L.map.mid(); ui.mark.style.transform = `translate(${x}px, ${y}px)`; }
-    if (e) { const r = box(e), s = ui.ring.style, p = 3; s.transform = `translate(${r.left - p}px, ${r.top - p}px)`; s.width = `${r.width + 2 * p}px`; s.height = `${r.height + 2 * p}px`; }
+    if (e) { const r = box(e), s = ui.ring.style, p = filled(e) ? 0 : 4; s.transform = `translate(${r.left - p}px, ${r.top - p}px)`; s.width = `${r.width + 2 * p}px`; s.height = `${r.height + 2 * p}px`; }
     const say = active ? hints(L, e, map) : [], t = say.map((h) => h.join()).join(';'); ui.hint.hidden = !say.length; const lift = typeof L?.lift === 'function' ? L.lift() : L?.lift; ui.hint.style.bottom = lift ? `${lift}px` : ''; ui.hint.style.maxWidth = active && L.room ? `${Math.max(200, L.room())}px` : ''; ui.hint.classList.toggle('left', !!(active && L.left?.())); if (t !== told) { told = t; ui.hint.innerHTML = say.map(([k, w]) => `<span>${k.split(' ').map((q) => `<kbd>${q}</kbd>`).join('')}${esc(w)}</span>`).join(''); }
   }
   const own = (L, k) => { const q = L.keys?.[k]; return q && (!q[2] || q[2]()) ? q : null; };
