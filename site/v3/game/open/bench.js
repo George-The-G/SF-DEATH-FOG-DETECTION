@@ -89,7 +89,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}), 
   const range = (path, f) => { const [h, more] = head(path, f, `<output data-out="${path}|${f.key}">${value(path, f)}</output>`); return `<div class="df-ward-row range">${h}<div class="df-bench-set"><button type="button" ${id(path, f)} data-by="-1" aria-label="${f.name}, less">−</button><input type="range" ${id(path, f)} min="${f.min}" max="${f.max}" step="${f.step}" value="${get(path, f.key)}" aria-label="${f.name}" aria-valuetext="${value(path, f)}"><button type="button" ${id(path, f)} data-by="1" aria-label="${f.name}, more">+</button></div>${more}</div>`; };
   const pick = (path, f) => { const [h, more] = head(path, f); return `<div class="df-ward-row pick">${h}<div class="df-ward-picks" role="group" aria-label="${f.name}">${f.list.map(([v, name]) => `<button type="button" ${id(path, f)} data-v="${v}" aria-pressed="${get(path, f.key) === v}">${name}</button>`).join('')}</div>${more}</div>`; };
   const rows = (path, list) => list.filter((f) => !f.when || f.when(holder(path))).map((f) => (f.list ? pick(path, f) : range(path, f))).join('');
-  const group = (g, html) => `<details data-g="${g}"${opened.has(g) ? ' open' : ''}><summary>${MORE[g][0]}<small data-sum="${g}">${MORE[g][2](B(), end)}</small></summary>${html}</details>`, more = (g, path) => group(g, rows(path, MORE[g][1]));
+  const group = (g, html) => `<details data-g="${g}"${opened.has(g) ? ' open' : ''}><summary>${MORE[g][0]}<small data-sum="${g}">${MORE[g][2](garage.shown(B()), end)}</small></summary>${html}</details>`, more = (g, path) => group(g, rows(path, MORE[g][1]));
   const act = (name, words, more = '') => `<button type="button" class="df-btn" data-do="${name}"${more}>${words}</button>`;
   const ends = () => `<div class="df-ward-picks" role="group" aria-label="Which truck">${Object.entries(END).map(([e, name]) => `<button type="button" data-do="end" data-v="${e}" aria-pressed="${end === e}">${name}</button>`).join('')}<button type="button" class="quiet" data-do="same">Copy to ${end === 'front' ? 'back' : 'front'}</button></div>`;
 
@@ -99,11 +99,17 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}), 
   /* the part itself: what is on now by its name, tapped open a shelf of others, his own first. All by kind (parts.js): the ids of PARTS but Ride */
   const spot = () => (part === 'trucks' || part === 'bushings' ? `${part}.${end}` : part), onNow = () => take(part, B(), end);
   const known = (p) => garage.parts(part).find((q) => samePart(q.part, p))?.name ?? READY[part].find((q) => samePart(q[2], p))?.[1];
+  const onCard = (p, name = known(p)) => `<strong>${esc(name ?? 'Your own setup')}</strong><small>${BRIEF[part](p)}</small>`;
+  /* after a slider: what the shelf says, without making its buttons anew, or the one in hand and a name half typed would be lost */
+  function freshShelf() {
+    const box = root.querySelector('[data-shelf]'); if (!box) return; const p = onNow(); box.querySelector('[data-do="shelf"]').innerHTML = onCard(p);
+    for (const o of box.querySelectorAll('[data-do="putMine"], [data-do="putReady"]')) { const q = o.dataset.do === 'putMine' ? garage.parts(part).find((x) => x.name === o.dataset.v)?.part : READY[part].find((x) => x[0] === o.dataset.v)[2]; o.setAttribute('aria-pressed', String(samePart(q, p))); }
+  }
   function shelved() {
     const p = onNow(), mine = garage.parts(part), name = known(p), open = shelf === part, it = KINDS[part][1], one1 = part === 'deck' || part === 'trucks';
     const one = (n, q, d, drop = '') => `<div class="df-rack-card"><button type="button" ${d} aria-pressed="${samePart(q, p)}"><span><b>${esc(n)}</b><small>${BRIEF[part](q)}</small></span></button>${drop}</div>`;
     const own = mine.map((q) => one(q.name, q.part, `data-do="putMine" data-v="${esc(q.name)}"`, `<button type="button" class="df-rack-drop" data-do="dropPart" data-v="${esc(q.name)}" aria-label="Delete ${esc(q.name)}">${doubt === `part${q.name}` ? 'Delete?' : '×'}</button>`)).join('');
-    return `<h3>${KINDS[part][0]}</h3><div class="df-bench-card"><button type="button" data-do="shelf" aria-expanded="${open}"><strong>${esc(name ?? 'Your own setup')}</strong><small>${BRIEF[part](p)}</small></button><button type="button" data-do="askPart">Save ${it}</button></div>`
+    return `<h3>${KINDS[part][0]}</h3><div class="df-bench-card"><button type="button" data-do="shelf" aria-expanded="${open}">${onCard(p, name)}</button><button type="button" data-do="askPart">Save ${it}</button></div>`
       + (asking ? `<div class="df-rack-ask"><input type="text" data-b="part" maxlength="${NAME_MAX}" value="${esc(asking.name)}" placeholder="Name of ${one1 ? 'this' : 'these'} ${it}" aria-label="Name of ${one1 ? 'this' : 'these'} ${it}" autocomplete="off" spellcheck="false" enterkeyhint="done"><button type="button" data-do="keepPart">${keeps()}</button><button type="button" data-do="noPart">Cancel</button></div>${asking.say ? `<p role="status">${asking.say}</p>` : ''}` : '')
       + (open ? `<div class="df-shelf-all"><h5>Yours</h5>${own ? `<div class="df-rack-cards">${own}</div>` : `<p>Save ${one1 ? 'this' : 'these'} ${it} to use ${one1 ? 'it' : 'them'} on any board.</p>`}<h5>Ready-made</h5><div class="df-rack-cards">${READY[part].map(([id1, n, q]) => one(n, q, `data-do="putReady" data-v="${id1}"`)).join('')}</div></div>` : '');
   }
@@ -157,10 +163,10 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}), 
   function fresh(but) {
     if (!root || view !== 'bench' || !garage.bench) return; const put = (q, html) => { const e = root.querySelector(q); if (e) e.innerHTML = html; };
     put('[data-sums]', sums()); put('[data-notes]', warned()); put('h2', esc(garage.bench.build.name || 'New board')); if (part !== 'ride') put('[data-strip]', strip()); for (const o of root.querySelectorAll('[data-does]')) o.innerHTML = large(o.dataset.does); for (const o of root.querySelectorAll('[data-stands]')) o.textContent = STANDS[o.dataset.stands](B());
-    if (!asking) put('[data-shelf]', shelved()); put('[data-cores]', cores()); put('[data-middle]', middle()); put('[data-wear]', wearSays()); const shoe = root.querySelector('[data-do="reshoe"]'); if (shoe) shoe.disabled = !wornOf(worn()).worn;
+    freshShelf(); put('[data-cores]', cores()); put('[data-middle]', middle()); put('[data-wear]', wearSays()); const shoe = root.querySelector('[data-do="reshoe"]'); if (shoe) shoe.disabled = !wornOf(worn()).worn;
     const lb = root.querySelector('input[data-b="lb"][data-at=""]'); if (lb && lb !== but) lb.value = weightNum(garage.lb);
     for (const o of root.querySelectorAll('[data-out]')) { const [path, key] = o.dataset.out.split('|'), f = field(path, key); o.textContent = value(path, f); const i = root.querySelector(`input[data-b="${key}"][data-at="${path}"]`); if (i) { i.setAttribute('aria-valuetext', value(path, f)); if (f.max !== undefined) { i.min = f.min; i.max = f.max; } if (i !== but) i.value = get(path, key); } }
-    for (const o of root.querySelectorAll('[data-sum]')) o.textContent = MORE[o.dataset.sum][2](B(), end);
+    for (const o of root.querySelectorAll('[data-sum]')) o.textContent = MORE[o.dataset.sum][2](garage.shown(B()), end);
     const save = root.querySelector('[data-do="save"]'); if (save) save.disabled = !garage.dirty;
   }
   const field = (path, key) => (path === 'trial' ? TRIAL.find((f) => f.key === key) : key === 'lb' && !path ? LB : (nth(path) >= 0 ? weightFields(B(), B().weights[nth(path)]) : path === 'wheels' ? wheelFields(B().wheels) : path === '' ? [...footFields(B()), ...deckFields(B())] : path.includes('.') ? BUSHING : [...TRUCK, ...MEASURES, ...STACK]).find((f) => f.key === key));
@@ -210,7 +216,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}), 
     askPart() { asking = { name: known(onNow()) === last[spot()] ? '' : last[spot()] || '' }; }, noPart() { asking = null; },
     keepPart() { const name = cleanName(asking.name), kept = garage.keepPart(part, end, name); if (kept) { last[spot()] = kept; asking = null; shelf = part; } else asking.say = name ? 'No room for more. Delete one first.' : 'Give it a name first.'; },
     dropPart(v) { if (doubt !== `part${v}`) { doubt = `part${v}`; return true; } garage.dropPart(part, v); return false; },
-    new() { view = 'new'; }, shape(v) { garage.begin(v); view = 'bench'; part = 'deck'; end = 'front'; }, tune(v) { if (garage.dirty) { if (garage.bench.of === v) { DO.bench(); return false; } if (doubt !== `tune${v}`) { doubt = `tune${v}`; return true; } } garage.tune(v); view = 'bench'; return false; },
+    new() { view = 'new'; }, shape(v) { last = {}; garage.begin(v); view = 'bench'; part = 'deck'; end = 'front'; }, tune(v) { if (garage.dirty) { if (garage.bench.of === v) { DO.bench(); return false; } if (doubt !== `tune${v}`) { doubt = `tune${v}`; return true; } } last = {}; garage.tune(v); view = 'bench'; return false; },
     bench() { garage.ride('bench'); view = 'bench'; }, ride(v) { garage.ride(v); }, boards() { if (!garage.dirty && garage.bench) garage.drop(); view = 'boards'; }, part(v) { part = v; }, ride1(v) { part = 'ride'; shown = v; }, end(v) { end = v; },
     same() { const b = cleanBuild(B()), to = end === 'front' ? 'rear' : 'front'; for (const f of part === 'trucks' ? [...TRUCK.filter((q) => q.key !== 'height' && q !== RISER), ...MEASURES] : STACK) b[to][f.key] = b[end][f.key]; if (part === 'bushings') for (const s of ['bs', 'rs']) b[to][s] = { ...b[end][s] }; garage.put(b); end = to; },
     load() { const b = cleanBuild(B()), n = b.weights.length; if (n >= MOST_WEIGHTS) return; b.weights.push({ lb: 2, behind: [4, 9, 14, 19, 24].find((x) => x === 4 || x < b.wb - 2.4 ? weightsOf(b).every((w) => Math.abs(w.behind - x) >= 4) : false) ?? 4, below: 30 }); garage.put(b); held = { key: 'behind', path: `weights.${n}` }; },
