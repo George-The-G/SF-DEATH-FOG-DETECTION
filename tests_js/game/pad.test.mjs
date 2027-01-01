@@ -5,7 +5,7 @@ import { createBody } from '../../site/v3/game/skater/player2.js';
 import { createInput } from '../../site/v3/game/ui/input.js';
 import { BTN, EV } from '../../site/v3/game/core/const.js';
 import { TRICKS } from '../../site/v3/game/sim/tricks.js';
-import { createPad, createShake, reachable, stick, touched, PADS } from '../../site/v3/game/ui/pad.js';
+import { createPad, createShake, padBusy, reachable, stick, touched, PADS } from '../../site/v3/game/ui/pad.js';
 
 const grade = -0.09, ny = 1 / Math.sqrt(1 + grade * grade);
 const world = { minute: 0, surface: (x, z, dx, dz, o) => Object.assign(o, { y: x * grade, nx: -grade * ny, ny, nz: 0, wet: 0, onRoad: true, edge: 0, node: 0 }), collide: (x, z, r, o) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };
@@ -112,4 +112,9 @@ test('Menu pauses as the first thing pressed, once, and not with the press that 
 test('what is in a closed fold can not be reached, the line that opens it can', () => {
   const fold = { parentElement: { closest: () => null } }, b = (tagName, closed, more) => ({ tagName, tabIndex: 0, disabled: false, parentElement: fold, closest: (q) => (q[0] === 'd' && closed ? fold : null), ...more });
   assert.ok(reachable(b('INPUT', false)) && reachable(b('SUMMARY', true))); assert.ok(!reachable(b('INPUT', true)) && !reachable(b('BUTTON', false, { disabled: true })) && !reachable(b('BUTTON', false, { tabIndex: -1 })));
+});
+test('mouse and keys are an echo while a controller is in use and just after, but not beside a stick that is stuck', () => {
+  let now = 0, gp = null; const win = { navigator: { getGamepads: () => [gp] }, performance: { now: () => now } }, pad = (x) => ({ index: 0, connected: true, buttons: [], axes: [0, x, 0, 0] });
+  assert.ok(!padBusy(win)); gp = pad(1); assert.ok(padBusy(win)); gp = pad(0); now = 300; assert.ok(padBusy(win)); now = 500; assert.ok(!padBusy(win));
+  gp = pad(1); assert.ok(padBusy(win)); now = 9000; assert.ok(padBusy(win)); now = 12000; assert.ok(!padBusy(win)); assert.ok(!padBusy({ ...win, __seat: { busy: () => false } }));
 });

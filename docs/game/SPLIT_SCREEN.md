@@ -10,3 +10,4 @@ Up to four players on one computer, a controller each: `party.html` on beta's ad
 - **What stays.** Players 2 to 4 keep their skater and name for the next party. Player 1 begins each party as the usual skater, and what they change or earn in it is not kept. Clips saved in a party are only seen from that seat.
 - **Traps.** A page has one keyboard focus: in a controller's frame `focus()` only marks the button (`pointing()`), so that a menu can't take the keys from who plays with them. Moving a frame in the page loads it again, so views are ordered by style. A frame needs its size before its address, or the game draws nothing. The game ignores the first press of a controller it has not seen, so the page blinks the Guide button until it has.
 - **Not in the trial.** A crew of eight, player hosting.
+- **Change level** is in every player's Pause on a split screen, on the street and during a run, besides the panel and Crew.

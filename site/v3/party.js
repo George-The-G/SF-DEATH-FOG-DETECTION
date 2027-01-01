@@ -5,7 +5,7 @@ import { createSeats, layoutOf, layoutName, nextLayout, LAYOUTS, KEYS, shelf, ce
 import { qrOf, qrPath } from './party_qr.js';
 import { newCrew } from './game/net/invite.js';
 import { loadPlaces, placeLink } from './game/net/places.js';
-import { touched, pressed, PADS } from './game/ui/pad.js';
+import { touched, pressed, PADS, padBusy } from './game/ui/pad.js';
 import { padNav } from './ui/padnav.js';
 
 const $ = (id) => document.getElementById(id), KEPT = 'deathfog.party', LONG = 800, SHOWN = 2500, TAP = 200, GUIDE = 16; // ms Menu is held for the panel; ms the Party button stays after the mouse has moved; ms a short press of Menu lasts for the game
@@ -28,7 +28,7 @@ function sit(win) {
   try { const idb = window.indexedDB, own = idb && cellar(idb, `party${n}.`); if (own) Object.defineProperty(win, 'indexedDB', { configurable: true, get: () => own }); } catch { /* blocked: no clips */ }
   pointing(win, seat);
   Object.defineProperty(win.navigator, 'getGamepads', { configurable: true, value: () => { const l = [], { who } = seat; if (typeof who === 'number' && !open && !hushed.has(who)) { const g = navigator.getGamepads()[who]; if (g) l[who] = asSeen(g, win.document.body?.dataset.dfPad === '' && performance.now() % 400 < 200); } return Array.from(l, (g) => g || null); } });
-  win.__seat = { n, ratio: () => Math.min(devicePixelRatio, 1.25), travel, moving: () => moving, // four pictures on one graphics card: fewer pixels each than the page alone takes (streetRatio in app.js)
+  win.__seat = { n, ratio: () => Math.min(devicePixelRatio, 1.25), travel, moving: () => moving, busy: () => seat.who !== KEYS && padBusy(window), // four pictures on one graphics card: fewer pixels each than the page alone takes (streetRatio in app.js)
     screen: screenLabel, turn: () => choose(nextLayout(shape)) }; // the layout from a player's own Pause menu (open/street.js): its words, null when there is one view; and the next one
   const Ctx = win.AudioContext; seat.gains = [];
   if (Ctx) win.AudioContext = class extends Ctx { // everything this copy plays goes through one more knob
@@ -112,7 +112,7 @@ $('copy').onclick = () => navigator.clipboard.writeText(link).then(() => { $('co
 function invite() { const q = qrOf(link), s = $('code'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', `-4 -4 ${q.length + 8} ${q.length + 8}`); s.setAttribute('shape-rendering', 'crispEdges'); path.setAttribute('d', qrPath(q)); s.replaceChildren(path); $('copy').textContent = 'Copy link'; }
 invite();
 addEventListener('keydown', (e) => {
-  if (e.repeat) return; if (!open) { if (e.code === 'Escape') toPanel(); return; } const plain = !e.target.closest?.('button');
+  if (e.repeat || padBusy(window)) return; if (!open) { if (e.code === 'Escape') toPanel(); return; } const plain = !e.target.closest?.('button');
   if (e.code === 'Enter' && !seats.of(KEYS) && (plain || e.target === $('go'))) { e.preventDefault(); join(KEYS); } else if (e.code === 'Backspace' && seats.of(KEYS)) quit(seats.of(KEYS)); else if (e.code === 'Enter' && plain) toGame(); else if (e.code === 'Escape' && on) toGame();
 });
 /* the button for the mouse: over the views only while it moves. The frames get the mouse, so they are asked too */

@@ -47,6 +47,23 @@ export function stick(x = 0, y = 0) {
 /** What on it is being used, a bit for each button and stick axis: 0 for nothing. */
 export function touched(gp) { let m = 0; if (!gp) return m; (gp.buttons || []).slice(0, 20).forEach((b, i) => { if (pressed(b) || value(b) > 0.2) m |= 1 << i; }); for (let i = 0; i < 4; i++) if (Math.abs(gp.axes?.[i] || 0) > 0.35) m |= 1 << (20 + i); return m; }
 
+/* Steam and some drivers turn a controller into a mouse and keys as well: each press comes twice, and a stick drags the pointer about. While a controller is in use, and just after, what the mouse and the keys say is its echo */
+const ECHO = 400, STUCK = 10000, hands = new WeakMap(); // ms after the last touch; ms after which a stick that never moves is a worn one, and no hand
+/** Is a controller in use on this page now, or was it a moment ago? One view of several (../../party.js) asks the whole screen. */
+export function padBusy(win = window) {
+  if (win.__seat?.busy) return win.__seat.busy(); let h = hands.get(win); if (!h) hands.set(win, h = { mask: 0, since: 0, last: -1e9 });
+  let mask = ''; try { for (const g of win.navigator.getGamepads?.() || []) if (g && g.connected !== false && touched(g)) mask += `${g.index}:${touched(g)} `; } catch { /* no controllers here */ }
+  const now = win.performance.now(); if (mask !== h.mask) { h.mask = mask; h.since = now; } if (mask && now - h.since < STUCK) h.last = now; return now - h.last < ECHO;
+}
+/** Keeps that echo from the page. Once for each window, before any other listener. */
+export function noEcho(win = window) {
+  if (win.__noEcho) return; win.__noEcho = true; let down = false;
+  const drop = (e) => { e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault(); };
+  const key = (e) => { if (e.isTrusted && !/^F\d+$/.test(e.code) && padBusy(win)) drop(e); };
+  const mouse = (e) => { if (!e.isTrusted || (e.pointerType && e.pointerType !== 'mouse')) return; if (e.type === 'click') { if (down) drop(e); return; } const echo = padBusy(win); if (e.type === 'pointerdown') down = echo; if (echo) drop(e); };
+  win.addEventListener('keydown', key, true); for (const t of ['pointerdown', 'mousedown', 'pointermove', 'mousemove', 'click', 'wheel']) win.addEventListener(t, mouse, { capture: true, passive: false });
+}
+
 /** Reads a controller once a tick. s, once a frame: { speed, air, sliding, afoot, stance, fakie }. */
 export function createPad() {
   const s = { speed: 0, air: false, sliding: false, afoot: false, stance: 1, fakie: false }, queue = [];
