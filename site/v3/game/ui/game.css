@@ -325,6 +325,7 @@ body:has(.df-clip.cams:not([hidden])) .df-lesson { visibility: hidden; }
   .df-row { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 1fr; }
   .df-acts { grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); } /* as many as fit in a line */
   .df-acts > *, .df-row > * { grid-column: auto !important; }
+  .df-menu .df-acts.df-thirds > * { grid-column: span 3 !important; } .df-menu .df-acts.df-thirds > :nth-last-child(-n+3) { grid-column: span 2 !important; }
   .df-tune { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
   .df-help summary { min-height: var(--ui-tap); }
   .df-foot .df-btn { flex: 1; }
