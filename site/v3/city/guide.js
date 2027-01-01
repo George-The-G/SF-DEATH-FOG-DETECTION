@@ -13,6 +13,7 @@ import { createMe } from '../game/open/me.js';
 import { farWords } from '../game/open/crew.js';
 import { pinchOver } from './outward.js';
 import { reachAt } from './above.js';
+import { keepRows } from '../game/ui/rows.js';
 
 const FAR = 25000, CLOSE = 1900, PICKED = 6000, NEAREST = 160; // camera distances (m): names of the runs from CLOSE to FAR, every place from NEAREST to CLOSE, and those of the picked run up to PICKED
 const FINGER = 26, STREETS = 2500;                              // a tap this near to a road means it (px), in the city from no further away than this (m)
@@ -36,6 +37,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Street life'); document.body.append(pins, bar, card); card.hidden = true; pins.append(ring); ring.hidden = true;
   pins.addEventListener('wheel', (e) => { e.preventDefault(); host.controls?.domElement?.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false }); // a name under the mouse does not stop the zoom
   const unhook = host.controls?.domElement ? pinchOver(pins, host.controls.domElement) : () => {};
+  const offRows = keepRows(card);
   let acts = [], shown = true, me = null, sel = -2, timer = 0;
   let want = null, aim = null, asked = 0; // want: the start that was tapped; aim: where the button leads now, { label, words, route (null: nowhere to stand), go, mid: the spot of the map it was worked out for, pin, hold: only until the map moves, follow() -> its words and route now, for what moves, or null once it is gone }
 
@@ -197,6 +199,6 @@ export function createGuide({ host, world, levels, places, above, conditions, la
     /// Shown while the city is seen from above.
     show(on) { shown = on; bar.hidden = pins.hidden = !on; document.body.classList.toggle('cl-live', on); close(); if (on) { me = lastSpot(); refresh(); } },
     get shown() { return shown; }, /** Has a skater of this device been on the street here? */ get been() { return !!lastSpot(); },
-    dispose() { unhook(); list?.removeEventListener('click', again); clearTimeout(timer); for (const e of [pins, bar, card]) e.remove(); document.body.classList.remove('cl-live', 'cl-asks'); },
+    dispose() { unhook(); offRows(); list?.removeEventListener('click', again); clearTimeout(timer); for (const e of [pins, bar, card]) e.remove(); document.body.classList.remove('cl-live', 'cl-asks'); },
   };
 }

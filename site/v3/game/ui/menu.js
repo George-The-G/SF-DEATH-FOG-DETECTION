@@ -4,6 +4,7 @@ import { FLIPS } from './thumb.js';
 import { MENU_ICONS } from '../../icons.js';
 import { padHelp, padInUse, padLesson, PAD_DRIVING } from './pad.js';
 import { padNav } from '../../ui/padnav.js';
+import { keepRows } from './rows.js';
 import { isMetric, setUnits, unitsName } from '../core/units.js';
 import { CATEGORIES } from './lessons.js';
 const DEFAULT_MODES = [{ id: 'run', name: 'Downhill run', blurb: 'Beat the clock to the bottom. Tricks score.' }, { id: 'freeskate', name: 'Free skate', blurb: 'No clock. Learn the hill.' }];
@@ -123,6 +124,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const controlsTable = () => '<details class="df-help"><summary>How to play</summary>' + MARKS + '<table>' + controlRows() + '</table></details>';
 
   const focusables = () => [...el.querySelectorAll(tidy ? 'button, summary, a[href], input[type=range], [data-name]' : 'button, summary, a[href], [data-slide], [data-name]')];
+  const offRows = keepRows(el);
   const open = (name, html, focus) => {
     keepName(); screen = name; el.dataset.screen = name; el.innerHTML = `<div class="df-panel">${html}</div>`; el.hidden = false;
     el.querySelector(focus || '.primary')?.focus({ preventScroll: true });
@@ -359,6 +361,6 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     /// What going again is called on the finish panel.
     setAgain(label) { againLabel = label; },
     get screen() { return screen; },
-    destroy() { hide(); offPad(); endPassing(); done.remove(); win.removeEventListener('keydown', key); el.remove(); },
+    destroy() { hide(); offPad(); offRows(); endPassing(); done.remove(); win.removeEventListener('keydown', key); el.remove(); },
   };
 }
