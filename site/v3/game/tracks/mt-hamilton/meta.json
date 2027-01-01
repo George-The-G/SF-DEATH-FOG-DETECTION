@@ -1,6 +1,6 @@
 {
  "id": "mt-hamilton",
- "name": "Mount Hamilton Road (CA-130)",
+ "name": "Ham",
  "online": true,
  "crs": "EPSG:32610",
  "x0": 616300.0,
@@ -48,7 +48,7 @@
  "routes": [
   {
    "id": "mt-hamilton-run",
-   "name": "Mount Hamilton Road (CA-130)",
+   "name": "Ham",
    "length": 10186.7,
    "drop": 604.3,
    "climb_m": 0.4,

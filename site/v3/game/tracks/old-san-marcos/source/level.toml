@@ -2,15 +2,13 @@
 [track]
 online = true
 id = "old-san-marcos"
-name = "Old San Marcos Road (Santa Barbara)"
+name = "SMR"
 has_ocean = true
 
 [[route]]
 id = "old-san-marcos-run"
-name = "Old San Marcos: Hwy 154 to Cathedral Oaks"
+name = "SMR"
 color = "#ffd166"
-start_label = "San Marcos Pass / Hwy 154 (2,160 ft)"
-end_label = "Cathedral Oaks Rd (240 ft)"
 waypoints = [
   "34.49125,-119.79538",
   "34.44220,-119.79730",
