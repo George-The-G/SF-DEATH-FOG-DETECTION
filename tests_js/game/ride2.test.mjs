@@ -142,3 +142,8 @@ test('a thumb that wants something else does not wait for the swing of the leg',
     try { ride(body, 110, (k) => (k >= 62 && hurry ? [70, 0, 0] : k >= 60 && k < 62 || k < 10 ? [0, 100, BTN.GRAB] : [0, 0, 0]), (b, k) => { if (k > 60 && at === null && b.rider.m.foot === FOOT.DOWN) at = k - 60; }); } finally { SWING.from = was; } return at; };
   const calm = down(false), quick = down(true), plain = down(true, true), said = `calm ${calm}, quick ${quick}, without a swing ${plain}`; assert.ok(quick <= plain + 2 && calm >= quick + 6, said);
 });
+
+test('kicking as quickly as he can, the swing costs him nothing: he is as far and as fast as without it', () => {
+  const go = (flat) => { const was = [...SWING.from]; if (flat) SWING.from = [98, 99]; const body = createBody(road()); body.place(0, 0, 0, 0); let at2 = 0; try { ride(body, 240, push(0.8, 30), (b, k) => { if (k === 119) at2 = b.s.speed; }); } finally { SWING.from = was; } return [at2, body.s.speed, body.s.x]; };
+  const a = go(false), b = go(true), said = JSON.stringify([a, b]); assert.ok(a[0] > b[0] * 0.98 && a[1] > b[1] && a[2] > b[2] * 0.98, said);
+});
