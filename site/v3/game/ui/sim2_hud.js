@@ -25,8 +25,8 @@ export function createSim2Hud({ doc, root, }) {
   title.style.cssText = 'font-weight:700;letter-spacing:0.04em;color:#5ef2ff;';
   title.textContent = 'Physics';
   const toggle = doc.createElement('span');
-  toggle.style.cssText = 'opacity:0.75;font-size:10px;';
-  toggle.textContent = open ? '▾' : '▸';
+  toggle.style.cssText = 'padding:1px 6px;border:1px solid rgba(255,255,255,.34);border-radius:2px;font-weight:600;';
+  toggle.textContent = open ? 'Hide' : 'Show';
   head.append(title, toggle);
 
   const body = doc.createElement('div');
@@ -69,7 +69,7 @@ export function createSim2Hud({ doc, root, }) {
   head.addEventListener('click', () => {
     open = !open;
     body.style.display = open ? 'flex' : 'none';
-    toggle.textContent = open ? '▾' : '▸';
+    toggle.textContent = open ? 'Hide' : 'Show';
   });
 
   function show(v) {

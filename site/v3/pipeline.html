@@ -37,7 +37,9 @@ table.vars{border-collapse:collapse;width:100%;font-size:13px;min-width:720px}
 .menu{display:inline-block;background:var(--menu);color:var(--menufg);border-radius:4px;padding:0 6px;font-weight:600}
 .dim{color:var(--dim)}
 details.third{margin-top:12px;border:1px dashed var(--line);border-radius:6px;padding:6px 10px}
-details.third summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--dim)}
+details.third summary::-webkit-details-marker{display:none}
+details.third summary::after{content:"Show";margin-left:auto;padding:3px 10px;border:1px solid var(--dim);border-radius:2px}details.third[open] summary::after{content:"Hide"}
+details.third summary{display:flex;align-items:center;gap:12px;list-style:none;cursor:pointer;font-size:13px;font-weight:600;color:var(--dim)}
 details.third ul{margin:8px 0 2px;padding-left:18px;font-size:13.5px}
 svg.chart{width:100%;height:auto;display:block;background:var(--panel)}
 svg.chart text{fill:var(--dim);font:11px system-ui,sans-serif} svg.chart .plab{fill:var(--fg);font-weight:600}

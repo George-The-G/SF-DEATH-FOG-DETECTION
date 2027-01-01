@@ -9,10 +9,8 @@ body.tidy .tm-row small { display: block; color: var(--ui-soft); font: 500 var(-
 body.tidy .tm-row i { font-style: normal; }
 body.tidy .tm-row select { min-height: var(--ui-tap); border: 0; background: transparent; color: var(--ui-soft); font: 500 var(--ui-t3)/1 var(--ui-font); text-align: right; }
 body.tidy .tm-row select option { color: initial; }
-body.tidy .tm-more summary { list-style: none; }
+body.tidy .tm-more summary { list-style: none; } body.tidy .tm-more summary span { margin-right: auto; }
 body.tidy .tm-more summary::-webkit-details-marker { display: none; }
-body.tidy .tm-more summary small::after { content: " ›"; }
-body.tidy .tm-more[open] summary small::after { content: " ▾"; }
 body.tidy .tm-more[open] summary { margin-bottom: 10px; }
 
 body.tidy #sheet .dens { display: flex; align-items: center; gap: 12px; min-height: var(--ui-tap); margin: 0; }
