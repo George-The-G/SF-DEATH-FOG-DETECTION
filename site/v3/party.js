@@ -11,7 +11,7 @@ import { keepRows } from './game/ui/rows.js';
 import { deskButtons } from './desk.js';
 
 const $ = (id) => document.getElementById(id), KEPT = 'deathfog.party', LONG = 800, SHOWN = 2500, TAP = 200, GUIDE = 16; // ms Menu is held for the panel; ms the Party button stays after the mouse has moved; ms a short press of Menu lasts for the game
-const kept = (() => { try { return JSON.parse(sessionStorage.getItem(KEPT)) || {}; } catch { return {}; } })(), code = kept.code || newCrew(), HOME = new URL('./?beta=1', location.href).href;
+const kept = (() => { try { return JSON.parse(sessionStorage.getItem(KEPT)) || {}; } catch { return {}; } })(), code = kept.code || newCrew(), HOME = new URL('./?beta=1', location.href).href, FEAT = new URLSearchParams(location.search).get('feat'); // a switch turned off here holds for the list of levels too
 const seats = createSeats(), was = new Map(), held = new Map(), tapped = new Map(), outs = new Map(), hushed = new Set(), joining = new Set(); // was: what is down on each controller; held: since when its Menu button is; outs: since when B is held in the panel; tapped: until when the game sees a short press of it; hushed: controllers whose buttons mean nothing to the game until they are let go
 let place = kept.place || 'sf', link = placeLink(place, code, HOME), moving = false; // place: the level the party is on; moving: the crew is just being told of another one
 let shape = LAYOUTS.some((l) => l[0] === kept.shape) ? kept.shape : 'grid', open = true, on = false, hide = 0, said = '';
@@ -73,7 +73,7 @@ async function travel(id, first = undefined) {
   place = id; link = placeLink(id, code, HOME); keep(); invite(); for (const s of seats.list) if (s.frame) { s.landed = false; s.frame.contentWindow.location.replace(link); } // not by src: that would leave a step for the Back button in each view
   if (on && open) toGame(); else draw();
 }
-loadPlaces(HOME).then((l) => {
+loadPlaces(FEAT ? `${HOME}&feat=${encodeURIComponent(FEAT)}` : HOME).then((l) => {
   if (!l.some((p) => p.id === place)) travel('sf', null);
   for (const p of l) { const b = document.createElement('button'), a = document.createElement('small'); b.type = 'button'; b.dataset.id = p.id; b.textContent = p.name; a.textContent = p.area; b.append(a); b.onclick = () => travel(p.id); $('places').append(b); } $('places').hidden = false; draw();
 }, () => { /* no list: San Francisco, as before */ });
