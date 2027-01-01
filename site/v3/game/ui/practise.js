@@ -2,6 +2,7 @@
    Goes on until Done, however often the trick has worked. The lessons nobody asked for are lessons.js, and still count what is done here. */
 import { createCoach, createChoice } from './coach.js';
 import { pathOf, otherAt } from './lessons.js';
+import { padInUse, padLesson } from './pad.js';
 
 /** A lesson as strokes in px, as coach.js wants them. deck: place() of thumb_ui.js. */
 export function wantOf(q, deck, stance = 1) {
@@ -13,21 +14,26 @@ export function wantOf(q, deck, stance = 1) {
 /** where(): place() of the one-thumb controls or null. onBegin(speed): put the skater at the start again, rolling at least that fast, m/s. can(): may that be done here? Reset shows only while it may. */
 export function createPractise({ doc = document, root = doc.body, storage = null, where, onBegin = () => {}, can = () => true }) {
   const coach = createCoach({ doc, root, choice: createChoice(storage) }), el = doc.createElement('div'), win = doc.defaultView; el.className = 'df-practise'; el.hidden = true; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Practising');
-  el.innerHTML = '<b></b><button type="button" data-p="reset">Reset</button><button type="button" data-p="hint">Hint</button><button type="button" data-p="swipes">Swipes</button><button type="button" data-p="done">Done</button>'; root.append(el);
-  const name = el.firstChild, mark = () => { for (const k of ['hint', 'swipes']) el.querySelector(`[data-p="${k}"]`).setAttribute('aria-pressed', coach.choice[k]); }; mark(); let q = null; const again = el.querySelector('[data-p="reset"]');
-  const reset = () => { coach.clear(); onBegin(q.min ? q.min + 2 : 0); }, full = (v) => { const d = doc.body?.dataset; if (!d) return; if (v) d.dfGrab = 'learn'; else delete d.dfGrab; }, stop = () => { q = null; el.hidden = true; coach.hide(); full(false); }; // full: the names of the grabs (grabs.js) in full, while he learns one and wants the hint
+  el.innerHTML = '<b></b><span class="how" hidden></span><button type="button" data-p="reset">Reset</button><button type="button" data-p="hint">Hint</button><button type="button" data-p="swipes">Swipes</button><button type="button" data-p="done">Done</button>'; root.append(el);
+  const name = el.firstChild, how = el.querySelector('.how'), drawn = [...el.querySelectorAll('[data-p="hint"], [data-p="swipes"]')]; let good = 0; // good: until when "Got it" shows, with a controller
+    const  mark = () => { for (const k of ['hint', 'swipes']) el.querySelector(`[data-p="${k}"]`).setAttribute('aria-pressed', coach.choice[k]); }; mark(); let q = null; const again = el.querySelector('[data-p="reset"]');
+  const worked = () => { coach.worked(); good = win.performance.now() + 1500; };
+  const reset = () => { good = 0; coach.clear(); onBegin(q.min ? q.min + 2 : 0); }, full = (v) => { const d = doc.body?.dataset; if (!d) return; if (v) d.dfGrab = 'learn'; else delete d.dfGrab; }, stop = () => { q = null; el.hidden = true; coach.hide(); full(false); }; // full: the names of the grabs (grabs.js) in full, while he learns one and wants the hint
   el.addEventListener('click', (e) => { const k = e.target.dataset?.p; if (!q || !k) return; if (k === 'reset') reset(); else if (k === 'done') stop(); else { coach.choice.flip(k); mark(); } });
   return {
     get on() { return !!q; }, stop,
     begin(lesson) { q = lesson; name.textContent = q.name; coach.hide(); reset(); },
     touch(kind, id, x, y, t) { if (q && !el.hidden) coach.touch(kind, id, x, y, t); },
     /** A lesson was done: the one that is practised? */
-    did(lesson) { if (lesson === q) coach.worked(); },
+    did(lesson) { if (lesson === q) worked(); },
     /** A local event of the skater: a grab earns its points as it ends. */
-    event(type, a) { if (q?.grab && type === 'trick' && a === q.grab) coach.worked(); },
+    event(type, a) { if (q?.grab && type === 'trick' && a === q.grab) worked(); },
     /** Once a drawn frame while playing. s: the player as drawn. */
     frame(s) {
-      if (!q) return; const deck = where(); if (!deck || s.afoot || (s.kind && s.kind !== 'skater')) { this.hide(); return; } el.hidden = false; again.hidden = !can(); full(!!q.other && coach.choice.hint);
+      if (!q) return; const pad = padInUse(doc), deck = pad ? null : where(); if ((!deck && !pad) || s.afoot || (s.kind && s.kind !== 'skater')) { this.hide(); return; } el.hidden = false; again.hidden = !can();
+      how.hidden = !pad; for (const b of drawn) b.hidden = pad; // a controller: its sticks and buttons in words, where a thumb has its path
+      if (pad) { const words = win.performance.now() < good ? 'Got it!' : padLesson(q.id, s.stance || 1); if (how.textContent !== words) how.textContent = words; coach.hide(); full(false); return; }
+      full(!!q.other && coach.choice.hint);
       const way = (s.stance || 1) * (q.foot && s.fakie ? -1 : 1), k = [q.id, way, deck.W, deck.H, Math.round(deck.top)].join(); if (!coach.on || !coach.tries.down) coach.set(wantOf(q, deck, way), { k, top: deck.top }); coach.draw(win.performance.now(), { W: deck.W });
     },
     /** Paused, or riding something else: out of sight, and still on when it goes on. */

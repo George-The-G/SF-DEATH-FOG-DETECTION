@@ -207,18 +207,18 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   /* the lessons, in order. Where they can be drawn, riding with one thumb; and with a controller in hand, to read */
   const teaches = () => !!lessons && kindOf() === 'skater' && (padInUse(doc) || (!!input?.schemes?.() && input.scheme() === 'thumb'));
   /* a shelf at a time (CATEGORIES in lessons.js): a row of shelves, and the lessons on the one picked. Opens on the shelf of the lesson that is next */
-  /* with a controller (pad) a lesson says its sticks and buttons, and there is nothing to practise yet: the path on the screen is the thumb's */
+  /* with a controller (pad) a lesson says its sticks and buttons, in place of the thumb's way */
   const tricks = (back, sel, focus) => {
     const pad = padInUse(doc), p = lessons.progress, list = p.list, now = p.byId(sel) || p.now || list[0];
     const on = (id) => list.filter((q) => q.cat === id), shelves = CATEGORIES.filter((c) => on(c.id).length), shelf = shelves.find((c) => c.id === now.cat);
     const learned = (all) => `${all.filter(p.done).length} of ${all.length}`; // every card counts, each grab too: the shelves add up to the total
-    const card = (q) => (pad ? { id: q.id, name: q.name, blurb: padLesson(q.id, stance()) } : { id: q.id, name: `${p.done(q) ? '★' : '☆'} ${q.name}`, blurb: q.say, note: p.done(q) || !p.count(q) ? '' : `${p.count(q)} of ${p.need(q)}` });
-    panel({ head: 'Tricks', tag: pad ? 'How to do each one with a controller.' : `★ ${learned(list)} learned. Practise one anywhere as you ride.`,
-      buttons: [...(pad ? [] : [{ id: 'go', label: `Practise: ${now.name}`, primary: true }]), { id: 'back', label: 'Back' }], onBack: back,
-      sections: [{ kind: 'shelf', sel: shelf.id, tight: true, cards: shelves.map((c) => ({ id: c.id, name: c.short, note: pad ? '' : learned(on(c.id)) })) },
-        { title: shelf.name, kind: 'lesson', sel: pad ? '' : now.id, cards: on(shelf.id).map(card) }],
+    const card = (q) => ({ id: q.id, name: `${p.done(q) ? '★' : '☆'} ${q.name}`, blurb: pad ? padLesson(q.id, stance()) : q.say, note: p.done(q) || !p.count(q) ? '' : `${p.count(q)} of ${p.need(q)}` });
+    panel({ head: 'Tricks', tag: `★ ${learned(list)} learned. Practise one anywhere as you ride.${pad ? ' D-pad up reaches Reset and Done.' : ''}`,
+      buttons: [{ id: 'go', label: `Practise: ${now.name}`, primary: true }, { id: 'back', label: 'Back' }], onBack: back,
+      sections: [{ kind: 'shelf', sel: shelf.id, tight: true, cards: shelves.map((c) => ({ id: c.id, name: c.short, note: learned(on(c.id)) })) },
+        { title: shelf.name, kind: 'lesson', sel: now.id, cards: on(shelf.id).map(card) }],
       onPick: (kind, id) => { if (kind === 'lesson') { tricks(back, id, `[data-pick="lesson"][data-id="${id}"]`); return; } const first = on(id).find((q) => !p.done(q)) || on(id)[0]; tricks(back, first.id, `[data-pick="shelf"][data-id="${id}"]`); },
-      onButton: (id) => { if (id === 'back') { back(); return; } lessons.practise(now.id); hide(); onResume(); onPractise?.(now); } }, focus || (pad ? `[data-pick="shelf"][data-id="${shelf.id}"]` : '.primary'));
+      onButton: (id) => { if (id === 'back') { back(); return; } lessons.practise(now.id); hide(); onResume(); onPractise?.(now); } }, focus || '.primary');
   };
   const btn = (a, ic, word, more = '') => `<button type="button" class="df-btn${more}" data-a="${a}">${icon(ic)}<span>${esc(word)}</span></button>`;
   const rideBtn = () => (clips && clips.count() ? btn('clips', 'clips', 'Clips') : '') + (onSaveRide && kindOf() === 'skater' ? btn('ride', 'save', 'Save') : ''); // only a ride on the board is kept (core/reel.js)
