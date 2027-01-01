@@ -23,7 +23,7 @@ export function createEchoes({ THREE, scene, groundAt, dress = null }) {
   // @sec: the line on the road
   const N = ROWS * 2 + 80, at = new Float32Array(N * 3), hue = new Float32Array(N * 4), geo = new THREE.BufferGeometry(), posA = new THREE.BufferAttribute(at, 3), hueA = new THREE.BufferAttribute(hue, 4), index = []; geo.setAttribute('position', posA); geo.setAttribute('color', hueA);
   for (let i = 0; i + 1 < ROWS; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3); for (let k = 0; k < 20; k++) { const o = ROWS * 2 + k * 4; index.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); } geo.setIndex(index); // and a stroke across it for every second
-  const lineMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), line = new THREE.Mesh(geo, lineMat); line.name = 'echo-line'; line.frustumCulled = false; line.visible = false; line.renderOrder = 4; scene.add(line);
+  const lineMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }), line = new THREE.Mesh(geo, lineMat); line.name = 'echo-line'; line.frustumCulled = false; line.visible = false; line.renderOrder = 6; scene.add(line);
   let drawn = '', points = 0, size = 1; const c3 = [0, 0, 0], row1 = {}, row2 = {};
   function lay(past) {
     points = Math.min(ROWS, Math.floor((past.last - past.first) / STEP) + 1); const put = (i, s, nx, nz, w) => { const y = drawY(s.y, s.air || 0) + 0.07; at.set([s.x + nx * w, y, s.z + nz * w, s.x - nx * w, y, s.z - nz * w], i * 3); };
@@ -47,12 +47,17 @@ export function createEchoes({ THREE, scene, groundAt, dress = null }) {
     dials++;
   }
 
+  /* from far off: a dot where you stand, as large on the screen from everywhere, and seen through trees */
+  const dotGeo = new THREE.CircleGeometry(1, 28), dots = [[1, 0xffffff], [0.68, 0xffffff]].map(([r, c], i) => { const m = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: c, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false })); m.name = 'echo-dot'; m.userData.r = r; m.renderOrder = 20 + i; m.frustumCulled = false; m.visible = false; scene.add(m); return m; });
+
   // @sec: bodies
   const shown = new Map(), auras = new Map(); let frame = 0; // row -> { p, a }; id -> what is remembered of who is outside of time
   const body = (p, glow, solid) => { p.glow = [glow[0] * solid, glow[1] * solid, glow[2] * solid]; const m = Math.max(...glow); if (m > 0) for (let i = 0; i < 3; i++) p.glow[i] /= m; bodies.skater(p); };
   const api = {
     group: bodies.group,
-    begin() { bodies.begin(); dials = 0; line.visible = false; frame++; },
+    begin() { bodies.begin(); dials = 0; line.visible = false; for (const m of dots) m.visible = false; frame++; },
+    /** The chosen moment from far off. age: 0 now to 1 the oldest; r: metres; solid: 0 to 1. */
+    dot(p, age, r, solid, camera) { if (solid <= 0) return; tintOf(age, c3); dots[1].material.color.setRGB(c3[0], c3[1], c3[2]); for (const m of dots) { m.visible = true; m.position.set(p.x, drawY(p.y, p.air || 0) + 0.5, p.z); m.quaternion.copy(camera.quaternion); m.scale.setScalar(r * m.userData.r); m.material.opacity = solid; } },
     /** You along your way. sel: the row that is chosen, where you stand yourself; open: seconds since it began; look(p) puts your clothes on; gap: metres between copies near the chosen one, more where one stands before the other; wide: how much broader the line is, seen from far off. */
     moments(past, sel, dt, { open = 9, look = () => {}, gap = 0.95, fade = 1, wide = 1 } = {}) {
       const key = `${past.first} ${past.last}`; if (key !== drawn || wide !== size) { if (key !== drawn) shown.clear(); drawn = key; size = wide; lay(past); }
@@ -80,7 +85,7 @@ export function createEchoes({ THREE, scene, groundAt, dress = null }) {
     /// How many copies are on the screen.
     get count() { return shown.size; },
     hide() { shown.clear(); auras.clear(); drawn = ''; api.begin(); api.end(0); },
-    dispose() { bodies.dispose(); cloth.dispose(); under.dispose(); scene.remove(line, dial); geo.dispose(); lineMat.dispose(); dash.dispose(); dialMat.dispose(); dial.dispose(); },
+    dispose() { bodies.dispose(); cloth.dispose(); under.dispose(); scene.remove(line, dial, ...dots); dotGeo.dispose(); for (const m of dots) m.material.dispose(); geo.dispose(); lineMat.dispose(); dash.dispose(); dialMat.dispose(); dial.dispose(); },
   };
   return api;
 }

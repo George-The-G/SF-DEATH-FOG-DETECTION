@@ -11,7 +11,7 @@ import { padsOf, touched } from '../ui/pad.js';
 import { drawY } from '../render/scale.js';
 
 const PX = 70, NEAR = 56, GRAB = 40;           // pixels dragged for a second; how near a tap has to be to a copy of you, and a finger to you to take you along
-const LOOK = 240, POINTS = 40, FAR = 12, CLEAR = 60;                   // ticks of the way the camera looks back along; points of it, for the camera; metres from which the line on the road is drawn broader, and from which the haze thins
+const LOOK = 240, POINTS = 40, FAR = 12, CLEAR = 60, DOT = 0.017, DOTS = 40;                   // ticks of the way the camera looks back along; points of it, for the camera; metres from which the line on the road is drawn broader, and from which the haze thins; the dot for you, in parts of how far off it is, and from how many metres on
 const FLY = [0.55, 0.06, 1.5], SLOW = [0.2, 1.1]; // seconds the way back takes, and more for each second gone back, and at most; how slowly time starts again, and for how long
 const HINT = 'Slide the bar. Drag the road to look around';
 
@@ -34,7 +34,7 @@ export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, d
   const seen = () => { view.hint(''); view.held(cam.held); };
   /* the way as points, even in metres */
   function way() { const out = [], all = past.way(past.last) - past.way(past.first), add = (r) => { past.body(r, a); out.push({ x: a.x, y: drawY(a.y, a.air || 0), z: a.z }); }; let m = -1; for (let r = past.first; r < past.last; r += 6) { const d = past.way(r) - past.way(past.first); if (m < 0 || d - m >= all / POINTS) { m = d; add(r); } } add(past.last); return out; }
-  function open() { if (stage || !go.can() || !past.ready) return; stage = 'pick'; sel = at = past.last; t = moving = 0; fade = size = 1; cam.begin(way()); view.held(false); go.freeze(); view.show(true, used ? '' : HINT); }
+  function open() { if (stage || !go.can() || !past.ready) return; stage = 'pick'; sel = at = past.last; t = moving = 0; fade = size = 1; cam.begin(way()); view.held(false); go.freeze(); view.show(true, used ? '' : HINT); cam.clear(view.tall); }
   function cancel() { if (stage !== 'pick') return; stage = ''; view.show(false); view.clear(); cam.end(); go.thaw(null); tell(); }
   const tell = () => { if (news) { news = false; go.saved(); } };
   /* keep: the moment becomes the spot, too */
@@ -80,7 +80,7 @@ export function createRewind({ THREE, scene, camera, canvas, groundAt, roofAt, d
     },
     begin() { echoes.begin(); },
     /// With the others drawn: you, outside of time, and everything you were. s: as frame() gave you, dressed.
-    draw(s, dt) { if (!stage) return; const c = camera.matrixWorld.elements, eye = Math.atan2(-c[10], -c[8]); if (stage !== 'wait') echoes.moments(past, stage === 'pick' ? Math.round(sel) : to, dt, { open: stage === 'pick' ? t : 9, look: go.look, gap: gap * Math.sqrt(size), fade, wide: size }); echoes.aura(s, 'me', dt, { eye, wide: stage === 'wait' ? 1 : size, solid: stage === 'wait' ? Math.max(0.45, 1 - t * 2) : 1 }); },
+    draw(s, dt) { if (!stage) return; const c = camera.matrixWorld.elements, eye = Math.atan2(-c[10], -c[8]); if (stage === 'pick') echoes.dot(s, ago() * TICK_HZ / (past.last - past.first || 1), cam.far * DOT, Math.min(1, (cam.far - DOTS) / 15), camera); if (stage !== 'wait') echoes.moments(past, stage === 'pick' ? Math.round(sel) : to, dt, { open: stage === 'pick' ? t : 9, look: go.look, gap: gap * Math.sqrt(size), fade, wide: size }); echoes.aura(s, 'me', dt, { eye, wide: stage === 'wait' ? 1 : size, solid: stage === 'wait' ? Math.max(0.45, 1 - t * 2) : 1 }); },
     /// Another player who is outside of time.
     aura(p, dt) { const c = camera.matrixWorld.elements; echoes.aura(p, p.id, dt, { eye: Math.atan2(-c[10], -c[8]) }); },
     end(dt) { echoes.end(dt); },

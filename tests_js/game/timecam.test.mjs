@@ -23,6 +23,12 @@ test('the road goes with the finger, and the picture comes along when he would l
   o.go(10, 150, 0, true); const c = o.on(o.way[10]); assert.ok(c.z < 1 && Math.abs(c.x) < 0.95 && Math.abs(c.y) < 0.95); for (let i = 0; i < 500; i++) o.cam.pan(300, 300, tall); o.go(10); assert.ok(Math.min(...o.way.map((q) => Math.hypot(q.x - o.camera.position.x, q.z - o.camera.position.z))) < 80, 'never off into the country');
   o.go(10, 60, 1); assert.equal(o.cam.held, false); assert.ok(o.camera.position.x < o.way[10].x, 'behind him again on the way back');
 });
+test('all of him stays in the picture, over the controls, also on a low screen', run, () => {
+  for (const line of [straight, bend]) for (const [aspect, part] of [[0.46, 0.22], [2.57, 0.37]]) { const o = open(line, aspect); o.cam.clear(part); const v = o.on(o.go(40)); assert.ok(Math.abs(v.x) < 0.72 && v.y > part * 2 - 1 + 0.1, `${v.x} ${v.y}`); }
+});
+test('moving it over a hill is smooth', run, () => {
+  const o = open((k) => ({ x: k * 12, y: k * -1.7, z: 0 }), 0.5); o.go(40); o.cam.pan(0, 3, 800); o.go(40, 30); let last = o.camera.position.clone(), most = 0; for (let i = 0; i < 120; i++) { o.cam.pan(0, 3, 800); o.go(40, 1); const d = o.camera.position.distanceTo(last); if (i) most = Math.max(most, d); last = o.camera.position.clone(); } assert.ok(most < 0.4, `${most} m in a frame`);
+});
 test('it looks over a low tree in between', run, () => {
   const bare = open(straight, 0.5); bare.go(40); const p = bare.camera.position, m = { x: (p.x + 200) / 2, z: p.z / 2 }, S = { n: 1, x: [m.x], z: [m.z], h: [3.4], r: [1.2] }, o = open(straight, 0.5, { trees: () => S }); o.go(40); const q = o.camera.position, k = (m.x - 200) / (q.x - 200);
   assert.ok(Math.abs(200 + (q.x - 200) * k - m.x) > 9 || Math.abs(q.z * k - m.z) > 1.2 || 0.95 + (q.y - 0.95) * k > 3.2);
