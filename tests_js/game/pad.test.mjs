@@ -5,7 +5,8 @@ import { createBody } from '../../site/v3/game/skater/player2.js';
 import { createInput } from '../../site/v3/game/ui/input.js';
 import { BTN, EV } from '../../site/v3/game/core/const.js';
 import { TRICKS } from '../../site/v3/game/sim/tricks.js';
-import { createPad, createShake, padBusy, reachable, stick, touched, PADS } from '../../site/v3/game/ui/pad.js';
+import { REAL_LESSONS, createProgress } from '../../site/v3/game/ui/lessons.js';
+import { createPad, createShake, padBusy, reachable, stick, touched, PADS, padLesson } from '../../site/v3/game/ui/pad.js';
 
 const grade = -0.09, ny = 1 / Math.sqrt(1 + grade * grade);
 const world = { minute: 0, surface: (x, z, dx, dz, o) => Object.assign(o, { y: x * grade, nx: -grade * ny, ny, nz: 0, wet: 0, onRoad: true, edge: 0, node: 0 }), collide: (x, z, r, o) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };
@@ -117,4 +118,29 @@ test('mouse and keys are an echo while a controller is in use and just after, bu
   let now = 0, gp = null; const win = { navigator: { getGamepads: () => [gp] }, performance: { now: () => now } }, pad = (x, mapping = 'standard') => ({ index: 0, connected: true, mapping, buttons: [], axes: [0, x, 0, 0] });
   assert.ok(!padBusy(win)); gp = pad(1); assert.ok(padBusy(win)); gp = pad(0); now = 300; assert.ok(padBusy(win)); now = 500; assert.ok(!padBusy(win));
   gp = pad(1); assert.ok(padBusy(win)); now = 9000; assert.ok(padBusy(win)); now = 12000; assert.ok(!padBusy(win)); gp = pad(.9); assert.ok(padBusy(win) && !padBusy(win, true)); gp = pad(-1, ''); now = 20000; assert.ok(!padBusy(win)); assert.ok(!padBusy({ ...win, __seat: { busy: () => false } }));
+});
+// Every lesson of the Tricks page, done on a controller the way the page says it: it has to be that move.
+test('each move the Tricks page describes for a controller is that move', () => {
+  const slide = (more = () => ({})) => (k) => ({ rx: flick(k), lx: during(k, 18, 70) ? 1 : 0, ...more(k) });
+  const grab = (ry, rx) => slide((k) => ({ b: during(k, 40, 60) ? ['RB'] : [], ...(during(k, 45, 55) ? { rx, ry } : {}) }));
+  const pop = (x, y) => (k) => (during(k, 20, 20) ? { ry: 1 } : during(k, 42, 8) ? { rx: x, ry: y } : {});
+  const how = {
+    push: (k) => ({ b: during(k, 10, 3) ? ['A'] : [] }), mongo: (k) => ({ b: during(k, 10, 20) ? ['X'] : [] }),
+    steer: (k) => ({ lx: during(k, 20, 60) ? 0.75 : during(k, 80, 60) ? -0.75 : 0 }), tuck: (k) => ({ rt: k > 20 ? 1 : 0 }),
+    ollie: pop(0, -1), kickflip: pop(0.7, -0.7), heelflip: pop(-0.7, -0.7), shuvit: pop(1, 0), treflip: pop(-1, 0),
+    impossible: (k) => (during(k, 20, 20) || during(k, 50, 8) ? { ry: 1 } : during(k, 42, 6) ? { ry: -1 } : {}),
+    spin: (k) => (during(k, 20, 20) ? { ry: 1 } : during(k, 42, 8) ? { ry: -1 } : { lx: during(k, 45, 55) ? 1 : 0 }),
+    squat: slide((k) => ({ rt: during(k, 5, 90) ? 0.3 : 0 })), glove: slide((k) => ({ rt: during(k, 5, 90) ? 1 : 0 })), stand: slide((k) => ({ lt: during(k, 5, 90) ? 1 : 0 })),
+    grab: grab(0, 0), melon: grab(0, 0), nose: grab(-1, 0), tail: grab(1, 0), stale: grab(0, 1), indy: grab(0, -1),
+    slide180: (k) => ({ rx: during(k, 20, 46) ? 1 : 0 }), slide360: (k) => ({ rx: during(k, 20, 100) ? 1 : 0 }),
+  };
+  assert.deepEqual(Object.keys(how).sort(), REAL_LESSONS.map((q) => q.id).sort());
+  const missed = [];
+  for (const q of REAL_LESSONS) {
+    assert.ok(padLesson(q.id, 1), q.id);
+    const b = createBody(world, 'skater'), p = createPad(), prog = createProgress(null, REAL_LESSONS), did = new Set(); b.place(0, 0, 0, q.id === 'push' || q.id === 'mongo' ? 3 : 13); p.reset(gamepad()); b.s.stance = 1; if (q.extra) prog.pick(q.id);
+    for (let k = 0; k < 300; k++) { const s = b.s; Object.assign(p.s, { speed: s.speed, air: s.state === 1, sliding: s.state === 2, afoot: !!s.afoot, stance: s.stance, fakie: s.fakie }); b.step(p.read(gamepad(how[q.id](k))), {}, (t, x) => { const l = prog.event(t, x); if (l) did.add(l.id); }); const l = prog.watch(b.s); if (l) did.add(l.id); }
+    if (!did.has(q.id)) missed.push(`${q.id}: got ${[...did].join(',') || 'nothing'}`);
+  }
+  assert.deepEqual(missed, []);
 });
