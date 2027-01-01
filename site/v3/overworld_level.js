@@ -89,7 +89,7 @@ export function createLevelTool(go) {
   const AUTO_SEE = { aerial: () => `<img class="lv-see" src="game/tracks/${id}/ground_albedo.jpg" alt="The aerial photo as the level uses it">`, map: () => `<a href="https://www.openstreetmap.org/#map=15/${L.line[0][0]}/${L.line[0][1]}" target="_blank" rel="noopener noreferrer">See the map there</a>` };
   function autoRow(s) {
     const on = opened === s.id;
-    return `<li data-source="${esc(s.id)}"><button type="button" class="lv-fold" data-do="open" aria-expanded="${on}">${esc(s.name)}<small>${s.kind === 'seen' ? 'Seen at the place' : s.bytes ? `${mb(s.bytes)} on this computer` : 'Not on this computer, fetched again when needed'}</small></button>${on ? `<div class="lv-more">${AUTO_SEE[s.kind]?.() || ''}${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Where it comes from</a>` : ''}<p>${esc(s.license || s.note || '')}</p>${s.how ? `<p>Fetch it again: <code>${esc(s.how)}</code></p>` : ''}</div>` : ''}</li>`;
+    return `<li data-source="${esc(s.id)}"><button type="button" class="lv-fold" data-do="open" aria-expanded="${on}" data-read>${esc(s.name)}<small>${s.kind === 'seen' ? 'Seen at the place' : s.bytes ? `${mb(s.bytes)} on this computer` : 'Not on this computer, fetched again when needed'}</small></button>${on ? `<div class="lv-more">${AUTO_SEE[s.kind]?.() || ''}${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Where it comes from</a>` : ''}<p>${esc(s.license || s.note || '')}</p>${s.how ? `<p>Fetch it again: <code>${esc(s.how)}</code></p>` : ''}</div>` : ''}</li>`;
   }
   const fileUrl = (s) => `/api/level-file?id=${encodeURIComponent(id)}&file=${encodeURIComponent(s.local)}`;
   function ownRow(s) {

@@ -62,6 +62,7 @@ This is the weak side of the style, so it has fixed rules:
 
 ## Parts
 
+- **What folds open:** a small outlined word at the right of the row, after the value: Edit while shut, Done while open (George's choice, 2027-01-01; arrows only point somewhere). Where there is only something to read it says Show and Hide (`data-read` on the `details`). The whole row is pressed. One rule for every page, at the end of `ui/tokens.css`; a new fold is one more name there. A ▾ after a word (the run, the clock) is something else: it opens a list or a panel.
 - **Solid button:** white with dark lettering, 48 px. The one main action of a screen: Start skating on the map, Resume, the first choice of a card. Never two on one screen. On the map there is one way down: what is tapped changes where the button leads, and the line under it says from where. It never opens a second set of buttons.
 - **Text button:** 600 weight, with a line under it (`--ui-rule`) when it is something to do right now, such as joining a place on the street.
 - **Quiet offer:** a text button one size down, 500 weight, a thinner line, at the left edge (`.df-ask.film`): filming a skater nearby. It waits while joining a place is on offer.
