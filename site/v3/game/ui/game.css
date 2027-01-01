@@ -524,7 +524,7 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-why[aria-expanded="true"] i { background: var(--ui-ink); border-color: var(--ui-ink); color: rgb(var(--ui-deep)); }
 .df-bench [hidden] { display: none; }
 .df-bench details.fine { margin-top: 14px; } .df-bench details details { margin: 0 0 0 14px; } .df-bench details details > summary { font-size: var(--ui-t3); }
-.df-shelf [data-do="shelf"] { position: relative; padding-right: 78px; } .df-shelf [data-do="shelf"]::after { position: absolute; right: 12px; top: calc(50% - 14px); }
+.df-shelf [data-do="shelf"] { position: relative; padding-right: 78px; } .df-shelf [data-do="shelf"] strong { white-space: normal; overflow-wrap: anywhere; } .df-shelf [data-do="shelf"]::after { position: absolute; right: 12px; top: calc(50% - 14px); }
 .df-shelf h5 { margin: 10px 0 0; font-size: var(--ui-t2); font-weight: 600; color: var(--ui-soft); }
 .df-shelf .df-rack-cards { padding: 4px 0; }
 .df-shelf .df-rack-card b { display: block; overflow-wrap: anywhere; } .df-shelf .df-rack-card small { display: block; font-size: var(--ui-t2); font-weight: 400; color: var(--ui-soft); }
