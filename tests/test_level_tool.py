@@ -335,6 +335,6 @@ def test_no_level_goes_by_a_real_road_name():
 
 def test_a_real_road_name_is_caught(tracks):
     path = levels.spec_path(TID, tracks)
-    for name, caught in (("Jaws", False), ("Skyline", False), ("Jamison Creek Road", True), ("Jamison Creek", True), ("Hwy 9 drop", True), ("CA-130", True)):
+    for name, caught in (("Jaws", False), ("Skyline", False), ("Jamison Creek Road", True), ("Jamison Creek", True), ("Hwy 9 drop", True), ("CA-130", True), ("Hwy35", True), ("I-280", True)):
         path.write_text(f'[track]\nid = "{TID}"\nname = "{name}"\n', encoding="utf-8")
         assert levels.name_faults(TID, tracks) == ([name] if caught else []), name
