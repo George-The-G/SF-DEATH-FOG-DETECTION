@@ -76,6 +76,39 @@ def unknown_keys(raw: dict) -> list[str]:
     return bad
 
 
+# @sec: nicknames. Players are not told where a spot is (George, 2026-12-31): a level, its roads and its checkpoints go by what riders call them
+ROAD_WORDS = re.compile(r"\b(road|rd|street|st|avenue|ave|boulevard|blvd|drive|dr|lane|ln|highway|hwy|parkway|pkwy|route)\b|\b(highway|hwy)\s*\d+|\b(ca|us|sr|i)[- ]?\d+\b", re.I)
+
+
+def _words(name: str) -> str:
+    return " ".join("mount" if w == "mt" else w for w in name.lower().replace(".", " ").split())
+
+
+def _gives_away(name: str, streets: list[str]) -> bool:
+    n = _words(name)
+    if ROAD_WORDS.search(name):
+        return True
+    return any(n == _words(s) or (" " in n and f" {n} " in f" {_words(ROAD_WORDS.sub(' ', s))} ") for s in streets)
+
+
+def name_faults(tid: str, tracks_dir: Path = TRACKS_DIR) -> list[str]:
+    """The names of a level that give away the real road: one with "Road", "Hwy" and the like or a highway number, one of a street of the level,
+    or two words or more of such a street ("Tuna Canyon", "San Marcos"). One word alone is a nickname ("Metcalf", "Skyline").
+    Looks at level.toml and at what players load (meta.json, routes.json, the list of levels)."""
+    def load(p: Path) -> dict:
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+    d = tracks_dir / tid
+    spec = tomllib.loads(spec_path(tid, tracks_dir).read_text(encoding="utf-8"))
+    listed = next((t for t in load(tracks_dir / "catalog.json").get("tracks", []) if t.get("id") == tid), {})
+    rows = [spec.get("track", {}), load(d / "meta.json"), listed]
+    rows += [q for table in ("route", "checkpoint", "run") for q in spec.get(table, [])]
+    rows += load(d / "routes.json").get("routes", []) + listed.get("routes", [])
+    names = [str(q.get(k) or "") for q in rows for k in ("name", "start_label", "end_label", "start", "end")]
+    streets = load(d / "roads.json").get("streets") or []
+    return list(dict.fromkeys(n for n in names if n and _gives_away(n, streets)))
+
+
 # @sec: gravity
 def descent_faults(poly: list) -> list[str]:
     """Why a road is no descent; empty when it is one. poly is [[x, y, z], ...] from start to finish, y up."""

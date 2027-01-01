@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBody, dress } from '../../site/v3/game/skater/player2.js';
 import { LEG, legPush } from '../../site/v3/game/skater/ride2.js';
-import { MOVE } from '../../site/v3/game/skater/rider.js';
+import { MOVE, FOOT, SWING } from '../../site/v3/game/skater/rider.js';
 import { createPose } from '../../site/v3/game/render/pose.js';
 import { J } from '../../site/v3/game/render/rig.js';
 import { BTN, EV } from '../../site/v3/game/core/const.js';
@@ -118,4 +118,27 @@ test('bent far forward and to the side at once, his back keeps its length, so a 
   const body = createBody(road()), pose = createPose(), mem = { j: new Float32Array(51) }; body.place(0, 0, 0, 4); ride(body, 5, () => [0, 0, 0], (b) => pose(mem, b.s, 1 / 60, b.s.slide));
   const back = () => Math.hypot(...[0, 1, 2].map((n) => pose.joints[J.CHEST * 3 + n] - pose.joints[J.HIPS * 3 + n])), straight = back();
   for (const side of [0.5, -0.5]) { pose.at[5] = 1.45; pose.at[6] = side; pose(mem, body.s, 1e-6, 0); /* 5 and 6: how far the back is bent forward and to the side */ assert.ok(Math.abs(back() - straight) < 0.005, `${back()} m, standing ${straight} m`); }
+});
+
+test('from one kick to the next the leg swings forward first and that gives a little more; the first kick from a standstill has none, and his hips stay calm', () => {
+  const go = (v, hand, ticks) => { // ahead: how far forward the foot is off the road; swing: the most of it in each kick
+    const body = createBody(road()), page = {}, mem = { j: new Float32Array(51) }, pose = createPose(), kicks = []; body.place(0, 0, 0, v); let hip = null, jerk = 0, foot = 0;
+    ride(body, ticks, hand, (b) => { const m = b.rider.m; if (m.foot !== foot) { if (m.foot === FOOT.REACH) kicks.push({ ahead: -9, wind: m.wind }); if (m.foot === FOOT.DOWN) kicks.at(-1).lands = m.fx; foot = m.foot; } if (foot === FOOT.REACH) kicks.at(-1).ahead = Math.max(kicks.at(-1).ahead, m.fx);
+      Object.assign(page, b.s); dress(page); pose(mem, page, 1 / 60, 0); const at = [...mem.j.slice(J.HIPS * 3, J.HIPS * 3 + 3)]; if (hip) jerk = Math.max(jerk, Math.hypot(...at.map((x, n) => x - hip[n])) * 60); hip = at; });
+    return { kicks, jerk, speed: body.s.speed };
+  };
+  for (const every of [45, 70]) { const { kicks, jerk } = go(0, push(0.8, every), 400), said = JSON.stringify([kicks, jerk]);
+    assert.equal(kicks[0].wind, 0, said); assert.ok(kicks[0].ahead < 0.25, said); assert.ok(kicks.length > 4, said); for (const k of kicks.slice(2)) assert.ok(k.ahead > 0.4 && k.ahead < 0.55, said); for (const k of kicks) if (k.lands !== undefined) assert.ok(Math.abs(k.lands - kicks[0].lands) < 0.01, said);
+    assert.ok(jerk < 4, `hips ${jerk} m/s`); } // they fell a quarter of a metre in one tick when a kick began with the leg still behind him
+  const first = go(5, push(0.8), 40).kicks[0], again = go(5, push(0.8, 60), 100).kicks[1]; assert.ok(first.wind < again.wind * 0.5, JSON.stringify([first, again]));
+  for (const hard of [0, 0.5, 1]) { const a = legPush(hard, 4, 0.2, 75, 1), b = legPush(hard, 4, 0.2, 75, 1, LEG.top, 1); assert.ok(b > a && b < a * 1.6, `${a} ${b}`); } // the whole of it, which is gone after 0.12 s
+  assert.ok((1 + LEG.stamp) * LEG.share[1] <= 1.3, 'no more weight on the foot than in a brisk step');
+  const with1 = go(0, push(0.6, 60), 400).speed, was = [SWING.from[0], SWING.from[1]]; SWING.from[0] = 98; SWING.from[1] = 99; try { const without = go(0, push(0.6, 60), 400).speed; assert.ok(with1 > without * 1.01 && with1 < without * 1.1, `${with1} ${without}`); } finally { [SWING.from[0], SWING.from[1]] = was; }
+});
+
+test('a thumb that wants something else does not wait for the swing of the leg', () => {
+  const down = (hurry, flat) => { // ticks until the foot of the second kick is on the road, with the thumb held to the side from then on
+    const body = createBody(road()), was = [...SWING.from]; if (flat) SWING.from = [98, 99]; let at = null; body.place(0, 0, 0, 5);
+    try { ride(body, 110, (k) => (k >= 62 && hurry ? [70, 0, 0] : k >= 60 && k < 62 || k < 10 ? [0, 100, BTN.GRAB] : [0, 0, 0]), (b, k) => { if (k > 60 && at === null && b.rider.m.foot === FOOT.DOWN) at = k - 60; }); } finally { SWING.from = was; } return at; };
+  const calm = down(false), quick = down(true), plain = down(true, true), said = `calm ${calm}, quick ${quick}, without a swing ${plain}`; assert.ok(quick <= plain + 2 && calm >= quick + 6, said);
 });

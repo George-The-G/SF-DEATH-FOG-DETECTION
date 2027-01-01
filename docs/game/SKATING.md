@@ -82,7 +82,7 @@ The knees are the suspension.
 
 **Stance.** The player picks it, goofy is the default, and controls and body handle both, riding switch too.
 
-**Pushing.** The foot on the side of the swipe pushes, so mongo works too. A short swipe is weak and a long one strong. A big push draws the leg out behind like a warrior three, held only briefly. The arms swing against the pushing leg, and George asked that the skater work that out by themself. **(us)** It is now worked out from how the legs turn the body, not scripted.
+**Pushing.** The foot on the side of the swipe pushes, so mongo works too. A short swipe is weak and a long one strong. A big push draws the leg out behind like a warrior three, held only briefly. The arms swing against the pushing leg, and George asked that the skater work that out by themself. **(us)** It is now worked out from how the legs turn the body, not scripted. Once he rolls, and most of all from one kick to the next, the leg first swings forward past where it lands and comes down already moving back with the road, which adds about a tenth **(G)** (George, 2027-01-01: "a bit more downward force using its swing", and not too hard, "this is a human foot after all"). The first kick from a standstill has none. The foot never meets the road with more than 1.25 times his weight, a brisk step **(us)**. `SWING` in `rider.js`, `stamp` and `whip` in `ride2.js`.
 
 ## 4. Sliding
 

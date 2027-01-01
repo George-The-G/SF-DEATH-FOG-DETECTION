@@ -65,7 +65,7 @@ export function createAsk(go) {
     r.say = notes.join(' '); r.warn = notes.length > 0; show(); keep();
   }
   /** Is it there already? The page's own list of levels has their roads only roughly, so this is a hint, and whoever builds them has the exact check. */
-  function known(line) { const q = likest(line, go.tracks().filter((t) => t.path_ll?.length > 1).map((t) => ({ name: t.name, line: t.path_ll })), 120); return q && ['same', 'part'].includes(q.kind) && !q.up ? `This road is there already, as ${q.of.name}. Send it if you want other checkpoints on it.` : ''; }
+  function known(line) { const q = likest(line, go.tracks().filter((t) => t.path_ll?.length > 1).map((t) => ({ name: t.name, line: t.path_ll })), 120); return q && ['same', 'part'].includes(q.kind) && !q.up ? 'This road is there already. Send it if you want other checkpoints on it.' : ''; }
 
   // @sec: the pane
   const link2 = (at, deg, text = 'Street View') => `<a class="ow-chip" href="${esc(streetView(at, deg))}" target="_blank" rel="noopener noreferrer">${text}</a>`;

@@ -19,7 +19,7 @@ import features  # noqa: E402
 import sources  # noqa: E402
 from batch import ID, REPO_ROOT, _raw, not_building, only_builder, write_catalog  # noqa: E402
 from catalog import dynamic_spec, validate_waypoints  # noqa: E402
-from levels import BOTTOM, KEYS, MOST, ON_ROAD_M, SAME_M, TOP, TRACKS_DIR, all_runs, distances, local_dir, of_road, place, read_spec, save_spots, scene_of, spec_path, spec_text  # noqa: E402
+from levels import BOTTOM, KEYS, MOST, ON_ROAD_M, SAME_M, TOP, TRACKS_DIR, all_runs, distances, local_dir, name_faults, of_road, place, read_spec, save_spots, scene_of, spec_path, spec_text  # noqa: E402
 
 LINE_M = 15.0  # metres between the points of the road that the page draws
 
@@ -129,7 +129,7 @@ def view(tid: str, tracks_dir: Path = TRACKS_DIR, local: Path | None = None, roa
         "id": tid, "name": spec["track"]["name"], "online": meta.get("online") is True, "waypoints": own["waypoints"], "line": _line(meta, road["poly"]),
         "road": _fields(road), "top": own.get("start_label", ""), "bottom": own.get("end_label", ""), "roads": [_fields(r) for r in doc["routes"]], "lines": [{"id": r["id"], "line": _line(meta, r["poly"])} for r in doc["routes"]], "runs": [_fields(r) for r in doc.get("runs", [])], "without": without,
         "checkpoint": spec.get("checkpoint", []), "run": spec.get("run", []),
-        "sources": [{**s, "usable": sources.usable(s)} for s in sources.read(d)["sources"]], "built": sources.read(d)["built"], "report": features.read_report(d), "lidar": _laser(d),
+        "sources": [{**s, "usable": sources.usable(s)} for s in sources.read(d)["sources"]], "built": sources.read(d)["built"], "report": features.read_report(d), "lidar": _laser(d), "unnamed": name_faults(tid, tracks_dir),
         "found": sources.found(d, local or local_dir(tid)), "folder": str(local or local_dir(tid)), "bytes": size, "published": published(tid),
     }
 

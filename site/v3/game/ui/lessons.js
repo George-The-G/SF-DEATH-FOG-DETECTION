@@ -2,6 +2,7 @@
    The lessons come in order, but any one can be picked under Pause, Tricks. Doing the trick counts whenever it happens, shown or not.
    LESSONS, pathOf() and createProgress() have no DOM and are tested by tests_js/game/lessons.test.mjs (lessons_real.test.mjs for the realistic skater), which rides every path as drawn. */
 import { T } from '../sim/tricks.js';
+import { padInUse } from './pad.js';
 
 const SIDE = 46; // px from the side of the screen to a push, as in thumb_ui.js
 /* at: where the path begins. 'side' = by the foot, 'above' = over the line, 'deck' = in the steering area, under the thumb if one is there.
@@ -152,8 +153,8 @@ export function createLessons({ doc = document, root = doc.body, storage = null,
     did(q) { if (!q) return; onDid(q); if (shown === q) { hit = win.performance.now() + HIT; el.classList.add('hit'); } const l = p.did(q.id); if (l) onLearned(l); },
     /** Once a drawn frame. open: in the open world, where a lesson nobody asked for may show too. */
     frame(s, { open = true, quiet = false } = {}) { // quiet: count, and draw nothing
-      const deck = where(), now = win.performance.now(); if (!deck || s.afoot || s.kind && s.kind !== 'skater') { hide(); return; }
-      this.did(p.watch(s)); if (quiet) { hide(); return; }
+      const deck = where(), now = win.performance.now(); if ((!deck && !padInUse(doc)) || s.afoot || s.kind && s.kind !== 'skater') { hide(); return; }
+      this.did(p.watch(s)); if (quiet || !deck) { hide(); return; } // with a controller there is no thumb to draw the way for: it only counts
       if (now < hit) return; el.classList.remove('hit');
       let q = p.now; const picked = p.picked; if (!p.hints || !q || (!open && !picked) || s.state === 1 || s.state === 2 || s.state === 4) { hide(); return; }
       if ((s.speed || 0) < q.min - (shown === q ? 0.7 : 0)) { q = list[0]; if (!picked && p.done(q)) { hide(); return; } } // too slow for it: get going first. Someone who knows how sees the feet at the sides (thumb_ui.js)

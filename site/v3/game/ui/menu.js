@@ -2,7 +2,7 @@
 import { GOAL_MODE, goals, earned, recordGoals, nextRank, betterRank } from './goals.js';
 import { FLIPS } from './thumb.js';
 import { MENU_ICONS } from '../../icons.js';
-import { padHelp, padInUse, PAD_DRIVING } from './pad.js';
+import { padHelp, padInUse, padLesson, PAD_DRIVING } from './pad.js';
 import { padNav } from '../../ui/padnav.js';
 import { isMetric, setUnits, unitsName } from '../core/units.js';
 import { CATEGORIES } from './lessons.js';
@@ -204,17 +204,19 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const rumbleBtn = () => (typeof input?.rumble?.() === 'boolean' ? `<div class="df-row"><button type="button" class="df-btn" data-a="rumble" aria-pressed="${input.rumble()}">Controller rumble: ${input.rumble() ? 'on' : 'off'}</button></div>` : '');
   const unitsBtn = () => `<button type="button" class="df-btn" data-a="units">Units: ${unitsName()}</button>`;
   const hintsBtn = () => (lessons ? `<button type="button" class="df-btn" data-a="hints" aria-pressed="${lessons.hints}">Hints: ${lessons.hints ? 'on' : 'off'}</button>` : '');
-  /* the lessons, in order. Only where they can be drawn: riding with one thumb */
-  const teaches = () => !!lessons && kindOf() === 'skater' && !!input?.schemes?.() && input.scheme() === 'thumb';
+  /* the lessons, in order. Where they can be drawn, riding with one thumb; and with a controller in hand, to read */
+  const teaches = () => !!lessons && kindOf() === 'skater' && (padInUse(doc) || (!!input?.schemes?.() && input.scheme() === 'thumb'));
   /* a shelf at a time (CATEGORIES in lessons.js): a row of shelves, and the lessons on the one picked. Opens on the shelf of the lesson that is next */
+  /* with a controller (pad) a lesson says its sticks and buttons, in place of the thumb's way */
   const tricks = (back, sel, focus) => {
-    const p = lessons.progress, list = p.list, now = p.byId(sel) || p.now || list[0];
+    const pad = padInUse(doc), p = lessons.progress, list = p.list, now = p.byId(sel) || p.now || list[0];
     const on = (id) => list.filter((q) => q.cat === id), shelves = CATEGORIES.filter((c) => on(c.id).length), shelf = shelves.find((c) => c.id === now.cat);
     const learned = (all) => `${all.filter(p.done).length} of ${all.length}`; // every card counts, each grab too: the shelves add up to the total
-    panel({ head: 'Tricks', tag: `★ ${learned(list)} learned. Practise one anywhere as you ride.`,
+    const card = (q) => ({ id: q.id, name: `${p.done(q) ? '★' : '☆'} ${q.name}`, blurb: pad ? padLesson(q.id, stance()) : q.say, note: p.done(q) || !p.count(q) ? '' : `${p.count(q)} of ${p.need(q)}` });
+    panel({ head: 'Tricks', tag: `★ ${learned(list)} learned. Practise one anywhere as you ride.${pad ? ' D-pad up reaches Reset and Done.' : ''}`,
       buttons: [{ id: 'go', label: `Practise: ${now.name}`, primary: true }, { id: 'back', label: 'Back' }], onBack: back,
       sections: [{ kind: 'shelf', sel: shelf.id, tight: true, cards: shelves.map((c) => ({ id: c.id, name: c.short, note: learned(on(c.id)) })) },
-        { title: shelf.name, kind: 'lesson', sel: now.id, cards: on(shelf.id).map((q) => ({ id: q.id, name: `${p.done(q) ? '★' : '☆'} ${q.name}`, blurb: q.say, note: p.done(q) || !p.count(q) ? '' : `${p.count(q)} of ${p.need(q)}` })) }],
+        { title: shelf.name, kind: 'lesson', sel: now.id, cards: on(shelf.id).map(card) }],
       onPick: (kind, id) => { if (kind === 'lesson') { tricks(back, id, `[data-pick="lesson"][data-id="${id}"]`); return; } const first = on(id).find((q) => !p.done(q)) || on(id)[0]; tricks(back, first.id, `[data-pick="shelf"][data-id="${id}"]`); },
       onButton: (id) => { if (id === 'back') { back(); return; } lessons.practise(now.id); hide(); onResume(); onPractise?.(now); } }, focus || '.primary');
   };
