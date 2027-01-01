@@ -6,6 +6,8 @@ Last verified: 2026-12-28
 
 **George's rules (2026-12-28).** One generator makes every level: no hand edits and nothing written for one road. A new kind of object must work on any road, and wires start and end where they could really be fixed. Nothing should pop in or float. Get as much of the real place as we lawfully can; Google's maps and Street View are not used, because their terms forbid taking such things from them. A video is used only as an original file with the filmer's agreement, never downloaded from YouTube. If a road needs more sources, tell George which.
 
+**Names (George, 2026-12-31).** A level and its roads go by a nickname, as riders say it (Cowtown, Ham, SMR, Tuna, Jaws, Metcalf, Skyline), and its top and bottom are "Top" and "Bottom": the game should not advertise where a spot is. A new level comes out of the build with the road's real name, so give it a nickname before it goes to beta.
+
 Players cannot build roads themselves. They can ask for them ("Roads that others ask for" below); George builds them in batches (his decision, 2026-12-26).
 
 ## Build

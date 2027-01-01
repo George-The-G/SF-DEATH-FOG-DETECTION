@@ -1,6 +1,6 @@
 {
  "id": "san-jose-r4w",
- "name": "Metcalf Road (San Jose)",
+ "name": "Metcalf",
  "online": true,
  "crs": "EPSG:32610",
  "x0": 609580.0,
@@ -52,7 +52,7 @@
  "routes": [
   {
    "id": "san-jose-r4w-run",
-   "name": "Metcalf Road (r4wrun 8630e531)",
+   "name": "Metcalf",
    "length": 1173.7,
    "drop": 128.3,
    "climb_m": 0.7,

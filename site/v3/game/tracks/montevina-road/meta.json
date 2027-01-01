@@ -1,6 +1,6 @@
 {
  "id": "montevina-road",
- "name": "Montevina Road",
+ "name": "Big Vine",
  "online": true,
  "crs": "EPSG:32610",
  "x0": 585000.0,
@@ -52,7 +52,7 @@
  "routes": [
   {
    "id": "montevina-road-road2",
-   "name": "Montevina Road",
+   "name": "Big Vine",
    "length": 5577.5,
    "drop": 511.7,
    "climb_m": 0.0,

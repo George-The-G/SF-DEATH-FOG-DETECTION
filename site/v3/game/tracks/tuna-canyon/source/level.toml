@@ -2,15 +2,13 @@
 [track]
 online = true
 id = "tuna-canyon"
-name = "Tuna Canyon Road (Malibu)"
+name = "Tuna"
 has_ocean = true
 
 [[route]]
 id = "tuna-canyon-drop"
-name = "Tuna Canyon: One-Way Drop to PCH"
+name = "Tuna: Lower"
 color = "#ff7b54"
-start_label = "Tuna Canyon Park (1,580 ft)"
-end_label = "Pacific Coast Hwy (15 ft)"
 waypoints = [
   "34.06060,-118.61032",
   "34.03950,-118.58940",
@@ -18,10 +16,8 @@ waypoints = [
 
 [[route]]
 id = "tuna-canyon-full"
-name = "Tuna Canyon: Ridge to Ocean"
+name = "Tuna: Full"
 color = "#5ef2ff"
-start_label = "Saddle Peak Ridge (2,100 ft)"
-end_label = "Pacific Coast Hwy (15 ft)"
 waypoints = [
   "34.07730,-118.60640",
   "34.06060,-118.61032",
