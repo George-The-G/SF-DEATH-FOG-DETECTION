@@ -42,7 +42,7 @@ export async function tidy({ setSheet, picture, chosen, oneFog, engine }) {
   /* what is set rather than looked at, under Settings, as while skating */
   const set = make('<details class="tm-more"><summary class="tm-row"><span>Settings</span><small>Units, picture, speed test</small></summary></details>');
   /* what is looked at now and then */
-  const more = make('<details class="tm-more"><summary class="tm-row"><span>More</span><small>Stations, data</small></summary></details>');
+  const more = make('<details class="tm-more" data-read><summary class="tm-row"><span>More</span><small>Stations, data</small></summary></details>');
   const bench = $('pf-bench');
   /* metric or imperial, for places, runs and weather; gear keeps its own units (game/core/units.js) */
   const units = make('<label class="tm-row"><span>Units</span><select id="tm-units"><option value="imperial">Imperial</option><option value="metric">Metric</option></select></label>'), unit = units.querySelector('select');

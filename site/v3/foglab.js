@@ -93,7 +93,8 @@ export function mountFogLab({ fog, densEl, extraControls, short = false }) {
   #foglab .presets{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 2px}
   #foglab .presets button.on{background:#2b6cb0;border-color:#5a9be0}
   #foglab details{margin-top:10px;border-top:1px solid rgba(255,255,255,.08);padding-top:6px}
-  #foglab summary{cursor:pointer;color:#8fa3bf;font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+  #foglab summary{display:flex;align-items:center;min-height:44px;list-style:none;cursor:pointer;color:#8fa3bf;font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+  #foglab summary::-webkit-details-marker{display:none}
   #foglab .read{font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#b9c6d8;background:rgba(255,255,255,.05);border-radius:6px;padding:6px 8px;margin-top:6px;white-space:pre-wrap}
   #foglab .row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}`;
   document.head.appendChild(css);
