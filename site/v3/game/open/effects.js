@@ -91,7 +91,7 @@ export const EFFECTS = {
   'gear.back': 'The ride stays the same.',
   'gear.wind': 'The ride stays the same.',
   'gear.kick': 'The ride stays the same.',
-  'gear.strength': 'Stronger pushes harder: 18.5 mph after 4 s, against 16.7 mph. Your slides also start sooner.',
+  'gear.strength': 'Stronger pushes harder: 17.9 mph after 4 s, against 15.7 mph. Your slides also start sooner.',
   'gear.height': 'The ride stays the same.',
   'gear.push': 'Raises your pace at once: 4 s of pushing give 10 mph at the low end, 18 mph in the middle.',
   'gear.skill': 'More makes riding easier: slides start sooner and you lose balance less. A new rider wobbles from about 42 mph.',
