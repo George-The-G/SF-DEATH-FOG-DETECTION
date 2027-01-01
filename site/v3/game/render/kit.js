@@ -99,7 +99,7 @@ export function createKit({ THREE, own, inst, soft, limbOf, bone, box, push, loc
       /* one from the workshop is as long and wide as he made it, though never so short that his hands miss it in a grab */
       const d = W ? 'own' : k, wz = W ? W.wide / 2 / Math.max(...L.map((q) => q[1])) : 1;
       const long = W ? Math.min(1.07, Math.max(0.86, W.long)) : 0, soft = W && wood ? this.bent(k, long, wood, sag) : null; if (W && !soft) this.cut(k, long);
-      push(soft ? soft.deck : M.deck[d], board, local.compose(a.set(0, 0, 0), flat, s.set(1, 1, wz)), deck); local.compose(a.set(0, 0.006, 0), flat, s.set(0.985, 1, 0.94 * wz)); push(soft ? soft.grip : M.grip[d], board, local, GRIP);
+      push(soft ? soft.deck : M.deck[d], board, local.compose(a.set(0, 0, 0), flat, s.set(1, 1, wz)), deck); local.compose(a.set(0, 0.006, 0), flat, s.set(0.985, 1, 0.94 * wz)); push(soft ? soft.grip : M.grip[d], board, local, kit.grip ?? GRIP);
       for (const sx of [-1, 1]) {
         const T = W && (sx > 0 ? W.front : W.rear), x = sx * (T ? T.x : B.axle), out = T ? T.half : B.wheel[2], turns = Math.atan(Math.tan(turned) * (T ? T.steer : real ? B.turns[sx > 0 ? 0 : 1] : 1)), yaw = -sx * turns, sn = Math.sin(turns) * sx;
         box(M.box, board, x, -0.02, 0, 0.1, 0.014, 0.06, kit.trucks); box(M.box, under, x - 0.012 * sx, -0.036, 0, 0.045, 0.03, 0.04, kit.trucks); const at4 = sx > 0 ? 0 : 2, worn = W && rolls ? (2 * size - rolls.size[at4] - rolls.size[at4 + 1]) / 4 : 0; box(M.box, under, x, -0.052 - worn, 0, 0.03, 0.026, out * 2 - wide, kit.trucks, 0, yaw); // small wheels carry the axle lower
