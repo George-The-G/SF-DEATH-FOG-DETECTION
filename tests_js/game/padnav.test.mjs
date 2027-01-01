@@ -18,6 +18,10 @@ test('the own section comes before a nearer button of another one, and other sec
   const list = [b('a1', 0, 0, 100, 40), b('a2', 0, 200, 100, 40), b('b1', 0, 60, 100, 40, 'b')];
   assert.equal(walk(list, 'a1', 'down'), 'a2'); assert.equal(walk(list, 'a2', 'up'), 'a1'); assert.equal(walk(list, 'b1', 'down'), 'a2');
 });
+test('a list that scrolls goes on below its edge before the button that stands over its end', () => {
+  const row = (n, y) => ({ ...b(n, 0, y, 200, 40, n), roll: 'list' }), list = [row('one', 0), row('two', 300), b('done', 0, 100, 200, 40, 'foot')];
+  assert.equal(walk(list, 'one', 'down'), 'two'); assert.equal(walk(list, 'two', 'down'), null); assert.equal(walk([...list.slice(0, 1), list[2]], 'one', 'down'), 'done');
+});
 test('to a side only what is level counts within a section, and far off slants are left alone', () => {
   const list = [b('one', 0, 0, 100, 40), b('low', 110, 60, 100, 40), b('far', 300, 700, 100, 40, 'b')];
   assert.equal(walk(list, 'one', 'right'), null);

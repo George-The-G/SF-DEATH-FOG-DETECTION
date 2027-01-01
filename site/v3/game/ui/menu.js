@@ -320,7 +320,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   win.addEventListener('keydown', key);
 
   /* a controller goes from section to section (../../ui/padnav.js); B is the way back */
-  const back = () => { if (screen === 'settings' || screen === 'camera' || screen === 'how' || screen === 'name') acts.back(); else if (screen === 'pause' || screen === 'result') acts.resume(); else if (screen === 'panel') custom?.onBack?.(); };
+  const back = () => { if (screen === 'settings' || screen === 'camera' || screen === 'how' || screen === 'name') acts.back(); else if (screen === 'pause' || screen === 'result') acts.resume(); else if (screen === 'finish') acts.quit(); else if (screen === 'panel') custom?.onBack?.(); };
   const offPad = padNav(win).layer({ el, z: 20, back, zones: ['.df-acts', '.df-foot', '.df-row', '.df-tune', '.df-cards', '.df-slide', '.df-help', '.df-nick'] });
 
   return {
