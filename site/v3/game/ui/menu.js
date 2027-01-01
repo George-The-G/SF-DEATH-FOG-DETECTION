@@ -5,6 +5,7 @@ import { MENU_ICONS } from '../../icons.js';
 import { padHelp, padInUse, PAD_DRIVING } from './pad.js';
 import { padNav } from '../../ui/padnav.js';
 import { isMetric, setUnits, unitsName } from '../core/units.js';
+import { CATEGORIES } from './lessons.js';
 const DEFAULT_MODES = [{ id: 'run', name: 'Downhill run', blurb: 'Beat the clock to the bottom. Tricks score.' }, { id: 'freeskate', name: 'Free skate', blurb: 'No clock. Learn the hill.' }];
 const DEFAULT_ROUTES = [{ id: 'potrero', name: 'Potrero Hill', blurb: '20th & Kansas to 15th & Rhode Island' }];
 const CONTROLS = [
@@ -78,7 +79,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed, rewinds 
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, onHold = null, audio = null, input = null, newSkater = false, real = false, rewind = false, spots = false, tidy = false, onPractise = null, onRespawn = null, camera = null, engine = null, graphics = null, fps = null, people = null, onSkater = null, level = () => null, canSkater = () => true } = {}) { // onHold: stop the game, to look at a result
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, onHold = null, audio = null, input = null, newSkater = false, real = false, rewind = false, spots = false, tidy = false, onPractise = null, onRespawn = null, camera = null, engine = null, graphics = null, fps = null, people = null, onSkater = null, level = () => null, canSkater = () => true, teleport = null } = {}) { // onHold: stop the game, to look at a result. teleport: { label() -> what the button to a friend says, '' for none, go(back) }
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -205,12 +206,17 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const hintsBtn = () => (lessons ? `<button type="button" class="df-btn" data-a="hints" aria-pressed="${lessons.hints}">Hints: ${lessons.hints ? 'on' : 'off'}</button>` : '');
   /* the lessons, in order. Only where they can be drawn: riding with one thumb */
   const teaches = () => !!lessons && kindOf() === 'skater' && !!input?.schemes?.() && input.scheme() === 'thumb';
-  const tricks = (back, sel) => {
-    const p = lessons.progress, list = p.list, now = p.byId(sel) || p.now || list[0], own = list.filter((q) => !q.extra), n = own.filter(p.done).length;
-    panel({ head: 'Tricks', tag: `★ ${n} of ${own.length} learned. Practise one anywhere as you ride.`,
+  /* a shelf at a time (CATEGORIES in lessons.js): a row of shelves, and the lessons on the one picked. Opens on the shelf of the lesson that is next */
+  const tricks = (back, sel, focus) => {
+    const p = lessons.progress, list = p.list, now = p.byId(sel) || p.now || list[0];
+    const on = (id) => list.filter((q) => q.cat === id), shelves = CATEGORIES.filter((c) => on(c.id).length), shelf = shelves.find((c) => c.id === now.cat);
+    const learned = (all) => `${all.filter(p.done).length} of ${all.length}`; // every card counts, each grab too: the shelves add up to the total
+    panel({ head: 'Tricks', tag: `★ ${learned(list)} learned. Practise one anywhere as you ride.`,
       buttons: [{ id: 'go', label: `Practise: ${now.name}`, primary: true }, { id: 'back', label: 'Back' }], onBack: back,
-      sections: [{ kind: 'lesson', sel: now.id, cards: list.map((q) => ({ id: q.id, name: `${p.done(q) ? '★' : '☆'} ${q.name}`, blurb: q.say, note: p.done(q) || !p.count(q) ? '' : `${p.count(q)} of ${p.need(q)}` })) }],
-      onPick: (_, id) => tricks(back, id), onButton: (id) => { if (id === 'back') { back(); return; } lessons.practise(now.id); hide(); onResume(); onPractise?.(now); } }, sel ? `[data-id="${sel}"]` : '.primary');
+      sections: [{ kind: 'shelf', sel: shelf.id, tight: true, cards: shelves.map((c) => ({ id: c.id, name: c.short, note: learned(on(c.id)) })) },
+        { title: shelf.name, kind: 'lesson', sel: now.id, cards: on(shelf.id).map((q) => ({ id: q.id, name: `${p.done(q) ? '★' : '☆'} ${q.name}`, blurb: q.say, note: p.done(q) || !p.count(q) ? '' : `${p.count(q)} of ${p.need(q)}` })) }],
+      onPick: (kind, id) => { if (kind === 'lesson') { tricks(back, id, `[data-pick="lesson"][data-id="${id}"]`); return; } const first = on(id).find((q) => !p.done(q)) || on(id)[0]; tricks(back, first.id, `[data-pick="shelf"][data-id="${id}"]`); },
+      onButton: (id) => { if (id === 'back') { back(); return; } lessons.practise(now.id); hide(); onResume(); onPractise?.(now); } }, focus || '.primary');
   };
   const btn = (a, ic, word, more = '') => `<button type="button" class="df-btn${more}" data-a="${a}">${icon(ic)}<span>${esc(word)}</span></button>`;
   const rideBtn = () => (clips && clips.count() ? btn('clips', 'clips', 'Clips') : '') + (onSaveRide && kindOf() === 'skater' ? btn('ride', 'save', 'Save') : ''); // only a ride on the board is kept (core/reel.js)
@@ -225,7 +231,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const pauseScreen = () => { const kind = kindOf(), up = modeId === 'drive_up' || modeId === 'ride_along';
     const screenWords = globalThis.__seat?.screen(); // several on one screen (party.js): the layout, as in the street's Pause (open/street.js)
     open('pause', `<h2 class="df-head">Paused</h2><div class="df-acts">${btn('resume', 'resume', 'Resume', ' primary')}${screenWords ? btn('screen', 'screen', screenWords) : ''}${level() ? btn('level', 'online', 'Change level') : ''}${onRespawn && modeId !== 'ride_along' ? btn('respawn', 'reset', kind === 'skater' ? 'Reset' : `Reset ${kind}`) : ''}` +
-    `${up ? btn('restart', 'top', 'To the top') : btn('restart', 'again', 'Restart')}${teaches() ? btn('tricks', 'tricks', 'Tricks') : ''}${onSkater && kind === 'skater' && canSkater() ? btn('me', 'skater', 'Skater') : ''}${rideBtn()}${tidy ? onlineBtn() + nameBtn() : ''}${quitLabel ? btn('quit', 'out', quitLabel) : ''}</div>${settings({ wheels: true, settings: true })}`); };
+    `${teleport?.label() ? btn('teleport', 'teleport', teleport.label()) : ''}${up ? btn('restart', 'top', 'To the top') : btn('restart', 'again', 'Restart')}${teaches() ? btn('tricks', 'tricks', 'Tricks') : ''}${onSkater && kind === 'skater' && canSkater() ? btn('me', 'skater', 'Skater') : ''}${rideBtn()}${tidy ? onlineBtn() + nameBtn() : ''}${quitLabel ? btn('quit', 'out', quitLabel) : ''}</div>${settings({ wheels: true, settings: true })}`); };
   const finish = (r = {}) => { const best = recordBest(storage, bestKey(routeId), r); open('finish', sheet(r, best) +
       `<div class="df-foot"><button type="button" class="df-btn primary" data-a="restart">${esc(againLabel)}</button>${rideBtn()}<button type="button" class="df-btn" data-a="quit">${esc(quitLabel || 'Back to the street')}</button></div>`); };
   const rewound = (r) => (r.rewinds === 1 ? '1 rewind' : `${r.rewinds} rewinds`);
@@ -287,6 +293,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'music') { audio.setMusicMuted(!audio.musicMuted()); b.textContent = `Music: ${audio.musicMuted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.musicMuted())); return; }
     if (b.dataset.a === 'me') { onSkater(pauseScreen); return; }
     if (b.dataset.a === 'level') { level()?.(() => pauseScreen()); return; }
+    if (b.dataset.a === 'teleport') { teleport.go(() => redraw('pause', 'teleport')); return; }
     if (b.dataset.a === 'screen') { globalThis.__seat.turn(); redraw('pause', 'screen'); return; }
     if (b.dataset.a === 'engine') { b.textContent = 'Starting again'; engine.set(engine.get() === 'new' ? 'old' : 'new'); return; }
     if (b.dataset.a === 'picture') { const all = ['auto', 'sharp', 'saver']; graphics.set(all[(all.indexOf(graphics.get()) + 1) % all.length]); b.textContent = `Picture: ${PICTURE[graphics.get()]}`; return; }

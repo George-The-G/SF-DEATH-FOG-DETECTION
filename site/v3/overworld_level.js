@@ -127,6 +127,7 @@ export function createLevelTool(go) {
   function show() {
     const top = pane.scrollTop, had = document.activeElement?.closest?.('[data-do]')?.dataset.do;
     el.innerHTML = `<div class="lv-head"><button type="button" class="ow-chip" data-do="leave">All roads</button><input class="lv-name" value="${esc(L.name)}" maxlength="80" aria-label="Name of the level"><p class="ow-meta">${km(L.road.length)}, ${height(L.road.drop)} down. Players download ${mb(L.bytes.game)}. Built ${esc(String(L.built).slice(0, 10)) || 'before this list'}.</p></div>
+      ${L.unnamed?.length ? `<p class="ow-status bad">Give a nickname before this goes to beta. Players must not see: ${esc(L.unnamed.join(', '))}</p>` : ''}
       <p class="ow-status lv-say${bad ? ' bad' : ''}"${said ? '' : ' hidden'}>${esc(said)}</p>${road()}${runs()}${placed()}${sources()}
       <section><h2>Level</h2><label class="ow-check"><input type="checkbox" data-online${L.online ? ' checked' : ''}><span><b>Online play</b><small>For everyone, once this is on beta</small></span></label>
       <div class="lv-acts"><button type="button" class="ow-btn" data-do="rebuild">Build it anew</button>${L.published ? '' : '<button type="button" class="ow-btn danger" data-do="delete">Delete the level</button>'}</div></section>`;

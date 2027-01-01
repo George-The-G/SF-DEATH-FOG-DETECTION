@@ -87,6 +87,12 @@ test('calling the crew: said only once the relay confirms it, and offered again 
   T.crew.regroup(); assert.equal(T.crew.canCall, false); assert.deepEqual(T.log, [['call']]); T.wait(4e3); T.go(); assert.match(T.log.at(-1).join(' '), /did not go out/); assert.equal(T.crew.canCall, true);
   T.crew.regroup(); T.crew.news('regroup', { id: T.net.player }); assert.match(T.log.at(-1).join(' '), /Called Ann/); assert.equal(T.crew.canCall, false); T.wait(16e3); T.go(); assert.equal(T.crew.canCall, true);
 });
+test('Teleport under Pause: one friend at once, several to pick from, nobody who is not on the street', () => {
+  const T = table({ code: CODE }); let back = 0; T.crew.connected(); assert.equal(T.crew.teleportLabel, ''); T.came(4, 'Ann'); assert.equal(T.crew.teleportLabel, '', 'no place yet'); T.stands(4, 500); assert.equal(T.crew.teleportLabel, 'Teleport to Ann');
+  T.crew.teleport(() => back++); assert.deepEqual(T.log.findLast((l) => l[0] === 'to'), ['to', 500]); assert.equal(back, 0);
+  T.came(5, 'Bo'); T.stands(5, 900); assert.equal(T.crew.teleportLabel, 'Teleport to a friend'); T.crew.teleport(() => back++); assert.equal(T.n('to'), 1); assert.deepEqual(T.menu.panel.sections[0].cards.map((c) => c.name), ['Ann', 'Bo']); T.menu.panel.onPick('mate', '5'); assert.deepEqual(T.log.findLast((l) => l[0] === 'to'), ['to', 900]);
+  T.net.above = 5; assert.equal(T.crew.teleportLabel, 'Teleport to Ann', 'Bo looks at the map'); T.menu.panel.onPick('mate', '5'); assert.deepEqual([T.n('to'), back], [2, 1], 'gone since the list came up: back to Pause'); T.net.spots.delete(4); T.crew.teleport(() => back++); assert.deepEqual([T.n('to'), back], [2, 2]);
+});
 test('a friend out of the picture is at the edge on their side, with an arrow that says which way to look', () => {
   const eye = (x, z) => ({ x, y: 0, z }), f = (x, z, px, was) => findMate(eye(x, z), { x: px, y: 0 }, was);
   assert.equal(f(2, -50, 0.1).edge, ''); let q = f(40, -5, 3); assert.equal(q.edge, 'right'); assert.ok(q.turn > 1 && q.turn < Math.PI / 2); q = f(-30, 40, 0.5); assert.equal(q.edge, 'left', 'behind, although the picture would put them in it'); assert.ok(q.turn < -Math.PI / 2);
