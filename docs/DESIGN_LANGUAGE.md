@@ -28,7 +28,7 @@ George chose Bare view on 2026-12-22 from three samples. Decisions marked (G) ar
 ## Colour
 
 - Controls and lettering are white (`--ui-ink`); second lines are `--ui-soft`.
-- Colour is only for data and identity: the wetness scale, a run's own colour, and the kind of place a pin marks. A button is never coloured to attract attention.
+- Colour is only for data and identity: the wetness scale, a run's own colour, and the kind of place a pin marks. A button is never coloured to attract attention; the one exception is the button a controller is on (below).
 - In the 3D city, the place you are being guided to and the arrows on the road share one colour, `0x5ef2ff` (`GOAL` and the arrows in `game/render/places.js`). Change them together. Light in the city is blended, not added: added light turns solid white by day.
 - `--ui-warn` marks a notice, `--ui-bad` a failure or a danger while skating.
 - Never put wetness colours on numbers or words. The dark reds cannot be read; show them as a line beside white lettering.
@@ -112,9 +112,10 @@ Everything that can be tapped is at least 44 px high, or has a target that size 
 
 One navigation for every page: `site/v3/ui/padnav.js`. A menu calls `padNav(window).layer({ el, zones, back })` and gets all of this; no menu reads a gamepad itself.
 
-- A ring shows where one is. The D-pad and the left stick move it by where things stand on the screen, first within the section, then to the next one. A presses, B goes back, the right stick reads on.
+- What one is on is filled with `--ui-at`, a yellow nothing else has (George, 2027-01-01: a white frame looked too much like a button's own outline). Sliders and text fields get a thick frame of it instead, and so does what the keyboard's focus is on. What is switched on or chosen has a dark line along its foot while one is on it, and its own white look otherwise. The D-pad and the left stick move it by where things stand on the screen, first within the section, then to the next one. A presses, B goes back, the right stick reads on.
 - LB and RB jump from section to section (`zones`) and come back to where one was in it. On a page with tabs they turn the tabs, and LT and RT jump.
 - Over a map the left stick moves the map, the right one turns it, the triggers zoom, and A takes what is under the mark in the middle. The D-pad, LB or RB lead to the buttons around it, B back to the map.
+- A bar that sticks to the foot of a panel comes after everything that scrolls under it, wherever the panel is scrolled to. A panel begins at what was asked for: at a parked car, at where to drive.
 - X and Y are for the one or two things done most on that page, never the only way to them.
 - The line at the lower right names what works here. It goes away when the mouse is really moved, and so does the ring.
 - Steam can send a controller's presses a second time, as mouse and keys (the right pad of a Steam Controller moves the pointer). While a controller is in use, and 0.4 s after, mouse and keys are taken for that echo and dropped (`noEcho` in `game/ui/pad.js`; on the split screen's own page only beside a press, for somebody may be at the keys), and the pointer is hidden. Call `noEcho(window)` before adding listeners of your own.

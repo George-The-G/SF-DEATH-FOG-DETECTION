@@ -35,14 +35,14 @@ export function createHilltop({ storage = null, menu, go, outlook = null }) {
     set(o) { value = hilltopOf({ ...value, ...o }); try { storage?.setItem(KEY, JSON.stringify(value)); } catch { /* blocked: kept for this visit */ } },
     /// In a few words, for the button that opens the panel.
     get label() { const n = api.cars; return `${closed() ? 'Road closed to traffic' : n ? `${n} cars` : 'No traffic'} · ${value.crowd === 'none' ? 'No' : CROWDS.find((c) => c[0] === value.crowd)[1]}${value.crowd === 'event' ? '' : ' crowd'}${outlook?.words ? ` · ${outlook.words}` : ''}`; },
-    /// The panel. sections: shown first, as in menu.showPanel; onPick(kind, id) comes once the panel is closed and the game goes on, with the choice in place.
-    open({ head, sections = [], onPick = () => {} }) {
+    /// The panel. sections: shown first, as in menu.showPanel; onPick(kind, id) comes once the panel is closed and the game goes on, with the choice in place. focus: selector of where a controller begins, left out: at Drop in.
+    open({ head, sections = [], onPick = () => {}, focus: begin = '' }) {
       const done = () => { menu.hide(); go.resume(); apply(); };
       const show = (focus) => menu.showPanel({ head, buttons: [{ id: 'go', label: 'Drop in', primary: true }], onButton: done, onBack: done,
         sections: [...sections, ...(closed() ? [] : [{ title: go.shared?.() ? 'Uphill traffic, for everyone here' : 'Uphill traffic', slide: { id: 'traffic', lo: 'Off', hi: String(MOST), min: 0, max: MOST, step: 5, value: api.cars, words: trafficWords } }]), { title: 'Crowd', kind: 'hilltop-crowd', sel: value.crowd, cards: CROWDS.map(([id, name, blurb]) => ({ id, name, blurb })) }, ...(go.company?.() ? [{ title: 'Skate with', kind: 'hilltop-company', sel: value.company, cards: COMPANY.map(([id, name, blurb]) => ({ id, name, blurb })) }] : []), ...(outlook ? outlook.sections(!!go.shared?.()) : [])],
         onSlide: (_, v) => { slid = true; api.set({ traffic: v }); },
         onPick: (kind, id) => { if (kind === 'hilltop-crowd') { api.set({ crowd: id }); show(`[data-pick="${kind}"][data-id="${id}"]`); } else if (kind === 'hilltop-company') { api.set({ company: id }); show(`[data-pick="${kind}"][data-id="${id}"]`); } else if (outlook?.picked(kind, id)) show(`[data-pick="${kind}"][data-id="${id}"]`); else { done(); onPick(kind, id); } } }, focus);
-      go.hold(); show();
+      go.hold(); show(begin);
     },
   };
   return api;

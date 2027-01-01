@@ -58,7 +58,7 @@
 .df-btn > svg { flex: none; width: 22px; height: 22px; }
 .df-story { display: flex; align-items: center; justify-content: center; margin-top: 8px; box-sizing: border-box; text-decoration: none; }
 .df-btn:active, .df-card:active { background: var(--ui-hush); }
-.df-menu button:focus-visible, .df-menu summary:focus-visible { outline: 3px solid var(--ui-ink); outline-offset: 3px; }
+.df-menu button:focus-visible, .df-menu summary:focus-visible { outline: 4px solid var(--ui-at); outline-offset: 3px; }
 .df-row, .df-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .df-acts .primary, .df-acts > :last-child:nth-child(even), .df-row > :last-child:nth-child(odd) { grid-column: 1 / -1; } /* the main one, and whatever is left over, take a row */
 .df-tune { padding: 4px 0; }
@@ -260,7 +260,7 @@ body:has(.df-clip.cams:not([hidden])) .df-lesson { visibility: hidden; }
 .df-clip :is(.df-clip-top, .df-clip-low) { transition: opacity .18s; }
 .df-clip.bare { background: none; }
 .df-clip.bare :is(.df-clip-top, .df-clip-low) { opacity: 0; pointer-events: none; }
-.df-clip :is(button, input):focus-visible { outline: 3px solid var(--ui-ink); outline-offset: 3px; }
+.df-clip :is(button, input):focus-visible { outline: 4px solid var(--ui-at); outline-offset: 3px; }
 .df-clip[data-state="making"] :is(.df-clip-line, .df-back-row) { visibility: hidden; }
 .df-clip p { min-height: 20px; margin: 0; font-size: var(--ui-t2); }
 .df-clip-acts { display: flex; gap: 8px; }
@@ -369,7 +369,7 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-ward[hidden] { display: none; }
 .df-ward * { box-sizing: border-box; }
 .df-ward button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
-.df-ward :is(button, input, summary):focus-visible { outline: 3px solid var(--ui-ink); outline-offset: 2px; }
+.df-ward :is(button, input, summary):focus-visible { outline: 4px solid var(--ui-at); outline-offset: 2px; }
 .df-ward-view { flex: 1; min-height: 0; padding: calc(env(safe-area-inset-top, 0px) + 12px) max(var(--ui-edge), env(safe-area-inset-right, 0px)) 0 max(var(--ui-edge), env(safe-area-inset-left, 0px)); touch-action: none; cursor: grab; text-shadow: var(--ui-halo); }
 .df-ward-view:active { cursor: grabbing; }
 .df-ward-view h2 { margin: 0 0 -.2em; padding-bottom: .2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ui-t5); line-height: 1.1; font-weight: 600; }
@@ -597,7 +597,7 @@ body[data-df-pad="on"] .df-touch { display: none !important; }
 .ends .df-back-bar b { left: calc(var(--pad) + (100% - 2 * var(--pad)) * var(--part, 0)); background: rgb(var(--ui-deep)); pointer-events: none; }
 .df-back-bar .end { position: absolute; top: 12px; width: 9px; height: 28px; margin-left: -4.5px; padding: 0; border: 0; border-radius: var(--ui-round); background: var(--ui-ink); box-shadow: 0 0 0 2px rgba(var(--ui-deep), .8); cursor: ew-resize; }
 .df-back-bar .end[data-end="a"] { left: calc(var(--pad) + (100% - 2 * var(--pad)) * var(--a, 0) - 21px); } .df-back-bar .end[data-end="b"] { left: calc(var(--pad) + (100% - 2 * var(--pad)) * var(--b, 1) + 21px); }
-.df-back-bar:focus-visible, .df-back-whole:focus-visible, .df-back-step:focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 2px; }
+.df-back-bar:focus-visible, .df-back-whole:focus-visible, .df-back-step:focus-visible { outline: 4px solid var(--ui-at); outline-offset: 2px; }
 .df-back-acts { display: flex; gap: 10px; margin-top: 10px; pointer-events: auto; }
 .df-back-acts .df-btn { flex: 1; min-height: 52px; color: var(--ui-ink); text-shadow: inherit; }
 .df-back-acts .df-btn[data-a="save"] { flex: 1.2; padding-inline: 4px; white-space: nowrap; }

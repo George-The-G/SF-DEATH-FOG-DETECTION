@@ -43,7 +43,7 @@ function pointing(win, seat) {
   const doc = win.document, H = win.HTMLElement.prototype, { focus, blur } = H, real = Object.getOwnPropertyDescriptor(win.Document.prototype, 'activeElement').get; let at = null;
   const point = (el) => { if (at === el) return; at?.classList.remove('seat-at'); at = el; el?.classList.add('seat-at'); }, style = doc.createElement('style');
   style.textContent = '#splitbtn, #worldbtn, .cl-back, .cl-out, [data-a="world"] { display: none !important; }'; doc.documentElement.append(style); // the ways out to the maps: where a controller is lost, or the page thrown back
-  H.focus = function (o) { if (seat.who === KEYS) { point(null); focus.call(this, o); return; } if (!this.isConnected) return; point(this); if (!o?.preventScroll) this.scrollIntoView({ block: 'nearest' }); this.dispatchEvent(new win.FocusEvent('focusin', { bubbles: true })); };
+  H.focus = function (o) { if (seat.who === KEYS) { point(null); focus.call(this, o); return; } if (!this.isConnected) return; const r = real.call(doc); if (r && r !== doc.body) blur.call(r); point(this); if (!o?.preventScroll) this.scrollIntoView({ block: 'nearest' }); this.dispatchEvent(new win.FocusEvent('focusin', { bubbles: true })); };
   H.blur = function () { if (at === this) point(null); blur.call(this); };
   doc.addEventListener('focusin', (e) => { if (e.isTrusted) point(null); }, true); // a click
   Object.defineProperty(doc, 'activeElement', { configurable: true, get: () => (at?.isConnected ? at : real.call(doc)) });
