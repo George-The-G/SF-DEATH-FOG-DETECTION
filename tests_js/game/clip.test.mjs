@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createReel, createFilm, movedBy, bestOf, SELF, OTHERS, CAR, LEAST } from '../../site/v3/game/core/clip.js';
-import { hoodOf, lensFor, LENS, CAM, camOf, fovOf, mmOf, mountOf, rigOf, orbitFrom, hides, createLens } from '../../site/v3/game/render/lens.js';
+import { hoodOf, lensFor, LENS, CAM, camOf, fovOf, mmOf, mountOf, rigOf, orbitFrom, hides, blocks, createLens } from '../../site/v3/game/render/lens.js';
 import { createRideReel, openRide, closeRide, RIDE_LEAST } from '../../site/v3/game/core/reel.js';
 import { packTable, openTable } from '../../site/v3/game/core/table.js';
 import { gripAt } from '../../site/v3/game/ui/timebar.js';
@@ -149,6 +149,24 @@ test('the camera around the skater stays at the side it was turned to, whatever 
   const wall = createLens({ THREE, camera, entities: { middleOf: () => NaN }, roofAt: (x, z) => (Math.hypot(x - it.x, z - it.z) > 3 ? 20 : -Infinity) }); wall.update({ me: rigOf(film, 500, cam, out), it, scene: 0 }, 0, cam); assert.ok(Math.hypot(camera.position.x - it.x, camera.position.z - it.z) < 3, 'on this side of a house');
 });
 test('whoever stands in the picture before the skater is left out, and nobody else', () => { const eye = { x: 0, z: 0 }, it = { x: 6, z: 0 }, at = (x, z) => hides({ x, z }, eye, it); assert.deepEqual([at(3, 0.5), at(0.2, -0.5), at(-3, 0), at(3, 2), at(7, 0), at(6, 1)], [true, true, false, false, false, false]); });
+test('a car or a bus before the skater is left out too, by its size, unless one looks over it', () => {
+  const it = { x: 10, y: 0, z: 0 }, by = (up) => ({ x: 0, y: 0, z: 0, up, orbit: true }), at = (x, z, kind, up = 0.5, h = 0) => blocks({ x, y: 0, z, h, kind }, by(up), it);
+  assert.deepEqual([at(4, 0, 'car'), at(0, 1, 'car'), at(4, 3.1, 'car'), at(4, 3.1, 'car', 0.5, Math.PI / 2), at(-8, 0, 'car'), at(-8, 0, 'bus'), at(16, 0, 'car'), at(3, 0, 'car', 9), at(3, 0, 2, 9)], [true, true, false, true, false, true, false, false, true]);
+});
+/* a skater on a line: xs = where at each row */
+const lineFilm = (xs, h = 0) => ({ n: xs.length, own: true, scene: () => 0, where(r, o) { const a = Math.floor(r), b = Math.min(xs.length - 1, a + 1); o.x = xs[a] + (xs[b] - xs[a]) * (r - a); o.y = o.z = 0; o.h = h; return o; } });
+test('the camera beside them stays on its side where they turn back on their own line', () => {
+  const xs = []; let x = 0; for (let i = 0; i < 900; i++) xs.push(x += i > 400 && i < 440 ? -0.9 : 0.15); // a rewind in "every try"
+  let v = 0.1; for (let i = 0; i < 400; i++) xs.push(x += v = Math.max(-0.1, v - 0.001)); // up a bank and back
+  const film = lineFilm(xs), cam = camOf({ view: 'orbit', turn: 1.5, dist: 5 }); for (let r = 0; r < film.n; r += 3) near(Math.cos(rigOf(film, r, cam, {}).h), 1, 1e-6, `way at ${r}`);
+  near(rigOf(lineFilm(new Array(300).fill(4), 2), 100, cam, {}).h, 2, 1e-5, 'who never moves looks where they look');
+});
+test('the camera beside them is in before a house comes, never inside one, and does not move when the film stops', { skip: !THREE }, () => {
+  const film = lineFilm(Array.from({ length: 900 }, (_, i) => i * 0.15)), cam = camOf({ view: 'orbit', turn: Math.PI / 2, dist: 10 }), roofAt = (x, z) => (x > 60 && x < 75 && z > 4 ? 20 : -50), camera = new THREE.PerspectiveCamera(50, 0.5), lens = createLens({ THREE, camera, entities: {}, groundAt: () => 0, roofAt }), rig = {};
+  const go = (r, dt) => { lens.update({ me: rigOf(film, r, cam, rig), it: film.where(r, {}), scene: 0 }, dt, cam); return camera.position.z; }; let was = go(0, 0), most = 0, least = was;
+  for (let r = 0; r < 900; r += 2) { const z = go(r, 1 / 30); assert.ok(roofAt(camera.position.x, z) < camera.position.y, `in a house at ${r}`); most = Math.max(most, Math.abs(z - was)); least = Math.min(least, z); near(go(r, 0), z, 1e-9, `stopped at ${r}`); was = z; }
+  assert.ok(least < 4 && most < 0.5, `nearest ${least}, largest step ${most}`); const there = go(500, 0); go(100, 0); near(go(500, 0), there, 1e-9, 'the same wherever one comes from');
+});
 test('on the time bar the handles and the knob can each be taken hold of, also where they meet', () => {
   assert.equal(gripAt(-22, 0, 0, 200), 'a'); assert.equal(gripAt(0, 0, 0, 200), 'knob'); assert.equal(gripAt(221, 200, 0, 200), 'b'); assert.equal(gripAt(198, 200, 0, 200), 'knob'); assert.equal(gripAt(100, 0, 0, 200), ''); assert.equal(gripAt(60, 120, 50, 200), ''); assert.equal(gripAt(0, 0), 'knob'); assert.equal(gripAt(-21, 0), 'knob');
 });

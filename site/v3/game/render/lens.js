@@ -4,6 +4,7 @@
     their size in the picture. A new scene, or a jump along the clip, is a cut: nothing is eased across it. */
 import { drawY, ENTITY_SCALE } from './scale.js';
 import { drawnPitch } from './models.js';
+import { KIND } from '../core/const.js';
 
 export const LENS = { half: 2.4, wide: 78, tall: 98, tight: 14, chest: 0.9, aim: 16, carry: 11, zoom: 3 }; // metres seen above and below the skater at any distance, the lens at its widest (on a screen on its side, and upright, where it sees little to the sides) and tightest (degrees), height looked at until the body has been drawn, and how quickly aim, hand and zoom follow (1/s)
 /** How a clip is filmed, chosen by the player and kept with it (clip.cam). zoom auto: the lens keeps the skater `size` times as big as usual; fixed: a lens of mm millimetres. follow false: the camera keeps one angle to the filmer's
@@ -24,20 +25,41 @@ const ORBIT = { fov: 50, sway: 6 }; // the lens before it is changed (degrees); 
 const SPREAD = 1.5, STRIDE = 4, FAR = 150; // the line is taken over this much to either side (m), which smooths out the carving; rows looked at in one go, and how many times
 const p0 = {}, p1 = {}, e0 = {}, e1 = {};
 /* the spot d metres on along the way of the skater of a film, ahead or (d < 0) behind; past a cut, the end, or a long rest, straight on from there */
-function along(film, row, d, out) {
+function along(film, row, d, out, on = true /* false: it stops there */) {
   const way = d < 0 ? -1 : 1, scene = film.scene(row); let left = Math.abs(d), a = film.where(row, p0), b = p1, r = row;
   for (let k = 0; k < FAR; k++) {
     const to = r + way * STRIDE; if (to < 0 || to > film.n - 1 || film.scene(to) !== scene) break; film.where(to, b); const step = Math.hypot(b.x - a.x, b.z - a.z);
     if (step >= left) { const f = left / step; out.x = a.x + (b.x - a.x) * f; out.y = a.y + (b.y - a.y) * f; out.z = a.z + (b.z - a.z) * f; return out; }
     left -= step; r = to; [a, b] = [b, a];
   }
-  out.x = a.x + Math.cos(a.h) * way * left; out.z = a.z + Math.sin(a.h) * way * left; out.y = a.y; return out;
+  if (!on) left = 0; out.x = a.x + Math.cos(a.h) * way * left; out.z = a.z + Math.sin(a.h) * way * left; out.y = a.y; return out;
+}
+const WAYS = new WeakMap(), EVEN = 5, LEAST = 1; // of each film the skater's way every STRIDE rows; it is evened out over this many of them to either side; m of line there have to be to tell a way from
+/* Their way at a row, for the camera beside them. Where they turn back on their own line (a rewind in "every try", up a bank and down again) it stays as it was, or the picture would swing right round; a bend they ride it follows. The whole film is gone through once, so that a row has one way from wherever one comes to it */
+function wayAt(film, row) {
+  let w = WAYS.get(film);
+  if (!w) {
+    const n = Math.floor((film.n - 1) / STRIDE) + 1, raw = new Float64Array(n); w = { a: new Float32Array(n), s: new Int32Array(n) }; WAYS.set(film, w);
+    for (let i = 0; i < n; i++) w.s[i] = film.scene(i * STRIDE);
+    for (let i = 0, end; i < n; i = end) {
+      end = i + 1; while (end < n && w.s[end] === w.s[i]) end++; let was = NaN, from = i;
+      for (let k = i; k < end; k++) {
+        along(film, k * STRIDE, -ORBIT.sway, e0, false); along(film, k * STRIDE, ORBIT.sway, e1, false); const dx = e1.x - e0.x, dz = e1.z - e0.z;
+        if (Math.hypot(dx, dz) >= LEAST) { let t = Math.atan2(dz, dx); if (was === was) { t = was + wrap(t - was); if (Math.abs(t - was) > Math.PI / 2) t -= Math.sign(t - was) * Math.PI; } else for (; from < k; from++) raw[from] = t; was = t; }
+        raw[k] = was;
+      }
+      if (was !== was) raw.fill(film.where(i * STRIDE, p0).h, i, end);
+      for (let k = i; k < end; k++) { let sum = 0, all = 0; for (let j = Math.max(i, k - EVEN); j <= Math.min(end - 1, k + EVEN); j++) { const f = EVEN + 1 - Math.abs(j - k); sum += raw[j] * f; all += f; } w.a[k] = sum / all; }
+    }
+  }
+  const s = film.scene(row), k = Math.min(w.a.length - 1, Math.floor(row / STRIDE)), m = Math.min(w.a.length - 1, k + 1); if (w.s[k] !== s) return w.s[m] === s ? w.a[m] : film.where(row, p0).h;
+  return w.s[m] === s ? w.a[k] + (w.a[m] - w.a[k]) * (row / STRIDE - k) : w.a[k];
 }
 /** Who holds the camera at a row, for a cam (camOf) that nobody held: a body for lens.update and mountOf. null when somebody did. */
 export function rigOf(film, row, cam, out) {
   if (cam.view === 'orbit') {
-    along(film, row, -ORBIT.sway, e0); along(film, row, ORBIT.sway, e1); const c = film.where(row, p0), way = Math.atan2(e1.z - e0.z, e1.x - e0.x), flat = Math.cos(cam.rise) * cam.dist, a = way + cam.turn;
-    out.kind = 'rig'; out.id = 'rig'; out.orbit = true; out.x = c.x + Math.cos(a) * flat; out.z = c.z + Math.sin(a) * flat; out.y = c.y; out.up = Math.sin(cam.rise) * cam.dist; out.h = out.yaw = way; out.air = out.pitch = out.lift = 0; out.fov = ORBIT.fov; return out;
+    const way = wayAt(film, row), c = film.where(row, p0), flat = Math.cos(cam.rise) * cam.dist, a = way + cam.turn;
+    out.kind = 'rig'; out.id = 'rig'; out.orbit = true; out.film = film; out.row = row; out.cam = cam; out.x = c.x + Math.cos(a) * flat; out.z = c.z + Math.sin(a) * flat; out.y = c.y; out.up = Math.sin(cam.rise) * cam.dist; out.h = out.yaw = way; out.air = out.pitch = out.lift = 0; out.fov = ORBIT.fov; return out;
   }
   const g = cam.view === 'third' ? RIGS.third : film.own ? RIGS[cam.from] : null; if (!g) return null;
   along(film, row, -g.back - SPREAD, e0); along(film, row, -g.back + SPREAD, e1); const h = Math.atan2(e1.z - e0.z, e1.x - e0.x), s = g.side;
@@ -69,12 +91,33 @@ export function orbitFrom(camera, it, way, cam) {
 }
 /** Does o stand in the picture between the camera and the skater, or right at the camera? All need x and z. */
 export function hides(o, eye, it, wide = 0.9) { const dx = it.x - eye.x, dz = it.z - eye.z, f = ((o.x - eye.x) * dx + (o.z - eye.z) * dz) / Math.max(0.01, dx * dx + dz * dz), k = Math.max(0, Math.min(1, f)); return f < 0.92 && Math.hypot(o.x - eye.x - dx * k, o.z - eye.z - dz * k) < wide; }
+const SIZE = { [KIND.CAR]: [4.5, 1.85, 1.5], [KIND.WAYMO]: [4.7, 1.95, 2.1], [KIND.BUS]: [12.2, 2.6, 3.4], [KIND.VAN]: [5.3, 2, 2.3] }, ROUND = 0.5; // long, wide and high, life size (models.js); m that the view keeps clear of them
+/** The same for a car or a bus v, which one may look over: by is who holds the camera (rigOf). */
+export function blocks(v, by, it) {
+  const [l, w, h] = SIZE[v.kind === 'bus' ? KIND.BUS : v.kind] || SIZE[KIND.CAR], yaw = v.yaw ?? v.h, c = Math.cos(yaw), s = Math.sin(yaw), x = by.x - v.x, z = by.z - v.z, dx = it.x - by.x, dz = it.z - by.z; let t0 = 0, t1 = 0.92;
+  for (const [p, d, half] of [[x * c + z * s, dx * c + dz * s, l / 2], [z * c - x * s, dz * c - dx * s, w / 2]]) { // where the line from the camera to them goes in, and out again
+    const r = half * ENTITY_SCALE + ROUND; if (Math.abs(d) < 1e-6) { if (Math.abs(p) > r) return false; continue; } const a = (-r - p) / d, b = (r - p) / d; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); if (t0 > t1) return false;
+  }
+  const to = middle(it), from = by.orbit ? to + by.up : drawY(by.y) + by.up, top = drawY(v.y, v.air || 0) + h * ENTITY_SCALE + ROUND; return Math.min(from + (to - from) * t0, from + (to - from) * t1) < top;
+}
 const sized = (fov, size) => 2 * Math.atan(Math.tan(fov * RAD / 2) / size) / RAD, middle = (it) => drawY(it.y, (it.air || 0) * 0.5) + LENS.chest * ENTITY_SCALE; // half of a jump, so that one sees how high it is
-const WALL = { step: 0.7, off: 0.5, out: 1.2, rise: 5 }; // m between two looks for a house on the way from the skater to the camera; m it stays in front of one; how quickly it goes out again behind it, and up over rough ground (1/s)
+const WALL = { step: 0.7, off: 0.5, near: 0.2, every: 6, ease: 75, out: 3, rise: 5 }; // m between two looks for a house on the way from the skater to the camera; m it stays in front of one; the least part of its distance it keeps; rows between two places along the film that are looked at, and rows it would take over its whole distance, before a house and after it; how quickly it comes out when the player turned it past one, and up over rough ground (1/s)
 
 export function createLens({ THREE, camera, entities, groundAt = null, roofAt = null /* drawn height of a house there */ }) {
   const arm = new THREE.Vector3(), at = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3(), base = new THREE.Vector3(), spot = {}; let scene = -1, fov = 50, snap = true, lx = 0, lz = 0;
   let free = 1, over = 0 /* m it is held up over rough ground */; // how much of its distance the camera around the skater has, this side of the houses
+  const walls = new Map(); let wallsOf = null, wallsIn = null; const still = { x: 0, z: 0, up: 0 }, w0 = {}, w1 = {};
+  /* how much of its way out from the skater the camera has before a house */
+  const room = (it, x, z, up) => { const y = middle(it), dx = x - it.x, dz = z - it.z, far = Math.hypot(dx, up, dz), n = Math.ceil(far / WALL.step); for (let i = 1; i <= n; i++) { const f = i / n; if (roofAt(it.x + dx * f, it.z + dz * f) > y + up * f) return Math.max(WALL.near, ((i - 1) * far / n - WALL.off) / far); } return 1; };
+  /* the same with what comes and what was: the film knows, so the camera is in before the house is there. It depends on the row alone, not on how one came to it */
+  function roomAt(me, it) {
+    const now = room(it, me.x, me.z, me.up); if (!me.film) return now; if (wallsOf !== me.cam || wallsIn !== me.film) { walls.clear(); wallsOf = me.cam; wallsIn = me.film; }
+    const { film, row, cam } = me, scene = film.scene(row), reach = WALL.ease * (1 - WALL.near) + WALL.every; let k = now;
+    for (let i = Math.ceil(Math.max(0, row - reach) / WALL.every); i * WALL.every <= Math.min(film.n - 1, row + reach); i++) {
+      const r = i * WALL.every; if (film.scene(r) !== scene) continue; let v = walls.get(i); if (v === undefined) { rigOf(film, r, cam, w0); walls.set(i, v = room(film.where(r, w1), w0.x, w0.z, w0.up)); } k = Math.min(k, v + Math.max(0, Math.abs(r - row) - WALL.every) / WALL.ease);
+    }
+    return k;
+  }
   let held = false, way = 0, turn = 0, rise = 0; // while it is not simply locked on: the filmer's way, eased, and where the camera points from there
   return {
     /** The next picture starts afresh. */
@@ -84,10 +127,9 @@ export function createLens({ THREE, camera, entities, groundAt = null, roofAt = 
     toward(me, it, out) { if (!held || snap) return false; const d = Math.hypot(it.x - me.x, it.z - me.z); out.x = me.x + Math.cos(way + turn) * d; out.z = me.z + Math.sin(way + turn) * d; return true; },
     /* around the skater: nothing is eased, the picture goes with the finger. low: the part of the screen that is covered from below, they stand in the middle of the rest */
     around(me, it, now, dt, cam, low) {
-      const y = middle(it), dx = me.x - it.x, dz = me.z - it.z, far = Math.hypot(dx, me.up, dz); let k = 1;
-      if (roofAt) for (let d = WALL.step; d < far; d += WALL.step) { const f = d / far; if (roofAt(it.x + dx * f, it.z + dz * f) > y + me.up * f) { k = Math.max(0.2, (d - WALL.step - WALL.off) / far); break; } }
-      if (snap || !dt || now !== scene || k < free) free = k; else free += (k - free) * (1 - Math.exp(-dt * WALL.out));
-      at.set(it.x + dx * free, y + me.up * free, it.z + dz * free); if (groundAt) { const g = drawY(groundAt(at.x, at.z)), need = Math.max(0, g + 2 * CLEAR - at.y); over = snap || !dt || now !== scene ? need : over + (need - over) * (1 - Math.exp(-dt * WALL.rise)); at.y = Math.max(at.y + over, g + 0.4 * CLEAR); } // softly, or every bump beside the road would shake the picture
+      const y = middle(it), dx = me.x - it.x, dz = me.z - it.z, same = !dt && !snap && now === scene && still.x === me.x && still.z === me.z && still.up === me.up; // it stands still: then so does the camera
+      if (!same) { const k = roofAt ? roomAt(me, it) : 1; if (snap || !dt || now !== scene || k < free) free = k; else free = Math.min(k, free + dt * WALL.out); still.x = me.x; still.z = me.z; still.up = me.up; }
+      at.set(it.x + dx * free, y + me.up * free, it.z + dz * free); if (groundAt) { const g = drawY(groundAt(at.x, at.z)), need = Math.max(0, g + 2 * CLEAR - at.y); if (!same) over = snap || !dt || now !== scene ? need : over + (need - over) * (1 - Math.exp(-dt * WALL.rise)); at.y = Math.max(at.y + over, g + 0.4 * CLEAR); } // softly, or every bump beside the road would shake the picture
       const want = cam.zoom === 'fixed' ? fovOf(cam.mm, camera.aspect < 1) : sized(me.fov, cam.size); fov = snap || now !== scene ? want : fov + (want - fov) * (1 - Math.exp(-dt * LENS.zoom)); snap = held = false; scene = now; lx = me.x; lz = me.z;
       camera.position.copy(at); camera.fov = fov; camera.lookAt(look.set(it.x, y, it.z)); if (low) camera.rotateX(-Math.atan(low * Math.tan(fov * RAD / 2)));
     },

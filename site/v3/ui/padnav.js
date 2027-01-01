@@ -5,7 +5,7 @@
        el: its element, or a function that gives it; open(): is it up? Left out: while el is seen
        zones: selectors of its sections, the innermost counts; ordered: LB and RB follow that list, not the page. tabs: selector of its tabs
        first: selector of where one begins; items: selector of more things to press; again(): where to go on when what was pressed is gone
-       back(): B; menu(): the Menu button, else as B; keys: { X, Y: [what it does, f, may()] }; press(el), side(el, d) -> true when that was all
+       back(): B; menu(): the Menu button, else as B; keys: { X, Y: [what it does, f, may()] }, and A, which then presses nothing; press(el), side(el, d) -> true when that was all
        map: { on(), pan(x, y), turn(x, y), zoom(d), pick(x, y), mid() -> [x, y] }: px, and steps of the map's zoom, since the last picture; what: 'Choose'
        lift: px (or a function) the line of buttons stands above the bottom; left(): stands it at the left instead; room(): its width in px, so that it breaks into lines beside what else is there
        over: true: also while frames lie on the page (../party.js)
@@ -162,11 +162,12 @@ function create(win) {
     if (e) { const r = box(e), s = ui.ring.style, p = 3; s.transform = `translate(${r.left - p}px, ${r.top - p}px)`; s.width = `${r.width + 2 * p}px`; s.height = `${r.height + 2 * p}px`; }
     const say = active ? hints(L, e, map) : [], t = say.map((h) => h.join()).join(';'); ui.hint.hidden = !say.length; const lift = typeof L?.lift === 'function' ? L.lift() : L?.lift; ui.hint.style.bottom = lift ? `${lift}px` : ''; ui.hint.style.maxWidth = active && L.room ? `${Math.max(200, L.room())}px` : ''; ui.hint.classList.toggle('left', !!(active && L.left?.())); if (t !== told) { told = t; ui.hint.innerHTML = say.map(([k, w]) => `<span>${k.split(' ').map((q) => `<kbd>${q}</kbd>`).join('')}${esc(w)}</span>`).join(''); }
   }
+  const own = (L, k) => { const q = L.keys?.[k]; return q && (!q[2] || q[2]()) ? q : null; };
   function hints(L, e, map) {
     if (L.strip) return strip ? [['A', 'Select'], ['B', 'Leave']] : L.calls?.() ? [['▲', 'Answer']] : [];
-    const more = Object.entries(L.keys || {}).filter(([, k]) => !k[2] || k[2]()).map(([n, k]) => [n, typeof k[0] === 'function' ? k[0]() : k[0]]), tabs = tabsOf(L).length > 1;
+    const mine = own(L, 'A'), more = Object.entries(L.keys || {}).filter(([n, k]) => n !== 'A' && (!k[2] || k[2]())).map(([n, k]) => [n, typeof k[0] === 'function' ? k[0]() : k[0]]), tabs = tabsOf(L).length > 1;
     if (map) return [['A', L.map.what || 'Choose'], ...more, ['✚', 'Buttons'], ['LT RT', 'Zoom']];
-    const slider = e?.type === 'range'; return [slider ? ['◀ ▶', 'Change'] : ['A', e && e.tagName === 'SELECT' ? 'Open' : 'Select'], ...(L.back || L.map ? [['B', L.map ? 'Map' : 'Back']] : []), ...more, ...(L.look ? [['RS', 'Turn'], ['LT RT', 'Zoom']] : []), ...(tabs ? [['LB RB', 'Tabs']] : []), ...(sectionsMany(L) ? [[tabs ? 'LT RT' : 'LB RB', 'Sections']] : [])];
+    const slider = e?.type === 'range'; return [mine ? ['A', mine[0]] : slider ? ['◀ ▶', 'Change'] : ['A', e && e.tagName === 'SELECT' ? 'Open' : 'Select'], ...(L.back || L.map ? [['B', L.map ? 'Map' : 'Back']] : []), ...more, ...(L.look ? [['RS', 'Turn'], ['LT RT', 'Zoom']] : []), ...(tabs ? [['LB RB', 'Tabs']] : []), ...(sectionsMany(L) ? [[tabs ? 'LT RT' : 'LB RB', 'Sections']] : [])];
   }
   let manyAt = -1e9, many = false, manyOf = null; const sectionsMany = (L) => { const t = win.performance.now(); if (manyOf !== L || t - manyAt > 400) { manyAt = t; manyOf = L; many = sections(L).length > 1; } return many; };
 
@@ -201,7 +202,7 @@ function create(win) {
     } else if (L.look) { if (Math.hypot(rx, ry) > .05 && (free(2) || free(3))) L.look.turn(rx * dt, ry * dt); const z = (is(PADS.RT) ? gp.buttons[PADS.RT].value : 0) - (is(PADS.LT) ? gp.buttons[PADS.LT].value : 0); if (z) L.look.zoom(z * dt); } else if (!L.strip) { if (Math.abs(ry) > .05 && free(3)) read(L, -ry * 1000 * dt); if (L.turn && Math.abs(rx) > .05 && free(2)) L.turn(rx * dt); }
     let d = ['up', 'down', 'left', 'right'].find((k) => is(WAYS[k])) || ''; if (!d && !L.map && push && Math.hypot(lx, ly) > (way ? .4 : .55)) d = Math.abs(lx) > Math.abs(ly) * 1.15 ? (lx > 0 ? 'right' : 'left') : ly > 0 ? 'up' : 'down';
     const bar = at(L)?.type === 'range' && (d === 'left' || d === 'right'), pace = bar ? SLIDE : AGAIN; if (d !== way) { way = d; wayAt = now + pace[0]; if (d) step(L, d); } else if (d && now >= wayAt) { wayAt = now + pace[1]; step(L, d, true); }
-    if (hit(PADS.A)) { if (L.map && mode === 'map') { if (map) map.pick(...map.mid()); } else press(L); return; }
+    if (hit(PADS.A)) { if (L.map && mode === 'map') { if (map) map.pick(...map.mid()); } else if (own(L, 'A')) own(L, 'A')[1](); else press(L); return; }
     if (hit(PADS.B)) { if (L.map && mode === 'ui' && map) { mode = 'map'; at(L)?.blur(); } else L.back?.(); return; } if (hit(PADS.MENU)) { (L.menu || L.back)?.(); return; }
     for (const k of ['X', 'Y']) if (hit(PADS[k]) && L.keys?.[k] && (!L.keys[k][2] || L.keys[k][2]())) { L.keys[k][1](); return; }
     const b = hit(PADS.RB) ? 1 : hit(PADS.LB) ? -1 : 0, t = L.map || L.look ? 0 : hit(PADS.RT) ? 1 : hit(PADS.LT) ? -1 : 0, tabs = tabsOf(L).length > 1; if (b && tabs) turnTab(L, b); else if (b || t) { mode = 'ui'; jump(L, b || t); }

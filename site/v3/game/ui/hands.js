@@ -4,12 +4,12 @@
 const TAP = 9, TURN = 0.006, TWIST = 0.12, BOTH = 14; // px a finger may move and still have tapped; rad a pixel; rad two fingers turn, and px they move, before the picture does
 
 export function createHands(el, { one = 'pan', skip = 'button', on }) {
-  const fingers = new Map(), drift = { x: 0, y: 0 }; let moved = 0, wide = 0, angle = 0, turned = 0, slid = 0, mine = false; // mine: the finger has you
+  const fingers = new Map(), drift = { x: 0, y: 0 }; let moved = 0, wide = 0, angle = 0, turned = 0, slid = 0, mine = false, main = true; // mine: the finger has you; main: not the other mouse button
   const two = () => { const [a, b] = [...fingers.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x) }; }, turn = (dx, dy) => on.orbit(dx * TURN, dy * TURN), slide = one === 'orbit' ? turn : (dx, dy) => on.pan(dx, dy);
   const own = (e) => !!e.target.closest?.(skip);
   el.addEventListener('pointerdown', (e) => {
     if (own(e)) return; e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch { /* a made-up event */ } fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (fingers.size === 1) { moved = 0; mine = !e.button && !e.shiftKey && !!on.grab?.(e.clientX, e.clientY); } if (fingers.size === 2) { const q = two(); wide = q.d; angle = q.a; turned = slid = drift.x = drift.y = 0; moved = 99; mine = false; }
+    if (fingers.size === 1) { moved = 0; main = !e.button; mine = !e.button && !e.shiftKey && !!on.grab?.(e.clientX, e.clientY); } if (fingers.size === 2) { const q = two(); wide = q.d; angle = q.a; turned = slid = drift.x = drift.y = 0; moved = 99; mine = false; }
   });
   el.addEventListener('pointermove', (e) => {
     const f = fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
@@ -19,7 +19,7 @@ export function createHands(el, { one = 'pan', skip = 'button', on }) {
     }
     moved += Math.hypot(dx, dy); if (moved <= TAP) return; if (mine) on.drag(dx, dy); else if (e.buttons & 6 || e.shiftKey) turn(dx, dy); else slide(dx, dy);
   });
-  for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, (e) => { if (!fingers.delete(e.pointerId)) return; if (fingers.size >= 2) { const q = two(); wide = q.d; angle = q.a; } if (n === 'pointerup' && !fingers.size && moved <= TAP) on.tap?.(e.clientX, e.clientY); });
+  for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, (e) => { if (!fingers.delete(e.pointerId)) return; if (fingers.size >= 2) { const q = two(); wide = q.d; angle = q.a; } if (n === 'pointerup' && !fingers.size && main && moved <= TAP) on.tap?.(e.clientX, e.clientY); });
   el.addEventListener('contextmenu', (e) => e.preventDefault());
   el.addEventListener('wheel', (e) => { if (own(e)) return; e.preventDefault(); if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) on.step?.(e.deltaX / 120); else on.zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
   return { clear() { fingers.clear(); } };
