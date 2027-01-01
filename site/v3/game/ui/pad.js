@@ -165,27 +165,6 @@ export const padHere = (doc) => doc.body?.dataset.dfPad !== undefined, padInUse 
 /** The controllers that count, each at its own place, null for the others. Only the standard mapping says which button is which: on another one a trigger at rest can look like a stick pushed over. The page without these controls takes them all, as before. */
 export function padsOf(win, doc) { try { return [...(win.navigator.getGamepads?.() || [])].map((g) => (g && (!padHere(doc) || (g.connected !== false && g.mapping === 'standard')) ? g : null)); } catch { return []; } }
 
-/** A controller on a page of buttons, once a frame: { move, side, press, back, scroll }. move: 1 to the next, -1 to the one before. side: 1 right, -1 left, for sliders and tabs; with `again` it repeats while it is held. */
-const NAV = { down: 1, up: 2, right: 4, left: 8, press: 16, back: 32 }, AGAIN = [400, 110]; // ms until it repeats, and between repeats
-export function createNav(win, doc, { again = false } = {}) {
-  let prev = 63, since = Infinity;
-  const mask = (list) => {
-    let m = 0; for (const g of list) {
-      if (!g) continue; const b = (i) => pressed(g.buttons[i]), [x, y] = padHere(doc) ? [g.axes[0] || 0, g.axes[1] || 0] : [0, 0], up = Math.abs(y) >= Math.abs(x);
-      if (b(13) || (up && y > 0.6)) m |= NAV.down; if (b(12) || (up && y < -0.6)) m |= NAV.up; if (b(15) || (!up && x > 0.6)) m |= NAV.right; if (b(14) || (!up && x < -0.6)) m |= NAV.left; if (b(PADS.A)) m |= NAV.press; if (b(PADS.B) || b(PADS.MENU)) m |= NAV.back;
-    } return m;
-  };
-  return {
-    /** The page has just opened: what is held means nothing until it is let go. */
-    arm() { prev = 63; since = Infinity; },
-    read(t = 0) {
-      const list = padsOf(win, doc), m = mask(list), now = m & ~prev, ways = NAV.right | NAV.left; let go = now & ways; prev = m;
-      if (go) since = t + AGAIN[0]; else if (again && m & ways && t >= since) { go = m & ways; since = t + AGAIN[1]; }
-      const way = (v, a, b) => (v & a ? 1 : v & b ? -1 : 0); let scroll = 0; if (padInUse(doc)) for (const g of list) if (g && Math.abs(g.axes[3] || 0) > 0.2) scroll = g.axes[3];
-      return { move: way(now, NAV.down, NAV.up), side: way(go, NAV.right, NAV.left), press: !!(now & NAV.press), back: !!(now & NAV.back), scroll };
-    },
-  };
-}
 /** Can the player get to it? Not to what is hidden, nor to what is in a closed fold, except the line that opens it. */
 export const reachable = (b) => { if (b.disabled || b.tabIndex < 0 || b.closest('[hidden]')) return false; const fold = b.closest('details:not([open])'); return !fold || (b.tagName === 'SUMMARY' && b.parentElement === fold && !fold.parentElement?.closest('details:not([open])')); };
 /** How to play with it: for Help. */

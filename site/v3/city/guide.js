@@ -12,6 +12,7 @@ import { shortName } from '../game/world/activities.js';
 import { createMe } from '../game/open/me.js';
 import { farWords } from '../game/open/crew.js';
 import { pinchOver } from './outward.js';
+import { reachAt } from './above.js';
 
 const FAR = 25000, CLOSE = 1900, PICKED = 6000, NEAREST = 160; // camera distances (m): names of the runs from CLOSE to FAR, every place from NEAREST to CLOSE, and those of the picked run up to PICKED
 const FINGER = 26, STREETS = 2500;                              // a tap this near to a road means it (px), in the city from no further away than this (m)
@@ -114,6 +115,11 @@ export function createGuide({ host, world, levels, places, above, conditions, la
     if (!level) { const { L, d } = nearest(r.x, r.z); q.words = L && d < 40 ? `On ${L.name}` : 'The street you tapped'; }
     choose({ label: START, words: q.words, route: q.route, go: () => land(q.route) });
   }
+  /// What the mark in the middle of the map means, with a controller (../ui/padnav.js): a pin near it, else what drives or stands there, else the road.
+  function point(x, y, near = 46) {
+    let best = null, d = near; for (const o of seen) if (o.lead === o && !o.pin.hidden) { const r = o.pin.getBoundingClientRect(), off = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom - 22)); if (off < d) { d = off; best = o; } }
+    if (best) { best.pin.click(); return; } const o = above.pick(x, y, innerWidth, innerHeight, camera, reachAt(camera.position.distanceTo(controls.target))); if (o) thing({ ...o }); else tap(x, y);
+  }
   /// Where your skater was left, to go on from there. hold: only until the map is moved.
   function mine(hold = null) {
     const s = lastSpot(); if (!s) return; const route = spotRoute(world, s.x, s.z, s.h); if (!route) return;
@@ -185,7 +191,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
 
   return {
     /// About once a second while the map is up and nobody is on the way down.
-    call, update, refresh, thing, tap, message, close, choose,
+    call, update, refresh, thing, tap, point, message, close, choose,
     /// Up from the street: the button leads back to where you were until the map is moved.
     came() { me = lastSpot(); want = null; mine(middle()); },
     /// Shown while the city is seen from above.

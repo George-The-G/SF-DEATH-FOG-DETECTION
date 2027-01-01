@@ -1,6 +1,7 @@
 /* The controls of going back in time (open/rewind.js): the button on the street, and what is on the screen while one chooses. The timeline is out there in the world, so here are only the seconds, one button to ride on from there and one to leave.
      view = createRewindView({ doc, root, win, on }); on = { open(), drag(dx, dy), tap(x, y), zoom(f), step(seconds), go(), cancel(), save() keep the moment as a spot, spot() back to it }; spots: are there any; dragged and tapped points in pixels of the page */
 import { padsOf, padHere, pressed, PADS } from './pad.js';
+import { padHeld } from '../../ui/padnav.js';
 
 export const REWIND_KEY = 'KeyZ', REWIND_PAD = 14, SPOT_KEY = 'KeyC', SPOT_PADS = [15, PADS.Y]; // the cross, left; back to the spot with the cross, right, and saving it while choosing
 const HOLD = 5, FAST = 9, TAP = 9; // seconds a second with a key held, and with a stick all the way; pixels a finger may move and still have tapped
@@ -32,7 +33,7 @@ export function createRewindView({ doc = document, root = doc.body, win = doc.de
   win.addEventListener('keydown', kd, true); win.addEventListener('keyup', ku, true); win.addEventListener('blur', blur);
   /* a controller: the cross, left, opens it and goes further back; a stick goes either way; A rides on, Y saves the spot, B leaves. Riding, the cross, right, is back to the spot */
   function pad(dt) {
-    if (!padHere(doc)) return; let m = 0, x = 0; for (const g of padsOf(win, doc)) { if (!g) continue; const b = (i) => pressed(g.buttons[i]); if (b(REWIND_PAD)) m |= 1; if (b(15)) m |= 2; if (b(PADS.A)) m |= 4; if (b(PADS.B)) m |= 8; if (b(SPOT_PADS[1])) m |= 16; for (const v of [g.axes[0], g.axes[2]]) if (Math.abs(v || 0) > Math.abs(x)) x = v; }
+    if (!padHere(doc)) return; if (padHeld(doc) && !open) { held = 31; return; } let m = 0, x = 0; for (const g of padsOf(win, doc)) { if (!g) continue; const b = (i) => pressed(g.buttons[i]); if (b(REWIND_PAD)) m |= 1; if (b(15)) m |= 2; if (b(PADS.A)) m |= 4; if (b(PADS.B)) m |= 8; if (b(SPOT_PADS[1])) m |= 16; for (const v of [g.axes[0], g.axes[2]]) if (Math.abs(v || 0) > Math.abs(x)) x = v; }
     const now = armed ? m & ~held : 0; held = m; armed = true; if (!open) { if (now & 1 && !btn.hidden) on.open(); else if (now & 2 && !flag.hidden) on.spot(); return; }
     if (now & 8) { on.cancel(); return; } if (now & 4) { on.go(); return; } if (spots && now & 16) { on.save(); return; } if (now & 1) on.step(-0.1); if (now & 2) on.step(0.1); stepped = m & 3 ? stepped + dt : 0; if (stepped > 0.3) on.step((m & 1 ? -1 : 1) * HOLD * dt);
     if (Math.abs(x) > 0.18) on.step(Math.sign(x) * ((Math.abs(x) - 0.18) / 0.82) ** 1.7 * FAST * dt);

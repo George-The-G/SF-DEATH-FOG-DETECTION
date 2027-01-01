@@ -2,7 +2,8 @@
 import { GOAL_MODE, goals, earned, recordGoals, nextRank, betterRank } from './goals.js';
 import { FLIPS } from './thumb.js';
 import { MENU_ICONS } from '../../icons.js';
-import { padHelp, padInUse, padsOf, PAD_DRIVING } from './pad.js';
+import { padHelp, padInUse, PAD_DRIVING } from './pad.js';
+import { padNav } from '../../ui/padnav.js';
 import { isMetric, setUnits, unitsName } from '../core/units.js';
 const DEFAULT_MODES = [{ id: 'run', name: 'Downhill run', blurb: 'Beat the clock to the bottom. Tricks score.' }, { id: 'freeskate', name: 'Free skate', blurb: 'No clock. Learn the hill.' }];
 const DEFAULT_ROUTES = [{ id: 'potrero', name: 'Potrero Hill', blurb: '20th & Kansas to 15th & Rhode Island' }];
@@ -82,7 +83,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
   const ordered = modes.filter((m) => !m.hidden).sort((a, b) => (a.order || 0) - (b.order || 0));
-  let screen = '', modeId = ordered[0]?.id, routeId = routes[0]?.id, raf = 0, prev = 0;
+  let screen = '', modeId = ordered[0]?.id, routeId = routes[0]?.id;
   let storage = null; try { storage = win.localStorage; } catch { /* blocked */ }
 
   const routesFor = () => { const mode = modes.find((m) => m.id === modeId); if (mode?.needsRoute === false) return []; return mode?.routes ? routes.filter((r) => mode.routes.includes(r.id)) : routes; };
@@ -124,10 +125,8 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const open = (name, html, focus) => {
     keepName(); screen = name; el.dataset.screen = name; el.innerHTML = `<div class="df-panel">${html}</div>`; el.hidden = false;
     el.querySelector(focus || '.primary')?.focus({ preventScroll: true });
-    listen();
   };
-  const listen = () => { if (!raf && win.requestAnimationFrame) { prev = padMask(); raf = win.requestAnimationFrame(poll); } };
-  const hide = () => { keepName(); el.hidden = true; screen = ''; if (raf) win.cancelAnimationFrame(raf); raf = 0; };
+  const hide = () => { keepName(); el.hidden = true; screen = ''; };
 
   const title = (focus) => {
     const list = routesFor(); if (list.length && !list.some((r) => r.id === routeId)) routeId = list[0].id;
@@ -171,6 +170,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const cameraRows = () => (camera ? `<div class="df-tune df-cam">${followBtn()}${CAMERA.map(([k, name, lo, hi, say]) => slider(`cam-${k}`, name, lo, hi, -100, 100, 5, camera.get()[k], say)).join('')}${camera.feel ? SPEED.map(([k, name, say]) => slider(`cam-feel-${k}`, name, 'Off', 'Max', 0, 150, 5, camera.feel.get()[k], say)).join('') : ''}<button type="button" class="df-btn ghost" data-a="cam-reset">Reset camera</button></div>` : '');
   /* tidy (beta): Settings and How to play, side by side; everything that is set stands behind the first. How the fog is made is left to the map's About */
   const settings = (p) => (tidy ? (p.wheels || p.settings ? `<div class="df-row"><button type="button" class="df-btn ghost" data-a="settings"${p.wheels ? ' data-wheels' : ''}>${icon('settings')}<span>Settings</span></button>${camBtn()}${p.settings ? howBtn() : ''}</div>` : '') : (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `${switches()}${storyLink}${controlsTable()}` : ''));
+  const PAD_FIRST = '.df-panel :is(button, input):not(.primary)'; // B is the way back for a controller, so it begins at the first setting
   let leaveSub = null, restate = false; // restate: the units changed on a screen of its own, so the one put aside is out of date
   /* the title and the pause screen say lengths and drops: written again. false for any other screen */
   const redraw = (name, focus) => { if (name !== 'title' && name !== 'pause') return false; if (name === 'title') title(`[data-a="${focus}"]`); else { pauseScreen(); el.querySelector(`[data-a="${focus}"]`)?.focus({ preventScroll: true }); } return true; };
@@ -184,7 +184,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       el.querySelector(`[data-a="${from}"]`)?.focus({ preventScroll: true });
       refreshOnline(); // the screen is put back as it was, and the connection may have moved since
     };
-    open(name, `${html}<div class="df-foot"><button type="button" class="df-btn primary" data-a="back">${name === 'name' ? 'Done' : 'Back'}</button></div>`, focus);
+    open(name, `${html}<div class="df-foot"><button type="button" class="df-btn primary" data-a="back">${name === 'name' ? 'Done' : 'Back'}</button></div>`, focus || (padNav(win).on ? PAD_FIRST : undefined));
   };
   /* the name on a screen of its own. done(): what comes after, when it was not opened from the pause screen */
   const openName = (done = null) => { openSub('name', 'name', `<h2 class="df-head">Your name</h2>${nameField(false)}<p class="df-tag">Other players see it over your head.</p>`, '[data-name]'); if (!done) return; leaveSub = () => { keepName(); done(); };
@@ -194,7 +194,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const openSettings = (paused) => openSub('settings', 'settings', `<h2 class="df-head">Settings</h2>${performanceRow()}${camera?.feel ? '' : cameraRows()}${paused ? `<div class="df-tune">${wheelRow()}</div>` : ''}<div class="df-row">${hintsBtn()}</div>${rumbleBtn()}${switches(false, !paused)}${paused && onRideFile ? '<div class="df-row"><button type="button" class="df-btn ghost" data-a="ride-file">Share ride file for a problem report</button></div>' : ''}`); // paused, Online is on the pause screen itself
   /* one thumb: the basics, and on to Tricks for the rest; any other controls: their table */
   const openHow = () => {
-    if (padInUse(doc)) { openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${kindOf() === 'skater' ? rows([...padHelp(stance()), ...(rewind ? [['Go back in time', 'D-pad left. Then a stick or the D-pad, and A'], ...(spots ? [['Save spot', 'Y, while you choose'], ['Back to spot', 'D-pad right']] : [])] : [])]) : rows(DRIVING.filter((r) => !r[4] || r[4] === kindOf()).map((r) => [r[0], PAD_DRIVING[r[0]]]))}</table></div>`); return; }
+    if (padInUse(doc)) { openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${kindOf() === 'skater' ? rows([...padHelp(stance()), ['Buttons on the screen, while you ride', 'D-pad up, then A'], ...(rewind ? [['Go back in time', 'D-pad left. Then a stick or the D-pad, and A'], ...(spots ? [['Save spot', 'Y, while you choose'], ['Back to spot', 'D-pad right']] : [])] : [])]) : rows(DRIVING.filter((r) => !r[4] || r[4] === kindOf()).map((r) => [r[0], PAD_DRIVING[r[0]]]))}</table></div>`); return; }
     const short = newSkater && teaches(), tricksToo = short && !!el.querySelector('[data-a="tricks"], [data-custom="tricks"]');
     openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${short ? rows([...BASICS, ...(real ? IN_A_SLIDE : []), ...(rewind ? [BACK_IN_TIME, ...(spots ? [SPOT] : [])] : [])]) : kindOf() !== 'skater' ? rows(DRIVING.filter((r) => !r[4] || (r[4] === kindOf() && !(input?.schemes?.() && input.scheme() !== 'thumb'))).map((r) => (input?.schemes?.() ? [r[0], input.scheme() === 'thumb' ? r[1] : DRIVING_STICK[r[0]] || r[1]] : [r[0], r[2], r[3]]))) : controlRows()}</table></div>` +
       (short ? '<p class="df-tag">Flips, spins and slides are taught one at a time under Tricks, where you can practise each.</p>' : '') +
@@ -302,7 +302,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'camera') { openCamera(); return; }
     if (b.dataset.a === 'how-tricks') { leaveSub(); el.querySelector('[data-a="tricks"], [data-custom="tricks"]').click(); return; } // as its own button would, so that Back there is the pause screen
     if (b.dataset.a === 'ride-file') { onRideFile().then((said) => { b.textContent = said; }); return; }
-    if (b.dataset.a === 'clips' || b.dataset.a === 'ride') { const again = el.innerHTML, was = screen, back = () => { if (was === 'pause') pauseScreen(); else { screen = was; el.dataset.screen = was; el.innerHTML = again; el.hidden = false; el.querySelector('.primary')?.focus({ preventScroll: true }); listen(); } }; if (b.dataset.a === 'clips') clips.show(back); else onSaveRide(back).then((said) => { relabel(b, said); }); return; } // the finish panel is put back as it was: making it again would count the run twice
+    if (b.dataset.a === 'clips' || b.dataset.a === 'ride') { const again = el.innerHTML, was = screen, back = () => { if (was === 'pause') pauseScreen(); else { screen = was; el.dataset.screen = was; el.innerHTML = again; el.hidden = false; el.querySelector('.primary')?.focus({ preventScroll: true }); } }; if (b.dataset.a === 'clips') clips.show(back); else onSaveRide(back).then((said) => { relabel(b, said); }); return; } // the finish panel is put back as it was: making it again would count the run twice
     if (b.dataset.a === 'mute') { audio.setMuted(!audio.muted()); b.textContent = `Sound: ${audio.muted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.muted())); return; }
     acts[b.dataset.a]?.();
   });
@@ -320,33 +320,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   };
   win.addEventListener('keydown', key);
 
-  /* Gamepad in menus: stick or d-pad moves, A presses, B or Start resumes. Edges only. */
-  function padMask() {
-    let m = 0;
-    try {
-      for (const g of padsOf(win, doc)) {
-        if (!g) continue;
-        const b = (i) => !!g.buttons[i]?.pressed;
-        if (b(13) || b(15) || g.axes[1] > 0.6 || g.axes[0] > 0.6) m |= 1;
-        if (b(12) || b(14) || g.axes[1] < -0.6 || g.axes[0] < -0.6) m |= 2;
-        if (b(0)) m |= 4;
-        if (b(15) || g.axes[0] > 0.6) m |= 16;
-        if (b(14) || g.axes[0] < -0.6) m |= 32;
-        if (b(1) || b(9)) m |= 8;
-      }
-    } catch { /* no gamepad API */ }
-    return m;
-  }
-  function poll() {
-    const m = padMask(), down = m & ~prev; prev = m;
-    raf = win.requestAnimationFrame(poll);
-    const bar = (tidy || doc.activeElement?.dataset.slide) && doc.activeElement?.type === 'range' ? doc.activeElement : null, turn = bar ? (down & 16 ? 1 : down & 32 ? -1 : 0) : 0; // left and right move a slider, up and down leave it
-    if (turn) { bar.value = +bar.value + turn * 5; bar.dispatchEvent(new win.Event(bar.dataset.slide || bar.dataset.tune.startsWith('cam-') ? 'input' : 'change', { bubbles: true })); }
-    else { if (down & 1) step(1); if (down & 2) step(-1); }
-    if (padInUse(doc)) { let v = 0; for (const g of padsOf(win, doc)) if (g && Math.abs(g.axes[3] || 0) > 0.2) v = g.axes[3]; if (v) el.scrollTop += v * 14; } // the right stick reads on in a long page
-    if (down & 4) doc.activeElement?.closest?.('.df-menu') && doc.activeElement.click();
-    if (down & 8 && (screen === 'settings' || screen === 'camera' || screen === 'how' || screen === 'name')) acts.back(); else if (down & 8 && (screen === 'pause' || screen === 'result')) acts.resume(); else if (down & 8 && screen === 'panel') custom?.onBack?.();
-  }
+  /* a controller goes from section to section (../../ui/padnav.js); B is the way back */
+  const back = () => { if (screen === 'settings' || screen === 'camera' || screen === 'how' || screen === 'name') acts.back(); else if (screen === 'pause' || screen === 'result') acts.resume(); else if (screen === 'finish') acts.quit(); else if (screen === 'panel') custom?.onBack?.(); };
+  const offPad = padNav(win).layer({ el, z: 20, back, zones: ['.df-acts', '.df-foot', '.df-row', '.df-tune', '.df-cards', '.df-slide', '.df-help', '.df-nick'] });
 
   return {
     showTitle: () => title(), showPause: pauseScreen, showFinish: finish, showPanel: panel, hide,
@@ -371,6 +347,6 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     /// What going again is called on the finish panel.
     setAgain(label) { againLabel = label; },
     get screen() { return screen; },
-    destroy() { hide(); endPassing(); done.remove(); win.removeEventListener('keydown', key); el.remove(); },
+    destroy() { hide(); offPad(); endPassing(); done.remove(); win.removeEventListener('keydown', key); el.remove(); },
   };
 }

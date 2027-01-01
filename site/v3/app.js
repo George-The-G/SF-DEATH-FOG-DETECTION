@@ -9,6 +9,7 @@ import { createStreets } from './city/streets.js';
 import { loadStreets } from './game/world/roads.js';
 import { createFlyover, FLY, smooth } from './city/flyover.js';
 import { onOutward, reachOf } from './city/outward.js';
+import { whenPad } from './ui/padnav.js';
 import { wetGround } from './city/water.js';
 import { createRise, inSteps, stillMoment } from './city/rise.js';
 import { watchRest } from './city/rest.js';
@@ -16,7 +17,7 @@ import { spared } from './held.js';
 import { takeLink, keepCrew, readCrew } from './game/net/invite.js';
 import { keepWanted } from './game/net/switch.js';
 import { createTrail, backWords } from './city/trail.js';
-import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS, ICON_WORLD } from './icons.js';
+import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS, ICON_WORLD, MENU_ICONS } from './icons.js';
 import { long, height, tempNum, tempUnit, speedNum, speedUnit, rain, onUnits } from './game/core/units.js';
 
 /* ------------------------------------------------------------------ config */
@@ -245,6 +246,7 @@ function cityHost() {
     clipCam: shipped('clipcam'), // the Camera button and third person on the clip screen (game/render/lens.js CAM), and your own rides among the clips (game/core/reel.js); ?feat=-clipcam leaves it out.
     poles: shipped('poles'), // the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?feat=-poles shows the ones before.
     greens: shipped('greens'), // all measured trees as far as one can see them, in nine kinds (game/render/trees.js); ?feat=-greens shows the ones before.
+    split: SPLIT, // to the split screen, from the pause menu; beta, on a computer
     report: BETA, // the ride file for a problem report is for testers, not for the public page
     THREE, scene, camera, controls, canvas, renderer, getJSON, invalidate, flyTo, meta: () => meta, runs: () => ROUTES.map((R) => R.def), selected: () => selRoute, select: (i) => selectRoute(i, true), flying: () => !!flight, crew: () => (fly ? fly.crew : aim ? aim.crew : null), seed: BENCH ? 20261224 : undefined,
     heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), quality: () => (isTouch ? 'low' : 'med'), streetRatio: () => streetRatio(), // the canvas itself has no antialiasing, so a desktop draws a little finer
@@ -285,6 +287,9 @@ if (UI2) {
   const dockRO = new ResizeObserver(() => document.documentElement.style.setProperty('--cl-dock', Math.max(0, innerHeight - $('dock').getBoundingClientRect().top) + 'px'));
   dockRO.observe($('dock')); dockRO.observe(under);
 }
+/* two controllers or more on one computer: a view for each (party.html). Not for phones, and not in one of those views */
+const SPLIT = featOn('split', true) && !isTouch && !window.__seat ? () => { top.location.href = new URL('party.html', location.href).href; } : null;
+whenPad(window, () => import('./padmenus.js').then((m) => m.cityPad({ camera, controls, canvas, led: () => !!led || asleep, city: () => CL, flying: () => !!fly, endFly, closePicker, closeSheet: () => setSheet(false), invalidate })).catch((e) => console.warn('no controller on the map', e)));
 if (UI2 && QP.get('street') !== '0') {
   const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATER}<span>Skaters</span>`; b.setAttribute('aria-label', 'Skaters, buses and traffic in the city'); b.onclick = streetLife; rail.appendChild(b);
 }
@@ -294,6 +299,7 @@ if (OVERWORLD && UI2) {
   const url = `overworld.html?${BETA ? 'beta=1&' : ''}${shipped('sim2') ? '' : 'feat=-sim2&'}from=sf`; let lift = null; const liftOf = () => import('./overworld_lift.js').then((m) => (lift ||= m.createLift({ game: aloftSide(), url })));
   const go = () => { if (HOST) { HOST.leave(); return; } if (ONETRIP) { liftOf().then((l) => l.open()).catch(() => { location.href = url; }); return; } location.href = url; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
   const b = document.createElement('button'); b.id = 'worldbtn'; b.type = 'button'; b.innerHTML = `${ICON_WORLD}<span>World</span>`; b.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); b.onclick = go; rail.appendChild(b);
+  if (SPLIT) { const s = document.createElement('button'); s.id = 'splitbtn'; s.type = 'button'; s.innerHTML = `${MENU_ICONS.split}<span>Split</span>`; s.setAttribute('aria-label', 'Split screen: 2 to 4 players on this computer, a controller each'); s.onclick = SPLIT; rail.appendChild(s); }
   onOutward(canvas, () => !led && !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, go, () => ONETRIP && (!HOST || !!HOST.soft));
   if (REACH) { const fit = () => { controls.maxDistance = REACH(); }; fit(); addEventListener('resize', fit); }
   /* The Overworld gets ready under this map, unseen, so that the way up begins at once: when one has begun to zoom out or points at World, and on a computer with memory after a long rest too. Never under a busy hand, as it holds a picture up for a moment. Coming closer lets go of it, and so does the street. */

@@ -22,6 +22,7 @@ import { createRoadLines } from '../render/lead.js';
 import { VIEW_EX } from '../render/scale.js';
 import { layWay } from './lead.js';
 import { away } from '../core/units.js';
+import { padNav, orbitPad } from '../../ui/padnav.js';
 
 const UP = 620, BACK = 420;          // the first time up: this far above and behind the skater (m), as in San Francisco
 const MARGIN = 700;                  // how far beside the roads one may look (m)
@@ -92,6 +93,13 @@ export function createAloft({ canvas, camera, scene, renderer, world, routes, bo
     undo = [onTap(canvas, () => state === 'above' && !fly, (x, y) => { const o = above.pick(x, y, innerWidth, innerHeight, camera, reachAt(camera.position.distanceTo(controls.target))); if (o) guide.thing({ ...o }); else guide.tap(x, y); }),
       onOutward(canvas, () => state === 'above' && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, () => { if (state === 'above' && !led) go.leave(); }, () => !!go.soon)];
     const key = (e) => { if (e.code !== 'Escape' || state !== 'above') return; e.preventDefault(); if (frame1?.open) frame1.shut(); else if (fly) endFly(); else if (me) back(); }; addEventListener('keydown', key); undo.push(() => removeEventListener('keydown', key));
+    /* with a controller: the stick moves the map, the buttons stand around it, and a list or the View panel has it to itself */
+    const nav = padNav(window), $ = (q) => document.querySelector(q), press = (q) => { const e = $(q); if (e?.getClientRects().length) e.click(); }, here = () => state === 'above' && !led;
+    undo.push(nav.layer({ el: () => document.body, open: here, z: 10, ordered: true, zones: ['.lv-top', '.cl-pins', '.lv-rail', '.cl-bar', '.lv-dock'], not: '.lv-list, .lv-set, .cl-card, .df-menu, .df-ward', first: '.cl-drop', lift: 6, room: () => innerWidth - $('.lv-dock').getBoundingClientRect().right - 24, again: () => $('.cl-drop'),
+      map: orbitPad({ camera, controls, canvas, what: 'Choose', may: () => !fly, pick: (x, y) => guide.point(x, y) }), back: () => { if (fly) endFly(); else if (me) back(); else go.leave(); }, menu: () => press('.lv-rail [data-a="map"]'),
+      keys: { X: [() => $('.cl-drop span')?.textContent || 'Start skating', () => press('.cl-drop'), () => !!$('.cl-drop')?.getClientRects().length], Y: ['Runs', () => press('.lv-run'), () => runs.length > 1] } }));
+    undo.push(nav.layer({ el: () => (here() ? $('.lv-list:not([hidden]), .lv-set:not([hidden])') : null), z: 15, back: () => frame1?.shut(), zones: ['.lv-seg'], not: '.lv-grab' }));
+    undo.push(nav.layer({ el: () => (here() ? $('.cl-card:not([hidden])') : null), z: 16, back: () => press('.cl-card [data-x]'), zones: ['.cl-head', '.cl-acts'], first: '.cl-acts button' }));
   }
   const show = (on) => { frame1?.show(on); guide.show(on); out.hidden = !on; if (on) guide.update(camera.position.distanceTo(controls.target)); };
 
