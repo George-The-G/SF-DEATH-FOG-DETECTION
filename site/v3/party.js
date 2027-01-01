@@ -27,7 +27,7 @@ function sit(win) {
   pointing(win, seat);
   Object.defineProperty(win.navigator, 'getGamepads', { configurable: true, value: () => { const l = [], { who } = seat; if (typeof who === 'number' && !open && !hushed.has(who)) { const g = navigator.getGamepads()[who]; if (g) l[who] = asSeen(g, win.document.body?.dataset.dfPad === '' && performance.now() % 400 < 200); } return Array.from(l, (g) => g || null); } });
   win.__seat = { n, ratio: () => Math.min(devicePixelRatio, 1.25), // four pictures on one graphics card: fewer pixels each than the page alone takes (streetRatio in app.js)
-    screen: () => (seats.list.length > 1 ? layoutName(shape, seats.list.length) : null), turn: () => choose(nextLayout(shape)) }; // the layout from a player's own Pause menu (open/street.js): what it is now, null when there is one view; and the next one
+    screen: screenLabel, turn: () => choose(nextLayout(shape)) }; // the layout from a player's own Pause menu (open/street.js): its words, null when there is one view; and the next one
   const Ctx = win.AudioContext; seat.gains = [];
   if (Ctx) win.AudioContext = class extends Ctx { // everything this copy plays goes through one more knob
     constructor(...a) { super(...a); this.knob = this.createGain(); this.knob.connect(super.destination); seat.gains.push(this.knob.gain); loud(); }
@@ -77,7 +77,10 @@ function draw() {
   $('keys').textContent = `Menu ${on ? 'goes back to the game' : 'starts'}. ${on ? 'Hold B' : 'B'} or, on the keyboard, Backspace gives up a place. While you skate, the layout is also in your Pause menu, and holding Menu comes back here. A new controller joins with A at any time.`;
   for (const s of list) if (s.note) { s.note.hidden = s.who !== null; s.note.textContent = 'Controller lost. Press A on one to go on'; }
 }
-function choose(id) { shape = id; keep(); fit(); draw(); }
+const screenLabel = () => (seats.list.length > 1 ? `Screen: ${layoutName(shape, seats.list.length)}` : null);
+/// A Pause menu that another player has open already says the new layout too.
+function relabel() { for (const s of seats.list) for (const t of s.frame?.contentDocument?.querySelectorAll('[data-a="screen"] span, [data-custom="screen"] span') || []) t.textContent = screenLabel(); }
+function choose(id) { shape = id; keep(); fit(); draw(); relabel(); }
 function toPanel() { open = true; said = ''; draw(); $('go').focus(); }
 function toGame() { if (!seats.list.length) return; open = false; on = true; said = ''; for (const g of pads()) hushed.add(g.index); seats.list.forEach(show); draw(); toKeys(); wake(); }
 $('alone').onclick = () => { location.href = './?beta=1'; };
