@@ -29,7 +29,7 @@ function sit(win) {
   pointing(win, seat);
   Object.defineProperty(win.navigator, 'getGamepads', { configurable: true, value: () => { const l = [], { who } = seat; if (typeof who === 'number' && !open && !hushed.has(who)) { const g = navigator.getGamepads()[who]; if (g) l[who] = asSeen(g, win.document.body?.dataset.dfPad === '' && performance.now() % 400 < 200); } return Array.from(l, (g) => g || null); } });
   win.__seat = { n, ratio: () => Math.min(devicePixelRatio, 1.25), travel, moving: () => moving, // four pictures on one graphics card: fewer pixels each than the page alone takes (streetRatio in app.js)
-    screen: () => (seats.list.length > 1 ? layoutName(shape, seats.list.length) : null), turn: () => choose(nextLayout(shape)) }; // the layout from a player's own Pause menu (open/street.js): what it is now, null when there is one view; and the next one
+    screen: screenLabel, turn: () => choose(nextLayout(shape)) }; // the layout from a player's own Pause menu (open/street.js): its words, null when there is one view; and the next one
   const Ctx = win.AudioContext; seat.gains = [];
   if (Ctx) win.AudioContext = class extends Ctx { // everything this copy plays goes through one more knob
     constructor(...a) { super(...a); this.knob = this.createGain(); this.knob.connect(super.destination); seat.gains.push(this.knob.gain); loud(); }
@@ -40,7 +40,7 @@ function sit(win) {
 function pointing(win, seat) {
   const doc = win.document, H = win.HTMLElement.prototype, { focus, blur } = H, real = Object.getOwnPropertyDescriptor(win.Document.prototype, 'activeElement').get; let at = null;
   const point = (el) => { if (at === el) return; at?.classList.remove('seat-at'); at = el; el?.classList.add('seat-at'); }, style = doc.createElement('style');
-  style.textContent = '#splitbtn, #worldbtn, .cl-back, .cl-out { display: none !important; }'; doc.documentElement.append(style); // the ways out to the maps: no controller works there
+  style.textContent = '#splitbtn, #worldbtn, .cl-back, .cl-out, [data-a="world"] { display: none !important; }'; doc.documentElement.append(style); // the ways out to the maps: where a controller is lost, or the page thrown back
   H.focus = function (o) { if (seat.who === KEYS) { point(null); focus.call(this, o); return; } if (!this.isConnected) return; point(this); if (!o?.preventScroll) this.scrollIntoView({ block: 'nearest' }); this.dispatchEvent(new win.FocusEvent('focusin', { bubbles: true })); };
   H.blur = function () { if (at === this) point(null); blur.call(this); };
   doc.addEventListener('focusin', (e) => { if (e.isTrusted) point(null); }, true); // a click
@@ -64,10 +64,10 @@ const again = (s) => { s.landed = false; s.frame.src = link; };
 setInterval(mind, 1000);
 
 // @sec: another level
-/// The whole screen goes to another level, in the same crew: every view opens it, and nobody loses their seat. tell(id) says so to friends elsewhere; the crew's part in the first view that is online does (tell in game/open/crew.js). null: they know.
-async function travel(id, tell = (to) => seats.list.map((s) => s.frame?.contentWindow.__seat?.tell).find(Boolean)?.(to)) {
+/// The whole screen goes to another level, in the same crew: every view opens it, and nobody loses their seat. Friends elsewhere hear of it from the first view that is online (tell in game/open/crew.js); first: the one to ask first, null: they know.
+async function travel(id, first = undefined) {
   if (moving) return; if (id === place) { if (on && open) toGame(); return; }
-  if (on && tell) { moving = true; draw(); try { await tell(id); } catch { /* they stay */ } moving = false; }
+  if (on && first !== null) { moving = true; draw(); for (const tell of new Set([first, ...seats.list.map((s) => s.frame?.contentWindow.__seat?.tell)])) try { if (await tell?.(id)) break; } catch { /* a view that is loading */ } moving = false; }
   place = id; link = placeLink(id, code, HOME); keep(); invite(); for (const s of seats.list) if (s.frame) { s.landed = false; s.frame.contentWindow.location.replace(link); } // not by src: that would leave a step for the Back button in each view
   if (on && open) toGame(); else draw();
 }
@@ -93,7 +93,10 @@ function draw() {
   $('keys').textContent = `Menu ${on ? 'goes back to the game' : 'starts'}. ${on ? 'Hold B' : 'B'} or, on the keyboard, Backspace gives up a place. While you skate, the layout is also in your Pause menu, and holding Menu comes back here. A new controller joins with A at any time.`;
   for (const s of list) if (s.note) { s.note.hidden = s.who !== null; s.note.textContent = 'Controller lost. Press A on one to go on'; }
 }
-function choose(id) { shape = id; keep(); fit(); draw(); }
+const screenLabel = () => (seats.list.length > 1 ? `Screen: ${layoutName(shape, seats.list.length)}` : null);
+/// A Pause menu that another player has open already says the new layout too.
+function relabel() { for (const s of seats.list) for (const t of s.frame?.contentDocument?.querySelectorAll('[data-a="screen"] span, [data-custom="screen"] span') || []) t.textContent = screenLabel(); }
+function choose(id) { shape = id; keep(); fit(); draw(); relabel(); }
 function toPanel() { open = true; said = ''; draw(); $('go').focus(); }
 function toGame() { if (!seats.list.length) return; open = false; on = true; said = ''; for (const g of pads()) hushed.add(g.index); seats.list.forEach(show); draw(); toKeys(); wake(); }
 $('alone').onclick = () => { location.href = './?beta=1'; };

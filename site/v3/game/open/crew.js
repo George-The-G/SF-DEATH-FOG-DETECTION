@@ -46,8 +46,8 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
   function goTo(id) { const q = spot(id); if (!q) { hud.toast(net()?.onMap(id) ? `${nameOf(id)} is looking at the map` : 'No sign of them on the street yet'); return false; } late.delete(id); go.to(q); calls.delete(id); hud.toast(`${nameOf(id)} is just ahead`, 'good'); return true; }
   // @sec: to another level
   const seat = win.__seat, going = () => { if (trip && now() - trip.at > OLD) trip = null; return trip; };
-  /// Tell the crew where we go. Resolves when they have heard, or soon after: a relay from before knows nothing of this.
-  const tell = (to) => new Promise((ok) => { if (!net()?.up || !code) { ok(); return; } gone = ok; net().travel(to); setTimeout(ok, TELLS); });
+  /// Tell the crew where we go. Resolves when they have heard, or soon after, for a relay from before knows nothing of this: true, or false when we are not online to say it.
+  const tell = (to) => new Promise((ok) => { if (!net()?.up || !code) { ok(false); return; } gone = () => ok(true); net().travel(to); setTimeout(gone, TELLS); });
   /// Off to a level. told: the crew knows already, because one of them went first. On a split screen all of it goes (party.js).
   async function leave(to, told = false) { trip = null; if (seat?.travel) { seat.travel(to, told ? null : tell); return; } if (!told) await tell(to); go.travel.open(to, code); }
   if (seat) seat.tell = tell;
@@ -101,11 +101,11 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
       if (what === 'party_ask') { asks.set(m.id, { name: m.name || 'A skater', at: now(), shown: false }); redraw(); return; }
       const mine = net().party.code;
       if (m.why === 'full') { hud.toast(`That crew is full. ${PARTY_MAX} can ride together.`, 'bad'); fresh = false; } else if (m.why === 'gone') hud.toast('That invitation is over');
-      if (mine !== code) keep(mine);
+      if (mine !== code) { keep(mine); trip = null; }
       for (const id of m.left) { late.delete(id); if (net().names.has(id)) { known.delete(id); hud.toast(`${nameOf(id)} left your crew`); } } // not in names: their line dropped, which was said already, and they may be back
       const came = m.came.filter((id) => !known.has(id)); for (const id of came) { known.add(id); late.add(id); if (trip?.name === nameOf(id)) trip = null; } // back from there
       if (came.length) hud.toast(came.length > 1 ? `${came.length} friends are in your crew` : `${nameOf(came[0])} is in your crew`, 'good');
-      else if (code && !who().size && fresh && !told) { told = true; hud.toast('You are in the crew. Your friend is not online right now.'); }
+      else if (code && !who().size && fresh && !told) { told = true; hud.toast('Nobody else from your crew is online here yet'); }
       redraw();
     },
     /// Friends and where they are, for the names on the screen: [{ id, name, p, map }], those with a place only. map: they look at the map, and p is where they left the street.

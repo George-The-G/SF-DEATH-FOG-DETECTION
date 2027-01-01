@@ -19,7 +19,7 @@ test('the shape of the screen', () => {
   assert.deepEqual([1, 2, 3, 4].map((n) => layoutOf('grid', n)), [{ cols: 1, rows: 1 }, { cols: 1, rows: 2 }, { cols: 2, rows: 2 }, { cols: 2, rows: 2 }]);
 });
 test('the layouts by name, and round again', () => {
-  assert.deepEqual([2, 3, 4].map((n) => layoutName('grid', n)), ['Top and bottom', '2 × 2', '2 × 2']); assert.equal(layoutName('side', 2), 'Side by side'); assert.equal(nextLayout('grid'), 'side'); assert.equal(nextLayout('side'), 'grid');
+  assert.deepEqual([2, 3, 4].map((n) => layoutName('grid', n)), ['Top and bottom', '2\u00a0×\u00a02', '2\u00a0×\u00a02']); assert.equal(layoutName('side', 2), 'Side by side'); assert.equal(nextLayout('grid'), 'side'); assert.equal(nextLayout('side'), 'grid');
 });
 test('settings of one\'s own: the usual ones shine through and are never written', () => {
   const real = box({ 'df3.perf': 'x', 'deathfog.me': '{"look":{"jacket":"teal"}}', 'deathfog.trail': 'old', 'deathfog.name': 'George' }), one = shelf(real, 'party1.', aloneFor(1)), two = shelf(real, 'party2.', aloneFor(2));

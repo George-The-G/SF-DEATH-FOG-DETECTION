@@ -120,3 +120,7 @@ test('the places to go to: the city and every level with online play, each with 
   const u = new URL(placeLink('tuna-canyon', CODE, 'https://x.dev/v3/?beta=1')); assert.equal(u.pathname, '/v3/game.html'); assert.equal(u.searchParams.get('track'), 'tuna-canyon'); assert.equal(u.searchParams.get('friends'), '1'); assert.equal(takeLink(u.search).code, CODE);
   assert.equal(new URL(placeFor('tuna-canyon', CODE, 'https://x.dev/v3/?beta=1&feat=-sim2')).searchParams.get('feat'), '-sim2'); assert.deepEqual(placesOf({ tracks: [{ id: 'off', name: 'Off', lat: 37, lon: -122 }] }).map((p) => p.id), ['sf']);
 });
+test('a trip ends with its crew, and who is offline says that nobody was told', async () => {
+  const T = trips(); T.crew.news('travel', { id: 4, to: 'tuna-canyon' }); await soon(); assert.equal(T.crew.label, 'Go to Tuna Canyon Road'); T.net.party.code = 'zyxwvuts9876'; T.net.party.who.clear(); T.crew.news('party', { came: [], left: [4] }); assert.equal(T.crew.label, 'Friends');
+  const seat = { n: 1 }, Q = trips({ __seat: seat }); Q.net.up = false; assert.equal(await seat.tell('tuna-canyon'), false); assert.equal(Q.n('travel'), 0); Q.net.up = true; const p = seat.tell('tuna-canyon'); Q.crew.news('travel', { id: Q.net.player, to: 'tuna-canyon' }); assert.equal(await p, true);
+});

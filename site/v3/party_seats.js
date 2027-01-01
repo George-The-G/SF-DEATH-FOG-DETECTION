@@ -19,7 +19,7 @@ export function createSeats(max = MAX_SEATS) {
   return api;
 }
 
-export const LAYOUTS = [['grid', '2 × 2'], ['side', 'Side by side']];
+export const LAYOUTS = [['grid', '2\u00a0×\u00a02'], ['side', 'Side by side']];
 /// A layout by what the players see: of two views the grid puts one above the other.
 export const layoutName = (kind, n) => (kind === 'grid' && n === 2 ? 'Top and bottom' : LAYOUTS.find((l) => l[0] === kind)[1]);
 /// The layout after this one, round again.
