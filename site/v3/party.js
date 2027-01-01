@@ -1,7 +1,7 @@
 /* The split screen on one computer (beta): up to four copies of the game in one page, a controller each, all in one crew online. Every copy is the whole page of the game, unchanged, in a frame of its own;
    it asks window.__party at its start (index.html), and sit() gives it the browser as its player should see it: their controller, their settings, their share of the sound. Friends elsewhere join by the crew's link.
    Guide: docs/game/SPLIT_SCREEN.md. */
-import { createSeats, layoutOf, LAYOUTS, KEYS, shelf, cellar, aloneFor, furnish } from './party_seats.js';
+import { createSeats, layoutOf, layoutName, nextLayout, LAYOUTS, KEYS, shelf, cellar, aloneFor, furnish } from './party_seats.js';
 import { qrOf, qrPath } from './party_qr.js';
 import { newCrew, crewLink } from './game/net/invite.js';
 import { touched, pressed, PADS } from './game/ui/pad.js';
@@ -26,7 +26,8 @@ function sit(win) {
   try { const idb = window.indexedDB, own = idb && cellar(idb, `party${n}.`); if (own) Object.defineProperty(win, 'indexedDB', { configurable: true, get: () => own }); } catch { /* blocked: no clips */ }
   pointing(win, seat);
   Object.defineProperty(win.navigator, 'getGamepads', { configurable: true, value: () => { const l = [], { who } = seat; if (typeof who === 'number' && !open && !hushed.has(who)) { const g = navigator.getGamepads()[who]; if (g) l[who] = asSeen(g, win.document.body?.dataset.dfPad === '' && performance.now() % 400 < 200); } return Array.from(l, (g) => g || null); } });
-  win.__seat = { n, ratio: () => Math.min(devicePixelRatio, 1.25) }; // four pictures on one graphics card: fewer pixels each than the page alone takes (streetRatio in app.js)
+  win.__seat = { n, ratio: () => Math.min(devicePixelRatio, 1.25), // four pictures on one graphics card: fewer pixels each than the page alone takes (streetRatio in app.js)
+    screen: screenLabel, turn: () => choose(nextLayout(shape)) }; // the layout from a player's own Pause menu (open/street.js): its words, null when there is one view; and the next one
   const Ctx = win.AudioContext; seat.gains = [];
   if (Ctx) win.AudioContext = class extends Ctx { // everything this copy plays goes through one more knob
     constructor(...a) { super(...a); this.knob = this.createGain(); this.knob.connect(super.destination); seat.gains.push(this.knob.gain); loud(); }
@@ -70,13 +71,16 @@ const nameOf = (s) => (s.who === null ? 'Controller lost. Press A on one to go o
 function draw() {
   $('panel').hidden = !open; $('open').hidden = open; const { list } = seats;
   $('seats').replaceChildren(...[1, 2, 3, 4].map((n) => { const s = list.find((q) => q.n === n), li = document.createElement('li'), b = document.createElement('b'), t = document.createElement('span'); b.textContent = `Player ${n}`; t.textContent = s ? nameOf(s) : 'Press A to join'; li.append(b, t); if (s) { const out = document.createElement('button'); out.type = 'button'; out.textContent = 'Leave'; out.setAttribute('aria-label', `Player ${n} leaves`); out.onclick = () => { quit(s); $('go').focus(); }; li.append(out); } return li; }));
-  for (const b of $('shapes').children) b.setAttribute('aria-pressed', String(b.dataset.id === shape));
+  for (const b of $('shapes').children) { b.textContent = layoutName(b.dataset.id, list.length); b.setAttribute('aria-pressed', String(b.dataset.id === shape)); }
   $('say').textContent = said || (on ? 'The game goes on while this is open, without your controllers.' : 'Press A on each controller, or Enter for the keyboard.');
   $('go').textContent = on ? 'Back to the game' : 'Start'; $('go').disabled = !list.length; $('end').hidden = !on; $('alone').hidden = on;
-  $('keys').textContent = `Menu ${on ? 'goes back to the game' : 'starts'}. ${on ? 'Hold B' : 'B'} or, on the keyboard, Backspace gives up a place. While you skate, hold Menu to come back here. A new controller joins with A at any time.`;
+  $('keys').textContent = `Menu ${on ? 'goes back to the game' : 'starts'}. ${on ? 'Hold B' : 'B'} or, on the keyboard, Backspace gives up a place. While you skate, the layout is also in your Pause menu, and holding Menu comes back here. A new controller joins with A at any time.`;
   for (const s of list) if (s.note) { s.note.hidden = s.who !== null; s.note.textContent = 'Controller lost. Press A on one to go on'; }
 }
-function choose(id) { shape = id; keep(); fit(); draw(); }
+const screenLabel = () => (seats.list.length > 1 ? `Screen: ${layoutName(shape, seats.list.length)}` : null);
+/// A Pause menu that another player has open already says the new layout too.
+function relabel() { for (const s of seats.list) for (const t of s.frame?.contentDocument?.querySelectorAll('[data-a="screen"] span, [data-custom="screen"] span') || []) t.textContent = screenLabel(); }
+function choose(id) { shape = id; keep(); fit(); draw(); relabel(); }
 function toPanel() { open = true; said = ''; draw(); $('go').focus(); }
 function toGame() { if (!seats.list.length) return; open = false; on = true; said = ''; for (const g of pads()) hushed.add(g.index); seats.list.forEach(show); draw(); toKeys(); wake(); }
 $('alone').onclick = () => { location.href = './?beta=1'; };
@@ -85,7 +89,7 @@ const hush = (s) => { if (typeof s.who === 'number') hushed.add(s.who); }; // th
 function quit(seat) { hush(seat); drop(seat); said = ''; if (on && !seats.list.length) finish(); else draw(); }
 function join(who) { const got = seats.press(who); if (!got) return; if (typeof who === 'number') hushed.add(who); if (!open) show(got.seat); else if (on) said = `Player ${got.seat.n} is in.`; draw(); toKeys(); }
 
-for (const [id, name] of LAYOUTS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = id; b.textContent = name; b.onclick = () => choose(id); $('shapes').append(b); }
+for (const [id] of LAYOUTS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = id; b.onclick = () => choose(id); $('shapes').append(b); }
 $('go').onclick = toGame; $('end').onclick = finish; $('open').onclick = toPanel;
 $('copy').onclick = () => navigator.clipboard.writeText(link).then(() => { $('copy').textContent = 'Copied'; }, () => { $('copy').textContent = 'Copying is blocked, use the code'; });
 { const q = qrOf(link), s = $('code'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', `-4 -4 ${q.length + 8} ${q.length + 8}`); s.setAttribute('shape-rendering', 'crispEdges'); path.setAttribute('d', qrPath(q)); s.append(path); }

@@ -223,7 +223,8 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const kindOf = () => modes.find((x) => x.id === modeId)?.kind || 'skater';
   /* on an activity. In a vehicle the way out is to get out of it; a drive up a level begins at the top instead of again */
   const pauseScreen = () => { const kind = kindOf(), up = modeId === 'drive_up' || modeId === 'ride_along';
-    open('pause', `<h2 class="df-head">Paused</h2><div class="df-acts">${btn('resume', 'resume', 'Resume', ' primary')}${onRespawn && modeId !== 'ride_along' ? btn('respawn', 'reset', kind === 'skater' ? 'Reset' : `Reset ${kind}`) : ''}` +
+    const screenWords = globalThis.__seat?.screen(); // several on one screen (party.js): the layout, as in the street's Pause (open/street.js)
+    open('pause', `<h2 class="df-head">Paused</h2><div class="df-acts">${btn('resume', 'resume', 'Resume', ' primary')}${screenWords ? btn('screen', 'screen', screenWords) : ''}${onRespawn && modeId !== 'ride_along' ? btn('respawn', 'reset', kind === 'skater' ? 'Reset' : `Reset ${kind}`) : ''}` +
     `${up ? btn('restart', 'top', 'To the top') : btn('restart', 'again', 'Restart')}${teaches() ? btn('tricks', 'tricks', 'Tricks') : ''}${onSkater && kind === 'skater' && canSkater() ? btn('me', 'skater', 'Skater') : ''}${rideBtn()}${tidy ? onlineBtn() + nameBtn() : ''}${quitLabel ? btn('quit', 'out', quitLabel) : ''}</div>${settings({ wheels: true, settings: true })}`); };
   const finish = (r = {}) => { const best = recordBest(storage, bestKey(routeId), r); open('finish', sheet(r, best) +
       `<div class="df-foot"><button type="button" class="df-btn primary" data-a="restart">${esc(againLabel)}</button>${rideBtn()}<button type="button" class="df-btn" data-a="quit">${esc(quitLabel || 'Back to the street')}</button></div>`); };
@@ -285,6 +286,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'touch') { const all = Object.keys(input.schemes()); input.setScheme(all[(all.indexOf(input.scheme()) + 1) % all.length]); b.textContent = `Controls: ${input.schemes()[input.scheme()]}`; const table = el.querySelector('.df-help tbody'); if (table) table.innerHTML = controlRows(); return; }
     if (b.dataset.a === 'music') { audio.setMusicMuted(!audio.musicMuted()); b.textContent = `Music: ${audio.musicMuted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.musicMuted())); return; }
     if (b.dataset.a === 'me') { onSkater(pauseScreen); return; }
+    if (b.dataset.a === 'screen') { globalThis.__seat.turn(); redraw('pause', 'screen'); return; }
     if (b.dataset.a === 'engine') { b.textContent = 'Starting again'; engine.set(engine.get() === 'new' ? 'old' : 'new'); return; }
     if (b.dataset.a === 'picture') { const all = ['auto', 'sharp', 'saver']; graphics.set(all[(all.indexOf(graphics.get()) + 1) % all.length]); b.textContent = `Picture: ${PICTURE[graphics.get()]}`; return; }
     if (b.dataset.a === 'people') { people.set(!people.on()); b.textContent = `Other skaters: ${people.on() ? 'lifelike' : 'simple'}`; return; }
