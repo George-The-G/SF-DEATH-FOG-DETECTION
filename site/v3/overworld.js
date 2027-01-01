@@ -599,13 +599,12 @@ const pointsOf = (t) => (t.id === 'sf' && Array.isArray(t.areaBounds)
 
 /** A place was tapped, in the list or on the map: down to its own map screen, as Map leads there while one skates. Without the one trip it is only shown. */
 function goInto(id) { openAreaOf(id); if (!ONE) { selectTrack(id, { frameMap: true }); return; } if (leaving && !going) return; stayUp(); if (state.selectedId !== id) selectTrack(id, { frameMap: false }); if (state.tab === 'tracks') explore(id); }
-const t0 = (id) => state.tracks.find((x) => x.id === id);
 const openAreaOf = (id) => { const t = AREAS && state.tracks.find((x) => x.id === id); if (t && state.area !== regionOf(t)) { state.area = regionOf(t); renderTrackList(); } }; // grouped: a chosen level is never folded away
 /** Choose a road. The map goes there, tips over into its ground and flies down it; how: 'tour', 'tip' without the flight, 'cut' at once. */
 function selectTrack(trackId, { frameMap = true, how = 'tour' } = {}) {
   state.selectedId = trackId;
-  if (AREAS && t0(trackId)) state.area = regionOf(t0(trackId));
   const t = state.tracks.find((x) => x.id === trackId);
+  if (AREAS && t) state.area = regionOf(t);
   renderTrackList();
   if (t && frameMap) goTo(t, how);
   queueDraw();
