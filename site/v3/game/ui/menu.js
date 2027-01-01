@@ -4,6 +4,7 @@ import { FLIPS } from './thumb.js';
 import { MENU_ICONS } from '../../icons.js';
 import { padHelp, padInUse, padLesson, PAD_DRIVING } from './pad.js';
 import { padNav } from '../../ui/padnav.js';
+import { deskActs } from '../../desk.js';
 import { keepRows } from './rows.js';
 import { isMetric, setUnits, unitsName } from '../core/units.js';
 import { CATEGORIES } from './lessons.js';
@@ -148,7 +149,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     open('panel', (p.logo ? '<h1 class="df-logo">Death Fog</h1>' : `<h2 class="df-head">${esc(p.head)}</h2>`) + (p.tag ? `<p class="df-tag">${esc(p.tag)}</p>` : '') +
       (p.sections || []).map((s) => `${s.title ? `<h2>${esc(s.title)}</h2>` : ''}${s.slide ? slideRow(s) : `<div class="df-cards${s.tight ? ' tight' : ''}">${cards(s.cards, s.sel, `pick="${esc(s.kind)}" data-id`)}</div>`}`).join('') +
       (p.wheels ? '' : settings(p)) + `<div class="${p.wheels ? 'df-acts' : 'df-foot'}">${(p.buttons || []).map((b) => `${b.id === 'quit' && p.wheels && tidy ? onlineBtn() + nameBtn() : ''}<button type="button" class="df-btn${b.primary ? ' primary' : ''}" data-custom="${esc(b.id)}">${icon(b.icon)}<span>${esc(b.label)}</span></button>`).join('')}</div>` +
-      (p.wheels ? settings(p) : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
+      (p.wheels ? settings(p) + deskRow() : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
   };
   /* what can be set, under the buttons while paused. Nothing on the pause screen sticks to the bottom: it used to cover the sliders on a phone */
   const switches = (hints = true, net = true) => `<div class="df-row">${soundBtn()}${musicBtn()}${hints ? hintsBtn() : ''}${touchBtn()}${net ? onlineBtn() : ''}${unitsBtn()}</div>${onSkater ? '' : nameField()}`; // the skater page has the name
@@ -173,6 +174,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const cameraRows = () => (camera ? `<div class="df-tune df-cam">${followBtn()}${CAMERA.map(([k, name, lo, hi, say]) => slider(`cam-${k}`, name, lo, hi, -100, 100, 5, camera.get()[k], say)).join('')}${camera.feel ? SPEED.map(([k, name, say]) => slider(`cam-feel-${k}`, name, 'Off', 'Max', 0, 150, 5, camera.feel.get()[k], say)).join('') : ''}<button type="button" class="df-btn ghost" data-a="cam-reset">Reset camera</button></div>` : '');
   /* tidy (beta): Settings and How to play, side by side; everything that is set stands behind the first. How the fog is made is left to the map's About */
   const settings = (p) => (tidy ? (p.wheels || p.settings ? `<div class="df-row"><button type="button" class="df-btn ghost" data-a="settings"${p.wheels ? ' data-wheels' : ''}>${icon('settings')}<span>Settings</span></button>${camBtn()}${p.settings ? howBtn() : ''}</div>` : '') : (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `${switches()}${storyLink}${controlsTable()}` : ''));
+  const desk = deskActs(win), deskRow = () => (desk.length ? `<div class="df-row">${desk.map((d) => btn(d.id, d.icon, d.label)).join('')}</div>` : ''); // under both Pause menus, in the program for the computer only
   const PAD_FIRST = '.df-panel :is(button, input):not(.primary)'; // B is the way back for a controller, so it begins at the first setting
   let leaveSub = null, restate = false; // restate: the units changed on a screen of its own, so the one put aside is out of date
   /* the title and the pause screen say lengths and drops: written again. false for any other screen */
@@ -235,7 +237,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const pauseScreen = () => { const kind = kindOf(), up = modeId === 'drive_up' || modeId === 'ride_along';
     const screenWords = globalThis.__seat?.screen(); // several on one screen (party.js): the layout, as in the street's Pause (open/street.js)
     open('pause', `<h2 class="df-head">Paused</h2><div class="df-acts">${btn('resume', 'resume', 'Resume', ' primary')}${screenWords ? btn('screen', 'screen', screenWords) : ''}${level() ? btn('level', 'online', 'Change level') : ''}${onRespawn && modeId !== 'ride_along' ? btn('respawn', 'reset', kind === 'skater' ? 'Reset' : `Reset ${kind}`) : ''}` +
-    `${teleport?.label() ? btn('teleport', 'teleport', teleport.label()) : ''}${up ? btn('restart', 'top', 'To the top') : btn('restart', 'again', 'Restart')}${teaches() ? btn('tricks', 'tricks', 'Tricks') : ''}${onSkater && kind === 'skater' && canSkater() ? btn('me', 'skater', 'Skater') : ''}${rideBtn()}${tidy ? onlineBtn() + nameBtn() : ''}${quitLabel ? btn('quit', 'out', quitLabel) : ''}</div>${settings({ wheels: true, settings: true })}`); };
+    `${teleport?.label() ? btn('teleport', 'teleport', teleport.label()) : ''}${up ? btn('restart', 'top', 'To the top') : btn('restart', 'again', 'Restart')}${teaches() ? btn('tricks', 'tricks', 'Tricks') : ''}${onSkater && kind === 'skater' && canSkater() ? btn('me', 'skater', 'Skater') : ''}${rideBtn()}${tidy ? onlineBtn() + nameBtn() : ''}${quitLabel ? btn('quit', 'out', quitLabel) : ''}</div>${settings({ wheels: true, settings: true })}${deskRow()}`); };
   const finish = (r = {}) => { const best = recordBest(storage, bestKey(routeId), r); open('finish', sheet(r, best) +
       `<div class="df-foot"><button type="button" class="df-btn primary" data-a="restart">${esc(againLabel)}</button>${rideBtn()}<button type="button" class="df-btn" data-a="quit">${esc(quitLabel || 'Back to the street')}</button></div>`); };
   const rewound = (r) => (r.rewinds === 1 ? '1 rewind' : `${r.rewinds} rewinds`);
@@ -279,6 +281,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     back: () => leaveSub?.(),
     restart: () => { hide(); onRestart(); },
     quit: () => { if (onQuit() !== false) title(); },
+    ...Object.fromEntries(desk.map((d) => [d.id, d.go])),
   };
   el.addEventListener('change', (e) => { if (e.target.dataset?.name !== undefined) keepName(); });
   el.addEventListener('change', (e) => { const k = e.target.dataset?.tune; if (k && !k.startsWith('cam-')) (k === 'steer' ? steering : wheels).set(e.target.value / 100); });

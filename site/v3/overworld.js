@@ -1,6 +1,7 @@
 /* Death Fog Overworld: one map for choosing worlds, flying down their roads, and dropping custom roads. Seen from afar it is flat; at a road it tips over into that level's own ground (overworld_flyover.js). What George manages a level with is overworld_level.js, on his own computer only.
    Self-contained Web Mercator canvas + OSRM road/name snapping + Open-Meteo elevation gravity check. */
 import { padNav, whenPad } from './ui/padnav.js';
+import { deskButtons } from './desk.js';
 import { keepRows } from './game/ui/rows.js';
 import { ICON_SKATER } from './icons.js';
 import {
@@ -1262,11 +1263,12 @@ function tapAt(x, y, near = 10) {
   const hit = hitTestTrack(x, y, w, h);
   if (hit) selectTrack(hit.id, { frameMap: true });
 }
+{ const own = deskButtons('ow-pill'); if (own.length) { const d = document.createElement('div'); d.id = 'ow-desk'; d.append(...own); $('ow-top').append(d); } } // in the program for the computer only (desk.js)
 /* with a controller (ui/padnav.js): the left stick moves the map, A takes what is under the mark in its middle, and the cross leads into the list */
 whenPad(window, () => Promise.resolve().then(() => {
   const wrap = $('ow-wrap'), mid = () => { const f = free(); return [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]; }, start = () => $('ow-list').querySelector('.ow-card.sel a.primary'), hand = () => { stayUp(); if (move.until || move.zoom !== null) halt(); move3d.id++; };
   padNav(window).layer({
-    el: wrap, open: () => !leaving && !wrap.classList.contains('dropping') && !wrap.classList.contains('unseen'), items: '.ow-card:not(.sel), .ow-card.sel .ow-card-mini', ordered: true, zones: ['.ow-tabs', '.ow-list', '.ow-pane', '#ow-back', '.ow-search', '.ow-layers', '#ow-in3d', '#ow-zoom'], first: '.ow-card.sel a.primary', lift: 26, again: start,
+    el: wrap, open: () => !leaving && !wrap.classList.contains('dropping') && !wrap.classList.contains('unseen'), items: '.ow-card:not(.sel), .ow-card.sel .ow-card-mini', ordered: true, zones: ['.ow-tabs', '.ow-list', '.ow-pane', '#ow-back', '.ow-search', '.ow-layers', '#ow-in3d', '#ow-desk', '#ow-zoom'], first: '.ow-card.sel a.primary', lift: 26, again: start,
     map: {
       what: 'Choose', on: () => !stage?.leaving, mid, pick: (x, y) => tapAt(x, y, 44),
       pan(x, y) { hand(); if (stage?.on) { stage.push(-x, -y); return; } const z = state.zoom; state.lon = clamp(x2lon(lon2x(state.lon, z) + x, z), -179.9, 179.9); state.lat = clamp(y2lat(lat2y(state.lat, z) + y, z), -84, 84); queueDraw(); },
