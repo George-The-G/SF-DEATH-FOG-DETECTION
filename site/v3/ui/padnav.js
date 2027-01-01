@@ -10,6 +10,7 @@
        lift: px (or a function) the line of buttons stands above the bottom; left(): stands it at the left instead; room(): its width in px, so that it breaks into lines beside what else is there
        over: true: also while frames lie on the page (../party.js)
        turn(x): the right stick to a side, on a page without a map
+       look: { turn(x, y), zoom(d) }: on a page over a picture, the right stick and the triggers move the picture
        strip: true: only after the cross up, for a few seconds; pads(gamepad): whose buttons count
    Rules: docs/DESIGN_LANGUAGE.md, "With a controller". Tests: tests_js/game/padnav.test.mjs. */
 import { touched, pressed, stick, PADS, noEcho, padBusy } from '../game/ui/pad.js';
@@ -165,7 +166,7 @@ function create(win) {
     if (L.strip) return strip ? [['A', 'Select'], ['B', 'Leave']] : L.calls?.() ? [['▲', 'Answer']] : [];
     const more = Object.entries(L.keys || {}).filter(([, k]) => !k[2] || k[2]()).map(([n, k]) => [n, typeof k[0] === 'function' ? k[0]() : k[0]]), tabs = tabsOf(L).length > 1;
     if (map) return [['A', L.map.what || 'Choose'], ...more, ['✚', 'Buttons'], ['LT RT', 'Zoom']];
-    const slider = e?.type === 'range'; return [slider ? ['◀ ▶', 'Change'] : ['A', e && e.tagName === 'SELECT' ? 'Open' : 'Select'], ...(L.back || L.map ? [['B', L.map ? 'Map' : 'Back']] : []), ...more, ...(tabs ? [['LB RB', 'Tabs']] : []), ...(sectionsMany(L) ? [[tabs ? 'LT RT' : 'LB RB', 'Sections']] : [])];
+    const slider = e?.type === 'range'; return [slider ? ['◀ ▶', 'Change'] : ['A', e && e.tagName === 'SELECT' ? 'Open' : 'Select'], ...(L.back || L.map ? [['B', L.map ? 'Map' : 'Back']] : []), ...more, ...(L.look ? [['RS', 'Turn'], ['LT RT', 'Zoom']] : []), ...(tabs ? [['LB RB', 'Tabs']] : []), ...(sectionsMany(L) ? [[tabs ? 'LT RT' : 'LB RB', 'Sections']] : [])];
   }
   let manyAt = -1e9, many = false, manyOf = null; const sectionsMany = (L) => { const t = win.performance.now(); if (manyOf !== L || t - manyAt > 400) { manyAt = t; manyOf = L; many = sections(L).length > 1; } return many; };
 
@@ -197,13 +198,13 @@ function create(win) {
     if (map) {
       const px = win.innerHeight * dt; if (push) { if (mode !== 'map') { mode = 'map'; at(L)?.blur(); } map.pan(lx * px, -ly * px); } if (Math.hypot(rx, ry) > .05 && (free(2) || free(3))) map.turn(rx * px * .7, -ry * px * .7);
       const z = (is(PADS.RT) ? gp.buttons[PADS.RT].value : 0) - (is(PADS.LT) ? gp.buttons[PADS.LT].value : 0); if (z) { edge = z < 0 && map.end?.() ? edge + dt * 1000 : 0; if (!edge || edge > EDGE) map.zoom(z * dt); } else edge = 0; map.rest?.(!push && !z && Math.hypot(rx, ry) <= .05);
-    } else if (!L.strip) { if (Math.abs(ry) > .05 && free(3)) read(L, -ry * 1000 * dt); if (L.turn && Math.abs(rx) > .05 && free(2)) L.turn(rx * dt); }
+    } else if (L.look) { if (Math.hypot(rx, ry) > .05 && (free(2) || free(3))) L.look.turn(rx * dt, ry * dt); const z = (is(PADS.RT) ? gp.buttons[PADS.RT].value : 0) - (is(PADS.LT) ? gp.buttons[PADS.LT].value : 0); if (z) L.look.zoom(z * dt); } else if (!L.strip) { if (Math.abs(ry) > .05 && free(3)) read(L, -ry * 1000 * dt); if (L.turn && Math.abs(rx) > .05 && free(2)) L.turn(rx * dt); }
     let d = ['up', 'down', 'left', 'right'].find((k) => is(WAYS[k])) || ''; if (!d && !L.map && push && Math.hypot(lx, ly) > (way ? .4 : .55)) d = Math.abs(lx) > Math.abs(ly) * 1.15 ? (lx > 0 ? 'right' : 'left') : ly > 0 ? 'up' : 'down';
     const bar = at(L)?.type === 'range' && (d === 'left' || d === 'right'), pace = bar ? SLIDE : AGAIN; if (d !== way) { way = d; wayAt = now + pace[0]; if (d) step(L, d); } else if (d && now >= wayAt) { wayAt = now + pace[1]; step(L, d, true); }
     if (hit(PADS.A)) { if (L.map && mode === 'map') { if (map) map.pick(...map.mid()); } else press(L); return; }
     if (hit(PADS.B)) { if (L.map && mode === 'ui' && map) { mode = 'map'; at(L)?.blur(); } else L.back?.(); return; } if (hit(PADS.MENU)) { (L.menu || L.back)?.(); return; }
     for (const k of ['X', 'Y']) if (hit(PADS[k]) && L.keys?.[k] && (!L.keys[k][2] || L.keys[k][2]())) { L.keys[k][1](); return; }
-    const b = hit(PADS.RB) ? 1 : hit(PADS.LB) ? -1 : 0, t = L.map ? 0 : hit(PADS.RT) ? 1 : hit(PADS.LT) ? -1 : 0, tabs = tabsOf(L).length > 1; if (b && tabs) turnTab(L, b); else if (b || t) { mode = 'ui'; jump(L, b || t); }
+    const b = hit(PADS.RB) ? 1 : hit(PADS.LB) ? -1 : 0, t = L.map || L.look ? 0 : hit(PADS.RT) ? 1 : hit(PADS.LT) ? -1 : 0, tabs = tabsOf(L).length > 1; if (b && tabs) turnTab(L, b); else if (b || t) { mode = 'ui'; jump(L, b || t); }
   }
   function step(L, d, again) { if (L.map && mode === 'map') { mode = 'ui'; if (!at(L)) to(L, find(L)); return; } move(L, d, again); }
 

@@ -6,9 +6,10 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createReel, createFilm, movedBy, bestOf, SELF, OTHERS, CAR, LEAST } from '../../site/v3/game/core/clip.js';
-import { hoodOf, lensFor, LENS, CAM, camOf, fovOf, mmOf, mountOf, rigOf, createLens } from '../../site/v3/game/render/lens.js';
+import { hoodOf, lensFor, LENS, CAM, camOf, fovOf, mmOf, mountOf, rigOf, orbitFrom, hides, createLens } from '../../site/v3/game/render/lens.js';
 import { createRideReel, openRide, closeRide, RIDE_LEAST } from '../../site/v3/game/core/reel.js';
 import { packTable, openTable } from '../../site/v3/game/core/table.js';
+import { gripAt } from '../../site/v3/game/ui/timebar.js';
 import { muxMp4 } from '../../site/v3/game/ui/mp4.js';
 import { cropOf } from '../../site/v3/game/ui/video.js';
 import { createClipStore } from '../../site/v3/game/ui/clipstore.js';
@@ -64,7 +65,7 @@ test('in the hand: the lens is at arm’s length on the skater’s side, whoever
   ents.dispose();
 });
 test('camera choices: odd ones are made good, and millimetres go both ways', () => {
-  assert.deepEqual(camOf(undefined), CAM); assert.deepEqual(camOf({ zoom: 'x', size: NaN, mm: 9000, follow: false, free: -3 }), { zoom: 'auto', size: 1, mm: 120, follow: false, free: 0, view: 'film', from: 'ahead' }); assert.equal(camOf({ view: 'third', from: 'behind' }).view, 'third');
+  assert.deepEqual(camOf(undefined), CAM); assert.deepEqual(camOf({ zoom: 'x', size: NaN, mm: 9000, follow: false, free: -3 }), { zoom: 'auto', size: 1, mm: 120, follow: false, free: 0, view: 'film', from: 'ahead', turn: CAM.turn, rise: CAM.rise, dist: CAM.dist }); assert.equal(camOf({ view: 'third', from: 'behind' }).view, 'third');
   for (const up of [true, false]) for (const mm of [10, 24, 120]) near(mmOf(fovOf(mm, up), up), mm, 1e-9, `${mm} mm`);
 });
 test('fixed zoom, free movement and a camera that does not follow', { skip: !THREE && 'three is not installed (set THREE_PATH)' }, () => {
@@ -135,6 +136,21 @@ test('cameras nobody holds keep their distance along the way, also at the ends a
   const { reel } = ridden(900, { during: (i, p) => { if (i > 400 && i < 700) p.s.x -= 0.1; p.s.h = 0; } }), film = createFilm(openRide(reel.take())), cam = (o) => camOf(o), out = {}; let last = null;
   for (const [o, d, side] of [[{ view: 'third' }, -6.2, 0], [{}, 4.6, 0.7], [{ from: 'behind' }, -3.6, 0.7]]) { last = null; for (let r = 0; r < film.n - 1; r += 0.5) { const x = film.at(r).me.x, c = rigOf(film, r, cam(o), out); near(c.x - x, d, 0.05, `${JSON.stringify(o)} at ${r}`); near(c.z, side, 0.01, 'side'); if (last !== null) assert.ok(Math.abs(c.x - last) < 0.12, `no jump at ${r}`); last = c.x; } }
   assert.equal(rigOf(createFilm(take(400).clip), 5, cam({}), out), null); near(rigOf(createFilm(take(400).clip), 200, cam({ view: 'third' }), out).x, 25.1 - 6.2, 0.7, 'behind the filmed one');
+});
+test('the camera around the skater stays at the side it was turned to, whatever they do, and is taken in hand without a jump', { skip: !THREE && 'three is not installed (set THREE_PATH)' }, () => {
+  /* a wide bend, carved from side to side */
+  const R = 60, { reel } = ridden(1200, { during: (i, p) => { const a = i / 600, r = R + 1.2 * Math.sin(i / 25); p.s.x = r * Math.sin(a); p.s.z = R - r * Math.cos(a); p.s.h = a + 0.3 * Math.cos(i / 25); } }), film = createFilm(openRide(reel.take()));
+  const camera = new THREE.PerspectiveCamera(50, 0.5), lens = createLens({ THREE, camera, entities: { middleOf: () => NaN } }), dir = new THREE.Vector3(), cam = camOf({ view: 'orbit', turn: Math.PI / 2, rise: 0.2, dist: 5 }), out = {}; let was = null, jolt = 0;
+  const show = (r, c, dt = 1 / 60, low = 0) => { const it = film.at(r).it; lens.update({ me: rigOf(film, r, c, out), it, scene: 0 }, dt, c, null, low); return it; };
+  for (let r = 100; r < 1100; r++) { const it = show(r, cam), a = Math.atan2(it.x, R - it.z), side = Math.atan2(camera.position.z - it.z, camera.position.x - it.x); near(Math.abs(Math.atan2(Math.sin(side - a), Math.cos(side - a))), Math.PI / 2, 0.16, `beside him at ${r}`); near(Math.hypot(camera.position.x - it.x, camera.position.z - it.z), 5 * Math.cos(0.2), 1e-3, 'as far'); const p = camera.position.clone(); if (was) jolt = Math.max(jolt, p.distanceTo(was)); was = p; }
+  assert.ok(jolt < 0.35, `no jump, ${jolt}`);
+  let it = show(500, cam); camera.getWorldDirection(dir); const mid = new THREE.Vector3(it.x, 0.9 * 1.25, it.z); assert.ok(dir.dot(mid.clone().sub(camera.position).normalize()) > 0.9999); show(500, cam, 1 / 60, 0.4); near(mid.clone().project(camera).y, 0.4, 0.01, 'in the middle of what is not covered');
+  for (const from of [{ view: 'third' }, {}]) { const c = camOf(from); lens.cut(); it = show(500, c); const p = camera.position.clone(), tall = Math.tan(camera.fov * Math.PI / 360) * p.distanceTo(mid), o = camOf({ ...c, view: 'orbit' }), got = camOf({ ...o, ...orbitFrom(camera, it, rigOf(film, 500, o, {}).h, c) }); lens.cut(); show(500, got); assert.ok(p.clone().sub(mid).normalize().dot(camera.position.clone().sub(mid).normalize()) > 0.999, 'from the same side'); near(Math.tan(camera.fov * Math.PI / 360) * camera.position.distanceTo(mid) / tall, 1, 0.01, 'as big'); }
+  const wall = createLens({ THREE, camera, entities: { middleOf: () => NaN }, roofAt: (x, z) => (Math.hypot(x - it.x, z - it.z) > 3 ? 20 : -Infinity) }); wall.update({ me: rigOf(film, 500, cam, out), it, scene: 0 }, 0, cam); assert.ok(Math.hypot(camera.position.x - it.x, camera.position.z - it.z) < 3, 'on this side of a house');
+});
+test('whoever stands in the picture before the skater is left out, and nobody else', () => { const eye = { x: 0, z: 0 }, it = { x: 6, z: 0 }, at = (x, z) => hides({ x, z }, eye, it); assert.deepEqual([at(3, 0.5), at(0.2, -0.5), at(-3, 0), at(3, 2), at(7, 0), at(6, 1)], [true, true, false, false, false, false]); });
+test('on the time bar the handles and the knob can each be taken hold of, also where they meet', () => {
+  assert.equal(gripAt(-22, 0, 0, 200), 'a'); assert.equal(gripAt(0, 0, 0, 200), 'knob'); assert.equal(gripAt(221, 200, 0, 200), 'b'); assert.equal(gripAt(198, 200, 0, 200), 'knob'); assert.equal(gripAt(100, 0, 0, 200), ''); assert.equal(gripAt(60, 120, 50, 200), ''); assert.equal(gripAt(0, 0), 'knob'); assert.equal(gripAt(-21, 0), 'knob');
 });
 test('clips and rides do not push each other out, and a store that fails says so', async () => {
   const store = createClipStore({ most: 1 }); assert.equal(await store.add({ id: 1, made: 1, own: true, n: 1 }), false); assert.equal((await store.list()).length, 1);
