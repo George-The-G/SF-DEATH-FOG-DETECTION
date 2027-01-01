@@ -216,6 +216,15 @@ def beta_run(sha: str, wait_min: float) -> dict:
     raise Stop(f"Beta has not finished after {wait_min:g} minutes: https://github.com/{REPO}/actions/workflows/beta.yml")
 
 
+def unnamed(tree: Path) -> str:
+    """The levels of a tree that still go by a real road's name, one a line."""
+    sys.path.insert(0, str(tree / "tools" / "tracks"))
+    import levels
+    d = tree / "site" / "v3" / "game" / "tracks"
+    found = {p.parent.parent.name: levels.name_faults(p.parent.parent.name, d) for p in sorted(d.glob("*/source/level.toml"))}
+    return "\n".join(f"{tid}: {', '.join(names)}" for tid, names in found.items() if names)
+
+
 def cmd_beta(a) -> None:
     """Merge the current branch into the side branch and wait until beta has it."""
     branch = git("branch", "--show-current")
@@ -225,6 +234,8 @@ def cmd_beta(a) -> None:
         raise Stop("--reviewed needs what the review found and what was fixed.")
     if git("status", "--porcelain", "--untracked-files=no"):
         raise Stop("Commit your work first.")
+    if said := unnamed(ROOT):
+        raise Stop(f"Players must not see a road's real name. Give these a nickname (Manage, or source/level.toml and a new list):\n{said}")
     fetch(SIDE_BRANCH)
     if run("git", "merge", "-q", "--no-edit", f"origin/{SIDE_BRANCH}", ok=True).returncode:
         files = git("diff", "--name-only", "--diff-filter=U")

@@ -544,7 +544,7 @@ async function loadCatalog() {
     if (r.ok) { apiCat = await r.json(); state.localApi = true; }
   } catch { /* ignore */ }
   $('tab-asked').hidden = !state.localApi; $('tab-drop').hidden = !canBuild(); $('ow-tabs').hidden = !canBuild() || ASK; // one list alone needs no tabs
-  showGlide(); if (state.localApi) askBatch();
+  showGlide(); document.querySelector('[data-layer="topo"]').hidden = !state.localApi || ASK; if (state.localApi) askBatch(); // its map has the roads' names, which players are not told
   if (state.cfg.r2CatalogUrl) {
     try {
       const r = await fetch(state.cfg.r2CatalogUrl, { cache: 'no-store' });

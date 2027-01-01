@@ -326,3 +326,15 @@ def test_a_named_run_goes_with_the_checkpoint_it_began_at(tracks: Path, tmp_path
     level_api.put_spots(TID, level_api.asked_for(asked(v, 0.3), v["waypoints"], True), tracks)
     v = level_api.view(TID, tracks, tmp_path)
     assert len(v["checkpoint"]) == 1 and not v["run"]
+
+
+def test_no_level_goes_by_a_real_road_name():
+    for p in levels.TRACKS_DIR.glob("*/source/level.toml"):
+        assert levels.name_faults(p.parent.parent.name) == [], p.parent.parent.name
+
+
+def test_a_real_road_name_is_caught(tracks):
+    path = levels.spec_path(TID, tracks)
+    for name, caught in (("Jaws", False), ("Skyline", False), ("Jamison Creek Road", True), ("Jamison Creek", True), ("Hwy 9 drop", True), ("CA-130", True)):
+        path.write_text(f'[track]\nid = "{TID}"\nname = "{name}"\n', encoding="utf-8")
+        assert levels.name_faults(TID, tracks) == ([name] if caught else []), name

@@ -76,6 +76,26 @@ def unknown_keys(raw: dict) -> list[str]:
     return bad
 
 
+# @sec: nicknames. Players are not told where a spot is (George, 2026-12-31): a level, its roads and its checkpoints go by what riders call them
+ROAD_WORDS = re.compile(r"\b(road|rd|street|st|avenue|ave|boulevard|blvd|drive|dr|lane|ln|highway|hwy|parkway|pkwy|route)\b|\b(ca|us|sr)[- ]?\d+\b", re.I)
+
+
+def _bare(name: str) -> str:
+    return " ".join(ROAD_WORDS.sub(" ", name).lower().split())
+
+
+def name_faults(tid: str, tracks_dir: Path = TRACKS_DIR) -> list[str]:
+    """The names of a level that give away the real road: one with "Road", "Hwy" and the like or a highway number, one of a street of the level,
+    or such a street without that word where two words or more are left ("Tuna Canyon"). One word alone is a nickname ("Metcalf", "Skyline")."""
+    spec = tomllib.loads(spec_path(tid, tracks_dir).read_text(encoding="utf-8"))
+    roads = tracks_dir / tid / "roads.json"
+    streets = json.loads(roads.read_text(encoding="utf-8")).get("streets") or [] if roads.exists() else []
+    real = {s.lower() for s in streets} | {b for b in map(_bare, streets) if " " in b}
+    names = [spec.get("track", {}).get("name", "")]
+    names += [q.get(k, "") for table in ("route", "checkpoint", "run") for q in spec.get(table, []) for k in ("name", "start_label", "end_label")]
+    return list(dict.fromkeys(n for n in names if n and (ROAD_WORDS.search(n) or " ".join(n.lower().split()) in real)))
+
+
 # @sec: gravity
 def descent_faults(poly: list) -> list[str]:
     """Why a road is no descent; empty when it is one. poly is [[x, y, z], ...] from start to finish, y up."""
