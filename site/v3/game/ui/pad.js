@@ -199,14 +199,14 @@ export const PAD_MORE = [
 ];
 export const PAD_DRIVING = { Gas: 'Right trigger', 'Brake, reverse': 'Left trigger', Steer: 'Left stick', Drift: 'RB or A', Boost: 'LB', Doors: 'X', Horn: 'Left stick in', Stuck: 'View', 'Get out': 'B' };
 /** How to do each lesson of the Tricks page (lessons.js) with it, by the lesson's id: pad.test.mjs rides every one and it has to count. */
-const GRABBING = (how) => `Flick into a slide, hold RB, ${how}`;
+const GRABBING = (how) => `Flick into a slide, then hold the left stick to that side. Hold RB ${how}`;
 const PAD_LESSON = {
   push: 'A. A tap is a small push, hold it for a big one', mongo: 'X pushes with the front foot', steer: 'Left stick to one side, then the other', tuck: 'Hold the right trigger', brake: 'Hold the left trigger',
   ollie: 'Right stick down, then flick it up', spin: 'Ollie, then hold the left stick to a side in the air',
-  squat: 'Squeeze the right trigger a little, flick the right stick to a side, then hold the left stick to that side', glove: 'Hold the right trigger all the way and flick into a slide', stand: 'Hold the left trigger and flick into a slide',
+  squat: 'Squeeze the right trigger a little, flick the right stick to a side, then hold the left stick to that side', glove: 'Hold the right trigger all the way, flick into a slide, then hold the left stick to that side', stand: 'Hold the left trigger, flick into a slide, then hold the left stick to that side',
   grab: GRABBING('and move the right stick toward a grab'), melon: GRABBING('and leave the right stick in the middle'), tail: GRABBING('and pull the right stick down'), stale: GRABBING('and push the right stick right. Only on your heels'),
   nose: GRABBING('and push the right stick up'), indy: GRABBING('and push the right stick left'),
-  slide180: 'Push the right stick to a side and keep it there for under a second', slide360: 'Keep the right stick pushed on into the slide, longer than for a 180, with more speed', check270: '',
+  slide180: 'Push the right stick to a side and keep it there for about a second', slide360: 'Keep the right stick pushed on into the slide, longer than for a 180, with more speed', check270: '',
 };
 const FLIP_OF = { kickflip: 'Kickflip', heelflip: 'Heelflip', shuvit: 'Pop shove-it', treflip: '360 flip', impossible: 'Impossible' };
 export const padLesson = (id, stance = 1) => (FLIP_OF[id] ? padHelp(stance).find((r) => r[0] === FLIP_OF[id])[1] : PAD_LESSON[id] || '');

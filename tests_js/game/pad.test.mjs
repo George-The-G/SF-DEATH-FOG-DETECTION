@@ -121,7 +121,8 @@ test('mouse and keys are an echo while a controller is in use and just after, bu
 });
 // Every lesson of the Tricks page, done on a controller the way the page says it: it has to be that move.
 test('each move the Tricks page describes for a controller is that move', () => {
-  const slide = (more = () => ({})) => (k) => ({ rx: flick(k), lx: during(k, 18, 70) ? 1 : 0, ...more(k) });
+  let left = 1; // the left stick is held only where the words say so: the test does what is written
+  const slide = (more = () => ({})) => (k) => ({ rx: flick(k), lx: left && during(k, 18, 70) ? 1 : 0, ...more(k) });
   const grab = (ry, rx) => slide((k) => ({ b: during(k, 40, 60) ? ['RB'] : [], ...(during(k, 45, 55) ? { rx, ry } : {}) }));
   const pop = (x, y) => (k) => (during(k, 20, 20) ? { ry: 1 } : during(k, 42, 8) ? { rx: x, ry: y } : {});
   const how = {
@@ -138,7 +139,7 @@ test('each move the Tricks page describes for a controller is that move', () => 
   const missed = [];
   for (const q of REAL_LESSONS) {
     assert.ok(padLesson(q.id, 1), q.id);
-    const b = createBody(world, 'skater'), p = createPad(), prog = createProgress(null, REAL_LESSONS), did = new Set(); b.place(0, 0, 0, q.id === 'push' || q.id === 'mongo' ? 3 : 13); p.reset(gamepad()); b.s.stance = 1; if (q.extra) prog.pick(q.id);
+    const b = createBody(world, 'skater'), p = createPad(), prog = createProgress(null, REAL_LESSONS), did = new Set(); b.place(0, 0, 0, q.id === 'push' || q.id === 'mongo' ? 3 : 13); p.reset(gamepad()); b.s.stance = 1; if (q.extra) prog.pick(q.id); left = /hold the left stick to that side/.test(padLesson(q.id, 1)) ? 1 : 0;
     for (let k = 0; k < 300; k++) { const s = b.s; Object.assign(p.s, { speed: s.speed, air: s.state === 1, sliding: s.state === 2, afoot: !!s.afoot, stance: s.stance, fakie: s.fakie }); b.step(p.read(gamepad(how[q.id](k))), {}, (t, x) => { const l = prog.event(t, x); if (l) did.add(l.id); }); const l = prog.watch(b.s); if (l) did.add(l.id); }
     if (!did.has(q.id)) missed.push(`${q.id}: got ${[...did].join(',') || 'nothing'}`);
   }

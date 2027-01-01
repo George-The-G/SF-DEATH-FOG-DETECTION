@@ -110,7 +110,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   let first = -1, second = false; // the controller used first, and whether another was seen: said once
   const usePad = (n) => { if (!pads || slot === n) return; if (n >= 0) { if (first < 0) first = n; else if (n !== first && !second && on && padsOf(win, doc)[first]) { second = true; onSecond?.(); } } shake.stop(thePad()); slot = n; padOn = n >= 0; doc.body.dataset.dfPad = padOn ? 'on' : ''; blurPad(); };
   const blurPad = () => { const gp = padOn ? thePad() : null; state.gamepad(gp); state.reset(); pad?.reset(gp); };
-  const other = () => usePad(-1), gone = () => { if (padOn && !thePad()) { usePad(-1); pause(); } };
+  const other = (e) => { if (e?.type !== 'pointerdown' || !e.target?.closest?.('.df-practise')) usePad(-1); }, /* a press on the practice bar must not change the bar before its click lands */  gone = () => { if (padOn && !thePad()) { usePad(-1); pause(); } };
   /* a stick or button moved that was at rest: seen on every frame, in the menus too. What a hand still holds while the other goes to the keys does not count. Menu pauses from here, also as the first thing pressed */
   const scan = () => { padBusy(win); let menu = false; padsOf(win, doc).forEach((gp, n) => { const now = touched(gp), fresh = now & ~(held[n] || 0); held[n] = now; if (fresh) usePad(n); if (fresh & (1 << PADS.MENU)) menu = true; }); if (menu) pause(); };
   let watch = 0; const look = () => { watch = win.requestAnimationFrame(look); scan(); };

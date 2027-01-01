@@ -25,13 +25,13 @@ export function createPractise({ doc = document, root = doc.body, storage = null
     begin(lesson) { q = lesson; name.textContent = q.name; coach.hide(); reset(); },
     touch(kind, id, x, y, t) { if (q && !el.hidden) coach.touch(kind, id, x, y, t); },
     /** A lesson was done: the one that is practised? */
-    did(lesson) { if (lesson === q) worked(); },
+    did(lesson) { if (lesson === q || (q?.id === 'grab' && lesson.grab)) worked(); }, // once Grab the board is learned a grab counts under its own name
     /** A local event of the skater: a grab earns its points as it ends. */
     event(type, a) { if (q?.grab && type === 'trick' && a === q.grab) worked(); },
     /** Once a drawn frame while playing. s: the player as drawn. */
     frame(s) {
-      if (!q) return; const pad = padInUse(doc), deck = pad ? null : where(); if ((!deck && !pad) || s.afoot || (s.kind && s.kind !== 'skater')) { this.hide(); return; } el.hidden = false; again.hidden = !can();
-      how.hidden = !pad; for (const b of drawn) b.hidden = pad; // a controller: its sticks and buttons in words, where a thumb has its path
+      if (!q) return; const deck = padInUse(doc) ? null : where(), pad = !deck; if (s.afoot || (s.kind && s.kind !== 'skater')) { this.hide(); return; } el.hidden = false; again.hidden = !can();
+      how.hidden = !pad; for (const b of drawn) b.hidden = pad; // a controller, or no thumb to draw for (a key or a mouse after one): the sticks and buttons in words, and Done stays in reach
       if (pad) { const words = win.performance.now() < good ? 'Got it!' : padLesson(q.id, s.stance || 1); if (how.textContent !== words) how.textContent = words; coach.hide(); full(false); return; }
       full(!!q.other && coach.choice.hint);
       const way = (s.stance || 1) * (q.foot && s.fakie ? -1 : 1), k = [q.id, way, deck.W, deck.H, Math.round(deck.top)].join(); if (!coach.on || !coach.tries.down) coach.set(wantOf(q, deck, way), { k, top: deck.top }); coach.draw(win.performance.now(), { W: deck.W });
