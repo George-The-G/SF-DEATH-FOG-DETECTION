@@ -2538,7 +2538,7 @@
    "routes": [
     {
      "id": "tuna-canyon-drop",
-     "name": "Tuna: Lower",
+     "name": "Tuna Lower",
      "color": "#ff7b54",
      "length": 4561.1,
      "drop": 424.6,
@@ -2589,7 +2589,7 @@
     },
     {
      "id": "tuna-canyon-full",
-     "name": "Tuna: Full",
+     "name": "Tuna Full",
      "color": "#5ef2ff",
      "length": 8949.1,
      "drop": 399.3,
@@ -2632,7 +2632,7 @@
     },
     {
      "id": "tuna-canyon-top-pull-off-at-3-4-km",
-     "name": "Tuna: Lower: Top to Pull off at 3.4 km",
+     "name": "Tuna Lower: Top to Pull off at 3.4 km",
      "color": "#5ef2ff",
      "length": 3386.0,
      "drop": 329.4,
@@ -2653,7 +2653,7 @@
     },
     {
      "id": "tuna-canyon-top-pull-off-at-2-8-km",
-     "name": "Tuna: Lower: Top to Pull off at 2.8 km",
+     "name": "Tuna Lower: Top to Pull off at 2.8 km",
      "color": "#5ef2ff",
      "length": 2816.0,
      "drop": 250.1,
@@ -2674,7 +2674,7 @@
     },
     {
      "id": "tuna-canyon-top-pull-off-at-1-2-km",
-     "name": "Tuna: Lower: Top to Pull off at 1.2 km",
+     "name": "Tuna Lower: Top to Pull off at 1.2 km",
      "color": "#5ef2ff",
      "length": 1171.8,
      "drop": 48.8,
@@ -2695,7 +2695,7 @@
     },
     {
      "id": "tuna-canyon-pull-off-at-1-2-km-bottom",
-     "name": "Tuna: Lower: Pull off at 1.2 km to Bottom",
+     "name": "Tuna Lower: Pull off at 1.2 km to Bottom",
      "color": "#5ef2ff",
      "length": 3389.3,
      "drop": 375.8,
@@ -2716,7 +2716,7 @@
     },
     {
      "id": "tuna-canyon-pull-off-at-1-2-km-pull-off-at-3-4-km",
-     "name": "Tuna: Lower: Pull off at 1.2 km to Pull off at 3.4 km",
+     "name": "Tuna Lower: Pull off at 1.2 km to Pull off at 3.4 km",
      "color": "#5ef2ff",
      "length": 2214.1,
      "drop": 280.6,
@@ -2738,7 +2738,7 @@
     },
     {
      "id": "tuna-canyon-pull-off-at-1-2-km-pull-off-at-2-8-km",
-     "name": "Tuna: Lower: Pull off at 1.2 km to Pull off at 2.8 km",
+     "name": "Tuna Lower: Pull off at 1.2 km to Pull off at 2.8 km",
      "color": "#5ef2ff",
      "length": 1644.2,
      "drop": 201.3,
@@ -2760,7 +2760,7 @@
     },
     {
      "id": "tuna-canyon-pull-off-at-2-8-km-bottom",
-     "name": "Tuna: Lower: Pull off at 2.8 km to Bottom",
+     "name": "Tuna Lower: Pull off at 2.8 km to Bottom",
      "color": "#5ef2ff",
      "length": 1745.2,
      "drop": 174.4,
@@ -2781,7 +2781,7 @@
     },
     {
      "id": "tuna-canyon-pull-off-at-2-8-km-pull-off-at-3-4-km",
-     "name": "Tuna: Lower: Pull off at 2.8 km to Pull off at 3.4 km",
+     "name": "Tuna Lower: Pull off at 2.8 km to Pull off at 3.4 km",
      "color": "#5ef2ff",
      "length": 570.0,
      "drop": 79.2,
@@ -2803,7 +2803,7 @@
     },
     {
      "id": "tuna-canyon-pull-off-at-3-4-km-bottom",
-     "name": "Tuna: Lower: Pull off at 3.4 km to Bottom",
+     "name": "Tuna Lower: Pull off at 3.4 km to Bottom",
      "color": "#5ef2ff",
      "length": 1175.2,
      "drop": 95.2,
@@ -2824,7 +2824,7 @@
     },
     {
      "id": "tuna-canyon-full-pull-off-at-5-6-km-bottom",
-     "name": "Tuna: Full: Pull off at 5.6 km to Bottom",
+     "name": "Tuna Full: Pull off at 5.6 km to Bottom",
      "color": "#5ef2ff",
      "length": 3391.1,
      "drop": 375.9,
@@ -2845,7 +2845,7 @@
     },
     {
      "id": "tuna-canyon-full-pull-off-at-5-6-km-pull-off-at-7-2-km",
-     "name": "Tuna: Full: Pull off at 5.6 km to Pull off at 7.2 km",
+     "name": "Tuna Full: Pull off at 5.6 km to Pull off at 7.2 km",
      "color": "#5ef2ff",
      "length": 1644.1,
      "drop": 201.3,
@@ -2867,7 +2867,7 @@
     },
     {
      "id": "tuna-canyon-full-pull-off-at-7-2-km-bottom",
-     "name": "Tuna: Full: Pull off at 7.2 km to Bottom",
+     "name": "Tuna Full: Pull off at 7.2 km to Bottom",
      "color": "#5ef2ff",
      "length": 1747.0,
      "drop": 174.6,

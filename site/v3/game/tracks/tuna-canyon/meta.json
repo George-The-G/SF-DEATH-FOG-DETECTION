@@ -48,7 +48,7 @@
  "routes": [
   {
    "id": "tuna-canyon-drop",
-   "name": "Tuna: Lower",
+   "name": "Tuna Lower",
    "length": 4561.1,
    "drop": 424.6,
    "climb_m": 0.2,
@@ -56,7 +56,7 @@
   },
   {
    "id": "tuna-canyon-full",
-   "name": "Tuna: Full",
+   "name": "Tuna Full",
    "length": 8949.1,
    "drop": 399.3,
    "climb_m": 162.9,

@@ -7,7 +7,7 @@ has_ocean = true
 
 [[route]]
 id = "tuna-canyon-drop"
-name = "Tuna: Lower"
+name = "Tuna Lower"
 color = "#ff7b54"
 waypoints = [
   "34.06060,-118.61032",
@@ -16,7 +16,7 @@ waypoints = [
 
 [[route]]
 id = "tuna-canyon-full"
-name = "Tuna: Full"
+name = "Tuna Full"
 color = "#5ef2ff"
 waypoints = [
   "34.07730,-118.60640",
