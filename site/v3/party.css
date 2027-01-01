@@ -20,3 +20,5 @@ button:focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 3px; }
 #shapes, .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 #invite { display: grid; gap: 12px; justify-items: center; } #code { width: 200px; height: 200px; background: #fff; }
 #places { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; } #places button { display: grid; align-content: center; min-height: 52px; padding: 4px 14px; text-align: left; line-height: 1.25; } #places small { color: var(--ui-soft); font-size: var(--ui-t2); font-weight: 500; }
+/* no line with a single leftover: game/ui/rows.js */
+.df-full > * { flex: 1 1 auto; } #places.df-thirds { grid-template-columns: repeat(6, 1fr); } .df-thirds > * { grid-column: span 3; } .df-thirds > :nth-last-child(-n+3) { grid-column: span 2; }
