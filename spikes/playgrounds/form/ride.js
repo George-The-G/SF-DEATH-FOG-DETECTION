@@ -9,6 +9,7 @@ import { poseName } from '../../../site/v3/game/render/entities.js';
 import { SKATER_SCALE } from '../../../site/v3/game/render/scale.js';
 import { newThumb } from '../../../site/v3/game/ui/hand.js';
 import { FRESH, rideOf as gearOf, styleOf } from '../../../site/v3/game/open/gear.js';
+import { STATE } from '../../../site/v3/game/core/const.js';
 import { street } from '../../../site/v3/animations/street.js';
 
 export const TICK = 1 / 60, HZ = 60, KEPT = 30; // KEPT: pictures a second in a note
@@ -27,17 +28,18 @@ export const RIDES = [
 ];
 /** A thumb written as a function, as the touches it makes: [ms, 0 down 1 move 2 up, x, y]. */
 const touches = (at, seconds) => { const out = []; for (let i = 0; i < seconds * HZ; i++) { const [x, y] = at(i / HZ); out.push([Math.round((i * 1000) / HZ), i ? 1 : 0, Math.round(MID[0] + x), Math.round(MID[1] - y)]); } return out; };
-export function rideOf(id) { const { at, ...q } = RIDES.find((r) => r.id === id) || RIDES[0]; return { ...q, size: SIZE, points: touches(at, q.seconds) }; }
+export function rideOf(id) { const { at, ...q } = RIDES.find((r) => r.id === id) || RIDES[0]; return { ...q, thumb: 2, size: SIZE, points: touches(at, q.seconds) }; }
 
 // @sec: riding
 /** He on his board with the thumb of a ride, a tick at a time. Touches count from the first tick after they came, live and played back alike. */
 export function start(ride) {
-  const body = createBody(street('good', ride.grade)), th = newThumb(), pose = { id: 'now' }, rig = createRig(true); Object.assign(body.s, gearOf(FRESH), { stance: 1 }); th.stance = 1; th.size(...ride.size, 1); body.place(0, 0, 0, ride.mph / 2.23694); body.s.stance = 1;
+  const body = createBody(street('good', ride.grade)), th = Object.assign(newThumb(), ride.thumb === 2 ? { follow: true } : null), pose = { id: 'now' }, rig = createRig(true); Object.assign(body.s, gearOf(FRESH), { stance: 1 }); th.stance = 1; th.size(...ride.size, 1); body.place(0, 0, 0, ride.mph / 2.23694); body.s.stance = 1;
   const frames = []; let k = 0, hand = null, name0 = null;
   function step() {
     const ms = (frames.length * 1000) / HZ, s = body.s, pts = ride.points;
     for (; k < pts.length && pts[k][0] <= ms + 0.01; k++) { const [t, kind, x, y] = pts[k]; if (kind === 0) th.down(1, x, y, t); else if (kind === 1) th.move(1, x, y, t); else th.up(1, t); hand = kind === 2 ? null : [x, y]; }
-    th.feel(s.air > 0, s.on); const r = th.read(ms); body.step({ steer: r.steer, thr: r.thr, btn: (ride.buttons || []).reduce((q, [a, z, bits]) => (frames.length >= a && frames.length < z ? q | bits : q), r.btn), intent: th.intent(ms, body.sim.s.speed) }, { tick: frames.length, wetMinute: 0, cars: null }, () => {});
+    if (ride.thumb === 2) th.feel(s.state === STATE.AIR, s.state === STATE.SLIDE, s.round || 0, s.slide || 0); else th.feel(s.air > 0, s.on); // 2: read as the game does it (ui/thumb_ui.js). Notes from before keep the ride they were made on
+    const r = th.read(ms); body.step({ steer: r.steer, thr: r.thr, btn: (ride.buttons || []).reduce((q, [a, z, bits]) => (frames.length >= a && frames.length < z ? q | bits : q), r.btn), intent: th.intent(ms, body.sim.s.speed) }, { tick: frames.length, wetMinute: 0, cars: null }, () => {});
     const { ownBody, ownStyle } = pose; Object.assign(pose, s, { ownBody, ownStyle }); dress(pose, STYLE); rig.scale = SKATER_SCALE; rig.pitch = pose.trick ? 0 : pose.deckAt ? pose.deckAt[1] : 0; name0 = poseName(pose, name0); stepRig(rig, pose, name0, TICK, pose.slide || 0);
     frames.push(keep(pose, rig, hand)); return frames[frames.length - 1];
   }
@@ -50,8 +52,8 @@ export const film = (r) => ({ ride: r.ride, from: 0, every: 1, frames: r.frames 
 // @sec: a kept tick
 const NUMS = ['x', 'z', 'h', 'yaw', 'air', 'tilt', 'slide', 'speed', 'state', 'fakie', 'grab', 'kick', 'crouch'], WHOLE = new Set(['state', 'fakie', 'grab']), JO = 51;
 /* the road is drawn level, so its height and slope are not kept. A frame is one row of numbers: NUMS, thumb there or not, its x and y, face, bow there or not and its 2, top there or not and its 3, the deck's 7, the joints' 51 */
-const AT = { hand: NUMS.length, face: NUMS.length + 3, bow: NUMS.length + 4, top: NUMS.length + 7, deck: NUMS.length + 11, j: NUMS.length + 18 }, LONG = AT.j + JO;
-function keep(p, rig, hand) {
+export const AT = { hand: NUMS.length, face: NUMS.length + 3, bow: NUMS.length + 4, top: NUMS.length + 7, deck: NUMS.length + 11, j: NUMS.length + 18 }, LONG = AT.j + JO;
+export function keep(p, rig, hand) {
   const o = new Float32Array(LONG); NUMS.forEach((k, i) => { o[i] = k === 'yaw' ? p.yaw ?? p.h : +p[k] || 0; }); if (hand) o.set([1, ...hand], AT.hand); o[AT.face] = rig.face; if (rig.bow) { o[AT.bow] = 1; o[AT.bow + 1] = rig.bow[0]; o[AT.bow + 2] = rig.bow[1]; } if (rig.top) { o[AT.top] = 1; for (let i = 0; i < 3; i++) o[AT.top + 1 + i] = rig.top[i]; }
   if (p.deckAt) o.set(p.deckAt, AT.deck); o.set(rig.j, AT.j); return o;
 }
