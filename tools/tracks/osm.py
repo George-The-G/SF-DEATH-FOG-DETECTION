@@ -1,6 +1,7 @@
 """OpenStreetMap road & building extraction and BLD1 packing for arbitrary geographic bounding boxes."""
 from __future__ import annotations
 
+import heapq
 import json
 import math
 import re
@@ -131,6 +132,74 @@ def dirt_tails(osm: dict, ends: list[tuple[float, float]]) -> list[dict]:
             way = next((w for w in dirt if w is not way and line[-1] in (w["nodes"][0], w["nodes"][-1]) and w["tags"].get("name") == name and not set(w["nodes"]) - {line[-1]} & set(line)), None)
         out.append({"type": "way", "id": -1 - len(out), "nodes": line, "tags": {"highway": "residential", **({"name": name} if name else {})}})
     return out
+
+
+KNOWN_M = 30.0  # how near a way a place has to be that somebody names on it
+
+
+def known_roads(osm: dict, rows: list[dict]) -> dict:
+    """The map with the ways that [[surface]] in level.toml speaks of taken as streets, also where the map calls them unpaved: whoever knows the road goes before the tag.
+    Only for which streets are built; what each piece is like to ride stays with surface.py, which reads the map as it is. rows: [{from, to}] as "lat,lon"; a way counts when it is the
+    nearest to one of the two, or lies on the shortest way between them."""
+    def unpaved(t: dict) -> bool:
+        return t.get("highway") in RIDE_HIGHWAYS and (t.get("surface", "").lower() in UNPAVED_SURFACES or "tracktype" in t)
+
+    ways = [e for e in osm["elements"] if e["type"] == "way" and e.get("tags", {}).get("highway") in RIDE_HIGHWAYS]
+    if not rows or not any(unpaved(w["tags"]) for w in ways):
+        return osm
+    at = {e["id"]: (e["lat"], e["lon"]) for e in osm["elements"] if e["type"] == "node"}
+
+    def nearest(place: str) -> tuple[set, int | None]:
+        """The ways nearest to a place, more than one where they meet, and the node of theirs nearest to it."""
+        la, lo = map(float, place.split(","))
+        kx, ky = 111320.0 * math.cos(math.radians(la)), 110574.0
+        off, node = {}, {}
+        for i, w in enumerate(ways):
+            xy = [((at[n][1] - lo) * kx, (at[n][0] - la) * ky, n) for n in w["nodes"] if n in at]
+            for (x0, y0, _), (x1, y1, _) in zip(xy, xy[1:]):
+                dx, dy = x1 - x0, y1 - y0
+                t = min(1.0, max(0.0, -(x0 * dx + y0 * dy) / (dx * dx + dy * dy or 1.0)))
+                off[i] = min(off.get(i, math.inf), math.hypot(x0 + t * dx, y0 + t * dy))
+            if xy:
+                node[i] = min(xy, key=lambda p: math.hypot(p[0], p[1]))[2]
+        least = min(off.values(), default=math.inf)
+        if least > KNOWN_M:
+            return set(), None
+        return {i for i, d in off.items() if d <= least + 0.5}, node[min(off, key=off.get)]
+
+    roads: dict[int, list] = {}
+    for i, w in enumerate(ways):
+        line = [n for n in w["nodes"] if n in at]
+        for a, b in zip(line, line[1:]):
+            d = math.hypot((at[a][1] - at[b][1]) * 111320.0 * math.cos(math.radians(at[a][0])), (at[a][0] - at[b][0]) * 110574.0)
+            roads.setdefault(a, []).append((b, d, i))
+            roads.setdefault(b, []).append((a, d, i))
+
+    def between(a: int, b: int) -> set:
+        """The ways of the shortest way from one node to another."""
+        far, back, heap = {a: 0.0}, {}, [(0.0, a)]
+        while heap:
+            d, n = heapq.heappop(heap)
+            if n == b:
+                break
+            if d > far[n]:
+                continue
+            for m, l, i in roads.get(n, []):
+                if d + l < far.get(m, math.inf):
+                    far[m], back[m] = d + l, (n, i)
+                    heapq.heappush(heap, (d + l, m))
+        out, n = set(), b
+        while n in back and n != a:
+            n, i = back[n]
+            out.add(i)
+        return out
+
+    known = set()
+    for r in rows:
+        (on0, a), (on1, b) = nearest(r["from"]), nearest(r["to"])
+        known |= on0 | on1 | (between(a, b) if a is not None and b is not None else set())
+    ids = {ways[i]["id"] for i in known if unpaved(ways[i]["tags"])}
+    return {**osm, "elements": [{**e, "tags": {k: v for k, v in e["tags"].items() if k not in ("surface", "tracktype")}} if e["type"] == "way" and e["id"] in ids else e for e in osm["elements"]]}
 
 
 def _parse_height_m(tags: dict) -> float:

@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "steps": [
+  {"id": "sidewalks", "name": "Sidewalks", "source": "The open map", "real": "", "rule": "", "missing": "None found here", "said": "sidewalks: 0 m of street side have one, 0 m have none, the map says nothing of 37182 m, which get none"},
+  {"id": "driveways", "name": "Driveways through the sidewalks", "source": "The aerial photo (USGS), at houses of the open map", "real": "", "rule": "", "missing": "None found here"},
+  {"id": "near", "name": "Shape of the ground beside the road", "source": "The laser survey", "real": "ground measured every meter or so", "rule": "", "said": "near ground: 5,503,094 points, cells by parts {1: 1002, 2: 242, 4: 670, 8: 5890}, 779,300 triangles, 274 KB; 1 turnouts made for parked cars"},
+  {"id": "color", "name": "Color of that ground", "source": "The aerial photo (USGS)", "real": "colors from the aerial photo", "rule": "", "said": "near color: 816 squares, 2784 x 2784 pixels, 832 KB"},
+  {"id": "roofs", "name": "Roof colors", "source": "The aerial photo (USGS), on the houses of the laser survey", "real": "", "rule": "", "missing": "None found here"},
+  {"id": "barriers", "name": "Low walls and concrete barriers", "source": "The laser survey", "real": "3 low walls", "rule": "", "said": "barriers: 3"},
+  {"id": "brush", "name": "Bushes", "source": "The laser survey", "real": "27,810 bushes", "rule": "", "said": "brush: 27,810 bushes, height [0.54, 1.21, 2.66] m, radius [0.93, 1.19, 1.73] m, 201 KB"},
+  {"id": "power", "name": "High-voltage lines", "source": "The laser survey", "real": "10 towers, 33 wires", "rule": "", "said": "power lines: 10 towers, 33 wires"},
+  {"id": "overhead", "name": "Wooden poles and wires", "source": "The laser survey, street photos (Mapillary), the open map", "real": "", "rule": "", "missing": "No street photos of this road. Instead: Only those whose wires the survey shows", "said": "overhead: 33,122 points on wires, 0 pieces, 0 lines of wires (0 too high for wooden poles); 0 poles (0 seen as posts), 0 wires, 0 m"},
+  {"id": "edge", "name": "Curbs, marker posts and turnouts", "source": "Street photos (Mapillary), the laser survey, the rule for marker posts", "real": "98 turnouts", "rule": "479 marker posts", "missing": "No street photos of this road. Instead: No curbs, but posts and turnouts", "said": "road edge: 0 curbs, 0 m; 479 marker posts; 98 turnouts, 2448 m"},
+  {"id": "paint", "name": "Lane paint", "source": "The laser survey", "real": "5.0 km of center line, 11.4 km with edge lines", "rule": "", "said": "paint: 11419 m of road, center double 606 m, dashed 4392 m, none 6422 m; edge lines on 11419 m"},
+  {"id": "fences", "name": "Fences and gates", "source": "Street photos (Mapillary), the open map's gates", "real": "", "rule": "6.0 km of fence, 47 gates", "missing": "No street photos of this road. Instead: Likely ones by rule", "said": "fences: 47 gates, 0 of them from the map or seen there; photos look at 0 % of the places"},
+  {"id": "surface", "name": "Dirt and bad pavement", "source": "The open map, and people who know the road", "real": "9.8 km of dirt", "rule": "", "said": "surface: 9840 m of dirt, 0 m of bad pavement"},
+  {"id": "humps", "name": "Speed humps", "source": "The laser survey, the open map", "real": "", "rule": "", "missing": "Cannot tell: too few laser points on 6.6 of 15.0 km of street to show humps, so only those on the open map are sure to be here", "said": "humps: 0 measured, 0 only on the map; the map has 0 on streets of the level"},
+  {"id": "signs", "name": "Stop signs and traffic lights", "source": "The open map, street photos (Mapillary)", "real": "", "rule": "", "missing": "None found here", "said": "signs: none here, neither on the map nor in photos"},
+  {"id": "lamps", "name": "Street lamps", "source": "The open map, street photos (Mapillary)", "real": "", "rule": "", "missing": "None found here", "said": "lamps: none known beside these streets"},
+  {"id": "course", "name": "Skate event: bales, water walls", "source": "The finished road: where a rider who loses it in a corner would hit something", "real": "", "rule": "888 m of bales before rails, 60 m of water wall, 107 posts with bales", "said": "course: 84 corners, 1106 bales, 888 m before rails, 61 m of water wall, 107 posts"}
+ ]
+}

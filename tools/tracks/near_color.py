@@ -126,8 +126,16 @@ def fetch_aerial(level_box: tuple[float, float, int, int], need: np.ndarray, met
     new = [q for q in jobs if not piece(q).exists()]
     if new:
         log(f"aerial photo: {len(new)} of {len(jobs)} pieces to download, at {PIXEL_M} m a pixel")
-    with cf.ThreadPoolExecutor(6) as pool:  # each piece is kept as it comes: the server is slow where nobody has looked for a while
-        list(pool.map(fetch, new))
+    for n in (4, 2, 2):  # each piece is kept as it comes: the server is slow where nobody has looked for a while, and gives up when asked for many at once. So what it did not send is asked for again, fewer at a time
+        with cf.ThreadPoolExecutor(n) as pool:
+            tries = [(q, pool.submit(fetch, q)) for q in new]
+        missed = [(q, t.exception()) for q, t in tries if t.exception()]
+        if not missed:
+            break
+        new = [q for q, _ in missed]
+        log(f"aerial photo: {len(new)} pieces did not come")
+    else:
+        raise missed[0][1]
     rgb = np.zeros((nz, nx, 3), np.uint8)
     for q in jobs:
         i, j, w, h = q

@@ -1,0 +1,36 @@
+{
+ "source": "CA_NorthernCA_5_B22",
+ "url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/CA_NorthernCA_5_B22",
+ "squares": 56,
+ "points_processed": 127259747,
+ "ground": {
+  "cell_m": 5,
+  "valid_cells": 555740
+ },
+ "trees": {
+  "file": "trees.bin",
+  "bytes": 1399115,
+  "gz_bytes": 715244,
+  "count": 279687,
+  "squares": 56
+ },
+ "tree_kinds": {
+  "broad": 850,
+  "airy": 284,
+  "gum": 8981,
+  "conifer": 208441,
+  "column": 8922,
+  "oak": 44249,
+  "foothill_pine": 4158,
+  "chaparral": 3802
+ },
+ "seconds": 21.2,
+ "stand": {
+  "file": "stand.bin",
+  "bytes": 3915558,
+  "gz_bytes": 2187246,
+  "count": 279681,
+  "woods": 279681,
+  "parametric": true
+ }
+}
