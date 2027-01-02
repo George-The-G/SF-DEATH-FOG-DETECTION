@@ -110,6 +110,7 @@ San Francisco and every level have one map screen: the run and its list at the t
 - **The list of runs** (`.mv-run`): name, length and drop, its wetness line and figure where there is one. It fades out below and to the side.
 - **A place on the Overworld:** one line, its name and how long and high it is. A tap goes there.
 - **Panel of a desk page** (Overworld, editor): a shade that fades into the map.
+- **What becomes of a build** (`overworld_builds.js`, `.bd`, only in George's level tool): over the list, the same on every page. A heading says the state, a sentence the step in words and numbers, and a row of thin lines repeats it, so nothing depends on motion. Each end names the next step and has one outlined button for it; the solid button belongs to the page below.
 - **Time ruler:** ticks for all of the time, a solid line up to now.
 - **Run guide:** a line on the street in the run's own colour with a dark edge, arrow heads at corners, and an arrow with the street's name beside the score. It never moves other lettering.
 - **Touch control:** outlined circle with the road showing through; Drift has the heaviest line. With two sticks, both rest where their thumbs do and Push sits above the right one.

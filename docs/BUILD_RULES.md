@@ -39,6 +39,7 @@ A level draws its ground twice: finely around the camera, and as large triangles
 | Marker posts, curbs | `postFoot` and `curbBack` in `world/edge.js` |
 | Rubble walls, barriers, parapets | `dips` in `render/barriers.js` |
 | Fences, gates | posts end at `world.foot`; every board and the netting go into the ground (`world/fence.js`) |
+| Bales and water walls of a skate event | each lies on the road's side at its two ends; on the road, its shoulder or a bridge its underside ends there, beyond them it goes down to the lowest ground drawn (`restsOn` in `world/course.js`) |
 | Steel rails, the road's own side | `render/roads.js` (made from the road, so there is no file to check) |
 
 ## One generator: what is made for one place reaches every place

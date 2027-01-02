@@ -168,8 +168,7 @@ html, body {
 .ow-btn.danger { border-color: rgba(255, 157, 138, .55); color: #ff9d8a; }
 .ow-btn.danger:hover:not(:disabled) { border-color: #ff9d8a; background: rgba(255, 157, 138, .12); }
 
-/* New road */
-.ow-presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+/* Fields and chips of the tools */
 .ow-k { font-size: 12px; color: var(--ui-soft); }
 .ow-chip {
   appearance: none;
@@ -183,7 +182,6 @@ html, body {
 }
 .ow-chip:hover { border-color: var(--ui-ink); color: var(--ui-ink); }
 
-.ow-drop-box { border: 1px solid var(--ui-hush); padding: 10px; border-radius: var(--ui-round); margin-bottom: 10px; }
 .ow-field { display: block; margin-bottom: 8px; }
 .ow-field span { display: block; font-size: 12px; color: var(--ui-soft); margin-bottom: 3px; }
 .ow-field input {
@@ -196,41 +194,15 @@ html, body {
   padding: 7px 9px;
   border-radius: var(--ui-round);
 }
-.ow-pin-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
-.ow-pin { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-.ow-pin b { display: block; }
-.ow-pin small { color: var(--ui-soft); font-size: 11px; }
-.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.dot.start { background: var(--ui-ink); }
-.dot.end { background: #f2c230; }
-.ow-pin-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
-.ow-preview { border: 1px solid var(--ui-line); padding: 10px; border-radius: var(--ui-round); background: rgba(255, 255, 255, .03); }
-.ow-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
 .ow-stat span { display: block; font-size: 11px; color: var(--ui-soft); }
 .ow-stat b { font-size: var(--ui-t2); }
-#drop-spark { width: 100%; height: 56px; display: block; background: rgba(0, 0, 0, .25); border: 1px solid var(--ui-hush); margin-bottom: 8px; }
 .ow-verdict { font-size: 12px; margin-bottom: 8px; padding: 6px 8px; border-left: 2px solid var(--ui-ink); background: rgba(94, 242, 255, .06); }
 .ow-verdict.warn { border-left-color: var(--ui-warn); background: rgba(255, 212, 121, .08); color: var(--ui-warn); }
 .ow-check { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; margin-bottom: 10px; cursor: pointer; }
 .ow-check small { display: block; color: var(--ui-soft); font-size: 11px; }
-.ow-build-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.ow-build-actions .ow-btn.primary { flex: 1; }
 .ow-status { margin-top: 8px; font-size: 12px; padding: 7px 9px; border: 1px solid var(--ui-line); background: rgba(94, 242, 255, .08); }
 .ow-status.bad { border-color: var(--ui-bad); color: var(--ui-bad); background: rgba(255, 157, 138, .08); }
-.ow-cli { margin-top: 8px; font-size: 12px; }
-.ow-cli summary { display: flex; align-items: center; min-height: var(--ui-tap); list-style: none; cursor: pointer; color: var(--ui-soft); } .ow-cli summary::-webkit-details-marker { display: none; }
-.ow-cli pre {
-  margin: 6px 0 0;
-  padding: 8px;
-  background: rgba(0, 0, 0, .4);
-  border: 1px solid var(--ui-hush);
-  overflow-x: auto;
-  font-size: 11px;
-  line-height: 1.35;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
 
 #ow-credit { position: fixed; right: calc(var(--ui-edge) + 48px); bottom: 6px; margin: 0; z-index: 14; font-size: 11px; text-align: right; pointer-events: none; }
 #ow-credit a { color: #fff; text-decoration: none; text-shadow: 0 0 3px #000, 0 1px 2px #000; margin-left: 8px; white-space: nowrap; pointer-events: auto; }
@@ -279,19 +251,25 @@ html, body {
 .ow-card-actions .ow-btn.primary { min-height: 48px; padding: 0 14px; border: 0; background: var(--ui-ink); color: rgb(var(--ui-deep)); font-size: var(--ui-t4); gap: 10px; }
 .ow-btn.primary svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .ow-btn.primary:hover:not(:disabled) { background: #dfe5f2; }
-.dot.start { background: #5ef2ff; }
 .ow-btn[hidden], .ow-chip[hidden], .ow-pill[hidden] { display: none; }
-.ow-batch { margin-top: 16px; }
-.ow-batch h2 { margin: 0; font-size: var(--ui-t4); font-weight: 600; }
-.ow-batch ul { margin: 0 0 12px; padding: 0; list-style: none; }
-.ow-batch li { padding: 10px 0; border-bottom: 1px solid var(--ui-hush); font-size: var(--ui-t2); }
-.ow-batch li b, .ow-batch li span { display: block; overflow-wrap: anywhere; }
-.ow-batch li span { color: var(--ui-soft); }
-.ow-batch li span.bad { color: var(--ui-bad); }
-.ow-batch li i { display: flex; gap: 14px; }
-.ow-batch li .ow-chip { min-height: var(--ui-tap); padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 4px; }
-.ow-batch > .ow-btn { width: 100%; min-height: 48px; }
-.ow-k, .ow-chip, .ow-field span, .ow-pin, .ow-pin small, .ow-stat span, .ow-verdict, .ow-check, .ow-check small, .ow-status, .ow-cli { font-size: var(--ui-t1); }
+/* what becomes of a build (overworld_builds.js): over the list on every page of the tool, so it never takes more than half of it */
+#ow-builds { flex: none; max-height: 50%; overflow-y: auto; padding: 0 var(--ui-edge); border-bottom: 1px solid var(--ui-hush); scrollbar-width: thin; scrollbar-color: var(--ui-line) transparent; }
+#ow-builds[hidden] { display: none; }
+.bd { padding: 10px 0; }
+.bd + .bd { border-top: 1px solid var(--ui-hush); }
+.bd > b { font-size: var(--ui-t3); overflow-wrap: anywhere; }
+.bd > .lv-fold { padding: 0; }
+.bd p, .bd ul { margin: 2px 0 0; font-size: var(--ui-t2); color: var(--ui-soft); overflow-wrap: anywhere; }
+.bd ul { padding-left: 18px; }
+.bd li { margin: 4px 0; }
+.bd.bad > b, .bd.bad > .lv-fold, .bd li.bad { color: var(--ui-bad); }
+.bd .lv-acts { margin: 8px 0 0; }
+.bd .bd-small { font-size: var(--ui-t1); }
+.bd-steps { display: flex; gap: 3px; margin-top: 10px; }
+.bd-steps i { flex: 1; height: 3px; background: var(--ui-hush); }
+.bd-steps i.done { background: var(--ui-ink); }
+.bd-steps i.now { background: #5ef2ff; }
+.ow-k, .ow-chip, .ow-field span, .ow-stat span, .ow-verdict, .ow-check, .ow-check small, .ow-status { font-size: var(--ui-t1); }
 #ow-credit { font-size: var(--ui-t1); }
 #ow-credit a { color: var(--ui-soft); text-shadow: var(--ui-halo); }
 #ow-zoom { gap: 0; }
@@ -339,6 +317,7 @@ html, body {
 .lv-dot.end { background: #f2c230; }
 .lv-dot.stop { background: #fff; }
 .lv-acts { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 10px 0; }
+.lv-acts[hidden] { display: none; }
 .df-full > * { flex: 1 1 auto !important; } /* no line with a single leftover: game/ui/rows.js */
 .lv-note { margin: 8px 0; color: var(--ui-soft); font-size: var(--ui-t1); }
 .lv-next { margin-top: 12px; padding-left: 12px; border-left: 2px solid #ff9d8a; }
@@ -374,7 +353,8 @@ html, body {
 #ow-peek .ow-meta { margin: 0; }
 #ow-peek .ow-btn { flex: none; min-height: var(--ui-tap); padding: 0 14px; border: 0; background: var(--ui-ink); color: rgb(var(--ui-deep)); font-size: var(--ui-t3); gap: 8px; }
 .peek #ow-peek { display: flex; }
-.peek #ow-panel > :not(#ow-grip, #ow-peek) { display: none; }
+.peek #ow-panel > :not(#ow-grip, #ow-peek, #ow-builds) { display: none; }
+.peek #ow-builds .bd:not(.busy), .peek #ow-builds:not(:has(.busy)) { display: none; }
 #ow-in3d { position: absolute; top: 100%; left: calc(var(--ow-side, 376px) + 28px); display: flex; gap: 18px; }
 #ow-in3d[hidden] { display: none; }
 #ow-in3d .ow-pill { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 6px; }
