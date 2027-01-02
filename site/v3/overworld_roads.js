@@ -5,7 +5,7 @@ import { SIDE, clamp, mercX, mercY } from './overworld_heights.js';
 import { readTile } from './overworld_roads_read.js';
 import { bestPlaces, joined, sampler } from './overworld_roads_names.js';
 
-const SOURCE = 'https://tiles.openfreemap.org/planet', DEEPEST = 14, EXTENT = 4096, OPEN = 6, LIMIT = 12000, AGAIN = 1500, KEEP = 160, MARGIN = 0.16, PLACE = 400, PATIENCE = 4000, LOST = 6, FIRST = [4, 2, 6], SIGNS = 400; // the finest tiles there are; files on their way at once; how long one may take, and after how long one that failed is asked for again, each time four times as long (ms); tiles kept; how far the flat map's sheet reaches beyond the picture; how often names are placed anew while the map moves (ms); how long the first answer may take before the older picture shows (ms), and after how many failures in a row it shows again; the tile that shows whether the service works, California from afar; letter pictures kept
+const SOURCE = 'https://tiles.openfreemap.org/planet', DEEPEST = 14, EXTENT = 4096, OPEN = 12, LIMIT = 12000, AGAIN = 1500, KEEP = 160, MARGIN = 0.16, PLACE = 400, PATIENCE = 4000, LOST = 12, FIRST = [4, 2, 6], SIGNS = 400; // the finest tiles there are; files on their way at once; how long one may take, and after how long one that failed is asked for again, each time four times as long (ms); tiles kept; how far the flat map's sheet reaches beyond the picture; how often names are placed anew while the map moves (ms); how long the first answer may take before the older picture shows (ms), and after how many failures in a row it shows again; the tile that shows whether the service works, California from afar; letter pictures kept
 export const CREDIT = '<a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a>';
 
 // @sec: the look. Ranks: 0 freeway, 1 highway, 2 main road, 3 street or small road, 4 driveway or dirt track
@@ -50,7 +50,7 @@ export function createRoads(go) {
   /** The data's tile size for a zoom: one that is drawn about as large as it is meant to be. */
   const zoomOf = (zoom) => clamp(Math.round(zoom), 3, DEEPEST);
   /** Begin a picture: what the one before still wanted is forgotten. */
-  const begin = () => { used++; wanted = []; }, end = () => { pump(); tidy(); };
+  const begin = () => { used++; wanted = []; }, end = (x, y) => { const off = (q) => Math.hypot((q.x + 0.5) / 2 ** q.z - x, (q.y + 0.5) / 2 ** q.z - y); wanted.sort((a, b) => off(a) - off(b)); pump(); tidy(); }; // x, y: the middle of the picture, which comes first
 
   // @sec: the lines
   const pathOf = (t, k) => { t.paths ||= []; if (t.paths[k]) return t.paths[k]; const p = new Path2D(); for (const l of t.roads[k]) { p.moveTo(l[0], l[1]); for (let i = 2; i < l.length; i += 2) p.lineTo(l[i], l[i + 1]); } return (t.paths[k] = p); };
@@ -72,13 +72,13 @@ export function createRoads(go) {
   let sheet = null; function drawFlat(ctx, v, ask = true) {
     const fine = ctx.getTransform().a, now = performance.now(), world = SIDE * 2 ** v.zoom, x0 = mercX(v.lon) * world - v.w / 2, y0 = mercY(v.lat) * world - v.h / 2, old = sheet && sheet.w === v.w && sheet.h === v.h && sheet.fine === fine ? sheet : null, k = old ? world / old.world : 1, dx = old && old.x0 * k - x0, dy = old && old.y0 * k - y0;
     const covers = old && dx <= 0 && dy <= 0 && dx + old.wide * k >= v.w && dy + old.high * k >= v.h, still = covers && k === 1 && old.version === version && (old.asked || !ask), soon = covers && !still && k > 0.5 && k < 2 && now - old.at < 180;
-    if (still || soon) { if (soon) { clearTimeout(sheet.later); sheet.later = setTimeout(go.frame, 190); } const snap = (n) => (k === 1 ? Math.round(n * fine) / fine : n); used++; for (const t of old.all) t.used = used; ctx.drawImage(old.c, snap(dx), snap(dy), old.wide * k, old.high * k); return old.all; }
+    if (still || soon) { if (soon) { clearTimeout(sheet.later); sheet.later = setTimeout(go.frame, 190); } const snap = (n) => (k === 1 ? Math.round(n * fine) / fine : n); ctx.drawImage(old.c, snap(dx), snap(dy), old.wide * k, old.high * k); return old.all; }
     begin(); clearTimeout(sheet?.later); const mx = Math.ceil(v.w * MARGIN), my = Math.ceil(v.h * MARGIN), wide = v.w + 2 * mx, high = v.h + 2 * my, c = old?.c || document.createElement('canvas'), W = Math.round(wide * fine), H = Math.round(high * fine); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } const g = c.getContext('2d'); g.setTransform(fine, 0, 0, fine, 0, 0); g.clearRect(0, 0, wide, high);
     const X = x0 - mx, Y = y0 - my, z = zoomOf(v.zoom), n = 1 << z, size = world / n, list = [], all = new Set();
     for (let y = Math.floor(Y / size); y <= (Y + high) / size; y++) for (let x = Math.floor(X / size); x <= (X + wide) / size; x++) {
       const t = tile(z, x, y, ask); if (!t) continue; all.add(t); const up = z - t.z, m = 1 << up, sx = x * size - X, sy = y * size - Y; list.push({ t, x: sx - (wrap(z, x) & (m - 1)) * size, y: sy - (y & (m - 1)) * size, size: size * m, clip: up ? [sx, sy, size, size] : null });
     }
-    strokes(g, list, v.zoom, 1); end(); sheet = { c, all, fine, w: v.w, h: v.h, x0: X, y0: Y, wide, high, world, version, asked: ask, at: now }; ctx.drawImage(c, -mx, -my, wide, high); return all;
+    strokes(g, list, v.zoom, 1); end(mercX(v.lon), mercY(v.lat)); sheet = { c, all, fine, w: v.w, h: v.h, x0: X, y0: Y, wide, high, world, version, asked: ask, at: now }; ctx.drawImage(c, -mx, -my, wide, high); return all;
   }
 
   // @sec: the names

@@ -157,7 +157,8 @@ function getTile(layer, z, x, y, ask = true) {
   const cached = tileCache.get(key);
   if (cached && layer === 'hills') { tileCache.delete(key); tileCache.set(key, cached); } // used last, so it goes last
   if (cached || !ask) return cached || { ok: false };
-  for (const [k, old] of tileCache) { if (tileCache.size <= (layer === 'hills' ? HILLS : 640)) break; tileCache.delete(k); if (k.startsWith('hills/') && old.img) old.img.width = old.img.height = 0; } // the oldest first. One with contour lines takes 1 MB, and a phone gives a page only so much for such sheets
+  const most = layer === 'hills' ? Math.max(HILLS, Math.ceil(canvas.clientWidth / 181 + 2) * Math.ceil(canvas.clientHeight / 181 + 2) * 1.3) : 640; // more than a large window shows, or those in the picture would push each other out without end; 181: the smallest a tile is drawn (px)
+  for (const [k, old] of tileCache) { if (tileCache.size <= most) break; tileCache.delete(k); if (k.startsWith('hills/') && old.img) old.img.width = old.img.height = 0; } // the oldest first. One with contour lines takes 1 MB, and a phone gives a page only so much for such sheets
   const entry = { img: null, ok: false };
   entry.coming = Promise.all(LAYERS[layer].map((at) => loadTile(at(z, wx, y)))).then((all) => {
     if (layer === 'hills' && tileCache.get(key) !== entry) return null; // gone again meanwhile

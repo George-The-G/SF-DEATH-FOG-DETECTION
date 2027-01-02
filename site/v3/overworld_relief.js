@@ -170,7 +170,7 @@ export function createRelief(go) {
         const q = nodeOf(t), u = q.mesh.material.uniforms, n = 2 ** t.z, w = v.size / n, photo = best('p', t.z, t.x, t.y), d = Math.max(0, t.z - rz), road = net && t.z >= NAMES_Z ? roadsAt(net, t.z - d, t.x >> d, t.y >> d) : null, names = !net && t.z >= NAMES_Z ? best('n', t.z, t.x, t.y, nameStep(t.z) + 2) : null; if (!q.mesh.parent) scene.add(q.mesh); q.mesh.visible = true;
         q.mesh.position.set((t.x / n - v.mx) * v.size, 0, (t.y / n - v.my) * v.size); q.mesh.scale.set(w, 1, w); u.uHas.value = photo ? 1 : 0; if (photo) { u.uPhoto.value = photo.f.tex; u.uPhotoAt.value.set(...photo.at); } u.uNamed.value = road ? 2 : names ? 1 : 0; if (road) { const k = 1 / (1 << d); u.uNames.value = road.tex; u.uNamesAt.value.set((t.x & ((1 << d) - 1)) * k, (t.y & ((1 << d) - 1)) * k, k); } if (names) { u.uNames.value = names.f.tex; u.uNamesAt.value.set(...names.at); } u.uHaze.value.set(v.d * 4.5, v.d * (FAR - 1));
       }
-      net?.end(); if (was.size !== roadsOf.size || [...roadsOf].some((t) => !was.has(t))) go.frame(); // their names come with the next picture
+      net?.end(v.mx, v.my); if (was.size !== roadsOf.size || [...roadsOf].some((t) => !was.has(t))) go.frame(); // their names come with the next picture
       if (!same(list, linesOf) || linesAt !== version) layLines(list);
       for (const l of lines) { const o = l.userData.o, k = v.size / l.userData.k; l.position.set((o[0] - v.mx) * v.size, 2 + v.d * 0.004, (o[1] - v.my) * v.size); l.scale.set(k, 1, k); l.material.resolution.set(v.w, v.h); }
       renderer.setScissorTest(true); const b = v.seen || { x: 0, y: 0, w: v.w, h: v.h }; renderer.setScissor(b.x, v.h - b.y - b.h, b.w, b.h); renderer.render(scene, camera); tidy();
