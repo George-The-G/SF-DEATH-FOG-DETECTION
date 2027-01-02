@@ -19,8 +19,8 @@ export const RULE = {
   roll: 0.045, tuck: 0.00075, grip: 0.62, brake: 0.45, slide: 0.5, soil: 0.6, // what slows a rider (REAL in sim/body.js), the most g in a corner, and g lost braking, sliding on asphalt and off it
   push: 0.25, turn: 0.35, near: 8, // a corner: this much g sideways, and this far round in all (rad); m between two stretches that are one corner
   early: 6, late: 15,               // m before a corner where he may lose it, and behind it where he may still leave the road
-  hurt: 5, cliff: 3, past: 8,       // m/s into something that throws him off (RIDER.wall); a fall of this many m within so many m of the asphalt is a cliff
-  pad: 2, join: 8, least: 4,        // m added at both ends of a row, the gap that is closed, and the shortest row
+  hurt: 5, rail: 3, cliff: 3, past: 8,       // m/s into something that throws him off (RIDER.wall), and into a rail, which he also gets caught in when he only grazes it; a fall of this many m within so many m of the asphalt is a cliff
+  pad: 2, join: 8, least: 4, straight: 120,        // m added at both ends of a row, the gap that is closed, and the shortest row; a street whose bend is wider than this (m) is a straight, and no row stands there
   far: 3, thick: 0.25, apart: 12, // m beyond the asphalt a post may stand; one thicker than this (half, m) gets two bales; m between two posts that each get some
 };
 const json = (dir, f) => (existsSync(join(dir, f)) ? JSON.parse(readFileSync(join(dir, f), 'utf8')) : null);
@@ -58,7 +58,7 @@ function lose(world, S, x, z, h, v, R) {
       for (const p of S.posts) { const ax = p[0] - nx, az = p[1] - nz; if (ax * ax + az * az < (0.4 + p[2]) ** 2) return { kind: 'post', ...(off || { x, z }), o: p }; }
       world.hard.push(x, z, nx, nz, 0.35, o, y); if (!o.hits) world.collide(nx, nz, 0.35, o, y);
       if (o.hits && !S.near(o.x, o.z) && (S.fence(o.x, o.z) || world.collide(nx, nz, 0.4, {}, y).hits)) { if (world.collide(nx, nz, 0.4, {}, y).hits) return null; } // through a fence; a house ends it
-      else if (o.hits) { const into = -(dx * o.nx + dz * o.nz) * sp; if (into < R.hurt) return null; const at = off || { x, z }; return S.near(o.x, o.z) ? { kind: 'rail', ...at } : { kind: 'post', ...at, o: [o.x - o.nx * 0.6, o.z - o.nz * 0.6, 0.3] }; }
+      else if (o.hits) { const into = -(dx * o.nx + dz * o.nz) * sp; const rail = S.near(o.x, o.z); if (into < (rail ? R.rail : R.hurt)) return null; const at = off || { x, z }; return rail ? { kind: 'rail', ...at } : { kind: 'post', ...at, o: [o.x - o.nx * 0.6, o.z - o.nz * 0.6, 0.3] }; }
     }
     world.surface(nx, nz, dx, dz, u, y); if (!off && !u.onRoad) off = { x, z, y, d }; else if (off && u.onRoad) off = null;
     if (off) { if (off.y - u.y > R.cliff) return { kind: 'cliff', x: off.x, z: off.z }; if (d - off.d > R.past) return null; }
@@ -85,11 +85,13 @@ export function plan(city, dir, R = RULE, stats = {}) {
   const fit = (e, side, from, to, kind) => { let out = BALE.deep / 2 + 0.06; const back = kind ? BEHIND + WALL.deep / 2 : BALE.deep / 2;
     for (let s = from; s <= to; s += 0.5) for (;; out -= 0.05) { if (out < -1.3) return null; const lat = side * (g.edgeHalfW[e] + out); world.along(e, s, lat, P); const y = world.surface(P.x, P.z, 0, 0, sf, P.y).y; if (world.hard.push(P.x, P.z, P.x, P.z, BALE.deep / 2, o, y).hits) continue; world.along(e, s, lat + side * back, P); if (y - world.surface(P.x, P.z, 0, 0, sf, y).y > 0.3) continue; if (kind) { world.along(e, s, lat + side * BEHIND, P); if (world.hard.push(P.x, P.z, P.x, P.z, WALL.deep / 2, o, y).hits) continue; } break; } return out; };
   const open = (e, side, s) => { world.along(e, s, side * (g.edgeHalfW[e] + 1.2), P); return world.surface(P.x, P.z, 0, 0, sf, P.y).onRoad; }; // another street joins: nothing in its mouth
+  const bent = (e, s) => { const L = g.edgeLen[e], a = Math.max(0, s - 12), b = Math.min(L, s + 12), q = [a, (a + b) / 2, b].map((v) => { const o = world.along(e, v, 0, {}); return [o.x, o.z]; }), ax = q[1][0] - q[0][0], az = q[1][1] - q[0][1], bx = q[2][0] - q[1][0], bz = q[2][1] - q[1][1]; return Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) * 2 / (b - a) >= 1 / R.straight; };
+  const curved = (e, s) => bent(e, s) || (bent(e, Math.max(0, s - 2)) && bent(e, Math.min(g.edgeLen[e], s + 2))); // not broken by one even metre
   const railed = (e, side, s) => { if (rows.some((r) => r[1] === e && r[2] === side && s > r[3] - 0.6 && s < r[4] + 0.6)) return true; for (const d of [0.5, 1.2]) { world.along(e, s, side * (g.edgeHalfW[e] + d), P); if (S.near(P.x, P.z)) return true; } return false; }; // a rail stands there: no water wall
   for (const kind of [0, 1]) for (const [key, list] of [...found[kind ? 'cliff' : 'rail']].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const [e, side] = key.split(':').map(Number), parts = []; for (const s of list.sort((a, b) => a - b)) { const l = parts.at(-1); if (l && s - l[1] <= R.join) l[1] = s; else parts.push([s, s]); }
     for (const [a, b] of parts) { let from = null; const end = Math.min(g.edgeLen[e] - 0.5, b + R.pad); const close = (to) => { if (from !== null && to - from >= R.least) { const out = fit(e, side, from, to, kind); if (out !== null) rows.push([kind, e, side, two(from), two(to), two(out)]); else stats.noRoom = (stats.noRoom || 0) + 1; } from = null; };
-      for (let s = Math.max(0.5, a - R.pad); s <= end; s += 0.5) { const taken = open(e, side, s) || (kind === 1 && railed(e, side, s)); if (taken) close(s - 0.5); else if (from === null) from = s; if (s + 0.5 > end) close(s); } } }
+      for (let s = Math.max(0.5, a - R.pad); s <= end; s += 0.5) { const taken = open(e, side, s) || !curved(e, s) || (kind === 1 && railed(e, side, s)); if (taken) close(s - 0.5); else if (from === null) from = s; if (s + 0.5 > end) close(s); } } }
   for (const [x, z, half, e, side] of singles) { const n = world.road.nearest(x, z, 20); if (!n || n.edge !== e) continue; const d = Math.hypot(x - n.x, z - n.z) - g.edgeHalfW[e]; if (d > R.far || d < 0) continue;
     if (rows.some((r) => r[1] === e && r[2] === side && n.s > r[3] - 0.5 && n.s < r[4] + 0.5)) continue; const out = d - half - BALE.deep / 2 - 0.08; if (out < -0.1) { stats.tight = (stats.tight || 0) + 1; continue; }
     const many = half > R.thick ? 2 : 1; if (posts.some((p) => p[0] === e && p[1] === side && Math.abs(p[2] - n.s) < R.apart)) continue; posts.push([e, side, two(n.s), two(out), many]); }

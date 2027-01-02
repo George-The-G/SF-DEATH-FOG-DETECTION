@@ -15,6 +15,7 @@ export const nextPlace = (place) => {
   let p = place - 1; while (p > 0 && RANKS[p - 1] === RANKS[place - 1]) p--;
   return p > 0 ? `Finish ${ordinal(p)} for rank ${RANKS[p - 1]}` : 'You won. Beat your best score.';
 };
+const FRONT = 2.5 + 2 * (RIVALS - 1);          // m down the hill where the first of them stands
 const PACE = [20, 18, 16.5, 15, 13.5];        // speed each rival is happy at on a clear street (m/s); the best starts at the front
 const LANES = [0.6, 1.8, -0.2, 1.2, 2.2];       // metres right of the middle: this is a street with traffic on it
 const EASE = [0.3, 0.36, 0.42, 0.5, 0.58], REACH = 90; // rivals 90 m ahead ease off by this share, so a slow skater still has someone to chase; those behind push up to 35% harder
@@ -52,7 +53,7 @@ export function create(ctx) {
   });
   /* where the clock puts the player among the others: the time for street left out, at the speed of a rival who is not in a hurry */
   function placed() { return H.made + H.cut - H.late / TICK_HZ * STROLL; }
-  const m = H.m, start = m.start;
-  m.start = () => { if (rivals) pack.grid(PACE.map((_, k) => [2.5 + 2 * (RIVALS - 1 - k), k % 2 ? 1.3 : -1.3])); start(); };
+  const m = H.m, start = m.start; m.front = rivals ? FRONT : 0; // the start line goes in front of this (render/course.js)
+  m.start = () => { if (rivals) pack.grid(PACE.map((_, k) => [FRONT - 2 * k, k % 2 ? 1.3 : -1.3])); start(); };
   return m;
 }

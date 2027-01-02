@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { layCourse, sprayed, FINISH, START } from '../../site/v3/game/world/course.js';
+import { BALE, bale, layCourse, sprayed, FINISH, START } from '../../site/v3/game/world/course.js';
 import { createCourseView } from '../../site/v3/game/render/course.js';
 import { loadCity } from '../../server/relay/world.mjs';
 import { corners, plan, ride, RULE, standing } from '../../tools/tracks/course.mjs';
@@ -26,6 +26,22 @@ test('bales stand only in corners, before rails; water walls only where no rail 
     if (kind) assert.equal(rail, 0, 'a water wall where a rail is'); else assert.ok(rail >= n * 0.5, `bales before nothing: ${rail} of ${n}`);
   }
   for (const [e, , s, , many] of file.posts) { assert.ok(inCorner(e, s)); assert.ok(many === 1 || many === 2); }
+});
+
+test('no row of any level stands where the street itself is straight (wider than 120 m)', async () => {
+  const wide = (w, e, s) => { const L = w.graph.edgeLen[e], a = Math.max(0, s - 12), b = Math.min(L, s + 12), q = [a, (a + b) / 2, b].map((v) => { const o = w.along(e, v, 0, {}); return [o.x, o.z]; }), h = (i) => Math.atan2(q[i + 1][1] - q[i][1], q[i + 1][0] - q[i][0]), t = h(1) - h(0); return Math.abs(Math.atan2(Math.sin(t), Math.cos(t))) * 2 / (b - a) < 1 / 120; };
+  for (const id of ['mt-hamilton', 'clare-d3a107', 'montevina-road', ID]) { const w = id === ID ? world : (await loadCity({ level: id })).world; let n = 0, all = 0; for (const [, e, , a, b] of json(id, 'course.json').rows) for (let s = a; s <= b; s += 1) { all++; if (wide(w, e, s)) n++; } assert.ok(all > 0 && n <= all * 0.03, `${id}: ${n} of ${all} m on a straight`); }
+});
+
+test('a bale on a road or a bridge stays on it, one beside it reaches the ground', () => {
+  const made = (flag, past) => bale({ road: { side: 1 }, graph: { edgeFlags: [flag] }, foot: () => -5, surface: (x, z, a, b, o) => Object.assign(o, { y: 0, edge: 0, halfW: 3, lat: 3 + past, onRoad: past <= 0 }) }, 0, 0, 1, 0, 0).parts[0].d - BALE.high;
+  assert.ok(made(0, -1) < 0.1, 'on the asphalt'); assert.ok(made(0, 0.5) < 0.3, 'on the shoulder'); assert.ok(made(1, 2) < 0.3, 'on a bridge'); assert.ok(made(0, 2) > 5, 'beyond the shoulder');
+});
+
+test('a start line is in front of a grid', () => {
+  const THREE = fake(), v = createCourseView({ THREE, scene: new THREE.Group(), world, load: async () => null }), q = main.at(0, {}), at = () => { const a = v.group.children.find((c) => c.name === 'course-lines').geometry.attributes.position.array; return main.project(a[0], a[2], 0, 40).s; };
+  v.update(q, main); assert.ok(Math.abs(at() - START) < 1); v.update(q, main, 10.5); assert.ok(at() > 11 && at() < 13.5); v.update(q, main); assert.ok(at() < 3);
+  assert.match(readFileSync(new URL('../../site/v3/game/modes/race.js', import.meta.url), 'utf8'), /m\.front = rivals \? FRONT : 0/); v.dispose();
 });
 
 test('the plan puts nothing on a road that is straight', () => { const k = new Float64Array(300), v = new Float64Array(300).fill(20); assert.deepEqual(corners({ v, k, n: 300 }), []); });

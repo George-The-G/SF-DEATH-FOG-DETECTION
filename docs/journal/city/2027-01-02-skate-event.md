@@ -7,23 +7,24 @@
 **Method.** `tools/tracks/course.mjs`, the last step of every build; nothing is set for one road.
 - A good rider's speed is worked out down every road (slope, drag, at most 0.62 g in a corner, braking at 0.45 g).
 - A corner is where that gives at least 0.25 g sideways and at least 20 degrees in all. In each, every 1.5 m, he loses it at three angles, from three places across the lane and at two speeds, and slides straight on.
-- What he meets on the outside decides: a guard rail, stone wall or concrete barrier at over 5 m/s gets bales; a fall of 3 m within 8 m of the asphalt with no rail gets a water wall with bales before it; a post, pole or trunk within 3 m of the asphalt gets a bale, a thick one two, with at least 12 m between two such places.
+- What he meets on the outside decides: a guard rail, stone wall or concrete barrier at over 3 m/s across it gets bales (with 5 m/s, tight corners whose rail he only grazed stayed bare); a fall of 3 m within 8 m of the asphalt with no rail gets a water wall with bales before it; a post, pole or trunk within 3 m of the asphalt gets a bale, a thick one two, with at least 12 m between two such places.
+- A row ends where the street itself is straighter than a bend of 120 m.
 - Fences and gates get nothing and hold nobody back at a cliff: many of them are a guess, and they are no guard rails.
 
 **Result.**
 
 | Road | Corners | Bales | Bales before rails | Water wall | Posts |
 | --- | --- | --- | --- | --- | --- |
-| HWY 35 | 7 | 171 | 139 m | 0 | 27 |
-| Cowtown | 48 | 565 | 424 m | 69 m | 66 |
-| Clare | 15 | 55 | 20 m | 0 | 22 |
-| Jamison Creek | 37 | 417 | 227 m | 61 m | 92 |
-| Metcalf | 12 | 113 | 46 m | 57 m | 11 |
-| Montevina | 57 | 393 | 168 m | 150 m | 68 |
-| Tepe & Tacos | 47 | 260 | 122 m | 60 m | 72 |
-| Mount Hamilton | 108 | 713 | 405 m | 106 m | 190 |
-| Old San Marcos | 45 | 79 | 0 | 20 m | 57 |
-| Tuna Canyon | 146 | 362 | 116 m | 128 m | 116 |
+| HWY 35 | 7 | 170 | 138 m | 0 | 27 |
+| Cowtown | 48 | 675 | 535 m | 63 m | 68 |
+| Clare | 15 | 42 | 7 m | 0 | 22 |
+| Jamison Creek | 37 | 453 | 271 m | 53 m | 90 |
+| Metcalf | 12 | 113 | 56 m | 46 m | 13 |
+| Montevina | 57 | 630 | 411 m | 143 m | 65 |
+| Tepe & Tacos | 47 | 420 | 283 m | 56 m | 71 |
+| Mount Hamilton | 108 | 1,043 | 725 m | 107 m | 190 |
+| Old San Marcos | 45 | 73 | 0 | 14 m | 57 |
+| Tuna Canyon | 146 | 446 | 193 m | 128 m | 118 |
 
 Clare's guard rails are not in the level yet, so it has few bales.
 

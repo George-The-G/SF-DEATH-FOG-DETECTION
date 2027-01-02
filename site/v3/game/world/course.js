@@ -5,6 +5,7 @@
      file: { v: 1, rows: [[kind, street, side, from, to, out], ...], posts: [[street, side, along, out, bales], ...] }     kind 0 bales, 1 a water wall with bales before it; from, to, along: metres along the street;
                                                                                                     side as world.along counts it; out: metres from the edge of the asphalt to the middle of the bales */
 import { cos, PI, sin } from '../core/dmath.js';
+import { shoulderOf } from './guard.js';
 
 export const BALE = { long: 0.92, deep: 0.46, high: 0.38, gap: 0.05 }, WALL = { long: 1.83, high: 1.07, deep: 0.61, gap: 0.03 }; // m: a two-string bale on its flat side; a water-filled plastic barrier, 72 x 42 x 24 inches
 export const BEHIND = BALE.deep / 2 + 0.04 + WALL.deep / 2; // m from the middle of the bales to the middle of the wall behind them
@@ -12,13 +13,18 @@ const STRAW = [0.66, 0.54, 0.3], TWINE = [0.3, 0.2, 0.1], ORANGE = [0.85, 0.2, 0
 /// 0 to 1, the same for the same place on every device.
 const chance = (x, z, k) => { const v = sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
 
-/// A box lying along a-b (its middle line on the ground), from `low` to `high` above that, down to the ground drawn under it. way: where its depth points.
+/// A box lying along a-b (its middle line on the ground), from `low` to `high` above that, down to what is drawn under it. way: where its depth points.
 const box = (a, b, low, high, deep, way, c) => { const m = (low + high) / 2; return { a: [a[0], a[1] + m, a[2]], b: [b[0], b[1] + m, b[2]], w: deep, d: high - low, way, c }; };
-const under = (world, x, z, y) => { const f = world.foot ? world.foot(x, z) : world.terrain ? world.terrain.at(x, z) : y; return f < y ? f : y; };
+const SF = {}, SAG = 0.25; // m: the drawn shoulder slopes down this much to its outer edge at most
+/** What a thing at (x, z), about y high, stands on, as it is drawn: the road with its shoulder, which hides the ground below it, a bridge above all; beyond that the ground. */
+export function restsOn(world, x, z, y) {
+  const s = world.surface(x, z, 0, 0, SF, y); if (s.onRoad) return s.y; if (s.edge >= 0) { const past = Math.abs(s.lat) - s.halfW; if (past <= (world.graph.edgeFlags[s.edge] & 1 ? 2.5 : shoulderOf(world.road))) return s.y - SAG; }
+  const f = world.foot ? world.foot(x, z) : world.terrain ? world.terrain.at(x, z) : y; return f < y ? f : y;
+}
 /** One thing `size` long and deep with its middle at (x, z), pointing along (tx, tz), lying on what is there: its two ends, and how far the drawn ground lies below it at most, at its corners and its middle. */
 function lay(world, x, z, tx, tz, y, { long, deep }) {
-  const sf = {}, end = (k) => { const u = x + tx * long / 2 * k, v = z + tz * long / 2 * k; return [u, world.surface(u, v, 0, 0, sf, y).y, v]; }, a = end(-1), b = end(1), my = (a[1] + b[1]) / 2; let sunk = my - under(world, x, z, my);
-  for (const [p, n] of [[a, -1], [a, 1], [b, -1], [b, 1]]) sunk = Math.max(sunk, p[1] - under(world, p[0] - tz * deep / 2 * n, p[2] + tx * deep / 2 * n, p[1])); return { a, b, sunk };
+  const sf = {}, end = (k) => { const u = x + tx * long / 2 * k, v = z + tz * long / 2 * k; return [u, world.surface(u, v, 0, 0, sf, y).y, v]; }, a = end(-1), b = end(1), my = (a[1] + b[1]) / 2; let sunk = my - restsOn(world, x, z, my);
+  for (const [p, n] of [[a, -1], [a, 1], [b, -1], [b, 1]]) sunk = Math.max(sunk, p[1] - restsOn(world, p[0] - tz * deep / 2 * n, p[2] + tx * deep / 2 * n, p[1])); return { a, b, sunk };
 }
 /// A bale of hay, a little askew as people put them down.
 export function bale(world, x, z, tx, tz, y) {

@@ -11,7 +11,7 @@ import { createEdge, curbBack, post, postFoot, STEP, CURB_W } from '../../site/v
 import { createFences } from '../../site/v3/game/world/fence.js';
 import { createSigns, signObject } from '../../site/v3/game/world/signs.js';
 import { placeLamps, lampObject } from '../../site/v3/game/world/lamps.js';
-import { layCourse } from '../../site/v3/game/world/course.js';
+import { layCourse, restsOn } from '../../site/v3/game/world/course.js';
 import { lines, strands } from '../../site/v3/game/world/power.js';
 import { farGround, footOf } from '../../site/v3/game/render/farground.js';
 import { QUALITY } from '../../site/v3/game/render/city.js';
@@ -70,7 +70,7 @@ export function checkBuild(data, houses = null, course = null) {
     let first = null; const said = new Set();
     for (const f of seen) {
       world.foot = f; const c = layCourse(world, course); first ||= c;
-      for (const [kind, list] of [['bale', c.bales], ['water wall', c.walls]]) list.forEach((o, i) => { const [x, y, z] = o.feet[0]; for (const w of faults(o, f)) said.add(`${kind} ${i}: ${w}`); if (world.surface(x, z, 0, 0, sf, y).onRoad && Math.abs(sf.lat) < sf.halfW - 1.3) said.add(`${kind} ${i}: it stands on the road`); });
+      for (const [kind, list] of [['bale', c.bales], ['water wall', c.walls]]) list.forEach((o, i) => { const [x, y, z] = o.feet[0]; for (const w of faults(o, (u, v) => restsOn(world, u, v, y + 1))) said.add(`${kind} ${i}: ${w}`); if (world.surface(x, z, 0, 0, sf, y).onRoad && Math.abs(sf.lat) < sf.halfW - 1.3) said.add(`${kind} ${i}: it stands on the road`); });
     }
     checked.bale = first.bales.length; checked.waterWall = first.walls.length; wrong.push(...said);
   }
