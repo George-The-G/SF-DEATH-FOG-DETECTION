@@ -1,7 +1,8 @@
 /* The Compare tab of the animations playground, without a page: up to four riders side by side under the same thumb on the same road, each on a board of his own. What is compared is data (comparisons.js); any setting of the board page can be compared without writing anything (`oneSetting`).
      const C = createCompare({ before }); C.load('wheels'); C.step(1 / 60); C.riders[0].value
-   A side: { name, set: { 'deck.wb': 20, 'truck.angle.rear': '+8' }, shape?, lb?, tune: { 'slide_sense.BRACE.on': false }?, old: true? }
+   A side: { name, set: { 'deck.wb': 20, 'truck.angle.rear': '+8' }, wheels: 'snakes-69'?, shape?, lb?, tune: { 'slide_sense.BRACE.on': false }?, old: true? }
      set    settings by the keys of game/open/settings.js; '+8' is so much more than the board has. A third word turns one of them alone: front, rear, bs (boardside), rs (roadside)
+     wheels real wheels by their id in game/skater/real_wheels.js; what `set` says of wheels is changed on top
      tune   numbers in the code for this side alone: file.TABLE.key of the files in TABLES
      old    rides beta's code instead of this branch's: `before` is player2.js as beta has it. playground.mjs build and tools/play/compare.mjs fetch it by themselves, so nobody writes an old version by hand
    Command line: tools/play/compare.mjs. Guide: docs/PLAYGROUNDS.md, "Compare boards". */
@@ -24,6 +25,7 @@ import { street } from './street.js';
 import { COMPARISONS } from './comparisons.js';
 import { SHOWS } from './shows.js';
 import { carried } from './chaos.js';
+import { READY } from '../game/open/parts.js';
 
 const TICK = 1 / 60, DEG = 180 / Math.PI, MPH = 2.23694, FT = 3.281, TABLES = { slide_sense, board_sim, biomech, arms, deck_ride, ride2, rider, pose };
 export const MOST = 4, SECONDS = 20;
@@ -69,6 +71,9 @@ const UNITS = { way: ' in', in: ' in', mm: ' mm', turn: ' turns', eighth: '/8 in
 /** A value in words: 45 mm, +8°, Fat cone. */
 export function said(key, v) { const { list, unit } = settingOf(key); if (list) return (list.find((q) => q[0] === v) ?? [v, String(v)])[1]; const n = more(v) ? `${v[0] === '-' ? '\u2212' : '+'}${v.slice(1)}` : String(v).replace('-', '\u2212'); return `${n}${UNITS[unit] ?? unit}`; }
 
+/** Real wheels one can put on, [id, name]. */
+export const WHEELS = READY.wheels.filter((q) => q[3]).map(([id, name]) => [id, name]);
+
 // @sec: comparisons
 /** Any one setting from low to high of what people really use, and the start board on beta's code. */
 export function oneSetting(key, extra = {}) {
@@ -79,7 +84,7 @@ export function oneSetting(key, extra = {}) {
 const tableOf = (path) => { const [file, name, key] = path.split('.'), t = TABLES[file]?.[name]; return t && key in t ? [t, key] : null; };
 /** What a comparison names that this checkout doesn't have, in words. Empty: it can be shown. A mistake in it looks the same, so a new one is run once (compare.mjs). */
 export function missing(c) {
-  const out = []; for (const s of c.sides) { for (const k in s.set) { const q = settingOf(k), v = s.set[k]; if (!q) out.push(`setting ${k}`); else if (q.list ? !q.list.some((l) => l[0] === v) : !more(v) && !(v >= q.min && v <= q.max)) out.push(`${k} can't be ${v}`); } for (const k in s.tune) if (!tableOf(k)) out.push(`number ${k}`); if (s.shape && !SHAPES[s.shape]) out.push(`shape ${s.shape}`); }
+  const out = []; for (const s of c.sides) { for (const k in s.set) { const q = settingOf(k), v = s.set[k]; if (!q) out.push(`setting ${k}`); else if (q.list ? !q.list.some((l) => l[0] === v) : !more(v) && !(v >= q.min && v <= q.max)) out.push(`${k} can't be ${v}`); } for (const k in s.tune) if (!tableOf(k)) out.push(`number ${k}`); if (s.wheels && !WHEELS.some((q) => q[0] === s.wheels)) out.push(`wheels ${s.wheels}`); if (s.shape && !SHAPES[s.shape]) out.push(`shape ${s.shape}`); }
   if (!RIDES[c.ride]) out.push(`ride ${c.ride}`); if (!ROADS[c.road ?? 'good']) out.push(`road ${c.road}`); if (c.watch && !MEASURES[c.watch]) out.push(`measure ${c.watch}`); if (!c.sides.length || c.sides.length > MOST) out.push(`a place for ${c.sides.length} sides: 1 to ${MOST}`); return out;
 }
 /** The ready ones this checkout can show, in their order. */
@@ -104,7 +109,7 @@ export function createCompare({ before = null, alone = false } = {}) {
     set = { road: 'good', shape: 'double', lb: 200, mph: 0, pace: 1, ...structuredClone(c), home: c.ride }; set.sides = set.sides.filter((s) => !s.old || C.before).map((s) => ({ set: {}, ...s })); C.riders = []; return C;
   };
   /** C.wrap: a change to everyone's road, for trials (knocks.js); C.still: a ride that would begin again doesn't (chaos.js). */
-  C.boardOf = (side) => { const base = { build: freshBuild(side.shape || set.shape), lb: side.lb || set.lb }, order = Object.keys(side.set).sort((a, b) => ALL.indexOf(settingOf(a).s) - ALL.indexOf(settingOf(b).s) || a.length - b.length); for (const k of order) put(base, k, side.set[k]); if (side.worn) for (const w of base.build.worn ?? []) Object.assign(w, side.worn); return base; };
+  C.boardOf = (side) => { const base = { build: freshBuild(side.shape || set.shape), lb: side.lb || set.lb }, order = Object.keys(side.set).sort((a, b) => ALL.indexOf(settingOf(a).s) - ALL.indexOf(settingOf(b).s) || a.length - b.length); for (const k of order) put(base, k, side.set[k]); if (side.wheels) Object.assign(base.build.wheels, READY.wheels.find((q) => q[0] === side.wheels)?.[2]); for (const k of order) if (side.wheels && k.startsWith('wheels.')) put(base, k, side.set[k]); if (side.worn) for (const w of base.build.worn ?? []) Object.assign(w, side.worn); return base; };
   function mount(side) {
     const api = side.old ? C.before : now, board = C.boardOf(side), body = tuned(side.tune, () => { const b = api.createBody(C.wrap ? C.wrap(street(set.road, C.grade)) : street(set.road, C.grade)); b.setPreset(null, board); return b; }), kit = wearOf({ ...gearOf({}), board: DRAWN_AS[board.build.shape] }).kit; kit.built = builtOf(board.build, board.lb); // drawn on his own board, as he is in the game
     body.place(0, 0, 0, C.mph() / MPH); body.s.stance = 1; // on the board he then rides

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import * as W from '../../site/v3/game/skater/workshop.js';
 import * as P from '../../site/v3/game/open/parts.js';
 import { REAL_TRUCKS } from '../../site/v3/game/skater/real_trucks.js';
+import { REAL_WHEELS } from '../../site/v3/game/skater/real_wheels.js';
+import { mountBoard } from '../../site/v3/game/skater/hardware.js';
 import { truckPoints } from '../../site/v3/game/skater/truck_points.js';
 import { TRUCKS } from '../../tools/gear-lab/trucks.mjs';
 import { createGarage } from '../../site/v3/game/open/garage.js';
@@ -71,10 +73,24 @@ test('real trucks fit the workshop as they are, and sit where the truck model ha
 
 test('a real truck goes on by a tap, its name stands there, and the bushings and the other end stay', () => {
   const p = page('single'); p.DO('part', 'trucks'); assert.doesNotMatch(p.bench.html(), /Real trucks/, 'not before he opens the shelf'); p.DO('shelf'); assert.match(p.bench.html(), /<h5>Real trucks<\/h5>/); const was = structuredClone(p.b()); p.DO('putReady', 'paris-v3');
-  assert.match(p.bench.html(), /<strong>Paris V3<\/strong>/); assert.deepEqual([p.b().front.angle, p.b().front.hanger, p.b().front.bs, p.b().rear], [50, 165, was.front.bs, was.rear]); p.DO('part', 'wheels'); p.DO('shelf'); assert.doesNotMatch(p.bench.html(), /Real trucks/);
+  assert.match(p.bench.html(), /<strong>Paris V3<\/strong>/); assert.deepEqual([p.b().front.angle, p.b().front.hanger, p.b().front.bs, p.b().rear], [50, 165, was.front.bs, was.rear]); p.DO('part', 'wheels'); p.DO('shelf'); assert.doesNotMatch(p.bench.html(), /Real trucks/); assert.match(p.bench.html(), /<h5>Real wheels<\/h5>/); p.DO('part', 'deck'); p.DO('shelf'); assert.doesNotMatch(p.bench.html(), /Real |undefined/);
 });
 
 test('a set of real trucks stands level on every board, also where the race board had a riser', () => {
   const sets = [['zm1-f', 'zm1-r'], ['bear-g6-f', 'bear-g6-r'], ['rogue-v3-f', 'rogue-v3-r'], ['rogue-slalom-f', 'rogue-slalom-r'], ['caliber-2', 'caliber-2']]; assert.ok(W.freshBuild('none').rear.riser > 0);
   for (const shape of SHAPES) for (const [f, r] of sets) { const p = page(shape); p.DO('part', 'trucks'); p.DO('putReady', f); p.DO('end', 'rear'); p.DO('putReady', r); const [a, b] = W.facts(p.b(), 200).heights; assert.ok(Math.abs(a - b) < 0.05, `${shape} ${f}: ${a} ${b}`); }
+});
+
+test('real wheels fit the workshop as they are, with room for their core, and a weight a wheel can have', () => {
+  const real = P.READY.wheels.filter((q) => q[3]); assert.equal(real.length, REAL_WHEELS.length); const build = (w) => P.putOn('wheels', W.freshBuild('none'), 'front', w), kg = (id) => mountBoard(W.specOf(build(REAL_WHEELS.find((q) => q[0] === id)[2]))).wheel.massEach;
+  for (const [id, name, part] of REAL_WHEELS) {
+    assert.deepEqual(P.cleanPart('wheels', part), P.cleanPart('wheels', { ...P.cleanPart('wheels', {}), ...part }), id); for (const k in part) assert.equal(P.cleanPart('wheels', part)[k], part[k], `${id} ${k}: inside what the workshop allows`); assert.deepEqual(Object.keys(part).sort(), W.WHEELS.map((f) => f.key).sort(), `${id}: nothing left to the board it goes on`);
+    assert.ok(name.length <= W.NAME_MAX); const room = W.coreRoom(part); assert.ok(part.coreDia <= room.coreDia && part.coreW <= room.coreW && part.width >= part.patch, id);
+  }
+  for (const [id] of REAL_WHEELS) { const g = kg(id) * 1000; assert.ok(g > 90 && g < 270, `${id}: ${Math.round(g)} g`); }
+});
+
+test('real wheels go on by a tap: new, with their name, and the board keeps its riser', () => {
+  const p = page('none'), riser = p.b().rear.riser; assert.ok(riser > 0); p.DO('part', 'wheels'); p.DO('putReady', 'snakes-69'); assert.match(p.bench.html(), /<strong>Powell Snakes<\/strong>/); assert.deepEqual([p.b().wheels.dia, p.b().wheels.duro, p.b().rear.riser], [69, 75, riser]);
+  p.b().worn[0].out = 3; p.DO('putReady', 'essert-72'); assert.equal(p.b().worn[0].out, 0);
 });

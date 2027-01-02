@@ -1,10 +1,11 @@
 /* Parts of a board by themselves: one deck, one truck, the bushings of one truck, one set of wheels. Ready-made ones to start from, and any a player keeps under a name of his own, to put on any board. No DOM.
      take(kind, build, end) -> the part as it sits on a board, plain numbers; putOn(kind, build, end, part) -> another build with it on. end: 'front' or 'rear', for trucks and bushings
-   READY = { kind: [[id, name, part, real]] }; real: true for one that can be bought. Real trucks: skater/real_trucks.js, where each number comes from too. What a part leaves out is as on the board one starts from, so a line needs only what was measured.
+   READY = { kind: [[id, name, part, real]] }; real: true for one that can be bought. Real trucks: skater/real_trucks.js, real wheels: skater/real_wheels.js, where each number comes from too. What a part leaves out is as on the board one starts from, so a line needs only what was measured.
    Not in a part, because it belongs to the board or to him: risers (they go by the wheels), where his feet stand, weights under the deck, how worn the wheels are. */
 import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, freshBuild, buildOf, cleanBuild, cleanName } from '../skater/workshop.js';
 import { PRESETS } from '../skater/hardware.js';
 import { REAL_TRUCKS } from '../skater/real_trucks.js';
+import { REAL_WHEELS } from '../skater/real_wheels.js';
 
 const keys = (list, ...not) => list.map((f) => f.key).filter((k) => !not.includes(k)), only = (o, l) => Object.fromEntries(l.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
 const DECKS = keys(DECK, 'footF', 'footR'), TRUCKS = keys([...TRUCK, ...MEASURES], 'height', 'riser'), STACKS = keys(STACK), RUBBER = keys(BUSHING), ROUND = keys(WHEELS);
@@ -30,11 +31,11 @@ export const READY = {
   deck: [of('deck', 'cruiser', 'Cruiser', 'double'), of('deck', 'freeride', 'Freeride', 'single'), of('deck', 'race', 'Race', 'none'), of('deck', 'race-long', 'Race, long', 'other')],
   trucks: [...pair('trucks'), of('trucks', 'race-wide', 'Race front, wide', 'other', 'front'), ...REAL_TRUCKS.map(([id, name, part]) => [id, name, cleanPart('trucks', part), true])],
   bushings: pair('bushings'),
-  wheels: [of('wheels', 'cruiser', 'Cruiser', 'double'), of('wheels', 'freeride', 'Freeride', 'single'), of('wheels', 'race', 'Race', 'none'), of('wheels', 'race-soft', 'Race, soft', 'other')],
+  wheels: [of('wheels', 'cruiser', 'Cruiser', 'double'), of('wheels', 'freeride', 'Freeride', 'single'), of('wheels', 'race', 'Race', 'none'), of('wheels', 'race-soft', 'Race, soft', 'other'), ...REAL_WHEELS.map(([id, name, part]) => [id, name, cleanPart('wheels', part), true])],
 };
 
 /** One off the shelf put on. A real truck comes without a riser: its height says all, and the race board's own pad under the back one would tip the board forward. */
-export function putReady(kind, build, end, id) { const [, , part, real] = READY[kind].find((q) => q[0] === id), b = putOn(kind, build, end, part); if (real) b[end].riser = 0; return b; }
+export function putReady(kind, build, end, id) { const [, , part, real] = READY[kind].find((q) => q[0] === id), b = putOn(kind, build, end, part); if (real && kind === 'trucks') b[end].riser = 0; return b; }
 
 /** How many of each kind one can keep. */
 export const MOST_PARTS = 24;

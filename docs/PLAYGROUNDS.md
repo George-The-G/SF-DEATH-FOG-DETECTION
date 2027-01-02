@@ -56,6 +56,7 @@ For anything about gear or how he rides, don't build a page: the Compare tab of 
 3. **Put it on the list:** paste the line into `site/v3/animations/comparisons.js` with a name, what to look at, and in `ask` the question he should answer; the first entry opens with the page. Take `ask` out when he has answered.
 4. **Build and publish** as above. `tools/play/compare.mjs run <id>` shows what George will see, in numbers.
 
+- **Real wheels** on one side: `wheels: 'snakes-69'`, by their id in `game/skater/real_wheels.js`; on the page, "Its wheels" in the panel.
 - **Old** is beta's code, taken from its branch by `build` (`--old <commit>` for another). Never write the old way by hand again. It covers physics and body (`player2.js` and all it loads); clothes and how the figure is drawn are this checkout's on every side.
 - **A number in the code** on one side alone: `tune: { 'slide_sense.BRACE.on': false }`, for the tables of the files named in `compare.js`.
 - **Work that George hasn't approved** and that shares the page: leave it off by default and turn it on with `tune` in its own entry, or it changes every other comparison too.
