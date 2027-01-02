@@ -34,7 +34,7 @@ export async function loadWorld({ base = './', dataDir = 'game/data/', buildings
     const cityT = parseTerrain(city), patches = fine.map(parseTerrain), ground = patches.length > 1 ? patchwork(cityT, patches) : patches.length ? makeTerrain(patches[0], cityT.at) : cityT;
     terrain = near ? await withNear(ground, near) : ground; terrain.city = cityT;
   }
-  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, barriers, brush, overhead, edge, power, paint, fences, surface, humps, signs, sidewalks, driveways, lamps, bare, worldId: meta.worldId, closed: !!meta.closed, routes, districts: meta.districts, stats: meta.stats };
+  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, barriers, brush, overhead, edge, power, paint, fences, surface, humps, signs, sidewalks, driveways, lamps, course: meta.course ? dir + meta.course : null /* where its skate event is, read when there is one (render/course.js) */, bare, worldId: meta.worldId, closed: !!meta.closed, routes, districts: meta.districts, stats: meta.stats };
 }
 
 /// Build the world queries. walls: parseWalls(), or { find, x0, z0 } for walls made near whoever rides (walls.js createNearWalls). wet is null or { data: Uint8Array [frame][column], frames, cols, stepMin } (day0.u8 layout, 255 = no data).

@@ -112,6 +112,11 @@ def _lamps(f: Path) -> tuple[str, str]:
     return _many(_json(f)["placed"], "street lamp"), ""
 
 
+def _course(f: Path) -> tuple[str, str]:
+    d = _json(f)
+    return "", _and(*(f"{_len(sum(r[4] - r[3] for r in d['rows'] if r[0] == k))} of {what}" for k, what in ((0, "bales before rails"), (1, "water wall")) if any(r[0] == k for r in d["rows"])), _many(len(d["posts"]), "post with bales", "posts with bales"))
+
+
 # @sec: the list
 @dataclass(frozen=True)
 class Step:
@@ -151,6 +156,7 @@ STEPS = (  # in the order they need each other
     Step("humps", "Speed humps", "road_humps:add_humps", "humps", "humps.json", f"{LASER}, the open map", "Those the open map has, as high as they usually are", _humps, laser=False),
     Step("signs", "Stop signs and traffic lights", "road_signs:add_signs", "signs", "signs.json", f"The open map, {PHOTOS[0].lower()}{PHOTOS[1:]}", "None", _signs, laser=False),
     Step("lamps", "Street lamps", "lamps:add_lamps", "lamps", "lamps.json", f"The open map, {PHOTOS[0].lower()}{PHOTOS[1:]}", "None", _lamps, laser=False),
+    Step("course", "Skate event: bales, water walls", "course:add_course", "course", "course.json", "The finished road: where a rider who loses it in a corner would hit something", "Nothing", _course, laser=False),  # last: it rides the finished level
 )
 
 # What got better in a step that there was before: (when, UTC, the id of the step or a file of the rest of the build, what one sees of it). Add a line with every such change, or the
