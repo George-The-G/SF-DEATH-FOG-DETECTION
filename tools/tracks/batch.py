@@ -275,6 +275,21 @@ def run_tests() -> list[str]:
     return out or [(done.stderr or done.stdout).strip()[-300:] or "The tests did not run"]
 
 
+@contextlib.contextmanager
+def awake():
+    """Windows does not go to sleep meanwhile: a build may be started from a phone, with nobody at the computer. The screen may go dark."""
+    if sys.platform != "win32":
+        yield
+        return
+    import ctypes
+    ask = ctypes.windll.kernel32.SetThreadExecutionState
+    ask(0x80000001)  # from now on, the system is needed
+    try:
+        yield
+    finally:
+        ask(0x80000000)
+
+
 class Batch:
     """The list of roads to build. It is kept in a file, so it survives closing the page and the server."""
 
@@ -362,6 +377,10 @@ class Batch:
             self._save()
 
     def _run(self) -> None:
+        with awake():
+            self._build_all()
+
+    def _build_all(self) -> None:
         def waiting() -> dict | None:
             with self.lock:
                 return next((q for q in self.jobs if q["state"] == "waiting"), None)

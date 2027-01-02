@@ -37,7 +37,7 @@ const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], 
 const BETA = !['0', null].includes(new URLSearchParams(location.search).get('beta')), SIM2 = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-sim2'), SF_PAGE = buildPlayUrl(null, { beta: BETA, sim2: SIM2 }); // the city this page came from
 const OUTLOOK = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-outlook'), store = (() => { try { return localStorage; } catch { return null; } })();
 const phone = () => innerWidth <= 720; // as overworld.css has it
-const HOME = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+const HOME = /^(localhost|127\.0\.0\.1|\[::1\]|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}|[a-z0-9-]+(\.local)?)$/i.test(location.hostname); // George's computer, also from a phone in the same house (tools/preview.py --home)
 const ASK = BETA && (HOME || /^deathfog-beta\./.test(location.hostname)) && new URLSearchParams(location.search).has('ask'); // the map for marking roads one would like to have (request.html, overworld_ask.js): no levels to choose, no game. Not on the live page yet
 
 // @sec: Web Mercator projection & slippy map canvas
@@ -969,7 +969,7 @@ async function post(url, body) {
 const STATES = { waiting: 'Waiting', building: 'Building', built: 'Built, tests to come', ready: 'Ready', failed: 'Failed' };
 let batchTimer = 0, batchReady = null;
 function showBatch(b) {
-  const n = (s) => b.jobs.filter((j) => j.state === s).length, done = b.jobs.length > 0 && !b.running && !n('waiting') && !n('built');
+  state.level?.batch?.(b); const n = (s) => b.jobs.filter((j) => j.state === s).length, done = b.jobs.length > 0 && !b.running && !n('waiting') && !n('built');
   $('batch').hidden = !b.jobs.length;
   $('batch-list').innerHTML = b.jobs.map((j) => `<li data-id="${esc(j.id)}"><b>${esc(j.name)}</b><span class="${j.state === 'failed' ? 'bad' : ''}">${b.testing && j.state === 'built' ? 'Testing' : STATES[j.state]}${j.say ? `. ${esc(j.say)}` : ''}</span>
     ${j.state === 'building' || (j.state === 'built' && b.running) ? '' : `<i>${j.state === 'failed' ? '<button type="button" class="ow-chip" data-do="retry">Try again</button>' : ''}<button type="button" class="ow-chip" data-do="remove">Off the list</button></i>`}</li>`).join('');
@@ -988,6 +988,8 @@ function showBatch(b) {
 async function askBatch() {
   try { showBatch(await (await fetch('/api/batch', { cache: 'no-store' })).json()); } catch { clearTimeout(batchTimer); batchTimer = setTimeout(askBatch, 10000); }
 }
+/* a phone was locked, or another page was open: the build went on meanwhile, and another device may have changed something */
+addEventListener('visibilitychange', () => { if (document.hidden || !state.localApi || ASK) return; askBatch(); state.level?.again?.(); });
 async function batchDo(body) {
   try { showBatch(await post('/api/batch', body)); return true; } catch (e) { $('batch').hidden = false; $('batch-say').hidden = false; $('batch-say').className = 'ow-status bad'; $('batch-say').textContent = e.message; return false; }
 }

@@ -12,7 +12,9 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import ipaddress
 import re
+import socket
 import sys
 import threading
 from functools import lru_cache, partial
@@ -23,6 +25,7 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 V3_DIR = ROOT / "site" / "v3"
 LOCAL = ("localhost", "127.0.0.1", "::1")
+NAMES = {socket.gethostname().lower(), f"{socket.gethostname().lower()}.local"}  # what this computer is called at home
 
 
 def _main_v3_dir() -> Path | None:
@@ -49,6 +52,16 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
     fallback_dir: Path | None = None
     quiet: bool = False
     enable_api: bool = False
+    home: bool = False  # devices in the home network may use it too
+
+    def parse_request(self) -> bool:
+        """Nobody from outside the house gets anything, not even a picture."""
+        if not super().parse_request():
+            return False
+        if not self._at_home():
+            self.send_error(403)
+            return False
+        return True
 
     def log_message(self, fmt, *args):
         if not self.quiet:
@@ -70,9 +83,25 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
         self.wfile.write(raw)
 
     def _from_here(self) -> bool:
-        """Whether the address asked for is this computer's own. A website whose name was made to point here could otherwise read what the API gives."""
+        """Whether the address asked for is this computer's own. A website whose name was made to point here could otherwise read what the API gives.
+        With --home also by its address in the home network or its name, for a device of that network."""
         try:
-            return urlsplit(f"//{self.headers.get('Host') or ''}").hostname in LOCAL
+            host = urlsplit(f"//{self.headers.get('Host') or ''}").hostname
+        except ValueError:
+            return False
+        return host in LOCAL or (self.home and self._at_home() and (host in NAMES or host == self.connection.getsockname()[0]))
+
+    def _at_home(self) -> bool:
+        """Whether who asks is in this house: an address that no one on the internet has."""
+        return ipaddress.ip_address(self.client_address[0]).is_private
+
+    def _own_page(self) -> bool:
+        """Whether a page of this server asks, and not another website that is open in the same browser. Browsers name the page in Origin, and no page can change that."""
+        origin = self.headers.get("Origin")
+        try:
+            if urlsplit(f"//{self.headers.get('Host') or ''}").hostname in LOCAL:  # on this computer a tool without a page may ask too
+                return urlsplit(origin or "http://localhost").hostname in LOCAL
+            return bool(origin) and origin == f"http://{self.headers.get('Host')}"
         except ValueError:
             return False
 
@@ -140,8 +169,7 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
             self._send_json(404, {"ok": False, "error": "Not found"})
             return
         # any website could otherwise post here while the preview runs: JSON makes the browser ask first, and the page must be a local one
-        host = urlsplit(self.headers.get("Origin") or "http://localhost").hostname
-        if host not in LOCAL or not self._from_here() or "application/json" not in (self.headers.get("Content-Type") or ""):
+        if not self._from_here() or not self._own_page() or "application/json" not in (self.headers.get("Content-Type") or ""):
             self._send_json(403, {"ok": False, "error": "Only from this computer's own page"})
             return
         try:
@@ -239,15 +267,16 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
         return str(primary)
 
 
-def _make_handler(directory: Path, *, quiet: bool = False, enable_api: bool = False):
+def _make_handler(directory: Path, *, quiet: bool = False, enable_api: bool = False, home: bool = False):
     fallback = _main_v3_dir() if directory.resolve() == V3_DIR.resolve() else None
     is_quiet = quiet
-    api_on = enable_api
+    api_on, at_home = enable_api, home
 
     class _BoundHandler(WorktreeFallbackHandler):
         fallback_dir = fallback
         quiet = is_quiet
         enable_api = api_on
+        home = at_home
 
     return partial(_BoundHandler, directory=str(directory))
 
@@ -308,10 +337,21 @@ def run_check(query: str, out_dir: Path, phone: bool = False, wait_ms: int = 350
     return 0 if summary["ok"] else 1
 
 
+def home_address() -> str:
+    """This computer's address in the home network. Nothing is sent: it only asks which way out it would take."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))
+            return s.getsockname()[0]
+        except OSError:
+            return socket.gethostname()
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Serve or headless-verify site/v3/ locally.")
     parser.add_argument("--serve", action="store_true", help="Run a local static HTTP server on site/v3/ (or --root) until Ctrl+C.")
     parser.add_argument("--port", type=int, default=8130, help="Port for --serve (default: 8130).")
+    parser.add_argument("--home", action="store_true", help="With --serve: phones and other computers in the home network may use it too, the level tool included.")
     parser.add_argument("--root", default=str(V3_DIR), help="Directory to serve with --serve (default: site/v3/).")
     parser.add_argument("--check", nargs="?", const="?beta=1&night=2026-10-01", help="Headless Playwright verification for query string.")
     parser.add_argument("--phone", action="store_true", help="Use 390x844 dsf2 mobile viewport for --check.")
@@ -320,12 +360,14 @@ def main(argv: list[str]) -> int:
 
     if args.serve:
         serve_dir = Path(args.root).resolve()
-        srv = ThreadingHTTPServer(("127.0.0.1", args.port), _make_handler(serve_dir, quiet=False, enable_api=True))
+        srv = ThreadingHTTPServer(("0.0.0.0" if args.home else "127.0.0.1", args.port), _make_handler(serve_dir, quiet=False, enable_api=True, home=args.home))
         sys.path.insert(0, str(ROOT / "tools" / "tracks"))
         from batch import recover
 
         recover()
         print(f"Serving {serve_dir} at http://127.0.0.1:{args.port}/ (beta: http://127.0.0.1:{args.port}/?beta=1, overworld: http://127.0.0.1:{args.port}/overworld.html?beta=1)")
+        if args.home:
+            print(f"In the home network: http://{home_address()}:{args.port}/overworld.html?beta=1")
         try:
             srv.serve_forever()
         except KeyboardInterrupt:

@@ -453,4 +453,4 @@ html.see, html.see body { background: none; } /* the place itself shows through 
 .lv-views { display: flex; align-items: baseline; justify-content: space-between; }
 .lv-views .ow-chip { min-height: var(--ui-tap); margin-left: 16px; padding: 0; border: 0; background: none; color: var(--ui-soft); }
 .lv-views .ow-chip[aria-pressed="true"] { color: var(--ui-ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
-@media (max-width: 720px) { .ow-ground3d { left: 0; width: 100%; height: calc(100% - var(--ow-panel, 50vh)); bottom: auto; } }
+@media (max-width: 720px) { #pane-level input:not([type=checkbox]) { font-size: 16px; } /* or an iPhone zooms in */ .ow-ground3d { left: 0; width: 100%; height: calc(100% - var(--ow-panel, 50vh)); bottom: auto; } }

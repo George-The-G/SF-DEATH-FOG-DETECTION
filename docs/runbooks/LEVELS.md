@@ -20,6 +20,8 @@ C:/Users/George/source/repos/SF-DEATH-FOG-DETECTION/.venv/Scripts/python.exe too
 
 Open http://localhost:8147/overworld.html. "New road" and "Manage" are there only on this computer.
 
+With `--home` added they are also on a phone or another computer in the home network, at the address that the tool prints. There is no passcode: every device at home may change and build levels. The tool refuses addresses from the internet and other websites that are open at home. Builds run on this computer, which stays awake meanwhile; the phone can be locked. Windows lets a phone in only with a firewall rule for that port, on private networks.
+
 1. **New road:** tap the start at the top and the finish at the bottom, then **Add to batch**. Repeat for each road.
 2. **Build all.** The page may be closed meanwhile; the window with the server must stay open. After a restart, press it again.
 3. The list says for each road "Ready", or "Failed" and why. "Try again" puts a failed road back in the list.
