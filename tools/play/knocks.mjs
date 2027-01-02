@@ -20,10 +20,11 @@ if (isMainThread) {
   for (const [k, kind] of KINDS.entries()) console.log((KNOCKS[kind] || 'Nothing').padEnd(28) + V.map((_, v) => { const f = sum(v, k, 'near'); if (k) total[v] += f; return `${f} (${sum(v, k, 'fell')})`.padStart(16); }).join(''));
   if (KINDS.length > 1) console.log('All the knocks'.padEnd(28) + total.map((t) => `${(100 * t / N / (KINDS.length - 1)).toFixed(1)} %`.padStart(16)).join(''));
   if (G) for (let g = 0; g < 5; g++) console.log(`Falls, ${GRABBED[g]}`.padEnd(34) + V.map((_, v) => String(all.reduce((a, r) => a + r[v].did[g][7], 0)).padStart(16)).join(''));
+  if (G) console.log('Falls, of them started in switch'.padEnd(34) + V.map((_, v) => String(all.reduce((a, r) => a + r[v].did.reduce((p, d) => p + d[8], 0), 0)).padStart(16)).join(''));
   if (G) for (const [k, name, unit] of [[0, 'He pulls with', 'N'], [1, 'He turns the board with', 'Nm'], [2, 'Board off its angle', 'deg'], [3, 'How near to tipping', ''], [4, 'Of it the worst tenth', '']]) for (let g = 0; g < 5; g++) console.log(`${name}, ${GRABBED[g]}`.padEnd(34) + V.map((_, v) => { const n = all.reduce((a, r) => a + r[v].did[g][5], 0); return `${(all.reduce((a, r) => a + r[v].did[g][k], 0) / Math.max(1, k === 4 ? all.reduce((a, r) => a + r[v].did[g][6], 0) : n)).toFixed(k > 2 ? 3 : 1)} ${unit}`.padStart(16); }).join(''));
 } else {
   const { c, cores, N, V } = workerData, { createBody } = await import(S + 'skater/player2.js'), { newThumb } = await import(S + 'ui/hand.js'), files = { biomech: await import(S + 'skater/biomech.js'), arms: await import(S + 'skater/arms.js'), slide_sense: await import(S + 'skater/slide_sense.js') }, { freshBuild } = await import(S + 'skater/workshop.js');
-  const out = V.map(() => Object.assign(KINDS.map(() => ({ fell: 0, near: 0 })), { did: [] })), did = Array.from({ length: 5 }, () => new Float64Array(8)), BOARDS = ['ryan_zm1', 'freeride', 'cruiser'];
+  const out = V.map(() => Object.assign(KINDS.map(() => ({ fell: 0, near: 0 })), { did: [] })), did = Array.from({ length: 5 }, () => new Float64Array(9)), BOARDS = ['ryan_zm1', 'freeride', 'cruiser'];
   V.forEach((text, v) => {
     const undo = []; for (const t of (text.split(':')[1] || '').split(',').filter(Boolean)) { const [path, val] = t.split('='), [f, T, key] = path.split('.'), tab = files[f]?.[T]; if (!tab || !(key in tab)) throw new Error(`no number ${path}`); undo.push([tab, key, tab[key]]); tab[key] = JSON.parse(val); }
     for (let i = c; i < N; i += cores) for (const [k, kind] of KINDS.entries()) { const r = ride(i, kind); if (r.fell) { out[v][k].fell++; if (process.env.SHOW) console.log(text.split(':')[0], i, kind, r.at); } if (r.near) out[v][k].near++; }
@@ -33,7 +34,7 @@ if (isMainThread) {
 
   function ride(i, kind) {
     let a = (i * 7919 + 13) % 2147483647; const r = () => (a = (a * 48271) % 2147483647) / 2147483647, R = (lo, hi) => lo + (hi - lo) * r(), side = () => (r() < 0.5 ? 1 : -1); for (let q = 0; q < 5; q++) r();
-    const b = createBody(createWorld()), th = newThumb(); b.setPreset(...(process.env.OWN ? [null, { build: freshBuild(['none', 'single', 'double'][i % 3]), lb: 180 }] : [BOARDS[i % 3]])); b.s.skill = R(0.2, 1); b.s.strength = R(0.7, 1.3); b.place(0, 0, 0, R(8, 20)); th.size(390, 844, 590, 1); th.stance = 1;
+    const b = createBody(createWorld()), th = newThumb(); b.setPreset(...(process.env.OWN ? [null, { build: freshBuild(['none', 'single', 'double'][i % 3]), lb: 180 }] : [BOARDS[i % 3]])); b.s.skill = R(0.2, 1); b.s.strength = R(0.7, 1.3); b.place(0, 0, 0, R(8, 20)); const back = process.env.GRAB && i % 30 > 14 && (process.env.OWN || i % 3); if (back) { b.sim.s.psi = Math.PI; b.sim.s.fakie = true; } th.size(390, 844, 590, 1); th.stance = 1; // back: every other one in switch, but not on split trucks: nobody rides them that way
     let d = side(), t = 300; const y = 700 - R(-110, 95), seg = [[100, -d * 20, 200]], many = 1 + Math.floor(r() * 4); for (let q = 0; q < many; q++) { seg.push([t += R(200, 500), d * R(75, 125), R(60, 130)]); t += R(400, 1100); d = -d; }
     const end = t + 300, at = R(300, end + 200), how = { hard: r() * (+process.env.HARD || 1), way: side(), turn: R(-Math.PI, Math.PI) }; let l = 0, hit = false, near = false; const worst = []; th.down(1, 195, y, 0);
     for (let n = 1; n < (end + 2500) / 16.667; n++) {
@@ -44,7 +45,7 @@ if (isMainThread) {
       l = Math.max(Math.abs(p.tipLat), Math.abs(p.tipLon)) > 1 && s.speed > 4 ? l + 1 : 0; if (l > 2) near = true; if (l > 12) return { ...tell(true), at: `${(T / 1000).toFixed(2)} s of ${(end / 1000).toFixed(2)}, ${Math.round(s.speed * 2.237)} mph, slide ${Math.round(s.slide * 57.3)}` };
     }
     return tell(false);
-    function tell(fell) { worst.sort((a, b) => b - a); const n = Math.ceil(worst.length / 10), d = did[i % 5]; for (let q = 0; q < n; q++) d[4] += worst[q]; d[6] += n; if (fell) d[7]++; return { fell, near }; }
+    function tell(fell) { worst.sort((a, b) => b - a); const n = Math.ceil(worst.length / 10), d = did[i % 5]; for (let q = 0; q < n; q++) d[4] += worst[q]; d[6] += n; if (fell) { d[7]++; if (i % 30 > 14) d[8]++; } return { fell, near }; }
     function createWorld() { knocks = createKnocks(street('good', R(0.03, 0.12))); return knocks.world; }
   }
 }

@@ -27,6 +27,7 @@ export const G = 9.81;
 export const RHO_AIR = 1.225;
 const SUB = 4;
 const H = 1 / 60 / SUB; // 240 Hz deterministic integration substep
+export const LOAD = [0.16, 0.84]; // share of the weight the front wheels carry, least and most
 const RAD_TO_DEG = 180 / PI;
 const GRIP_AIR_C = 20;       // air temperature the grip numbers stand for (deg C) [ASSUMED]
 const SKIN_J = 1240;         // heat to warm 1 m^2 of the 0.6 mm of urethane that a slide reaches by 1 deg C (J)
@@ -355,7 +356,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const totalDeckN = Math.max(10, legForceN + hw.mass * G * s.bears); // his legs already push against what the road adds (gEff in biomech.js)
       const dNlon = clamp((s.fxBoard * hw.deck.deckHeight) / wb, -totalDeckN * 0.18, totalDeckN * 0.18);
       // Allow authentic front-foot weighting up to 84% (critical for keeping front wheels planted while kicking rear out!)
-      const frontFrac = clamp((lr + xCop) / wb, 0.16, 0.84);
+      const frontFrac = clamp((lr + xCop + (wrench.lift || 0)) / wb, LOAD[0], LOAD[1]); // lift: a hand that pulls one end up moves the load, not the place where he pushes the board sideways
       const Nf = clamp(totalDeckN * frontFrac - dNlon + (own ? own.onFront : 0), 5, totalDeckN - 5);
       const Nr = totalDeckN - Nf;
 
