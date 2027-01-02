@@ -71,7 +71,7 @@ export function makeWhole(seed) {
   if (r() < 0.5) { q.board = 5 + Math.floor(r() * 5); q.feet = null; } if (!q.swing) q.switched = (q.board > 4 || !SPLIT[q.board]) && r() < 0.4;
   if (!q.ground && r() < 0.3) { q.v = pick(16, 22.5); q.kick = pick(0.7, 1); }
   if (r() < 0.33) { q.grab = 10 + Math.floor(r() * 5); q.late = Math.min(q.late, 0.36); q.height = Math.min(q.height, 0.36); }
-  const k = r(), to = LIKELY_TO.find((t) => k < t[0]); q.knock.what = to[1]; if (to[2] !== undefined) q.knock.from = to[2]; return q;
+  const k = r(), to = LIKELY_TO.find((t) => k < t[0]); q.knock.what = to[1]; if (to[2] !== undefined) q.knock.from = to[2]; q.whole = true; return q;
 }
 const LIKELY_TO = [[0.4, 'turn'], [0.62, 'push', 0], [0.78, 'push'], [0.9, 'grip'], [2, 'dip']]; // share of all below this, what, and for a push from where: 0 from behind, none from anywhere
 /** What he practises on: `mix` 'straight', as until 2026-12-29, 'corners', where half the slides are in one, made up and real alike, or 'whole'. */
@@ -84,6 +84,8 @@ export function danger(body, side) {
   const a = Math.max(0, (out > 0 ? out : -0.35 * out) - 0.15), b = Math.max(0, (down > 0 ? down : -0.35 * down) - 0.15);
   return a + b + 2 * (a * a + b * b);
 }
+/** Power left (George, 2027-01-02: least chaos and most power in reserve): from half of what he can still catch on it costs, near all of it a lot. */
+const reserve = (b) => { const tip = Math.max(Math.abs(b.tipLat), Math.abs(b.tipLon)); return Math.max(0, Math.min(tip, 1.5) - 0.5) + 2 * Math.max(0, Math.min(tip, 1.5) - 0.9); };
 function give(sim, k) { // a small stone, a gust, a crack: nothing a rider would fall from
   const b = sim.bio.s, h = k.hard;
   if (k.what === 'push' && k.from === 0) b.thetaLonV += 1.2 * h; else if (k.what === 'push') { b.thetaLatV += 0.9 * h * k.a; b.thetaLonV += 0.9 * h * k.b; } else if (k.what === 'turn') sim.s.r += 1.0 * h * k.a; else if (k.what === 'dip') b.hComV -= 0.9 * h;
@@ -130,7 +132,7 @@ export function ride(q, weights, see, { bal = 3, knock = true } = {}) {
        want = w.side ? 26 + 37 * clampUp(Math.max(0, Math.abs(plain.leanTarget) - 0.3) / 0.7) : 0, risk = moving && t >= T0 ? danger(b, now.side) : 0;
     // Falls are off in the game, so he hangs at the end of his lean and rides on. Here it counts as the fall it would be.
     lost = moving && Math.max(Math.abs(b.tipLat), Math.abs(b.tipLon)) > 1 ? lost + 1 : 0;
-    if (!main) return bal * risk + (lost > 12 ? 3 : 0);
+    const spare = q.whole && moving && t >= T0 ? reserve(b) : 0; if (!main) return bal * risk + spare + (lost > 12 ? 3 : 0);
     if (lost > 12) { cost += 3; if (!fell) { fell = t; fellTo = b.tipLon > 1 || -now.side * b.tipLat > 1 ? 1 : -1; } }
     see?.(t, s, b, u, want); if (t > T0) peak = Math.max(peak, abs);
     if (t >= now.held && t < now.to) {
@@ -144,7 +146,7 @@ export function ride(q, weights, see, { bal = 3, knock = true } = {}) {
     if (t >= T2) { cost += 1.5 * Math.min(1, (t - T2) / 42) * (Math.min(90, abs) / 30); if (abs > 12) back = END - T2; else if (back === END - T2 && t > T2) back = t - T2; }
     if (abs > 90) cost += 1.5;
     if (abs > 20) { slid++; if (Math.min(s.nFL, s.nFR, s.nRL, s.nRR) < 10) { light++; cost += 0.4; } }
-    watts += b.powerW; cost += b.powerW / 20000 + bal * risk + (abs > 20 && w.side ? 0.15 * u.kickUrgency : 0); // effort only breaks ties
+    watts += b.powerW; cost += b.powerW / 20000 + spare + bal * risk + (abs > 20 && w.side ? 0.15 * u.kickUrgency : 0); // effort only breaks ties
     if (prev) cost += 0.25 * (Math.abs(u.leanTarget - prev.leanTarget) + Math.abs(u.twistTarget - prev.twistTarget) + Math.abs((u.press || 0) - (prev.press || 0)) + Math.abs((u.leanBack || 0) - (prev.leanBack || 0)) + Math.abs(u.kickUrgency - prev.kickUrgency));
     { const d = s.tilt - tilts[0]; cost += 12 * Math.abs(d - tilts[1]); tilts[0] = s.tilt; tilts[1] = d; } // and the deck doesn't tremble under his feet
     if (CHEST.on) { const w = b.wUpper; if (t > T0) cost += CALM * Math.abs(w - chestW); chestW = w; } // a relaxed body: his chest isn't thrown about to save him
