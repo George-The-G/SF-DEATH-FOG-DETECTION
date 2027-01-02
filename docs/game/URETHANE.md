@@ -101,6 +101,7 @@ With both, 6 of the 576 slides were lost (today none), five of them on the doubl
 - The bench's shape alone braked slides too hard (3.0 km/h a slide too much, today 2.0). So sliding grip is a tenth lower (`slides` 0.9), chosen on these same rides. Then the error of the speed lost in a slide falls from 3.8 to 2.9 km/h, and `compare` calls it better.
 - As the wheels grip again: 0.82 g recorded, 0.72 today, 0.79 with `holds` (53 slides).
 - Weak points: few riders, a slide angle that is only good to about 10 degrees, and weight on the hand and the lean of the deck are assumed.
+- **Is the compound the same?** Size and durometer are the riders' own. Rebound is printed for one rider's wheel (above 90 %) and a guess (0.85) for the other's, whose slides gave all the angles. So rebound was varied afterwards (the recorded table against the wheel formula, not a new run on the recordings): at 0.70, 0.80, 0.90 and 0.95 today's misfit is 0.10, 0.075, 0.085, 0.10 and that of `holds` 0.08, 0.035, 0.07, 0.10. Rebound moves the whole curve up or down; no rebound gives today's formula the recorded slope. The slope is therefore well supported, the **level is not**: 0.1 of rebound is about 8 % of grip at the limit and 4 % sliding, so part of the tenth in `slides` may be that guess. A ball drop on that wheel (`tools/gear-lab/MEASURE.md`) would settle it.
 
 ## Is the fidelity right?
 
