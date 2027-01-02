@@ -229,12 +229,13 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": str(ex)})
 
     def translate_path(self, path: str) -> str:
+        """The file for an address. super() reads the address (%2e, "..", backslashes) and keeps it inside `directory`; the fallback goes on from that, never from the address as it was sent."""
         primary = Path(super().translate_path(path))
         if not primary.exists() and self.fallback_dir is not None:
-            rel = path.split("?", 1)[0].split("#", 1)[0].lstrip("/")
-            if rel.startswith(("live/", "live_beta/", "replay/")):
-                alt = self.fallback_dir / rel
-                if alt.exists():
+            rel = primary.relative_to(self.directory)
+            if len(rel.parts) > 1 and rel.parts[0] in ("live", "live_beta", "replay"):
+                alt, top = (self.fallback_dir / rel).resolve(), (self.fallback_dir / rel.parts[0]).resolve()
+                if alt.is_relative_to(top) and alt.exists():
                     return str(alt)
         return str(primary)
 
