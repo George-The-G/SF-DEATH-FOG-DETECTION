@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from contextlib import contextmanager
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "game")]
@@ -129,7 +130,7 @@ def view(tid: str, tracks_dir: Path = TRACKS_DIR, local: Path | None = None, roa
     streets = ends.Streets(d)
     built = ends.as_built(d, streets, doc["routes"])[road["id"]]
     return {
-        "moved": ends._as(road) != built, "outside": round(ends.outside(streets, ends._as(road), built)), "gains": features.gains(d), "streets": streets.id, "undo": bool(_before(d)),
+        "moved": ends._as(road) != built, "outside": round(ends.outside(streets, ends._as(road), built)), "gains": features.gains(d), "streets": streets.id, "undo": bool(_steps_of(d).last()),
         "id": tid, "name": spec["track"]["name"], "online": meta.get("online") is True, "waypoints": own["waypoints"], "line": _line(meta, road["poly"]),
         "road": _fields(road), "top": own.get("start_label", ""), "bottom": own.get("end_label", ""), "roads": [_fields(r) for r in doc["routes"]], "lines": [{"id": r["id"], "line": _line(meta, r["poly"])} for r in doc["routes"]], "runs": [_fields(r) for r in doc.get("runs", [])], "without": without,
         "checkpoint": spec.get("checkpoint", []), "run": spec.get("run", []),
@@ -173,14 +174,14 @@ def save(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
             if own:
                 r.update(start=own.get("start_label", own["waypoints"][0]), end=own.get("end_label", own["waypoints"][-1]))
         all_runs(spec, doc["routes"], scene_of(meta))  # refuses before anything is written
-        _remember(d)
-        names = {r["id"]: r["name"] for r in spec["route"]}
-        for r in [*doc["routes"], *meta.get("routes", [])]:
-            r["name"] = names.get(r["id"], r["name"])
-        meta["name"] = spec["track"]["name"]
-        (d / "routes.json").write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8", newline="\n")
-        (d / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8", newline="\n")
-        save_spots(tid, spec, tracks_dir)
+        with _steps_of(d).step(str(body.get("road") or doc["routes"][0]["id"])):
+            names = {r["id"]: r["name"] for r in spec["route"]}
+            for r in [*doc["routes"], *meta.get("routes", [])]:
+                r["name"] = names.get(r["id"], r["name"])
+            meta["name"] = spec["track"]["name"]
+            (d / "routes.json").write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8", newline="\n")
+            (d / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8", newline="\n")
+            save_spots(tid, spec, tracks_dir)
         write_catalog(tracks_dir)
     return {"ok": True}
 
@@ -188,41 +189,86 @@ def save(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
 # @sec: changes without a build, and back
 SMALL = ("source/level.toml", "routes.json", "meta.json", "roads.json", ends.KEPT)  # all that such a change writes
 BACK = 30  # so many steps back
-_steps: dict[Path, list[dict]] = {}  # while the server runs
+CHANGED = "The files have changed since then in another way, so your last change can't be taken back"
 
 
-def _before(d: Path) -> list[dict]:
-    """What the level was before its last changes, the latest at the end. A build since then ends that."""
-    now = (d / "roads.bin").stat()
-    rows = _steps.setdefault(d.resolve(), [])
-    rows[:] = [r for r in rows if r["streets"] == (now.st_mtime_ns, now.st_size)]
-    return rows
+def _plain(name: str, data: bytes | None):
+    """What a file says, without the switch for online play and without how its lines end: neither is a change that undo would lose."""
+    if data is None:
+        return None
+    text = data.decode("utf-8").replace("\r\n", "\n")
+    if name == "meta.json":
+        return {k: v for k, v in json.loads(text).items() if k != "online"}
+    return re.sub(r"^online\s*=.*\n", "", text, flags=re.M) if name.endswith(".toml") else text
 
 
-def _remember(d: Path) -> None:
-    now, rows = (d / "roads.bin").stat(), _before(d)
-    rows.append({"streets": (now.st_mtime_ns, now.st_size), "files": {f: (d / f).read_bytes() if (d / f).exists() else None for f in SMALL}})
-    del rows[:-BACK]
+class Steps:
+    """The last changes in one folder, while the server runs. A step is taken back only while every file is still as that step left it: a git pull, another agent or a build may have written there since.
+    files: all that a change writes; streets(): changes when what the roads lie on is built anew."""
+
+    def __init__(self, d: Path, files: tuple, streets):
+        self.d, self.files, self.streets, self.rows = d, files, streets, []
+
+    def _now(self) -> dict:
+        return {f: (self.d / f).read_bytes() if (self.d / f).exists() else None for f in self.files}
+
+    def _put(self, files: dict) -> None:
+        for f, data in files.items():
+            if data is None:
+                (self.d / f).unlink(missing_ok=True)
+            else:
+                (self.d / f).write_bytes(data)
+
+    def last(self) -> dict | None:
+        """The step that can be taken back: the newest, unless something else has written there since. Only looks, as the page asks for it also while a step is being written."""
+        if not self.rows:
+            return None
+        now, row = self._now(), self.rows[-1]
+        return row if row["streets"] == self.streets() and all(_plain(f, now[f]) == _plain(f, row["after"][f]) for f in self.files) else None
+
+    @contextmanager
+    def step(self, road: str):
+        """Around what writes the files. If that fails they are as before."""
+        before = self._now()
+        try:
+            yield
+        except BaseException:
+            self._put(before)
+            raise
+        self.rows.append({"road": road, "streets": self.streets(), "before": before, "after": self._now()})
+        del self.rows[:-BACK]
+
+    def undo(self) -> str:
+        """Take the last step back. -> the road that it was about"""
+        if not (row := self.last()):
+            raise ValueError(CHANGED if self.rows else "There is nothing to take back")
+        self._put(row["before"])
+        self.rows.pop()
+        return row["road"]
+
+
+_steps: dict[Path, Steps] = {}
+
+
+def _steps_of(d: Path) -> Steps:
+    def streets() -> tuple:
+        now = (d / "roads.bin").stat()
+        return now.st_mtime_ns, now.st_size
+    return _steps.setdefault(d.resolve(), Steps(d, SMALL, streets))
 
 
 def undo(tid: str, tracks_dir: Path = TRACKS_DIR) -> dict:
-    """Take back the last change that needed no build."""
+    """Take back the last change that needed no build. -> {ok, road: the one it was about}"""
     d = folder(tid, tracks_dir)
     with only_builder():
         not_building(tid, tracks_dir)
-        if not (rows := _before(d)):
-            raise ValueError("There is nothing to take back")
         online = _json(d / "meta.json").get("online")  # the switch is no such change
-        for f, was in rows.pop()["files"].items():
-            if was is None:
-                (d / f).unlink(missing_ok=True)
-            else:
-                (d / f).write_bytes(was)
+        road = _steps_of(d).undo()
         (d / "preview.jpg").unlink(missing_ok=True)
         if online is not None and _json(d / "meta.json").get("online") != online:
             set_online(tid, online, tracks_dir=tracks_dir)
         write_catalog(tracks_dir)
-    return {"ok": True}
+    return {"ok": True, "road": road}
 
 
 def fit_road(spec: dict, rid: str, poly: list, to_scene) -> tuple[dict, list[dict]]:
@@ -277,14 +323,14 @@ def move(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
         sums = route_diagnostics(new["poly"])
         route.update(new, start=own.get("start_label", own["waypoints"][0]), end=own.get("end_label", own["waypoints"][-1]), length=sums["length_m"], drop=sums["drop_m"], **{k: sums[k] for k in ("drop_m", "climb_m", "pushed_m")})
         all_runs(spec, doc["routes"], to_scene)  # refuses before anything is written
-        _remember(d)
-        for r in meta.get("routes", []):
-            if r["id"] == route["id"]:
-                r.update({k: route[k] for k in ("length", "drop", "climb_m", "pushed_m") if k in r})
-        ends.keep_built(d, streets, built, doc["routes"])
-        (d / "routes.json").write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8", newline="\n")
-        (d / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8", newline="\n")
-        save_spots(tid, spec, tracks_dir)
+        with _steps_of(d).step(route["id"]):
+            for r in meta.get("routes", []):
+                if r["id"] == route["id"]:
+                    r.update({k: route[k] for k in ("length", "drop", "climb_m", "pushed_m") if k in r})
+            ends.keep_built(d, streets, built, doc["routes"])
+            (d / "routes.json").write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8", newline="\n")
+            (d / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8", newline="\n")
+            save_spots(tid, spec, tracks_dir)
         (d / "preview.jpg").unlink(missing_ok=True)  # it shows the road
         write_catalog(tracks_dir)
     return {"ok": True, "say": gone_say(gone)}

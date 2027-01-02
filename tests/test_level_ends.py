@@ -132,3 +132,44 @@ def test_gains_names_new_steps_and_those_that_got_better(tmp_path: Path, monkeyp
 
 def test_every_better_line_names_a_step() -> None:
     assert {part for _, part, _ in features.BETTER if "." not in part} <= {s.id for s in features.STEPS}
+
+
+@pytest.mark.parametrize("f", ["source/level.toml", "routes.json", "meta.json"])
+def test_undo_never_throws_away_what_others_wrote(tracks: Path, tmp_path: Path, f: str) -> None:
+    v = level_api.view(TID, tracks, tmp_path)
+    level_api.move(TID, {"top": at(v, 500)}, tracks)
+    p = tracks / TID / f
+    own = p.read_bytes()
+    p.write_bytes(own + b"\n# by hand\n" if f.endswith("toml") else own.replace(b"{", b'{"new":1,', 1))  # a git pull, another agent
+    theirs = {q: (tracks / TID / q).read_bytes() for q in SMALL}
+    assert not level_api.view(TID, tracks, tmp_path)["undo"]
+    with pytest.raises(ValueError, match="changed since then"):
+        level_api.undo(TID, tracks)
+    assert {q: (tracks / TID / q).read_bytes() for q in SMALL} == theirs
+    level_api.move(TID, {"top": at(v, 900)}, tracks)  # a change after theirs can be taken back, down to what they wrote and no further
+    assert level_api.undo(TID, tracks)["road"] == v["road"]["id"]
+    assert not level_api.view(TID, tracks, tmp_path)["undo"] and files(tracks)[f].get("new") == (None if f.endswith("toml") else 1)
+
+
+def test_undo_goes_past_the_online_switch_and_leaves_it(tracks: Path, tmp_path: Path) -> None:
+    v = level_api.view(TID, tracks, tmp_path)
+    for s in (500, 900):
+        level_api.move(TID, {"top": at(v, s)}, tracks)
+        level_api.set_online(TID, False, tracks_dir=tracks)
+    for _ in range(2):
+        assert level_api.view(TID, tracks, tmp_path)["undo"]
+        level_api.undo(TID, tracks)
+    now = files(tracks)
+    assert now["meta.json"]["online"] is False and now["source/level.toml"]["track"]["online"] is False
+    assert level_api.view(TID, tracks, tmp_path)["line"] == v["line"]
+
+
+def test_a_change_that_fails_half_way_leaves_nothing(tracks: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    was, v = files(tracks), level_api.view(TID, tracks, tmp_path)
+
+    def full(*a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(level_api, "save_spots", full)
+    with pytest.raises(OSError):
+        level_api.move(TID, {"top": at(v, 500)}, tracks)
+    assert files(tracks) == was and not level_api.view(TID, tracks, tmp_path)["undo"]

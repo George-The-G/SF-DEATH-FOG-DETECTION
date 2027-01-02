@@ -78,3 +78,21 @@ def test_what_is_no_road_is_refused(data, at, why):
     with pytest.raises(ValueError, match=why):
         city.change("move", {"road": "ggh-red", "top": at}, data)
     assert files(data) == was
+
+
+def test_undo_names_its_road_and_never_throws_away_what_others_wrote(data, monkeypatch):
+    city.change("move", {"road": "ggh-red", "top": place(data, "ggh-red", 0.2)}, data)
+    assert city.change("undo", {}, data) == {"ok": True, "road": "ggh-red"}
+    for f in city.FILES:
+        city.change("move", {"road": "ggh-red", "top": place(data, "ggh-red", 0.2)}, data)
+        assert city.view(data=data)["undo"]
+        with (data / f).open("a", encoding="utf-8", newline="\n") as out:  # a git pull, another agent, streets measured anew
+            out.write("# new\n" if f.endswith("toml") else "// new\n")
+        theirs = files(data)
+        assert not city.view(data=data)["undo"]
+        with pytest.raises(ValueError, match="changed since then"):
+            city.change("undo", {}, data)
+        assert files(data) == theirs
+    city.change("move", {"road": "ggh-red", "back": True}, data)
+    monkeypatch.setattr(city._steps_of(data), "streets", lambda: ("built anew",))
+    assert not city._steps_of(data).last()

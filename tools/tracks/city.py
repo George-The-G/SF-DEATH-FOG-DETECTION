@@ -16,7 +16,7 @@ from pathlib import Path
 
 import ends
 from batch import REPO_ROOT, only_builder
-from level_api import BACK, _fields, _line, _taken, _to_ll, fit_road, gone_say
+from level_api import Steps, _fields, _line, _taken, _to_ll, fit_road, gone_say
 from levels import all_runs, distances, read_spec, route_diagnostics, scene_of, spec_text
 
 SF = "sf"
@@ -25,7 +25,6 @@ DATA = V3 / "game" / "data"
 FILES = ("source/level.toml", "runs.js", "ends.js")  # all that a change writes
 KIND = re.compile(r" (Street|Avenue|Boulevard|Drive|Way|Road|Lane|Court|Terrace|Place)$")
 LABEL = re.compile(r"^(Start|Finish|Bus stop): ")
-_steps: list[dict] = []  # what the files were before the last changes, while the server runs
 
 
 @lru_cache(maxsize=1)
@@ -38,6 +37,13 @@ def _built(_sign: tuple) -> tuple:
 def _mark(v3: Path = V3) -> tuple:
     """Changes when the city is built anew or another one is played."""
     return tuple((p.name, p.stat().st_mtime_ns) for p in sorted([*(v3 / "lasercity").glob("ground.*.bin"), v3 / "city" / "cities.js", v3 / "city" / "sets.js"]) if p.exists())
+
+
+_steps: dict[Path, Steps] = {}
+
+
+def _steps_of(data: Path) -> Steps:
+    return _steps.setdefault(data.resolve(), Steps(data, FILES, _mark))
 
 
 class City:
@@ -175,7 +181,7 @@ def view(_id: str = SF, road_id: str = "", data: Path = DATA) -> dict:
         "city": True, "id": SF, "name": c.spec["track"]["name"], "online": True, "published": True, "waypoints": [",".join(map(str, line[k][:2])) for k in (0, -1)], "line": line,
         "road": _fields(road), "top": LABEL.sub("", road["start"]), "bottom": LABEL.sub("", road["end"]), "roads": [_fields(r) for r in roads], "lines": [{"id": r["id"], "line": _line(c.meta, r["poly"])} for r in roads],
         "runs": [_fields(r) for r in runs], "without": without, "checkpoint": c.spec.get("checkpoint", []), "run": c.spec.get("run", []),
-        "moved": ends._as(road) != ends._as(was), "outside": 0, "gains": [], "streets": c.streets.id, "undo": bool(_steps), "sources": [], "found": [], "report": [], "unnamed": [], "built": "", "bytes": {"game": 0, "list": 0}, "folder": "", "lidar": True,
+        "moved": ends._as(road) != ends._as(was), "outside": 0, "gains": [], "streets": c.streets.id, "undo": bool(_steps_of(data).last()), "sources": [], "found": [], "report": [], "unnamed": [], "built": "", "bytes": {"game": 0, "list": 0}, "folder": "", "lidar": True,
     }
 
 
@@ -188,11 +194,7 @@ def change(act: str, body: dict, data: Path = DATA) -> dict:
     """save, move or undo, as in level_api.py."""
     with only_builder():
         if act == "undo":
-            if not _steps:
-                raise ValueError("There is nothing to take back")
-            for f, was in _steps.pop().items():
-                (data / f).write_bytes(was)
-            return {"ok": True}
+            return {"ok": True, "road": _steps_of(data).undo()}
         c, gone = City(data), []
         if act == "save":
             spec = _taken(c.spec, body)
@@ -219,8 +221,6 @@ def change(act: str, body: dict, data: Path = DATA) -> dict:
             known = {**_kept(data, c.streets.id), road["id"]: new}
         else:
             raise ValueError("San Francisco has no such step")
-        before = {f: (data / f).read_bytes() for f in FILES if (data / f).exists()}
-        c.write(spec, known)
-        _steps.append(before)
-        del _steps[:-BACK]
+        with _steps_of(data).step(road["id"] if act == "move" else str(body.get("road") or c.built[0]["id"])):
+            c.write(spec, known)
     return {"ok": True, "say": gone_say(gone)}

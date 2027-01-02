@@ -65,7 +65,7 @@ export function createLevelTool(go) {
   /* do something there, then show the level as it is now, also when it was refused */
   async function act(body, done = '') {
     if (busy) return false; busy = true; typing = false; tellState(); let ok = true, text = done, out = null;
-    try { const o = out = await post('/api/level', { id, ...body }); if (o.say && !o.build) text = o.say; if (o.jobs) go.showBatch({ ...o }); } catch (e) { ok = false; text = e.message; }
+    try { const o = out = await post('/api/level', { id, ...body }); if (o.say && !o.build) text = o.say; if (o.road) cur = o.road; if (o.jobs) go.showBatch({ ...o }); } catch (e) { ok = false; text = e.message; }
     try { await load(); } catch (e) { ok = false; text = e.message; } finally { busy = false; }
     show(); say(text, !ok); return ok && (out || true);
   }
@@ -238,7 +238,7 @@ export function createLevelTool(go) {
   const sourceOf = (e) => { const li = e.target.closest('[data-source]'); return li && L.sources.find((s) => s.id === li.dataset.source); }, tell = (s, o, done = 'Kept.') => act({ do: 'source', step: 'change', source: s.id, ...o }, done), hint = (text) => { const p = $('[data-hint]'); if (p) p.textContent = text; };
   let from = 0;
   const DO = {
-    keep: () => document.activeElement?.blur?.(), undo: () => act({ do: 'undo' }, 'Taken back.').then((ok) => { if (ok) go.reload(); }), 'as-built': () => act({ do: 'move', road: L.road.id, back: true }, 'As it was built.').then((ok) => { if (ok) go.reload(); }),
+    keep: () => document.activeElement?.blur?.(), undo: async () => { const was = cur, ok = await act({ do: 'undo' }, 'Taken back.'); if (!ok) return; if (L.roads.length > 1) say(`Taken back: ${L.road.name}.`); if (cur !== was) { go.fitPoints(L.line.map((p) => [p[0], p[1]])); ground?.look(L.line); queueDraw(); } go.reload(); } /* it may have been about another road, which is then shown */, 'as-built': () => act({ do: 'move', road: L.road.id, back: true }, 'As it was built.').then((ok) => { if (ok) go.reload(); }),
     'see-3d': () => { flat = false; if (!ground) startGround(); show(); }, 'see-map': () => { flat = true; ground?.close(); ground = null; say(''); show(); go.fitPoints(L.line.map((p) => [p[0], p[1]])); },
     leave: () => go.leave(), 'add-stop': () => { adding = 'stop'; show(); }, 'add-via': () => { adding = 'via'; show(); }, 'add-road': () => { adding = 'road'; from1 = null; show(); }, 'drop-road': () => { if (confirm(`Take ${L.road.name} out of this level? Its checkpoints and runs go too.`)) act({ do: 'build', drop: L.road.id, lidar: L.lidar }, 'On the list below. It takes some minutes.'); },
     off: (e) => { const sid = e.target.closest('[data-spot]').dataset.spot; L.checkpoint = L.checkpoint.filter((r) => r.id !== sid || !mine(r)); L.run = L.run.filter((r) => (r.start !== sid && r.end !== sid) || !mine(r)); save({}, 'Removed.'); },
