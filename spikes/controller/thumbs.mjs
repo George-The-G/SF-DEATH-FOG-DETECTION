@@ -3,7 +3,8 @@ import { createBody } from '../../site/v3/game/skater/player2.js';
 import { newThumb } from '../../site/v3/game/ui/hand.js';
 import { createThumb } from '../../site/v3/game/ui/thumb.js';
 import { WEIGHTS } from '../../site/v3/game/skater/slide_weights.js';
-import { rng } from './practice.mjs';
+import { freshBuild } from '../../site/v3/game/skater/workshop.js';
+import { rng, reserve } from './practice.mjs';
 
 const DEG = 180 / Math.PI, MS = 1000 / 60, BOARDS = ['ryan_zm1', 'freeride', 'cruiser'];
 const hill = (g) => { const ny = 1 / Math.sqrt(1 + g * g); return { minute: 0, surface(x, z, a, b, o) { o.y = -x * g; o.nx = g * ny; o.ny = ny; o.nz = 0; o.wet = 0; o.onRoad = true; o.edge = 0; o.node = 0; return o; },
@@ -26,6 +27,24 @@ export function thumbRide(seed, mode) {
     lost = Math.max(Math.abs(w.tipLat), Math.abs(w.tipLon)) > 1 && s.speed > 0.1 ? lost + 1 : 0; if (lost > 12) fell = true; // falls are off in the game: this is where nothing he could do would bring him back
   }
   return { fell, past, came: came.reduce((p, q) => p + q, 0) / came.length, split: switched && board === 'ryan_zm1' }; // switch on split trucks is not trained for and counted apart
+}
+
+/** The same as something to practise on (mix 'thumb' in train.mjs): one to four slides side to side with the thumb as a player has it, half on a board of his own, a third with a hand on the board, and what it cost him. What was practised with a plain
+    made-up intent alone (practice.mjs) made him lose more slides here, most as the board came back under him at speed (2027-01-02). */
+export function thumbPractice(seed, weights) {
+  wear(weights); const r = rng(seed * 5869 + 41), R = (a, b) => a + (b - a) * r(), b = createBody(hill(R(0.03, 0.12)), 'skater'), own = r() < 0.5, k = Math.floor(r() * 3), hold = r() < 0.33 ? Math.floor(r() * 5) : -1;
+  b.setPreset(...(own ? [null, { build: freshBuild(['none', 'single', 'double'][k]), lb: R(130, 230) }] : [BOARDS[k]])); b.s.skill = R(0.2, 1); b.s.strength = R(0.7, 1.3); b.place(0, 0, 0, R(8, 21)); if (r() < 0.25 && (own || k)) { b.sim.s.psi = Math.PI; b.sim.s.fakie = true; }
+  const th = newThumb(); th.size(390, 844, 590, 1); th.stance = b.s.stance = r() < 0.5 ? 1 : -1; th.follow = true; let d = r() < 0.5 ? 1 : -1, t = 300; const y = 700 - R(-110, 95), moves = [[100, -d * 20, 200]], n = 1 + Math.floor(r() * 4);
+  for (let i = 0; i < n; i++) { moves.push([t += R(200, 500), d * R(75, 125), R(60, 130)]); t += R(400, 1100); d = -d; }
+  const came = moves.slice(1).map(() => 0); let cost = 0, lost = 0, fell = false, up = false, ticks = 0; th.down(1, 195, y, 0);
+  for (let T = MS; T < t + 1900; T += MS) {
+    ticks++; if (T < t + 300) { let dx = 0; for (const [a, to, ms] of moves) dx += (to - dx) * Math.min(1, Math.max(0, (T - a) / ms)); th.move(1, 195 + dx, y, T); } else if (!up) { th.up(1, T); up = true; }
+    th.feel(b.s.air > 0, b.s.on, b.sim.s.round || 0, b.sim.s.slide || 0); const i = th.read(T), grabs = hold >= 0 && T > 620 && T < t + 300; b.step({ steer: i.steer, thr: i.thr, btn: i.btn | (grabs ? 128 | (hold === 4 ? 8 : hold) : 0), intent: th.intent(T, b.s.speed) }, {});
+    const s = b.sim.s, w = b.sim.bio.s, a = s.slide * DEG; if (s.speed > 4) cost += 3 * reserve(w); lost = Math.max(Math.abs(w.tipLat), Math.abs(w.tipLon)) > 1 && s.speed > 4 ? lost + 1 : 0; if (lost > 6) cost += 8; if (lost > 12) fell = true; // a fall costs more than any number of close calls: fewer close calls had been bought with falls
+    let now = -1; for (let q = 1; q < moves.length; q++) if (T >= moves[q][0]) now = q; if (now > 0) came[now - 1] = Math.max(came[now - 1], a * Math.sign(moves[now][1]));
+  }
+  for (const c of came) cost += 60 * Math.min(1, Math.max(0, (32 - c) / 16)); // a firm swipe is meant as a slide
+  return { cost: cost / (ticks / 100) / 5, fell };
 }
 
 /** Plain carves side to side, no slide asked for: is he past his balance for a moment, and does the board let go. 144 of them, by number. */

@@ -8,6 +8,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BASE, SIZE as ALL, IN, HID } from './policy.mjs';
 import { practiceSlide, ride, rng } from './practice.mjs';
+import { thumbPractice } from './thumbs.mjs';
 import { BODY } from './body.mjs';
 import { ensureCorners, cornersPrint } from './corners.mjs';
 import { newRecord, fingerprint, codeOf } from './record.mjs';
@@ -18,12 +19,12 @@ const noise = (seed) => { const r = rng(seed), n = new Float64Array(SIZE); for (
 const BOLD = 3, step = (i) => (i < BASE ? 1 : BOLD); // his tension matters less than where he puts his weight, so he tries bigger changes of it
 if (!isMainThread) {
   parentPort.on('message', ({ p, sigma, seeds, slides, bal, mix }) => {
-    const out = seeds.map((sd) => { const e = noise(sd), f = [1, -1].map((g) => { const w = p.map((x, i) => x + g * sigma * step(i) * e[i]); let c = 0; for (const q of slides) c += ride(practiceSlide(q, mix), w, null, { bal }).cost; return c / slides.length; }); return [sd, f[0], f[1]]; });
+    const out = seeds.map((sd) => { const e = noise(sd), f = [1, -1].map((g) => { const w = p.map((x, i) => x + g * sigma * step(i) * e[i]); let c = 0; for (const q of slides) c += mix === 'thumb' && q % 2 ? thumbPractice(q, w).cost : ride(practiceSlide(q, mix), w, null, { bal }).cost; return c / slides.length; }); return [sd, f[0], f[1]]; });
     parentPort.postMessage(out);
   });
 } else {
   const [out, howMany, from = '-', start = 1, mix = 'straight'] = process.argv.slice(2), ROUNDS = +howMany, CORES = +process.env.CORES || availableParallelism(), PAIRS = 40, SLIDES = 24, SIGMA = 0.05;
-  if (!(ROUNDS > 0) || !['straight', 'corners', 'whole'].includes(mix)) throw new Error('train.mjs <out.json> <rounds> [from.json or -] [seed] [straight, corners or whole]');
+  if (!(ROUNDS > 0) || !['straight', 'corners', 'whole', 'thumb'].includes(mix)) throw new Error('train.mjs <out.json> <rounds> [from.json or -] [seed] [straight, corners, whole or thumb]');
   if (mix !== 'straight') await ensureCorners();
   let p = new Float64Array(SIZE);
   const learned = from !== '-'; if (learned) p.set(JSON.parse(readFileSync(from)).weights.slice(0, SIZE)); else { const n = noise(+start); for (let i = 0; i < (IN + 1) * HID; i++) p[i] = 0.25 * n[i]; }

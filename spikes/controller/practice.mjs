@@ -75,7 +75,7 @@ export function makeWhole(seed) {
 }
 const LIKELY_TO = [[0.4, 'turn'], [0.62, 'push', 0], [0.78, 'push'], [0.9, 'grip'], [2, 'dip']]; // share of all below this, what, and for a push from where: 0 from behind, none from anywhere
 /** What he practises on: `mix` 'straight', as until 2026-12-29, 'corners', where half the slides are in one, made up and real alike, or 'whole'. */
-export const practiceSlide = (seed, mix) => mix === 'whole' ? makeWhole(seed) : (seed % 6 === 5 ? makeSwing(seed) : mix !== 'corners' || seed % 2 ? makeSlide(seed) : makeCornerSlide(seed, seed % 4 ? 'made' : 'practice'));
+export const practiceSlide = (seed, mix) => mix === 'whole' || mix === 'thumb' ? makeWhole(seed) : (seed % 6 === 5 ? makeSwing(seed) : mix !== 'corners' || seed % 2 ? makeSlide(seed) : makeCornerSlide(seed, seed % 4 ? 'made' : 'practice'));
 const mix = (a, b, k) => a + (b - a) * (k < 0 ? 0 : k > 1 ? 1 : k), clampUp = (x) => (x > 1 ? 1 : x);
 
 /** How badly he is off balance, in rad: into the turn or the hill counts a third of being thrown out of it or downhill. */
@@ -85,7 +85,7 @@ export function danger(body, side) {
   return a + b + 2 * (a * a + b * b);
 }
 /** Power left (George, 2027-01-02: least chaos and most power in reserve): from half of what he can still catch on it costs, near all of it a lot. */
-const reserve = (b) => { const tip = Math.max(Math.abs(b.tipLat), Math.abs(b.tipLon)); return Math.max(0, Math.min(tip, 1.5) - 0.5) + 2 * Math.max(0, Math.min(tip, 1.5) - 0.9); };
+export const reserve = (b) => { const tip = Math.max(Math.abs(b.tipLat), Math.abs(b.tipLon)); return Math.max(0, Math.min(tip, 1.5) - 0.5) + 2 * Math.max(0, Math.min(tip, 1.5) - 0.9); };
 function give(sim, k) { // a small stone, a gust, a crack: nothing a rider would fall from
   const b = sim.bio.s, h = k.hard;
   if (k.what === 'push' && k.from === 0) b.thetaLonV += 1.2 * h; else if (k.what === 'push') { b.thetaLatV += 0.9 * h * k.a; b.thetaLonV += 0.9 * h * k.b; } else if (k.what === 'turn') sim.s.r += 1.0 * h * k.a; else if (k.what === 'dip') b.hComV -= 0.9 * h;
