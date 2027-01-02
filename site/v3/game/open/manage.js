@@ -1,9 +1,9 @@
 /* Pins on the map of a level that can be dragged along its road: what George's level tool (../../overworld_level.js) shows its top, bottom and checkpoints with, in the place's own 3D. Loaded only for that tool.
    It knows nothing of levels or of the computer behind the tool: the tool says which pins and lines there are, and is told where one was dropped. Places are metres of the level's scene, { x, z }.
-     const m = createManage({ camera, controls, heightAt, nearest, lines, back }); m.set({ pins, lines, adding }, go); every frame: m.frame(); m.tap(x, y); m.close()
+     const m = createManage({ camera, controls, under, heightAt, nearest, drawLines, V }); m.set({ pins, lines, adding }, go); every frame: m.frame(); m.tap(x, y); m.close()
    pins: [{ key, x, z, name, color, small, along: [[x, z], ..] or null }]: along = it stays on this line (a checkpoint); without it, it goes to the street under the pointer, and loose where there is none.
    go = { drag(key, at) -> words beside the pin, drop(key, at), tap(at) }, at = { x, z, on: is a street of the level there }.
-   nearest(x, z, reach) -> { x, z } on a street, or null. lines: [{ points: [[x, z], ..], color, loose: no street is built there }], drawn by lines(list) -> { show(), dispose() }. */
+   under(x, y) -> the ground under that pixel, { x, z, d: how far off }, or null. nearest(x, z, reach) -> { x, z } on a street, or null. V: three's Vector3. lines: [{ points: [[x, z], ..], color, loose: no street is built there }], drawn by drawLines(list) -> { show(), dispose() }. */
 const REACH = 34, MOVED = 4; // so near to a street the pointer means it (px); less than this is a tap and no drag (px)
 
 /** The nearest place of a line to (x, z). */

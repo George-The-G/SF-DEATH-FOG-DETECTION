@@ -748,7 +748,7 @@ const tookRun = (t) => { if (stage?.on && stage.id === t.id) stage.choose(primar
 // @sec: managing one level, on this computer only
 async function openLevel(id) {
   const [{ createLevelTool }, { createGround }] = await Promise.all([import('./overworld_level.js'), import('./overworld_ground.js')]);
-  drop?.cool(); state.level?.close(); state.level = createLevelTool({ id, ground: (routeId, shown, failed) => createGround({ wrap: $('ow-wrap'), href: buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2, outlook: OUTLOOK }), shown, failed }), pane: $('pane-level'), post, showBatch, fitPoints, queueDraw, worldToScreen, reload: loadCatalog, leave: () => setTab('tracks'), play: (routeId) => buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2, outlook: OUTLOOK }), look: (routeId) => buildViewUrl(id, routeId) });
+  drop?.cool(); state.level?.close(); state.level = createLevelTool({ id, ground: (routeId, shown, failed) => createGround({ wrap: $('ow-wrap'), href: buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2, outlook: OUTLOOK }) + '&tod=780', shown, failed }), /* by daylight */ pane: $('pane-level'), post, showBatch, fitPoints, queueDraw, worldToScreen, reload: loadCatalog, leave: () => setTab('tracks'), play: (routeId) => buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2, outlook: OUTLOOK }), look: (routeId) => buildViewUrl(id, routeId) });
   state.selectedId = id; setTab('level'); await state.level.open();
 }
 
