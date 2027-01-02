@@ -354,3 +354,15 @@ def test_a_run_that_begins_where_the_asphalt_does_has_dirt_beyond_it() -> None:
     assert tail["nodes"] == [3, 4, 5, 6] and tail["tags"] == {"highway": "residential", "name": "Hill Road"}
     assert not dirt_tails(osm, [(37.2015, -122.0)]), "only at the ends of a run"
     assert not dirt_tails({"elements": [*nodes, way(20, [0, 1, 2, 3])]}, [(37.203, -122.0)])
+
+
+def test_a_road_somebody_knows_is_built_although_the_map_calls_it_unpaved() -> None:
+    from osm import known_roads
+
+    nodes = [{"type": "node", "id": i, "lat": 37.2 + i * 0.001, "lon": -122.0 + (i > 3) * 0.01} for i in range(8)]
+    way = lambda i, ns, **t: {"type": "way", "id": i, "nodes": ns, "tags": {"highway": "unclassified", **t}}  # noqa: E731
+    osm = {"elements": [*nodes, way(20, [0, 1, 2, 3], surface="unpaved"), way(21, [4, 5], surface="gravel"), way(22, [0, 6], highway="track", surface="dirt")]}
+    tags = lambda o: {e["id"]: e["tags"].get("surface") for e in o["elements"] if e["type"] == "way"}  # noqa: E731
+    assert tags(known_roads(osm, [{"kind": "good", "from": "37.2005,-122.0001", "to": "37.2025,-122.0"}])) == {20: None, 21: "gravel", 22: "dirt"}
+    assert tags(osm)[20] == "unpaved", "the map itself stays: surface.py reads it"
+    assert known_roads(osm, []) is osm and tags(known_roads(osm, [{"from": "37.3,-122.0", "to": "37.3,-122.0"}])) == tags(osm)

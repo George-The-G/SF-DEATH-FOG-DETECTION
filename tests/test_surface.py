@@ -32,6 +32,13 @@ def test_the_map_says_dirt_and_a_person_wins():
     assert [(round(a, -1), round(b, -1), k) for a, b, k in got] == [(400, 500, "dirt"), (600, 700, "dirt"), (700, 800, "bad"), (800, 900, "dirt"), (900, 1000, "bad")]
 
 
+def test_what_somebody_knows_may_lie_beside_the_runs():
+    osm = {"elements": way({"surface": "unpaved"}, (0, 1), (1000, 1))}
+    run = [np.array([[0.0, 0.0], [600.0, 0.0]])]  # the finish; the good road goes on below it
+    got = surface.surfaces(ROAD, run, [{"kind": "good", "from": "0,300", "to": "0,600"}, {"kind": "good", "from": "0,600", "to": "0,900"}], surface.of_map(ROAD, osm, scene), scene)["0"]
+    assert [(round(a, -1), round(b, -1), k) for a, b, k in got] == [(0, 300, "dirt"), (900, 1000, "dirt")]
+
+
 def test_good_roads_get_nothing_and_wrong_facts_are_refused():
     assert surface.of_map(ROAD, {"elements": way({}, (0, 1), (1000, 1))}, scene) == {}
     assert surface.surfaces(ROAD, RUN, [], {}, scene) == {}

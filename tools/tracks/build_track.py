@@ -30,7 +30,7 @@ from build_roads import home_bases, junction_control, pack, press_terrain, ribbo
 from dem import MultiTileDEM, ensure_dem_tiles, sample_vista_grid, utm_epsg  # noqa: E402
 from pavement import road_points, survey_roads  # noqa: E402
 from levels import all_runs, read_spec, route_diagnostics, write_runs  # noqa: E402
-from osm import dirt_tails, extract_osm_buildings, fetch_track_osm, pack_scene_buildings  # noqa: E402
+from osm import dirt_tails, extract_osm_buildings, fetch_track_osm, known_roads, pack_scene_buildings  # noqa: E402
 from roadgraph import build_topology, chain, incident, length  # noqa: E402
 from roadshape import arc_len, at_arc, fit_widths, part_levels, shape_roads  # noqa: E402
 
@@ -94,7 +94,7 @@ def load_track_spec(path: Path) -> dict:
         trk["name"] = trk["id"]
     if not routes:
         raise ValueError(f"{path}: at least one [[route]] is required")
-    return {"track": trk, "shaping": dict(DEFAULT_SHAPING), "dressing": dict(DEFAULT_DRESSING), "routes": routes, **{k: raw.get(k, []) for k in ("checkpoint", "run")}}
+    return {"track": trk, "shaping": dict(DEFAULT_SHAPING), "dressing": dict(DEFAULT_DRESSING), "routes": routes, **{k: raw.get(k, []) for k in ("checkpoint", "run", "surface")}}
 
 
 # @sec: projection, bbox & route solving
@@ -483,11 +483,13 @@ def build_track(
         return inside & (z_m > 0.5)
 
     ends = [parse_latlon(r["waypoints"][k]) for r in spec["routes"] for k in (0, -1)]
-    tails, roads_osm = dirt_tails(osm_data, ends), osm_cache
-    if tails:
+    known = known_roads(osm_data, spec.get("surface") or [])
+    tails, roads_osm = dirt_tails(known, ends), osm_cache
+    if tails or known is not osm_data:
         roads_osm = out / "roads_osm.tmp"
-        roads_osm.write_text(json.dumps({"elements": [*osm_data["elements"], *tails]}), encoding="utf-8")
-        log(f"[{tid}] a run meets a dirt road: {len(tails)} go on beyond it")
+        roads_osm.write_text(json.dumps({"elements": [*known["elements"], *tails]}), encoding="utf-8")
+        if tails:
+            log(f"[{tid}] a run meets a dirt road: {len(tails)} go on beyond it")
     hw_set = set(trk["osm_highways"])
     edges, pos, sig_xy, st1 = build_topology(
         roads_osm,
@@ -501,7 +503,7 @@ def build_track(
         keep_bay_islands=False,
         keep_points=frame["wp_scene"],
     )
-    if tails:
+    if roads_osm != osm_cache:
         roads_osm.unlink()
     if not edges:
         raise RuntimeError(f"[{tid}] No drivable OSM roads found in bbox {frame['bbox']}")

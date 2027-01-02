@@ -5,7 +5,7 @@ A step of every build (features.py); alone, on any built level, also without the
 
 Two sources, the second wins:
 - the map's own tags: a way with an unpaved `surface` is dirt, one with a bad `smoothness` is bad pavement;
-- what someone who knows the road says, as [[surface]] in source/level.toml: kind = "good", "bad" or "dirt", from and to = "lat,lon" on one of its runs. A fact about the road, not a setting.
+- what someone who knows the road says, as [[surface]] in source/level.toml: kind = "good", "bad" or "dirt", from and to = "lat,lon" on one of its runs, or on one street of the level, as where a good road goes on below the finish. A fact about the road, not a setting.
 Neither the laser nor the photos decide it: they called Cowtown's dirt pavement, because it is as dark as asphalt.
 What each kind is like to ride is the same on every road (site/v3/game/world/pave.js).
 """
@@ -29,7 +29,7 @@ from tools.tracks.near import level_streets  # noqa: E402
 KINDS = ("good", "bad", "dirt")
 BAD_SMOOTHNESS = {"bad", "very_bad", "horrible", "very_horrible", "impassable"}
 STEP_M = 0.5
-ON_M = 30.0  # how near a run a place someone gives must be
+ON_M = 30.0  # how near a run or street a place someone gives must be
 WAY_M = 10.0  # how near a street the map's way must be to be that street
 SHORT_M = 15.0  # a shorter stretch in the map is not worth a change
 
@@ -65,22 +65,22 @@ def from_map(osm: dict, to_scene) -> tuple[np.ndarray, np.ndarray]:
     return np.concatenate(pts), np.concatenate(kinds)
 
 
-def said(rows: list[dict], runs: list[np.ndarray], to_scene) -> list[tuple[np.ndarray, int]]:
-    """What level.toml says, as (points of the run between the two places, kind)."""
+def said(rows: list[dict], lines: list[np.ndarray], to_scene) -> list[tuple[np.ndarray, int]]:
+    """What level.toml says, as (points of the run or street between the two places, kind)."""
     out = []
     for r in rows:
         if r.get("kind") not in KINDS:
             raise ValueError(f"[[surface]] kind = {r.get('kind')!r}: it is one of {', '.join(KINDS)}")
         ends = [np.array(to_scene(*map(float, r[k].split(",")))) for k in ("from", "to")]
         best = None
-        for run in runs:
+        for run in lines:
             q = along(run)[1]
             d = [np.hypot(*(q - e).T) for e in ends]
             far = max(float(d[0].min()), float(d[1].min()))
             if far <= ON_M and (best is None or far < best[0]):
                 best = far, q[slice(*sorted((int(d[0].argmin()), int(d[1].argmin()) + 1)))]
         if best is None or len(best[1]) < 2:
-            raise ValueError(f"[[surface]] {r['kind']} from {r['from']} to {r['to']} is not on a run of this level")
+            raise ValueError(f"[[surface]] {r['kind']} from {r['from']} to {r['to']} is not on a run or a street of this level")
         out.append((best[1], KINDS.index(r["kind"])))
     return out
 
@@ -115,7 +115,8 @@ def of_map(streets: list[dict], osm: dict, to_scene) -> dict[str, list]:
 
 def surfaces(streets: list[dict], runs: list[np.ndarray], rows: list[dict], mapped: dict[str, list], to_scene) -> dict[str, list]:
     """The same with what people say on top of what the map has."""
-    facts = [(cKDTree(p), k) for p, k in said(rows, runs, to_scene)]
+    lines = [*runs, *(np.asarray(s["pts"], float)[:, :2] for s in streets if "node" not in s)]  # runs first: of two as near, a run counts
+    facts = [(cKDTree(p), k) for p, k in said(rows, lines, to_scene)]
     out = {}
     for n, s in enumerate(streets):
         if "node" in s:

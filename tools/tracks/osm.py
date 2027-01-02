@@ -133,6 +133,35 @@ def dirt_tails(osm: dict, ends: list[tuple[float, float]]) -> list[dict]:
     return out
 
 
+KNOWN_M = 30.0  # how near a way a place has to be that somebody names on it
+
+
+def known_roads(osm: dict, rows: list[dict]) -> dict:
+    """The map with the ways that [[surface]] in level.toml speaks of taken as streets, also where the map calls them unpaved: whoever knows the road goes before the tag.
+    Only for which streets are built; what each piece is like to ride stays with surface.py, which reads the map as it is. rows: [{from, to}] as "lat,lon"; a way counts when one of these lies on it."""
+    places = [tuple(map(float, r[k].split(","))) for r in rows for k in ("from", "to")]
+    at = {e["id"]: (e["lat"], e["lon"]) for e in osm["elements"] if e["type"] == "node"}
+
+    def near(w: dict) -> bool:
+        line = [at[n] for n in w["nodes"] if n in at]
+        for la, lo in places:
+            kx, ky = 111320.0 * math.cos(math.radians(la)), 110574.0
+            xy = [((b - lo) * kx, (a - la) * ky) for a, b in line]
+            for (x0, y0), (x1, y1) in zip(xy, xy[1:]):
+                dx, dy = x1 - x0, y1 - y0
+                t = min(1.0, max(0.0, -(x0 * dx + y0 * dy) / (dx * dx + dy * dy or 1.0)))
+                if math.hypot(x0 + t * dx, y0 + t * dy) <= KNOWN_M:
+                    return True
+        return False
+
+    def unpaved(t: dict) -> bool:
+        return t.get("highway") in RIDE_HIGHWAYS and (t.get("surface", "").lower() in UNPAVED_SURFACES or "tracktype" in t)
+
+    if not places or not any(unpaved(e.get("tags", {})) for e in osm["elements"]):
+        return osm
+    return {**osm, "elements": [{**e, "tags": {k: v for k, v in e["tags"].items() if k not in ("surface", "tracktype")}} if e["type"] == "way" and unpaved(e.get("tags", {})) and near(e) else e for e in osm["elements"]]}
+
+
 def _parse_height_m(tags: dict) -> float:
     """Estimate building height (m) from OSM height, building:levels, or building type tags."""
     raw_h = tags.get("height") or tags.get("building:height") or ""
