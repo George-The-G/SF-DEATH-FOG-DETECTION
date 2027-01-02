@@ -66,7 +66,7 @@ export function createManage({ camera, controls, under, heightAt, nearest, drawL
 
 /** The same on a map with its streets: a level's (aloft.js) or San Francisco's (../../app.js). heightAt = of the ground as it is drawn. */
 export function toolOn({ THREE, scene, camera, controls, world, heightAt }) {
-  const at = new THREE.Vector3(), of = (list, loose) => createRoadLines({ THREE, scene, camera, pixels: () => innerHeight, ways: list.filter((l) => !!l.loose === loose && l.points.length > 1).map((l) => ({ way: loose ? overLand(l.points, heightAt) : layWay(world, l.points, 0), color: l.color })) });
+  const at = new THREE.Vector3(), of = (list, loose) => createRoadLines({ THREE, scene, camera, pixels: () => innerHeight, ways: list.filter((l) => !!l.loose === loose && l.points.length > 1).map((l) => ({ way: loose ? overLand(l.points, heightAt) : layWay(world, l.points, 0), color: l.color, over: l.main ? 2 : 0 })) });
   const drawLines = (list) => { const built = of(list, false), not = of(list, true); return { show() { built.show(1); not.show(0.75); }, dispose() { built.dispose(); not.dispose(); } }; };
   return createManage({ camera, controls, heightAt, drawLines, V: THREE.Vector3, under: (x, y) => groundUnder(camera, heightAt, x, y, at), nearest: (x, z, reach) => world.nearestRoad(x, z, reach) });
 }

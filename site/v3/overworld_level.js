@@ -147,7 +147,7 @@ export function createLevelTool(go) {
   const paint = () => { queueDraw(); if (ground && L) send(); };
   function startGround() { ground?.close(); drawn = ''; ground = flat || !go.ground ? null : go.ground(L.road.id, () => { ground?.look(L.line); say(''); }, (why) => { ground = null; flat = true; show(); say(why, true); }); if (ground) say('Loading the level in 3D. The list works already.'); }
   function send() {
-    const two = (l) => l.map((p) => [p[0], p[1]]), lines = [...L.lines.filter((r) => r.id !== cur).map((r) => ({ points: two(r.line), color: '#3b8f9c' })), { points: two(L.line), color: START }, ...(adding === 'road' ? around.more.map(([, l]) => ({ points: two(l), color: '#aab4c8', loose: true })) : []), ...(next ? [{ points: two(next.line), color: NEXT, loose: true }] : [])];
+    const two = (l) => l.map((p) => [p[0], p[1]]), lines = [...L.lines.filter((r) => r.id !== cur).map((r) => ({ points: two(r.line), color: '#3b8f9c' })), { points: two(L.line), color: START, main: true }, ...(adding === 'road' ? around.more.map(([, l]) => ({ points: two(l), color: '#aab4c8', loose: true })) : []), ...(next ? [{ points: two(next.line), color: NEXT, loose: true }] : [])];
     const now = JSON.stringify(lines.map((l) => [l.color, l.points.length, l.points[0], l.points.at(-1)])), same = now === drawn; drawn = now;
     ground.set({ adding: !!adding, lines: same ? null : lines, pins: pins().map((p) => ({ key: p.key, at: p.at, name: p.name, color: p.color, small: p.own && !p.name, along: p.key.startsWith('stop') ? two(L.line) : null })) }, { drag: words, drop: (key, q) => { held = { key, at: q.at }; api.drop(key, q.on); }, tap: (q) => api.tap(...q.at) });
   }
