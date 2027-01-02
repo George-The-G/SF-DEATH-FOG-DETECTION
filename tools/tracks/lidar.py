@@ -34,8 +34,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 PC_DIR = REPO_ROOT / "spikes" / "pointcloud"
-if str(PC_DIR) not in sys.path:
-    sys.path.insert(0, str(PC_DIR))
 
 from microclimate.paths import data_dir  # noqa: E402
 from tools.tracks.build_track import load_track_spec  # noqa: E402
@@ -453,6 +451,25 @@ def _pack_trees_square(t: np.ndarray, box: tuple[float, float, float, float]) ->
     return packed, t[o]
 
 
+def _building_code() -> tuple:
+    """fit, measure, pack and solids of spikes/pointcloud. They ask for their own modules by bare name, and both folders have a city.py: theirs goes first here, and a `city` of tools/tracks is as before afterwards."""
+    import types
+    sys.modules.setdefault("fast_simplification", types.ModuleType("fast_simplification"))
+    ours = sys.modules.pop("city", None)
+    sys.path.insert(0, str(PC_DIR))
+    try:
+        import fit
+        import measure
+        import pack
+        import solids
+    finally:
+        sys.path.remove(str(PC_DIR))
+        sys.modules.pop("city", None)
+        if ours is not None:
+            sys.modules["city"] = ours
+    return fit, measure, pack, solids
+
+
 def _fit_square_buildings(
     g: dict,
     blds: list[dict],
@@ -461,14 +478,9 @@ def _fit_square_buildings(
     solid_over: float = 120.0,
 ) -> tuple[bytes, int, int]:
     """Fit SF Laser City building recipes (+ tapered dome/landmark solids) for one 500 m square."""
-    import types
-    sys.modules.setdefault("fast_simplification", types.ModuleType("fast_simplification"))
-    import fit  # noqa: E402
-    import measure  # noqa: E402
-    import pack as pc_pack  # noqa: E402
-    import solids as pc_solids  # noqa: E402
-
     from tools.tracks.shapes import rounds  # noqa: E402
+
+    fit, measure, pc_pack, pc_solids = _building_code()
 
     fit.one.g = g
     C = g["cell"]

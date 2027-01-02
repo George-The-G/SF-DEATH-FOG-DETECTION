@@ -47,8 +47,12 @@ def test_roads_share_a_place_they_both_pass() -> None:
     assert [q["s"] for q in stops.pick([spot(400), spot(500)], 1000, [spot(0, x=400)])] == [400]
 
 
-def test_names_say_the_corner() -> None:
-    assert stops.name_of(spot(10, on="10th Avenue", cross="Moraga Street")) == "10th & Moraga"
+def test_names_say_the_corner_in_the_city_and_never_on_a_level() -> None:
+    corner = spot(700, on="10th Avenue", cross="Moraga Street")
+    assert stops.name_of(corner, corners=True) == "10th & Moraga"
+    assert stops.name_of(corner) == "Pull off at 0.7 km"  # players are not told where a level is
+    got = stops.suggest([road("a", 1500, [corner])], {"track": {"id": "a", "name": "A"}, "route": [{"id": "a"}]}, META, [{"id": "a", "poly": poly(1500)}])["checkpoint"]
+    assert [(r["id"], r["name"]) for r in got] == [("pull-off-at-0-7-km", "Pull off at 0.7 km")]
     assert stops.name_of(spot(2412)) == "Pull off at 2.4 km"
 
 

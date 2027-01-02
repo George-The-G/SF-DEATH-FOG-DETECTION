@@ -1,8 +1,8 @@
 """Round buildings and moved outlines of generated levels (tools/tracks/shapes.py)."""
 from __future__ import annotations
 
+import subprocess
 import sys
-import types
 import unittest
 from pathlib import Path
 
@@ -15,12 +15,12 @@ except ImportError as e:  # the map packages are not installed everywhere the te
     raise unittest.SkipTest(f"needs the map packages: {e}") from e
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "tools" / "tracks"), str(ROOT / "spikes" / "pointcloud")]
+sys.path[:0] = [str(ROOT)]
 
-sys.modules.setdefault("fast_simplification", types.ModuleType("fast_simplification"))  # only the mesh trials need it, see tools/tracks/lidar.py
+from tools.tracks.lidar import _building_code  # noqa: E402
+from tools.tracks.shapes import rounds, snap  # noqa: E402
 
-from shapes import rounds, snap  # noqa: E402
-from solids import solid  # noqa: E402
+solid = _building_code()[3].solid
 
 C = 0.5
 
@@ -89,3 +89,23 @@ def test_solids_reach_the_far_end_of_a_long_window():
     out = np.zeros(h.shape)
     assert solid(v, h, np.ones(h.shape), np.zeros(h.shape), out, True) > 0
     assert out[20, 100] == 8.0
+
+
+def test_building_code_loads_beside_the_citys_manage_code():
+    """tools/tracks and spikes/pointcloud both have a city.py. A build has the first folder in front, and may have its city.py loaded: each side still gets its own. It stopped the build of every road with houses."""
+    code = f"""
+import sys
+sys.path[:0] = [{str(ROOT)!r}]
+from tools.tracks import lidar
+sys.path[:0] = [{str(ROOT / 'tools' / 'tracks')!r}]
+for loaded in (False, True):
+    if loaded:
+        import city
+    fit, measure, pack, solids = lidar._building_code()
+    assert callable(fit.one) and callable(measure.paint) and callable(pack.at_price) and callable(solids.build)
+    import city
+    assert 'tracks' in city.__file__, city.__file__
+    del sys.modules['city']
+"""
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-800:]
