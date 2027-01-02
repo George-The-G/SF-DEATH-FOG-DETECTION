@@ -55,10 +55,10 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
     home: bool = False  # devices in the home network may use it too
 
     def parse_request(self) -> bool:
-        """Nobody from outside the house gets anything, not even a picture."""
+        """Nobody from outside the house gets anything, not even a picture, and with --home no website whose name was made to point here."""
         if not super().parse_request():
             return False
-        if not self._at_home():
+        if not self._at_home() or (self.home and not self._from_here()):
             self.send_error(403)
             return False
         return True

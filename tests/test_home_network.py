@@ -71,6 +71,8 @@ def test_another_website_may_not(ask):
     assert go(PHONE, f"http://{PHONE}", kind="text/plain") == 403
     for host in ("evil.example", "evil.example:8149", "192.168.1.5.evil.example", "192.168.1.6:8149"):  # a name made to point here
         assert go(host, f"http://{host}") == 403 and go(host, method="GET", path="/api/batch") == 403, host
+        assert go(host, method="GET", path="/overworld.html") == 403, f"{host}: files neither"
+    assert go(PHONE, method="GET", path="/overworld.html") == 200 and go("localhost:8149", method="GET", path="/overworld.html") == 200
 
 
 def test_nobody_from_the_internet(ask):
