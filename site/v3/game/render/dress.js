@@ -66,10 +66,10 @@ export function dressEdge(world, e, dressing = {}) {
     }
   }
   // crosswalks where there is a stop sign (roads.js paints the signalled ones) and a sidewalk on either side to walk from: a canyon road has a stop line at most
-  const walked = (s) => (world.walks ? world.walks.wide(e, s, -1) > 0 || world.walks.wide(e, s, 1) > 0 : world.kerbs !== false);
+  const walked = world.walks ? world.walks.fullAt(e, -1) > 0 || world.walks.fullAt(e, 1) > 0 : world.kerbs !== false; // what the street has, not the width right here: beside another roadway that is 0 (Taraval, Market)
   for (const [node, from, dir] of [[a, 0, 1], [b, len, -1]]) {
     if (g.nodeCtl[node] !== 1 || len < g.nodeR[a] + g.nodeR[b] + 10) continue; if (world.pave && world.pave.kindAt(e, from + dir * (g.nodeR[node] + 2)) === DIRT) continue; // nobody paints dirt
-    const near = from + dir * (g.nodeR[node] + 0.7), far = from + dir * (g.nodeR[node] + 3); if (!walked(far)) continue;
+    const near = from + dir * (g.nodeR[node] + 0.7), far = from + dir * (g.nodeR[node] + 3); if (!walked) continue;
     for (let lat = -half + 0.5; lat + 0.55 <= half - 0.4; lat += 1.15) {
       const v = [];
       const corners = [[near, lat], [near, lat + 0.55], [far, lat + 0.55], [far, lat]];
