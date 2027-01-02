@@ -6,11 +6,13 @@ All numbers are from the game's own ride (`open/rides.js`) or the gear bench (`t
 
 ## In short
 
-| He says | Cause | Change (`THANE` in `skater/wheel_wear.js`, off until he chooses) |
+| He says | Cause | Change (`THANE` in `skater/wheel_wear.js`, on since his yes of 2027-01-02) |
 |---|---|---|
 | Faint lines in gripped carves | Real, and a fault. Every joule a wheel takes counts as sliding, also while it grips | `scrub`: only the part of the contact that slides takes urethane off |
 | Wheels die too quickly | Partly the same fault: ten seconds of hard carving wore them as much as a slide or more. Besides that wear was set to three times life on purpose (`WEAR.pace`) | `scrub`, and wear at the pace of life (George, 2027-01-02: "Wheels wear out too soon") |
 | Weak hook | Three things: grip lost twice over for one cause, grip that ends too abruptly past its limit, and a board that swings straight so fast that front and rear wheels never hold together | `fresh` and `holds` for the first two. The third is the body's |
+
+"Today" in the tables is the game before these changes.
 
 Only workshop boards are concerned. Ready-made boards draw no lines below 14 degrees of slide and don't wear, so he was on a board of his own.
 
