@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "tracks"))
 import batch  # noqa: E402
+import failures  # noqa: E402
 import levels  # noqa: E402
 import sources  # noqa: E402
 
@@ -29,14 +30,29 @@ class Rules(unittest.TestCase):
         self.assertEqual(batch.descent_faults(DOWN), [])
         self.assertIn("Swap", batch.descent_faults(DOWN[::-1])[0])
         self.assertIn("above its start", batch.descent_faults([[0, 50, 0], [50, 60, 0], [500, 10, 0]])[0])
-        self.assertIn("0.1 km before the finish", batch.descent_faults([[0, 50, 0], [300, 10, 0], [400, 20, 0]])[0])
+        self.assertIn("33 ft above its lowest point, which is 330 ft before the bottom", batch.descent_faults([[0, 50, 0], [300, 10, 0], [400, 20, 0]])[0])
 
-    def test_reasons_are_plain(self):
-        self.assertIn("United States", batch.reason("Traceback (most recent call last):\n  x\nRuntimeError: USGS has no aerial photo here\n"))
-        self.assertEqual(batch.reason("tools.tracks.x.Refused: It ends 5 m above its start.\n"), "It ends 5 m above its start.")
-        self.assertEqual(batch.reason("__main__.Refused: It climbs.\n"), "It climbs.")
-        self.assertEqual(batch.reason("KeyError: 'x'\n"), "KeyError: 'x'")
-        self.assertTrue(batch.reason(""))
+    def test_a_failure_says_why_and_what_to_do(self):
+        def told(log):
+            f = failures.explain(log)
+            self.assertTrue(f.why and f.do, log)
+            self.assertNotRegex(f.why + f.do, r"Error|Traceback|Refused")
+            return f
+        self.assertIn("United States", told("Traceback (most recent call last):\n  x\nRuntimeError: USGS has no aerial photo here\n").do)
+        self.assertEqual(told("tools.tracks.x.Refused: It ends 5 m above its start. Swap the top and the bottom.\n").why, "It ends 5 m above its start. Swap the top and the bottom.")
+        self.assertEqual(told("RuntimeError: It ends 23 ft above its lowest point.").acts, ("ask",))
+        self.assertEqual(told("TimeoutError: timed out").acts, ("again",))
+        self.assertEqual(told("RuntimeError: No public USGS 3DEP EPT dataset here").acts, ("maps",))
+        odd = told("ImportError: cannot import name 'x' from 'y'\n")
+        self.assertEqual((odd.acts[0], odd.detail), ("claude", "ImportError: cannot import name 'x' from 'y'"))
+        self.assertTrue(told("").why)
+
+    def test_the_builder_says_each_step(self):
+        import build_all
+        text = Path(build_all.__file__).read_text(encoding="utf-8")
+        for steps in (build_all.STEPS, build_all.STEPS_SD):
+            self.assertGreater(len(steps), 3)
+        self.assertGreaterEqual(text.count("_say("), len(build_all.STEPS))
 
     def test_online_is_written_once(self):
         text = '# a\n[track]\nid = "x"\n\n[[route]]\nid = "r"\n'
@@ -177,7 +193,7 @@ class Many(unittest.TestCase):
             say = build(j)
             write_level(self.dir / j["id"])
             return say
-        b = batch.Batch(self.dir / "list.json", build=made, tests=tests, finish=lambda: None, tracks_dir=self.dir)
+        b = batch.Batch(self.dir / "list.json", build=made, tests=tests, finish=lambda: None, tracks_dir=self.dir, raw=self.dir / "raw")
         for i in ("one", "two", "three"):
             b.add(i, i.title(), "spec", True)
         return b
@@ -206,7 +222,7 @@ class Many(unittest.TestCase):
         answers = [["a race stays a race"], []]
         b = self.batch(lambda j: "ok", lambda: answers.pop(0))
         self.assertEqual({q[0] for q in self.run_all(b).values()}, {"built"})
-        self.assertIn("Do not publish", b.problem)
+        self.assertIn("Do not send anything to beta", b.problem)
         self.assertEqual({q[0] for q in self.run_all(b).values()}, {"ready"})
         self.assertEqual(b.problem, "")
 
@@ -220,6 +236,51 @@ class Many(unittest.TestCase):
             b.add("one", "One", "spec", False)
         with self.assertRaisesRegex(ValueError, "no road waiting"):
             b.start()
+
+    def test_the_page_is_told_the_step(self):
+        b = self.batch(lambda j: "ok")
+        (self.dir / "raw").mkdir()
+        log = self.dir / "raw" / "one_build.log"
+        (self.dir / "raw" / "old_build.log").write_text("COMPLETE x in 150.0s")
+        seen = []
+
+        def build(j):
+            if j["id"] == "one":
+                seen.append(b.view()["jobs"][0]["step"])
+                log.write_text("x\n[step] 1/8 The road\ny\n[step] 2/8 The ground\nz\n")
+                seen.append(b.view())
+            write_level(self.dir / j["id"])
+            return "ok"
+        b.build = build
+        self.run_all(b)
+        self.assertIsNone(seen[0])
+        self.assertEqual(seen[1]["jobs"][0]["step"], {"at": 2, "of": 9, "say": "The ground"})
+        self.assertEqual(seen[1]["took"], [2, 2])
+        self.assertNotIn("spec", seen[1]["jobs"][0])
+
+    def test_a_failed_one_tells_what_helps_and_is_tried_again(self):
+        def build(j):
+            if j["lidar"]:
+                raise failures.Failed(failures.explain("RuntimeError: No public USGS 3DEP EPT dataset"))
+            return "ok"
+        b = self.batch(build)
+        b.jobs = b.jobs[:1]
+        b.jobs[0]["spec"] = '[track]\nid = "one"\n[[route]]\nid = "r"\nname = "R"\nwaypoints = ["1,2", "3,4"]\n'
+        b.jobs[0]["asked"] = [{"waypoints": ["1,2", "3,4"], "top": "Gate", "spots": [{"name": "Oak", "at": "2,3"}]}]
+        self.run_all(b)
+        j = b.view()["jobs"][0]
+        self.assertEqual((j["state"], j["acts"]), ("failed", ["maps"]))
+        self.assertEqual(j["roads"], [{"name": "R", "ways": ["1,2", "3,4"], "top": "Gate", "bottom": "", "spots": [{"name": "Oak", "at": "2,3"}]}])
+        b.retry("one", lidar=False)
+        self.assertNotIn("acts", b.jobs[0])
+        self.assertEqual(self.run_all(b)["one"][0], "ready")
+
+    def test_a_build_that_was_cut_off_says_so(self):
+        b = self.batch(lambda j: "ok")
+        b.jobs[0]["state"] = "building"
+        b._save()
+        again = batch.Batch(self.dir / "list.json", tracks_dir=self.dir, raw=self.dir / "raw")
+        self.assertEqual((again.jobs[0]["state"], again.jobs[0]["cut"]), ("waiting", True))
 
 
 if __name__ == "__main__":

@@ -43,73 +43,21 @@
     </div>
   </header>
 
-  <aside id="ow-panel" aria-label="World locations and road builder">
+  <aside id="ow-panel" aria-label="World locations">
     <div id="ow-grip" role="separator" tabindex="0" aria-label="Line between the map and the list" aria-controls="ow-panel" aria-valuemin="0" aria-valuemax="100"></div>
     <div id="ow-peek"></div>
     <div class="ow-tabs" id="ow-tabs" role="tablist" hidden>
-      <button type="button" role="tab" id="tab-tracks" aria-selected="true" class="on">Roads</button>
-      <button type="button" role="tab" id="tab-drop" aria-selected="false" hidden>New road</button>
-      <button type="button" role="tab" id="tab-asked" aria-selected="false" hidden>Requests</button>
+      <button type="button" role="tab" id="tab-tracks" aria-selected="true" class="on">Manage</button>
+      <button type="button" role="tab" id="tab-ask" aria-selected="false">Ask</button>
     </div>
+    <div id="ow-builds" aria-live="polite" hidden></div>
 
     <section id="pane-tracks" class="ow-pane">
+      <div class="lv-acts" id="ow-take" hidden><button type="button" class="ow-btn" id="btn-take">Build an ask</button></div>
       <div id="ow-list" class="ow-list"></div>
     </section>
 
     <section id="pane-level" class="ow-pane" hidden></section>
-
-    <section id="pane-drop" class="ow-pane" hidden>
-      <p class="ow-intro" id="drop-intro">Tap the map to place <b>Start (top)</b> and <b>Finish (bottom)</b>, or drag either pin to fine-tune the road.</p>
-      <div class="ow-presets" id="drop-presets">
-        <span class="ow-k">Jump to:</span>
-        <button type="button" class="ow-chip" data-jump="45.7290,-120.8230,13">Maryhill Loops</button>
-        <button type="button" class="ow-chip" data-jump="38.8600,-104.9500,12">Pikes Peak</button>
-        <button type="button" class="ow-chip" data-jump="44.2850,-71.2600,13">Mt Washington</button>
-        <button type="button" class="ow-chip" data-jump="37.8680,-122.6150,13">Mt Tamalpais</button>
-      </div>
-
-      <div class="ow-drop-box">
-        <label class="ow-field">
-          <span>World name</span>
-          <input id="drop-name" type="text" maxlength="64" placeholder="Auto-filled from road name…">
-        </label>
-        <div class="ow-pin-row">
-          <div class="ow-pin"><i class="dot start"></i><div><b>Start (top)</b><small id="pin-start">Tap map…</small></div></div>
-          <div class="ow-pin"><i class="dot end"></i><div><b>Finish (bottom)</b><small id="pin-end">Tap map…</small></div></div>
-        </div>
-        <div class="ow-pin-actions">
-          <button type="button" class="ow-btn ghost" id="btn-swap" disabled>Swap</button>
-          <button type="button" class="ow-btn ghost" id="btn-clear">Clear pins</button>
-        </div>
-      </div>
-
-      <div id="drop-preview" class="ow-preview" hidden>
-        <div class="ow-stats" id="drop-stats"></div>
-        <svg id="drop-spark" viewBox="0 0 280 56" preserveAspectRatio="none" aria-label="Elevation profile"></svg>
-        <div id="drop-verdict" class="ow-verdict"></div>
-        <label class="ow-check" id="drop-lidar-row">
-          <input type="checkbox" id="drop-lidar" checked>
-          <span><b>Trees and roofs from laser scans</b><small id="drop-lidar-note"></small></span>
-        </label>
-        <div class="ow-build-actions">
-          <button type="button" class="ow-btn primary" id="btn-batch" hidden>Add to batch</button>
-          <button type="button" class="ow-btn" id="btn-generate">Generate &amp; Skate</button>
-          <button type="button" class="ow-btn ghost" id="btn-dl-toml">.toml</button>
-        </div>
-        <div id="drop-status" class="ow-status" hidden></div>
-        <details class="ow-cli" data-read id="drop-cli">
-          <summary>Build locally or via GitHub Action</summary>
-          <pre id="drop-cmd"></pre>
-        </details>
-      </div>
-
-      <div id="batch" class="ow-batch" hidden>
-        <h2>Batch</h2>
-        <ul id="batch-list"></ul>
-        <p id="batch-say" class="ow-status" hidden></p>
-        <button type="button" class="ow-btn primary" id="btn-batch-start">Build all</button>
-      </div>
-    </section>
   </aside>
 
   <p id="ow-credit"><a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank" rel="noopener noreferrer">Map: USGS The National Map</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">Roads and search: © OpenStreetMap contributors</a></p>

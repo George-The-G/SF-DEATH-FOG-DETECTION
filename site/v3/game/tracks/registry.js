@@ -3,10 +3,9 @@
 
 export const TRACK_ID_RE = /^[a-z0-9][a-z0-9-]{1,63}$/;
 
-/** Optional remote R2 public base URL and Cloudflare Worker builder URL (empty by default until deployed; overridable via query params or localStorage). */
+/** Optional remote R2 public base URL (empty by default until deployed; overridable via a query param or localStorage). */
 export const DEFAULT_CONFIG = {
   r2CatalogUrl: '',
-  builderUrl: '',
 };
 
 /** Built-in San Francisco open-world showcase entry shown alongside generated tracks in the Overworld. */
@@ -60,13 +59,12 @@ export function sanitizeTrackBase(raw) {
   return '';
 }
 
-/** Read optional endpoint overrides from query params (`?r2=`, `?builder=`) or localStorage. */
+/** Read optional endpoint overrides from query params (`?r2=`) or localStorage. */
 export function readOverworldConfig(search = '', storage = null) {
   const q = new URLSearchParams(search);
   const lsGet = (k) => { try { return storage ? storage.getItem(k) || '' : ''; } catch { return ''; } };
   return {
     r2CatalogUrl: q.get('r2') || lsGet('deathfog.r2CatalogUrl') || DEFAULT_CONFIG.r2CatalogUrl,
-    builderUrl: q.get('builder') || lsGet('deathfog.builderUrl') || DEFAULT_CONFIG.builderUrl,
   };
 }
 
@@ -183,15 +181,6 @@ export function pointToPolylineDist(px, py, pts) {
   }
   return best;
 }
-
-/** The file that tells the generator which road to build: letter for letter what dynamic_spec in tools/tracks/catalog.py writes, for the generator refuses any other setting. waypoints: [[lat, lon], ...] */
-export function trackSpec({ id, name, waypoints }) {
-  const safe = [...String(name || '').replace(/["\\\r\n]+/g, ' ').trim()].slice(0, 80).join('').trim() || id;
-  return `# Auto-generated Overworld track spec\n[track]\nonline = true\nid = "${id}"\nname = "${safe}"\nhas_ocean = false\n\n[[route]]\nid = "${id}-run"\nname = "${safe}"\ncolor = "#5ef2ff"\nwaypoints = [\n${waypoints.map(([la, lo]) => `  "${la.toFixed(5)},${lo.toFixed(5)}",`).join('\n')}\n]\n`;
-}
-
-/** The commands that build a road from its file in the folder of the level and put it in the list. lidar false: from maps alone. */
-export const buildCommand = (id, lidar) => `python tools/tracks/build_all.py site/v3/game/tracks/${id}/source/level.toml${lidar ? '' : ' --sd'}\npython tools/tracks/catalog.py`;
 
 /** Build the playable game.html URL for a catalog entry or route (defaults to roam: you stand at the top and choose what to do there). */
 export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false, sim2 = true, outlook = true, from = 'overworld' } = {}) { // sim2, outlook: false when the realistic skating, or the choice of weather, were switched off
