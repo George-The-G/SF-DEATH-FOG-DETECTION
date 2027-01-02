@@ -164,7 +164,7 @@ Beyond 45 m from the camera a skater is eleven boxes in one draw call instead of
 
 ## Everybody else on the street
 
-On beta (`strangers`, off with `?feat=-strangers`) the skaters of `npc/` move like the player's new one, without his physics or the search in `pose.js`, which costs about 0.35 ms a skater. `render/easy.js` looks their pose up instead:
+Since January 2027 for everyone (`strangers`, off with `?feat=-strangers`) the skaters of `npc/` move like the player's new one, without his physics or the search in `pose.js`, which costs about 0.35 ms a skater. `render/easy.js` looks their pose up instead:
 
 - `node tools/npc/bake_poses.mjs` rides the player's own skater with a random thumb and writes `render/easy_data.js`: joints for 5 heights x 5 leans x 7 angles of the board, and one push. **Run it again when the player's skater looks different**, or the street keeps the old look. It prints how far the table is off in rides it has not seen (5.8 cm a joint on 2026-12-31, mostly the hands).
 - In play height, lean and angle go through springs, the eight nearest poses are mixed, and the limbs get their length back. Each skater has small differences of his own. Ollies, falls and everything on foot stay with `rig.js`; he goes over in 0.22 s.
@@ -188,7 +188,7 @@ Elbows and knees fold one way, and shoulders, hips and waist turn only so far. G
 
 Before that, `wobble` shows as swaying hips and waving arms.
 
-On beta (`falls`, off with `?feat=-falls`) a fall of the player is worked out instead, and nothing of it is drawn beforehand (`skater/fallen.js`). When he falls is decided where it was before, in `skater/rider.js`.
+Since January 2027 for everyone (`falls`, off with `?feat=-falls`) a fall of the player is worked out instead, and nothing of it is drawn beforehand (`skater/fallen.js`). When he falls is decided where it was before, in `skater/rider.js`.
 
 - `skater/tumble.js` is his body: 13 parts with weight, 12 joints with limits, muscles of human strength, contacts with the road, a wall and a car's push. `skater/reflex.js` says every tick where each joint should go: hands and knees under him, run it out while a foot is down, arms behind him and chin in on his back. A small network on top (`skater/fall_net.js`, `skater/fall_weights.js`) was trained on made-up falls and scored by damage alone.
 - One honest help: up to 70 Nm that keep him upright while a foot is on the ground.

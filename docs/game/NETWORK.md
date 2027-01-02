@@ -26,7 +26,7 @@ Last verified: 2026-12-31
 | `server/cloud/` | the same session on Cloudflare: one Durable Object for it, one for checking runs |
 | `server/relay/bots.mjs` | scripted players |
 
-## To another level together (beta, `feat=travel`)
+## To another level together (`travel`, off with `?feat=-travel`)
 
 Every level has a session of its own, so changing levels means leaving one session and joining the next with the same crew code.
 

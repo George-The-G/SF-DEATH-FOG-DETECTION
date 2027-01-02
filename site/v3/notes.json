@@ -1,6 +1,18 @@
 {
  "notes": [
   {
+   "date": "2027-01-01",
+   "upto": "e3cf4288f",
+   "everyone": [
+    "Wheels wear down, get flat spots and leave lines in their own color. A wheel icon on the street opens your boards and new sets.",
+    "Falls follow physics: he tries to save himself, and a second finger pressed after he fell lets him go limp.",
+    "Guard rails, walls, fences and tree trunks beside the road are solid.",
+    "Rewind has a time bar and a camera you can move, and saved rides let you turn the camera around the skater.",
+    "Online, a crew can change level together, and Teleport takes you to a crew member.",
+    "The world map groups runs by area, San Francisco builds up as you fly in, and other skaters move and dress more like real ones."
+   ]
+  },
+  {
    "date": "2026-12-31",
    "upto": "12031d49b",
    "everyone": [
