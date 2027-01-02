@@ -4,13 +4,15 @@
      look          what to look at, one or two sentences
      ride, road    what he does and on what (RIDES and ROADS in compare.js); mph, lb, shape: how fast, his weight, the board everyone starts from
      watch         the number that matters (MEASURES), if not the one the ride usually shows
-     wide, every, up, hold, steep   finer: the thumb, the slide and the hill (RIDES)
+     wide, every, up, hold, steep, way   finer: the thumb, the slide and the hill (RIDES)
      keep          every slide begins at the same speed, so that slides in a row can be compared
      view, row     from where it is looked at first (CAM_VIEWS in studio.js); row: the riders stand behind each other, for a look from the side
-     sides         up to four: { name, set, worn, shape, lb, tune, old, up }; up: px the thumb is held lower for this one alone; worn: what is gone of all four wheels in mm, { in, out, flat }, described in compare.js. `old` is beta's code, on the start board unless it has a `set` too
+     sides         up to four: { name, set, worn, shape, lb, tune, old, up }; up: px the thumb is held lower for this one alone; plan, chaos: on `slide`, printed by tools/play/calm.mjs; worn: what is gone of all four wheels in mm, { in, out, flat }, described in compare.js. `old` is beta's code, on the start board unless it has a `set` too
    Try one first: node tools/play/compare.mjs run <id>. An entry whose settings or numbers this checkout doesn't have is left out, so one for a branch that isn't merged does no harm. */
 const OLD = { name: 'Old', old: true };
 export const COMPARISONS = [
+  { id: 'calm', name: 'The calmest way through a slide', look: 'The same thumb, the same slide, over and over. At every moment he is pushed from eight sides and twisted both ways, and the line shows how far that throws him off: the chaos. The calmest way was found by trying hundreds of other ways to carry his body. He sinks before the board comes round, then stands up into the slide.', ride: 'slide', watch: 'chaos', mph: 34, lb: 169, shape: 'none', up: -61, hold: 1400, way: -1, steep: 0.05, pace: 0.5,
+    sides: [{ name: 'As he rides', chaos: [0.11,0.09,0.14,0.52,0.75,0.95,1.35,1.87,2.45,5.53,3.44,3.84,2.52,2.42,2.52,2.42,2.2,2.17,2.09,1.88,1.52,1.21,0.9,1,0.64,0.54,0.45,0.11,0.05,0.06,0.07,0.07,0.07,0.07] }, { name: 'Calmest way', plan: [[0,0],[-0.3,0],[-0.3,0],[0,0.5],[0.3,0.5],[0.3,0.5],[0.3,0.5],[0.3,0.5],[0,0.5],[0.3,0.5],[0,0.5],[0,0.5],[0,0.5],[0,0.5],[0,0.5],[0,0.5],[0,0.5]], chaos: [0.11,0.09,0.22,0.32,0.77,0.91,0.98,1.32,1,1.65,1.23,1.49,1.06,1.01,1.02,1.06,2.28,2.44,1.75,1.52,1.61,1.17,0.95,0.92,0.68,0.48,0.32,0.08,0.06,0.07,0.07,0.07,0.07,0.07] }] },
   { id: 'heft', name: 'Shoved: what his body weighs', look: 'Both ride in a tuck. Every four seconds they get the same hard shove from the side, by turns left and right. The game counts his body as one point with a little added. New: every part of him weighs where it is, and his arms swing the right way, so the same shove tips him about a tenth less. In a normal slide you will hardly see it.', ride: 'shoves', watch: 'tips', lb: 180, up: -75, pace: 0.5,
     sides: [{ name: 'In the game' }, { name: 'New', tune: { 'biomech.HEFT.on': 1, 'biomech.HEFT.turns': 0 } }] },
   { id: 'legswing', name: 'Leg swing in pushes', look: 'Watch the pushing leg between two kicks. With the swing it goes forward past the front foot, comes down already moving back, and pushes a little harder. When kicks follow quickly the swing is shorter.', ride: 'pushes', watch: 'ahead', view: 'side', row: true,
