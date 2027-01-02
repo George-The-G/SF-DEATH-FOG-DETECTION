@@ -1,6 +1,7 @@
 """Tests for tools/tracks/batch.py: many levels built one after another, each checked by itself. No network and no map packages."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 import tempfile
@@ -47,6 +48,7 @@ class Rules(unittest.TestCase):
         self.assertEqual((odd.acts[0], odd.detail), ("claude", "ImportError: cannot import name 'x' from 'y'"))
         self.assertTrue(told("").why)
 
+    @unittest.skipUnless(importlib.util.find_spec("numpy"), "the builder needs numpy")
     def test_the_builder_says_each_step(self):
         import build_all
         text = Path(build_all.__file__).read_text(encoding="utf-8")
