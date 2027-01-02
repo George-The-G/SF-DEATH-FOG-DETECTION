@@ -222,7 +222,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       sections: [{ kind: 'shelf', sel: shelf.id, tight: true, cards: shelves.map((c) => ({ id: c.id, name: c.short, note: learned(on(c.id)) })) },
         { title: shelf.name, kind: 'lesson', sel: now.id, cards: on(shelf.id).map(card) }],
       onPick: (kind, id) => { if (kind === 'lesson') { tricks(back, id, `[data-pick="lesson"][data-id="${id}"]`); return; } const first = on(id).find((q) => !p.done(q)) || on(id)[0]; tricks(back, first.id, `[data-pick="shelf"][data-id="${id}"]`); },
-      onButton: (id) => { if (id === 'back') { back(); return; } lessons.practise(now.id); hide(); onResume(); onPractise?.(now); } }, focus || '.primary');
+      onButton: (id) => { if (id === 'back') { back(); return; } lessons.practise(now.id, !onPractise); hide(); onResume(); onPractise?.(now); } }, focus || '.primary');
   };
   const btn = (a, ic, word, more = '') => `<button type="button" class="df-btn${more}" data-a="${a}">${icon(ic)}<span>${esc(word)}</span></button>`;
   const rideBtn = () => (clips && clips.count() ? btn('clips', 'clips', 'Clips') : '') + (onSaveRide && kindOf() === 'skater' ? btn('ride', 'save', 'Save') : ''); // only a ride on the board is kept (core/reel.js)
