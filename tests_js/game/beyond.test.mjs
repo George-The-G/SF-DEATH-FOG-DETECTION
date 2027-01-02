@@ -36,9 +36,9 @@ test('the Skate button opens the game with the switches the city has on beta', (
   assert.equal(p.get('track'), 'mt-hamilton'); assert.equal(p.get('from'), 'overworld'); for (const k of ['newskater', 'tidy']) assert.equal(p.get(k), '1', k);
 });
 
-test('the pages use no map that needs a key or forbids it, and on the site no build server is set', async () => {
+test('the pages use no map that needs a key or forbids it, and building is asked of this computer only', async () => {
   const js = await readFile(new URL('overworld.js', BASE), 'utf8'); assert.ok(!/arcgisonline|cartocdn/.test(js));
-  assert.equal(readOverworldConfig().builderUrl, '');
+  assert.ok(!('builderUrl' in readOverworldConfig()) && /if \(HOME\) try \{\s*const r = await fetch\('\/api\/catalog'/.test(js));
 });
 
 test('riding elsewhere leaves the player\'s place in San Francisco alone', () => {

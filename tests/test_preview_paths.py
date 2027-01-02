@@ -49,3 +49,31 @@ def test_nothing_outside_the_site_is_read(tmp_path):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_only_its_own_page_may_post() -> None:
+    """A page of another program on this computer, on another port, could otherwise send a level out."""
+    import json
+    import urllib.error
+    import urllib.request
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), preview._make_handler(preview.V3_DIR, quiet=True, enable_api=True))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+
+    def post(origin: str | None, host: str = f"127.0.0.1:{port}") -> int:
+        head = {"Content-Type": "application/json", "Host": host, **({} if origin is None else {"Origin": origin})}
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/level", data=json.dumps({"id": "nowhere", "do": "nothing"}).encode(), headers=head)
+        try:
+            return urllib.request.urlopen(req, timeout=20).status
+        except urllib.error.HTTPError as e:
+            return e.code
+    try:
+        assert post(f"http://127.0.0.1:{port}") == 400, "let in, then told that there is no such step"
+        assert post(f"http://localhost:{port}", f"localhost:{port}") == 400
+        for other in (f"http://127.0.0.1:{port + 1}", "http://127.0.0.1", f"http://localhost:{port}", f"https://127.0.0.1:{port}", "https://example.com", "null", ""):
+            assert post(other) == 403, other
+        assert post(f"http://example.com:{port}", f"example.com:{port}") == 403
+    finally:
+        srv.shutdown()
+        srv.server_close()

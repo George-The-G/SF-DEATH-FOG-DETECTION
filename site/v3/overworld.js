@@ -1,19 +1,16 @@
-/* Death Fog Overworld: one map for choosing worlds, flying down their roads, and dropping custom roads. Seen from afar it is flat; at a road it tips over into that level's own ground (overworld_flyover.js). What George manages a level with is overworld_level.js, on his own computer only.
-   Self-contained Web Mercator canvas + OSRM road/name snapping + Open-Meteo elevation gravity check. */
+/* Death Fog Overworld: one map for choosing worlds, and flying down their roads. Seen from afar it is flat; at a road it tips over into that level's own ground (overworld_flyover.js). What George manages a level with is overworld_level.js, on his own computer only.
+   Self-contained Web Mercator canvas. Roads are asked for with overworld_ask.js, and built on his computer from overworld_inbox.js. */
 import { padNav, whenPad } from './ui/padnav.js';
 import { deskButtons } from './desk.js';
 import { keepRows } from './game/ui/rows.js';
 import { ICON_SKATER } from './icons.js';
 import {
   SF_ENTRY,
-  analyzeElevationProfile,
-  areasOn, buildCommand, byArea, byRegion, regionOf,
+  areasOn, byArea, byRegion, regionOf,
   buildPlayUrl, buildViewUrl,
   mergeCatalogs,
   pointToPolylineDist,
   readOverworldConfig,
-  smartRoadName,
-  trackSpec,
 } from './game/tracks/registry.js';
 import { choices } from './game/world/runs.js';
 import { outlookWords, weathersOf, TIMES, momentOf, readOutlook, keepOutlook } from './game/open/outlook.js';
@@ -32,8 +29,8 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /* Background maps: The National Map of the US Geological Survey, which may be used freely and needs no key. It covers the United States; elsewhere the grid shows. Dark is its relief in the night blue of the city map with its water on top. */
 const USGS = (name) => (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/${name}/MapServer/tile/${z}/${y}/${x}`;
-const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], roads: [USGS('USGSTopo')] }, MAX_TILE_Z = 16;
-/* Building roads needs a build server: the one of tools/preview.py on this computer, or a deployed one. Without it "New road" is left out. "Manage" is on this computer only. */
+const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], roads: [USGS('USGSTopo')], hills: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached'), (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`] }, MAX_TILE_Z = 16; // hills: under the roads that overworld_roads.js draws; roads: shown in their place where those can't be reached
+/* "Manage" and building are on this computer only (tools/preview.py), and ask for it at loadCatalog(). */
 const BETA = !['0', null].includes(new URLSearchParams(location.search).get('beta')), SIM2 = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-sim2'), SF_PAGE = buildPlayUrl(null, { beta: BETA, sim2: SIM2 }); // the city this page came from
 const OUTLOOK = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-outlook'), store = (() => { try { return localStorage; } catch { return null; } })();
 const phone = () => innerWidth <= 720; // as overworld.css has it
@@ -71,22 +68,18 @@ const state = {
   area: null, // grouped: the area whose levels the list shows
   selectedRouteId: {},
   level: null, // the level that is being managed (overworld_level.js)
-  userNamed: false,
-  start: null,
-  end: null,
   found: null, // { at, name }: what the search found, in the tools only
-  routeCoords: null,
-  profile: null,
-  inUsgs: false,
   cfg: HOME ? readOverworldConfig(location.search, (() => { try { return localStorage; } catch { return null; } })()) : readOverworldConfig(), // on the site an address cannot bring its own server
   localApi: false,
 };
 
 const canvas = $('ow-map');
 const ctx = canvas.getContext('2d');
-const tileCache = new Map();
+const tileCache = new Map(), HILLS = matchMedia('(pointer: coarse)').matches ? 100 : 280; // HILLS: tiles kept of the map with contour lines
 let stage = null, stageOnce = null, visit = 0; // the ground in 3D, once it is needed; visit: a newer place to go to ends the one before
 let drawQueued = false;
+let net = null; // the roads and their names (overworld_roads.js), for the two tools only
+const baseOf = (layer) => (layer === 'roads' && !(net?.failed && !net.ready) ? 'hills' : layer); // the pictures under a layer
 let drag = null;
 let dragPin = null;
 
@@ -122,6 +115,14 @@ function darkTile([relief, water]) {
   return out;
 }
 
+/** The dark map with contour lines out of the heights, every fifth a stronger one, closer together the nearer one is. */
+const CONTOURS = [[11, 500], [12, 400], [13, 200], [14, 100], [15, 50], [16, 40]]; // from a zoom on, feet between them
+function hillTile([relief, water, heights], z) {
+  const out = darkTile([relief, water]), feet = CONTOURS.findLast(([from]) => z >= from)?.[1]; if (!out || !heights || !feet || !contoursOf) return out; const N = TILE * 2, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = c.height = N;
+  g.drawImage(heights, 0, 0); const at = contoursOf(g.getImageData(0, 0, TILE, TILE).data, N, feet), px = g.createImageData(N, N); for (let i = 0; i < at.length; i++) { px.data[i * 4] = 150; px.data[i * 4 + 1] = 176; px.data[i * 4 + 2] = 226; px.data[i * 4 + 3] = at[i]; } g.putImageData(px, 0, 0);
+  const o = document.createElement('canvas'), d = o.getContext('2d'); o.width = o.height = N; d.drawImage(out, 0, 0, N, N); d.drawImage(c, 0, 0); return o;
+}
+
 /** The topographic map with its roads and names, turned light on dark: white paper becomes the night blue. */
 function roadTile([map]) {
   if (!map) return null; const out = document.createElement('canvas'), g = out.getContext('2d'); out.width = out.height = TILE; g.drawImage(map, 0, 0, TILE, TILE);
@@ -145,11 +146,14 @@ function getTile(layer, z, x, y, ask = true) {
   if (y < 0 || y >= n) return null;
   const key = `${layer}/${z}/${wx}/${y}`;
   const cached = tileCache.get(key);
+  if (cached && layer === 'hills') { tileCache.delete(key); tileCache.set(key, cached); } // used last, so it goes last
   if (cached || !ask) return cached || { ok: false };
-  for (const old of tileCache.keys()) { if (tileCache.size <= 640) break; tileCache.delete(old); } // the oldest first
+  const most = layer === 'hills' ? Math.max(HILLS, Math.ceil(canvas.clientWidth / 181 + 2) * Math.ceil(canvas.clientHeight / 181 + 2) * 1.3) : 640; // more than a large window shows, or those in the picture would push each other out without end; 181: the smallest a tile is drawn (px)
+  for (const [k, old] of tileCache) { if (tileCache.size <= most) break; tileCache.delete(k); if (k.startsWith('hills/') && old.img) old.img.width = old.img.height = 0; } // the oldest first. One with contour lines takes 1 MB, and a phone gives a page only so much for such sheets
   const entry = { img: null, ok: false };
   entry.coming = Promise.all(LAYERS[layer].map((at) => loadTile(at(z, wx, y)))).then((all) => {
-    entry.img = layer === 'dark' ? darkTile(all) : layer === 'roads' ? roadTile(all) : all[0];
+    if (layer === 'hills' && tileCache.get(key) !== entry) return null; // gone again meanwhile
+    entry.img = layer === 'dark' ? darkTile(all) : layer === 'hills' ? hillTile(all, z) : layer === 'roads' ? roadTile(all) : all[0];
     entry.ok = !!entry.img;
     if (entry.ok) queueDraw(); else setTimeout(() => { if (tileCache.get(key) === entry) { tileCache.delete(key); queueDraw(); } }, 15000); // asked for again, for when the signal was gone
     return entry.img;
@@ -159,11 +163,11 @@ function getTile(layer, z, x, y, ask = true) {
 }
 
 /** The level of the tiles for a zoom. Those with names are never drawn smaller than they are, or nobody could read them. */
-const tileZoom = (zoom) => (state.layer === 'roads' ? Math.floor(zoom) : Math.round(zoom));
+const tileZoom = (zoom) => (baseOf(state.layer) === 'roads' ? Math.floor(zoom) : Math.round(zoom + (net && state.layer === 'aerial' && devicePixelRatio > 1.5 ? 0.7 : 0))); // the photos finer on a fine screen
 /** Ask for the tiles of a view before it shows, `coarser` levels below its own. -> them */
 function askTiles(v, coarser = 0) { const all = []; if (waits || relief?.on) return all; // the hills ask for their own
   const z = clamp(tileZoom(v.zoom) - coarser, 2, MAX_TILE_Z), px = TILE * 2 ** (v.zoom - z), cx = lon2x(v.lon, v.zoom), cy = lat2y(v.lat, v.zoom), w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
-  for (let y = Math.floor((cy - h / 2) / px); y <= Math.floor((cy + h / 2) / px); y++) for (let x = Math.floor((cx - w / 2) / px); x <= Math.floor((cx + w / 2) / px); x++) all.push(getTile(state.layer, z, x, y)); return all;
+  for (let y = Math.floor((cy - h / 2) / px); y <= Math.floor((cy + h / 2) / px); y++) for (let x = Math.floor((cx - w / 2) / px); x <= Math.floor((cx + w / 2) / px); x++) all.push(getTile(baseOf(state.layer), z, x, y)); return all;
 }
 const tilesHere = (v, coarser) => Promise.all(askTiles(v, coarser).map((t) => t?.coming));
 
@@ -314,6 +318,7 @@ function drawLabels(road = []) {
     ...pins.filter((p) => p.act).map((p) => ({ box: around(p, { x0: p.x, x1: p.x, y0: p.y, y1: p.y }), square: [p.x, p.y], act: p.act }))];
   /* the chosen road's place and lettering; last, so that a name or a point over it comes first */
   if (again) { taps.push({ box: own.at.text, act: again }); if (own.pin) taps.push({ box: { x0: own.pin.x - 14, x1: own.pin.x + 14, y0: own.pin.y - 14, y1: own.pin.y + 14 }, square: [own.pin.x, own.pin.y], act: again }); }
+  if (net) busyBoxes = [...names.map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 })), ...pins.map((p) => ({ x0: p.x - 6, x1: p.x + 6, y0: p.y - 6, y1: p.y + 6 }))];
   ctx.restore(); pins = [];
 }
 /** What a tap at (x, y) takes: the square it hits, else the nearest name, line or square within a thumb's reach. */
@@ -364,7 +369,7 @@ function trackScreenGeometry(t, w, h) {
 }
 
 function drawMap() {
-  const dpr = Math.min(2, devicePixelRatio || 1);
+  const dpr = Math.min(net ? 3 : 2, devicePixelRatio || 1); // names on the map are small letters
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
@@ -389,16 +394,17 @@ function drawMap() {
   let anyTile = false;
   for (let ty = yStart; ty <= yEnd; ty++) {
     for (let tx = xStart; tx <= xEnd; tx++) {
-      const t = getTile(state.layer, tz, tx, ty, !flying);
+      const t = getTile(baseOf(state.layer), tz, tx, ty, !flying);
       const sx = w / 2 + tx * tilePx - cx;
       const sy = h / 2 + ty * tilePx - cy;
       if (t && t.ok) {
         ctx.drawImage(t.img, sx, sy, tilePx + 0.6, tilePx + 0.6);
         anyTile = true;
-      } else if (t && standIn(state.layer, tz, tx, ty, sx, sy, tilePx)) anyTile = true;
+      } else if (t && standIn(baseOf(state.layer), tz, tx, ty, sx, sy, tilePx)) anyTile = true;
     }
   }
-  if (!anyTile) {
+  const named = net && state.layer === 'roads' && net.ready; if (named) { const all = net.drawFlat(ctx, { lat: state.lat, lon: state.lon, zoom: state.zoom, w, h }, !flying), world = mapPx(state.zoom); names(all, w, h, `${state.lat}/${state.lon}/${state.zoom}/${w}/${h}`, { where: (x, y) => [x * world - cx + w / 2, y * world - cy + h / 2] }); }
+  if (!anyTile && !named) {
     ctx.strokeStyle = 'rgba(255,255,255,0.08)';
     ctx.lineWidth = 1;
     const step = state.zoom > 8 ? 0.25 : state.zoom > 5 ? 2 : 10;
@@ -479,32 +485,6 @@ function drawMap() {
   if (state.found) drawPin(...worldToScreen(...state.found.at, w, h), '#ffffff', state.found.name, 6);
   if (paned()) state.level?.draw(ctx, w, h, drawPin);
   title = chosen;
-  // Draw active Drop road and draggable Start/End pins
-  if (state.tab === 'drop') {
-    if (state.routeCoords && state.routeCoords.length > 1) {
-      ctx.save();
-      ctx.strokeStyle = '#5ef2ff';
-      ctx.lineWidth = 4.5;
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      state.routeCoords.forEach(([la, lo], i) => {
-        const [sx, sy] = worldToScreen(la, lo, w, h);
-        if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
-      });
-      ctx.stroke();
-      ctx.restore();
-    }
-    for (const [key, pt, col, lbl] of [['start', state.start, '#5ef2ff', 'Start'], ['end', state.end, '#f2c230', 'Finish']]) {
-      if (!pt) continue;
-      const [px, py] = worldToScreen(pt[0], pt[1], w, h);
-      ctx.beginPath();
-      ctx.arc(px, py, dragPin === key ? 15 : 12, 0, Math.PI * 2);
-      ctx.strokeStyle = col;
-      ctx.lineWidth = dragPin === key ? 2.5 : 1.5;
-      ctx.stroke();
-      drawPin(px, py, col, lbl, 7.5, true);
-    }
-  }
   $('ow-wrap').classList.toggle('titled', !!chosen && chosen.m > 0.5);
   const own = state.tab === 'tracks' && state.tracks.find((t) => t.id === state.selectedId); drawLabels(own && !small ? roadPx(own, w, h) : []); shown = { lat: state.lat, lon: state.lon, zoom: state.zoom, w, h, f: free() }; if (sheet) thin(w, h);
 }
@@ -583,12 +563,10 @@ function previewUrl(t) {
   return `${t.baseUrl || `game/tracks/${t.id}/`}${t.preview}`;
 }
 
-const canBuild = () => state.localApi || !!state.cfg.builderUrl;
-
 /** The map with the roads' names, for the two tools with which roads are looked for: the editor on this computer and the page for asking. Players are never told them, so its button is hidden until this is called. */
 function nameRoads() {
   const b = document.querySelector('[data-layer="roads"]'); if (!b.hidden) return; // the list is read again now and then: the map somebody chose meanwhile stays
-  b.hidden = false; b.click();
+  bringNet(); b.hidden = false; b.click();
 }
 
 async function loadCatalog() {
@@ -601,8 +579,8 @@ async function loadCatalog() {
     const r = await fetch('/api/catalog', { cache: 'no-store' });
     if (r.ok) { apiCat = await r.json(); state.localApi = true; }
   } catch { /* ignore */ }
-  $('tab-asked').hidden = !state.localApi; $('tab-drop').hidden = !canBuild(); $('ow-tabs').hidden = !canBuild() || ASK; // one list alone needs no tabs
-  showGlide(); if (state.localApi && !ASK) nameRoads(); if (state.localApi) askBatch();
+  $('ow-tabs').hidden = $('ow-take').hidden = !state.localApi; // only this computer has both: everybody else sees the one list, or the page for asking
+  showGlide(); if (state.localApi && !ASK) nameRoads(); if (state.localApi) showBuilds();
   if (state.cfg.r2CatalogUrl) {
     try {
       const r = await fetch(state.cfg.r2CatalogUrl, { cache: 'no-store' });
@@ -638,7 +616,7 @@ function selectTrack(trackId, { frameMap = true, how = 'tour' } = {}) {
 // @sec: from the flat map to the ground of a road and back
 const air = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : loadTile(LAYERS.aerial[0](z, x, y)));
 /** The flat map one comes from, for the ground of a place until it is built: mostly here already. */
-const flatTile = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : getTile(state.layer, z, x, y)?.coming ?? Promise.resolve(null));
+const flatTile = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : getTile(baseOf(state.layer), z, x, y)?.coming ?? Promise.resolve(null));
 /** The picture as the ground's camera needs it, see createStage(). */
 function groundView() { const f = free(), w = canvas.clientWidth, h = canvas.clientHeight, m = phone() ? 16 : 40; return { w, h, cx: (f.x0 + f.x1) / 2, cy: (f.y0 + f.y1) / 2, wide: Math.max(120, f.x1 - f.x0 - 2 * m), high: Math.max(90, f.y1 - f.y0 - 2 * m), seen: phone() ? { x: 0, y: 0, w, h: Math.max(1, Math.min(h, $('ow-panel').getBoundingClientRect().top + 1)) } : null }; }
 const DROPS = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-drop') && !spared(); const ONE = DROPS && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-onetrip');
@@ -752,309 +730,72 @@ const tookRun = (t) => { if (stage?.on && stage.id === t.id) stage.choose(primar
 // @sec: managing one level, on this computer only
 async function openLevel(id) {
   const [{ createLevelTool }, { createGround }] = await Promise.all([import('./overworld_level.js'), import('./overworld_ground.js')]);
-  drop?.cool(); state.level?.close(); state.level = createLevelTool({ id, ground: (routeId, shown, failed) => createGround({ wrap: $('ow-wrap'), href: buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2, outlook: OUTLOOK }) + '&tod=780', shown, failed }), /* by daylight */ pane: $('pane-level'), post, showBatch, fitPoints, queueDraw, worldToScreen, reload: loadCatalog, leave: () => setTab('tracks'), play: (routeId) => buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2, outlook: OUTLOOK }), look: (routeId) => buildViewUrl(id, routeId) });
+  drop?.cool(); state.level?.close(); state.level = createLevelTool({ id, ground: (routeId, shown, failed) => createGround({ wrap: $('ow-wrap'), href: buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2, outlook: OUTLOOK }) + '&tod=780', shown, failed }), /* by daylight */ pane: $('pane-level'), post, builds: () => builds, fitPoints, queueDraw, worldToScreen, reload: loadCatalog, leave: () => setTab('tracks'), play: (routeId) => buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2, outlook: OUTLOOK }), look: (routeId) => buildViewUrl(id, routeId) });
   state.selectedId = id; setTab('level'); await state.level.open();
 }
 
 // @sec: roads that others ask for: marking them (anybody), and what George's tool makes of them (this computer only)
-const toolHooks = () => ({ /** Lay roads on the hills: [{ pts, color, wide, strong }]. -> false where the map is flat, and they have to be drawn on it. */ drape: (roads) => { if (relief?.on) draped = roads; return !!relief?.on; }, pane: $('pane-level'), post, fitPoints, queueDraw, worldToScreen, showMap, tracks: () => state.tracks, inUS: isRoughlyUS });
+const toolHooks = () => ({ /** Lay roads on the hills: [{ pts, color, wide, strong }]. -> false where the map is flat, and they have to be drawn on it. */ drape: (roads) => { if (relief?.on) draped = roads; return !!relief?.on; }, pane: $('pane-level'), post, fitPoints, queueDraw, worldToScreen, showMap, tracks: () => state.tracks, inUS: isRoughlyUS, build: state.localApi ? (code) => { location.href = `overworld.html?beta=1#r=${code}`; } : null });
 async function askRoads() {
   document.title = 'Ask for a road to skate'; document.querySelector('.ow-title h1').textContent = 'Ask for a road'; $('ow-coords').textContent = 'Mark it on the map'; $('ow-wrap').classList.add('asking'); $('ow-back').hidden = true;
-  const layer = (name) => document.querySelector(`[data-layer="${name}"]`); layer('dark').hidden = true; layer('roads').hidden = false; layer('relief').hidden = false; layer(waits ? 'relief' : 'roads').click(); // a slow connection begins with the flat map
+  bringNet(); const layer = (name) => document.querySelector(`[data-layer="${name}"]`); layer('dark').hidden = true; layer('roads').hidden = false; layer('relief').hidden = false; layer(waits ? 'relief' : 'roads').click(); // a slow connection begins with the flat map
   const { createAsk } = await import('./overworld_ask.js'); state.level = createAsk(toolHooks()); setTab('ask');
   if (!await state.level.open()) { Object.assign(state, viewOf([[42, -124.4], [32.5, -114.2]])); queueDraw(); }
 }
-async function openInbox() {
-  const { createInbox } = await import('./overworld_inbox.js'); state.level?.close(); state.level = createInbox({ ...toolHooks(), showBatch, batchDo, lines: async () => (await (await fetch('/api/level-lines', { cache: 'no-store' })).json()) }); setTab('inbox'); await state.level.open();
+async function openInbox(code = '') {
+  const { createInbox } = await import('./overworld_inbox.js'); state.level?.close(); state.level = createInbox({ ...toolHooks(), builds: () => builds, code, leave: () => setTab('tracks'), lines: async () => (await (await fetch('/api/level-lines', { cache: 'no-store' })).json()) }); setTab('inbox'); await state.level.open();
 }
 
-// @sec: Smart road naming & Drop Anywhere
 function isRoughlyUS(lat, lon) {
   return (lat >= 24.4 && lat <= 49.5 && lon >= -125.0 && lon <= -66.8) ||
     (lat >= 51.0 && lat <= 71.5 && lon >= -170.0 && lon <= -130.0) ||
     (lat >= 18.8 && lat <= 22.3 && lon >= -160.5 && lon <= -154.7);
 }
 
-function makeSlug(name, s, e) {
-  const base = (name || 'custom-road').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 28) || 'custom-road';
-  const h = Math.abs(Math.round((s[0] * 1000 + s[1] * 3000 + e[0] * 7000 + e[1] * 11000) * 131)) % 1000000;
-  return `${base}-${h.toString(36).padStart(4, '0')}`;
-}
-
-function renderSparkline(pts) {
-  const svg = $('drop-spark');
-  const ys = pts.map((p) => p[2]);
-  const lo = Math.min(...ys), hi = Math.max(...ys), span = Math.max(1, hi - lo);
-  const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${(i / (pts.length - 1) * 280).toFixed(1)},${(50 - ((p[2] - lo) / span) * 44).toFixed(1)}`).join(' ');
-  svg.innerHTML = `<path d="${d}" fill="none" stroke="#5ef2ff" stroke-width="2" />`;
-}
-
-function updateCliPreview() {
-  if (!state.start || !state.end) return;
-  const name = $('drop-name').value.trim() || 'Custom Hill';
-  const id = makeSlug(name, state.start, state.end);
-  $('drop-cmd').textContent = `# First save the .toml file as site/v3/game/tracks/${id}/source/level.toml\n${buildCommand(id, $('drop-lidar').checked)}`;
-}
-
-async function reverseRoadName(lat, lon) {
-  try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&zoom=16`);
-    if (!r.ok) return '';
-    const j = await r.json();
-    const a = j?.address || {};
-    return a.road || a.peak || a.mountain_pass || a.locality || '';
-  } catch {
-    return '';
-  }
-}
-
-async function previewDrop() {
-  $('pin-start').textContent = state.start ? `${state.start[0].toFixed(4)}, ${state.start[1].toFixed(4)}` : 'Tap map…';
-  $('pin-end').textContent = state.end ? `${state.end[0].toFixed(4)}, ${state.end[1].toFixed(4)}` : 'Tap map…';
-  $('btn-swap').disabled = !(state.start && state.end);
-  if (!state.start || !state.end) {
-    $('drop-preview').hidden = true;
-    state.routeCoords = null;
-    state.profile = null;
-    queueDraw();
-    return;
-  }
-
-  $('drop-preview').hidden = false;
-  $('drop-verdict').className = 'ow-verdict';
-  $('drop-verdict').textContent = 'Snapping road and reading elevation profile…';
-
-  // 1. Snap road + extract road name with OSRM
-  let coords = [state.start, state.end];
-  let detectedName = '';
-  try {
-    const u = `https://router.project-osrm.org/route/v1/driving/${state.start[1].toFixed(5)},${state.start[0].toFixed(5)};${state.end[1].toFixed(5)},${state.end[0].toFixed(5)}?overview=full&geometries=geojson&steps=true`;
-    const r = await fetch(u);
-    if (r.ok) {
-      const j = await r.json();
-      const rt = j?.routes?.[0];
-      const c = rt?.geometry?.coordinates;
-      if (Array.isArray(c) && c.length >= 2) coords = c.map(([lo, la]) => [la, lo]);
-      detectedName = smartRoadName(rt, j?.waypoints);
-    }
-  } catch { /* fallback */ }
-
-  if (!detectedName && !state.userNamed) {
-    const mid = coords[Math.floor(coords.length / 2)];
-    detectedName = await reverseRoadName(mid[0], mid[1]);
-  }
-  if (detectedName && (!state.userNamed || !$('drop-name').value.trim() || /^custom hill$/i.test($('drop-name').value.trim()))) {
-    $('drop-name').value = detectedName;
-  }
-
-  state.routeCoords = coords;
-  queueDraw();
-
-  // 2. Sample elevation via Open-Meteo
-  const samp = [];
-  const N = Math.min(24, Math.max(2, coords.length));
-  for (let i = 0; i < N; i++) {
-    const idx = Math.min(coords.length - 1, Math.round((i / (N - 1)) * (coords.length - 1)));
-    samp.push(coords[idx]);
-  }
-  let elevs = samp.map(() => 0);
-  try {
-    const u = `https://api.open-meteo.com/v1/elevation?latitude=${samp.map((p) => p[0].toFixed(5)).join(',')}&longitude=${samp.map((p) => p[1].toFixed(5)).join(',')}`;
-    const r = await fetch(u);
-    if (r.ok) {
-      const j = await r.json();
-      if (Array.isArray(j.elevation) && j.elevation.length === samp.length) elevs = j.elevation;
-    }
-  } catch { /* fallback */ }
-
-  const prof = analyzeElevationProfile(samp.map((p, i) => [p[0], p[1], elevs[i]]));
-  state.profile = prof;
-  state.inUsgs = isRoughlyUS(state.start[0], state.start[1]) && isRoughlyUS(state.end[0], state.end[1]);
-  if (state.inUsgs && $('drop-lidar').disabled) $('drop-lidar').checked = true;
-  $('drop-lidar').disabled = !state.inUsgs;
-  if (!state.inUsgs) $('drop-lidar').checked = false;
-  $('drop-lidar-note').textContent = state.inUsgs
-    ? 'The best quality. Off is quicker: trees and houses are made up from maps.'
-    : 'Only in the United States';
-  $('btn-generate').disabled = $('btn-batch').disabled = !state.inUsgs;
-
-  $('drop-stats').innerHTML = `
-    <div class="ow-stat"><span>Length</span><b>${long(prof.length_m)}</b></div>
-    <div class="ow-stat"><span>Net drop</span><b>${height(prof.drop_m)}</b></div>
-    <div class="ow-stat"><span>Max grade</span><b>${(prof.max_grade * 100).toFixed(1)}%</b></div>`;
-  renderSparkline(samp.map((p, i) => [p[0], p[1], elevs[i]]));
-
-  const vd = $('drop-verdict');
-  if (!state.inUsgs) {
-    vd.className = 'ow-verdict warn';
-    vd.textContent = 'Outside the United States. There are no aerial photos here that a level may use.';
-  } else if (prof.drop_m < 15) {
-    vd.className = 'ow-verdict warn';
-    vd.textContent = `Heads up: only ${height(prof.drop_m)} net drop (${height(prof.climb_m)} climb). Try swapping Start and Finish or picking a steeper road.`;
-  } else {
-    vd.className = 'ow-verdict';
-    vd.textContent = `Gravity-ready: drops ${height(prof.drop_m)} from ${height(prof.start_m)} to ${height(prof.end_m)}${prof.pushed_m > 100 ? ` (~${height(prof.pushed_m)} push)` : ' — rolls cleanly'}.`;
-  }
-  updateCliPreview();
-}
-
-async function generateDrop() {
-  if (!state.start || !state.end) return;
-  const name = $('drop-name').value.trim() || 'Custom Hill';
-  const id = makeSlug(name, state.start, state.end);
-  const payload = {
-    id,
-    name,
-    waypoints: [
-      `${state.start[0].toFixed(5)},${state.start[1].toFixed(5)}`,
-      `${state.end[0].toFixed(5)},${state.end[1].toFixed(5)}`,
-    ],
-    lidar: $('drop-lidar').checked,
-  };
-  const st = $('drop-status');
-  st.hidden = false;
-  st.className = 'ow-status';
-  const endpoint = state.localApi
-    ? '/api/build-track'
-    : state.cfg.builderUrl ? `${state.cfg.builderUrl.replace(/\/$/, '')}/api/build` : '';
-  if (!endpoint) {
-    st.textContent = 'Remote cloud builder URL not configured yet — copy the CLI command below or download the .toml spec to build & preview locally.';
-    $('drop-cli').open = true;
-    return;
-  }
-
-  $('btn-generate').disabled = true;
-  st.textContent = `Building "${name}" (${payload.lidar ? 'Tier 2 LiDAR HD' : 'Tier 1 Global DEM + Satellite'})…`;
-  try {
-    const r = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-    const res = await r.json();
-    if (!r.ok || !res.ok) throw new Error(res.error || `HTTP ${r.status}`);
-    if (res.status === 'ready') {
-      const builtId = res.id || id;
-      await loadCatalog();
-      st.textContent = 'Ready! Launching skate world…';
-      location.href = buildPlayUrl({ id: builtId, baseUrl: res.baseUrl || '' }, { beta: BETA, sim2: SIM2, outlook: OUTLOOK });
-      return;
-    }
-    st.textContent = 'Build queued on GitHub Actions (~20–60s). Polling for completion…';
-    const statusUrl = `${state.cfg.builderUrl.replace(/\/$/, '')}/api/status?id=${encodeURIComponent(res.id || id)}`;
-    for (let k = 0; k < 45; k++) {
-      await new Promise((ok) => setTimeout(ok, 4000));
-      const sr = await fetch(statusUrl);
-      if (sr.ok) {
-        const sj = await sr.json();
-        if (sj.status === 'ready') {
-          st.textContent = 'Track ready! Opening…';
-          location.href = buildPlayUrl({ id: sj.id || id, baseUrl: sj.baseUrl || '' }, { beta: BETA, sim2: SIM2, outlook: OUTLOOK });
-          return;
-        }
-      }
-    }
-    st.textContent = 'Still building in the background — check Worlds in a moment.';
-  } catch (e) {
-    st.className = 'ow-status bad';
-    st.textContent = `Build failed: ${e.message}`;
-  } finally {
-    $('btn-generate').disabled = false;
-  }
-}
-
-// @sec: many roads at once, on this computer (tools/tracks/batch.py)
+// @sec: this computer (tools/preview.py)
 async function post(url, body) {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), res = await r.json();
   if (!r.ok || !res.ok) throw new Error(res.error || `HTTP ${r.status}`);
   return res;
 }
 
-const STATES = { waiting: 'Waiting', building: 'Building', built: 'Built, tests to come', ready: 'Ready', failed: 'Failed' };
-let batchTimer = 0, batchReady = null;
-function showBatch(b) {
-  const n = (s) => b.jobs.filter((j) => j.state === s).length, done = b.jobs.length > 0 && !b.running && !n('waiting') && !n('built');
-  $('batch').hidden = !b.jobs.length;
-  $('batch-list').innerHTML = b.jobs.map((j) => `<li data-id="${esc(j.id)}"><b>${esc(j.name)}</b><span class="${j.state === 'failed' ? 'bad' : ''}">${b.testing && j.state === 'built' ? 'Testing' : STATES[j.state]}${j.say ? `. ${esc(j.say)}` : ''}</span>
-    ${j.state === 'building' || (j.state === 'built' && b.running) ? '' : `<i>${j.state === 'failed' ? '<button type="button" class="ow-chip" data-do="retry">Try again</button>' : ''}<button type="button" class="ow-chip" data-do="remove">Off the list</button></i>`}</li>`).join('');
-  $('batch-say').hidden = !(done || b.problem);
-  $('batch-say').classList.toggle('bad', !!b.problem);
-  $('batch-say').textContent = b.problem || `${n('ready')} ready for beta, ${n('failed')} failed.`;
-  $('btn-batch-start').hidden = done;
-  $('btn-batch-start').disabled = b.running;
-  $('btn-batch-start').textContent = b.testing ? 'Testing all levels…' : b.running ? `Building ${b.jobs.length - n('waiting')} of ${b.jobs.length}…` : n('waiting') ? 'Build all' : 'Test again';
-  clearTimeout(batchTimer);
-  if (b.running) batchTimer = setTimeout(askBatch, 3000);
-  const levels = b.jobs.filter((j) => j.state === 'ready' || j.state === 'built').map((j) => j.id).join();
-  if (batchReady !== null && batchReady !== levels) loadCatalog(); // new roads on the map
-  batchReady = levels;
-}
-async function askBatch() {
-  try { showBatch(await (await fetch('/api/batch', { cache: 'no-store' })).json()); } catch { clearTimeout(batchTimer); batchTimer = setTimeout(askBatch, 10000); }
-}
-async function batchDo(body) {
-  try { showBatch(await post('/api/batch', body)); return true; } catch (e) { $('batch').hidden = false; $('batch-say').hidden = false; $('batch-say').className = 'ow-status bad'; $('batch-say').textContent = e.message; return false; }
-}
-async function addToBatch() {
-  if (!state.start || !state.end) return;
-  const wp = (p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`;
-  if (!await batchDo({ do: 'add', name: $('drop-name').value.trim(), waypoints: [wp(state.start), wp(state.end)], lidar: $('drop-lidar').checked })) return;
-  $('drop-name').value = ''; state.userNamed = false; state.start = state.end = null; previewDrop(); // ready for the next road
+/** The bar that says what becomes of a build (overworld_builds.js), on this computer only. */
+let builds = null;
+async function showBuilds() {
+  if (builds) return; const { createBuilds } = await import('./overworld_builds.js');
+  builds ||= createBuilds({ el: $('ow-builds'), post, openLevel: ASK ? null : openLevel, play: (id) => buildPlayUrl({ id }, { beta: BETA, sim2: SIM2, outlook: OUTLOOK }), levels: loadCatalog });
 }
 
 // @sec: UI events & map interactions
 function setTab(tab) {
   state.tab = tab;
-  $('tab-tracks').classList.toggle('on', tab === 'tracks');
-  $('tab-drop').classList.toggle('on', tab === 'drop'); $('tab-asked').classList.toggle('on', tab === 'inbox'); $('tab-asked').setAttribute('aria-selected', String(tab === 'inbox'));
-  $('tab-tracks').setAttribute('aria-selected', String(tab === 'tracks'));
-  $('tab-drop').setAttribute('aria-selected', String(tab === 'drop'));
-  $('pane-tracks').hidden = tab !== 'tracks';
-  $('pane-drop').hidden = tab !== 'drop'; $('pane-level').hidden = !paned(tab); $('ow-panel').classList.toggle('wide', paned(tab));
+  $('tab-tracks').classList.toggle('on', !ASK); $('tab-tracks').setAttribute('aria-selected', String(!ASK)); $('tab-ask').classList.toggle('on', ASK); $('tab-ask').setAttribute('aria-selected', String(ASK)); // a level and the asks to build are pages of Manage
+  $('pane-tracks').hidden = tab !== 'tracks'; $('pane-level').hidden = !paned(tab); $('ow-panel').classList.toggle('wide', paned(tab));
   if (!paned(tab) && state.level) { state.level.close(); state.level = null; }
-  canvas.classList.toggle('picking', tab === 'drop' || tab === 'ask');
+  canvas.classList.toggle('picking', tab === 'ask');
   if (tab !== 'tracks') newVisit();
+  const n = asksWaiting(); $('btn-take').textContent = n ? `Build an ask (${n} road${n > 1 ? 's' : ''} waiting)` : 'Build an ask';
   if (tab === 'tracks') renderTrackList(); else if (stage?.on) { const v = viewUnder(stage.seen()); stage.hide(); Object.assign(state, v); show3d(); }
   queueDraw();
 }
 
-$('tab-tracks').onclick = () => setTab('tracks');
-$('tab-asked').onclick = () => { if (state.tab !== 'inbox') openInbox(); };
-$('tab-drop').onclick = () => { $('btn-batch').hidden = !state.localApi; $('btn-generate').classList.toggle('primary', !state.localApi); setTab('drop'); }; // one solid button
+$('tab-tracks').onclick = () => { if (ASK) location.href = 'overworld.html?beta=1'; else setTab('tracks'); };
+$('tab-ask').onclick = () => { if (!ASK) location.href = 'request.html'; }; // the very page that everybody has
+$('btn-take').onclick = () => openInbox();
+/** How many roads that were asked for wait to be built (overworld_inbox.js keeps them in this browser). */
+const asksWaiting = () => { try { return JSON.parse(localStorage.getItem('overworld-inbox')).flatMap((l) => l.roads).filter((r) => r[1] !== 'done').length; } catch { return 0; } };
 /** The buttons zoom around the middle of the map one can see. */
 const zoomStep = (d) => { if (stage?.on) { zoom3d(d * 0.7); return; } const f = free(); move3d.id++; zoomBy(d, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, d > 0 ? intoRoad : null); };
 /** In 3D: further out than the road goes back to the flat map, and far enough into San Francisco is the city itself. */
 function zoom3d(d) { if (stage.leaving) return; move3d.id++; newVisit(); const past = stage.zoom(d); if (past === 'out') leave3d(); else if (past === 'in') { if (stage.id === 'sf') toCity(); else { openAreaOf(stage.id); explore(stage.id); } } }
 $('z-in').onclick = () => zoomStep(1);
 $('z-out').onclick = () => zoomStep(-1);
-$('btn-swap').onclick = () => { [state.start, state.end] = [state.end, state.start]; previewDrop(); };
-$('btn-clear').onclick = () => { state.start = state.end = null; state.userNamed = false; previewDrop(); };
-$('btn-generate').onclick = generateDrop;
-$('btn-batch').onclick = addToBatch;
-$('btn-batch-start').onclick = () => batchDo({ do: 'start' });
-$('batch-list').onclick = (e) => { const b = e.target.closest('[data-do]'); if (b) batchDo({ do: b.dataset.do, id: b.closest('li').dataset.id }); };
-$('drop-lidar').onchange = updateCliPreview;
-$('drop-name').oninput = () => { state.userNamed = !!$('drop-name').value.trim(); updateCliPreview(); };
-$('btn-dl-toml').onclick = () => {
-  if (!state.start || !state.end) return;
-  const name = $('drop-name').value.trim() || 'Custom Hill';
-  const id = makeSlug(name, state.start, state.end);
-  const blob = new Blob([trackSpec({ id, name, waypoints: [state.start, state.end] })], { type: 'text/plain' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `${id}.toml`;
-  a.click();
-};
-
 document.querySelectorAll('[data-layer]').forEach((b) => {
   b.onclick = () => {
     if (b.dataset.layer === 'relief') { state.layer = 'roads'; lit('relief'); showRelief(true).then((ok) => { if (ok === false) { b.hidden = true; document.querySelector('[data-layer="roads"]').click(); } }); return; } // roads: what shows where the hills can't
     if (ASK) showRelief(false); waits = false; state.layer = b.dataset.layer; askRegion();
     document.querySelectorAll('[data-layer]').forEach((x) => x.classList.toggle('on', x === b));
     queueDraw();
-  };
-});
-
-document.querySelectorAll('[data-jump]').forEach((b) => {
-  b.onclick = () => {
-    const [la, lo, z] = b.dataset.jump.split(',').map(Number);
-    newVisit(); flyTo({ lat: la, lon: lo, zoom: z });
   };
 });
 
@@ -1077,15 +818,7 @@ $('ow-search-form').onsubmit = async (e) => {
 
 function hitActivePin(sx, sy, w, h) {
   if (paned()) return state.level?.hit(sx, sy, w, h) || null;
-  if (state.tab !== 'drop') return null;
-  let best = null, bestD = 26;
-  for (const [key, pt] of [['start', state.start], ['end', state.end]]) {
-    if (!pt) continue;
-    const [px, py] = worldToScreen(pt[0], pt[1], w, h);
-    const d = Math.hypot(sx - px, sy - py);
-    if (d <= bestD) { bestD = d; best = key; }
-  }
-  return best;
+  return null;
 }
 
 /** The checkpoints of the road that is chosen, from the top down: { name, at: [lat, lon], on: 'from' where one drops in, 'to' where one rides to, run: the one to take when it is tapped }. null where a road has only its top and bottom. */
@@ -1127,10 +860,19 @@ function hitTestTrack(sx, sy, w, h) {
   return best;
 }
 
+// @sec: the roads and their names, for the two tools only
+let contoursOf = null, netOnce = null, busyBoxes = [], lastView = ''; // busyBoxes: where the marked places and their names stood in the picture before: the map's own names keep off them
+function bringNet() {
+  return netOnce ||= Promise.all([import('./overworld_roads.js'), import('./overworld_heights.js')]).then(([m, h]) => { contoursOf = h.contoursOf; net = m.createRoads({ frame: queueDraw }); tileCache.clear(); $('ow-wrap').classList.add('named'); $('ow-credit').insertAdjacentHTML('beforeend', ` ${m.CREDIT}`); queueDraw(); }).catch(() => { netOnce = null; });
+}
+function names(all, w, h, view, how) {
+  const moving = view !== lastView; lastView = view; net.drawNames(ctx, all, { w, h, zoom: state.zoom, moving, turned: view }, { ...how, blocks: [...covers(), { x0: 0, y0: 0, x1: phone() ? w : 0, y1: $('ow-search-form').getBoundingClientRect().bottom }, ...busyBoxes] });
+}
+
 // @sec: the map over real hills, on the page for asking
 let draped = []; // the roads on it, as overworld_ask.js gave them for this picture
 function drawRelief(w, h) {
-  relief.aim(); ctx.clearRect(0, 0, w, h); draped = []; if (state.found) drawPin(...worldToScreen(...state.found.at, w, h), '#ffffff', state.found.name, 6);
+  relief.aim(); ctx.clearRect(0, 0, w, h); draped = []; if (net?.ready) names(relief.roadsOf, w, h, relief.view, { where: relief.where, hidden: relief.hidden }); if (state.found) drawPin(...worldToScreen(...state.found.at, w, h), '#ffffff', state.found.name, 6);
   if (paned()) state.level?.draw(ctx, w, h, drawPin); drawLabels(); relief.draw(draped); $('ow-north').hidden = !relief.turned; $('ow-north').firstElementChild.style.transform = `rotate(${-relief.yaw}rad)`;
 }
 /** Move the middle of the map by a part of its square. */
@@ -1139,7 +881,7 @@ const lit = (name) => document.querySelectorAll('[data-layer]').forEach((b) => b
 let hills = false, coming = null; // hills: what was chosen last; coming: the hills' code on its way, asked for once
 function bringHills() {
   const changed = () => { if (relief.on) document.querySelector('[data-layer="relief"]').hidden = false; if (hills) { lit(relief.on ? 'relief' : 'roads'); $('ow-wrap').classList.toggle('relief', relief.on); askRegion(); } };
-  return import('./overworld_relief.js').then((m) => { relief = m.createRelief({ canvas: $('ow-ground'), frame: queueDraw, changed, busy: () => move.until > performance.now(), photo: LAYERS.aerial[0], names: LAYERS.roads[0], view: () => ({ ...viewSeen(), ...groundView() }) }); if (!relief) return; $('ow-credit').insertAdjacentHTML('beforeend', ` ${m.CREDIT}`); document.querySelector('[data-layer="relief"]').hidden = false; }).catch(() => { /* the flat maps stay */ });
+  return import('./overworld_relief.js').then((m) => { relief = m.createRelief({ canvas: $('ow-ground'), frame: queueDraw, changed, busy: () => move.until > performance.now(), photo: LAYERS.aerial[0], names: LAYERS.roads[0], roads: () => net, view: () => ({ ...viewSeen(), ...groundView() }) }); if (!relief) return; $('ow-credit').insertAdjacentHTML('beforeend', ` ${m.CREDIT}`); document.querySelector('[data-layer="relief"]').hidden = false; }).catch(() => { /* the flat maps stay */ });
 }
 /** Between the hills and the flat maps. -> whether the hills can be shown; null: something else was chosen meanwhile. Code that takes longer than 10 s is not waited for, and the button is there again once it has come. */
 async function showRelief(on) {
@@ -1295,14 +1037,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
   const w = canvas.clientWidth, h = canvas.clientHeight;
   const [la, lo] = screenToLatLon(e.clientX, e.clientY, w, h);
-  if (state.tab === 'drop') $('ow-coords').textContent = `${la.toFixed(4)}, ${lo.toFixed(4)} · z${state.zoom.toFixed(1)}`;
   if (dragPin && paned()) { state.level.move(dragPin, la, lo); return; }
-  if (dragPin) {
-    state[dragPin] = [clamp(la, -84, 84), clamp(lo, -179.9, 179.9)];
-    $(dragPin === 'start' ? 'pin-start' : 'pin-end').textContent = `${la.toFixed(4)}, ${lo.toFixed(4)}`;
-    queueDraw();
-    return;
-  }
   if (!drag) {
     if (hitActivePin(e.clientX, e.clientY, w, h)) canvas.style.cursor = 'grab';
     else if (tapped(e.clientX, e.clientY) || hitTestTrack(e.clientX, e.clientY, w, h)) canvas.style.cursor = 'pointer';
@@ -1327,11 +1062,6 @@ canvas.addEventListener('pointerup', (e) => {
   if (lift(e)) return;
   canvas.classList.remove('panning');
   if (dragPin && paned()) { const key = dragPin; dragPin = null; state.level.drop(key); return; }
-  if (dragPin) {
-    dragPin = null;
-    previewDrop();
-    return;
-  }
   if (!drag) return;
   const moved = drag.moved || drag.caught;
   drag = null;
@@ -1341,16 +1071,6 @@ canvas.addEventListener('pointerup', (e) => {
 function tapAt(x, y, near = 10) {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   const [la, lo] = screenToLatLon(x, y, w, h);
-  if (state.tab === 'drop') {
-    if (!state.start || (state.start && state.end)) {
-      state.start = [la, lo];
-      state.end = null;
-    } else {
-      state.end = [la, lo];
-    }
-    previewDrop();
-    return;
-  }
   if (paned()) { state.level?.tap(la, lo); return; }
   const name = tapped(x, y, near); if (name) { if (!stage?.leaving) name.act(); return; }
   const stop = hitStop(x, y, w, h); if (stop) { takeStop(stop); return; }
@@ -1441,9 +1161,9 @@ function arrive() {
 }
 document.getElementById('ow-back').href = SF_PAGE;
 const asked = location.hash.slice(1), managed = new URLSearchParams(location.search).get('manage'); // managed: straight to a level in George's tool; ids are plain letters, digits and dashes
-loadCatalog().then(() => { if (ASK) askRoads(); else if (LIFT) riseHere().catch(LIFT.failed); else if (managed && state.localApi && state.tracks.some((t) => t.id === managed)) openLevel(managed); else if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { how: 'cut' }); else arrive(); if (!LIFT?.waits) setTimeout(askRegion, 600); if (BUILDS && !ASK && !spared()) setTimeout(() => { for (const f of ['flyover', 'build']) import(`./overworld_${f}.js`).catch(() => {}); }, 1200); }); // what every place needs is here before the first one is chosen
+loadCatalog().then(() => { if (ASK) askRoads(); else if (LIFT) riseHere().catch(LIFT.failed); else if (/^r=[zj]/.test(asked) && state.localApi) { history.replaceState(history.state, '', location.pathname + location.search); openInbox(asked.slice(2)); } else if (managed && state.localApi && state.tracks.some((t) => t.id === managed)) openLevel(managed); else if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { how: 'cut' }); else arrive(); if (!LIFT?.waits) setTimeout(askRegion, 600); if (BUILDS && !ASK && !spared()) setTimeout(() => { for (const f of ['flyover', 'build']) import(`./overworld_${f}.js`).catch(() => {}); }, 1200); }); // what every place needs is here before the first one is chosen
 keepRows($('ow-panel'));
 new ResizeObserver(() => { const s = document.documentElement.style, p = $('ow-panel'); s.setProperty('--ow-panel', `${p.offsetHeight}px`); s.setProperty('--ow-side', `${p.offsetWidth}px`); follow(); }).observe($('ow-panel')); // what stands on the panel moves with it
 layout();
-window.__overworld = { ahead, get relief() { return relief; }, get drop() { return drop; }, get stage() { return stage; }, setSplit, state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };
+window.__overworld = { ahead, get relief() { return relief; }, get drop() { return drop; }, get stage() { return stage; }, setSplit, state, setTab, get builds() { return builds; }, selectTrack, openLevel, worldToScreen };
 window.__ready = true;

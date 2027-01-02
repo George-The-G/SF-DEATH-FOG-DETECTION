@@ -86,7 +86,8 @@ def _words(name: str) -> str:
     return " ".join("mount" if w == "mt" else w for w in name.lower().replace(".", " ").split())
 
 
-def _gives_away(name: str, streets: list[str]) -> bool:
+def gives_away(name: str, streets: list[str]) -> bool:
+    """Whether a name is that of the real road: see name_faults."""
     n = _words(name)
     if ROAD_WORDS.search(name) and n not in SAID_SO:
         return True
@@ -108,22 +109,26 @@ def name_faults(tid: str, tracks_dir: Path = TRACKS_DIR) -> list[str]:
     rows += load(d / "routes.json").get("routes", []) + listed.get("routes", [])
     names = [str(q.get(k) or "") for q in rows for k in ("name", "start_label", "end_label", "start", "end")]
     streets = load(d / "roads.json").get("streets") or []
-    return list(dict.fromkeys(n for n in names if n and _gives_away(n, streets)))
+    return list(dict.fromkeys(n for n in names if n and gives_away(n, streets)))
 
 
 # @sec: gravity
+def _feet(m: float) -> str:
+    return f"{round(m / 0.3048, -1 if m > 30 else 0):,.0f} ft"
+
+
 def descent_faults(poly: list) -> list[str]:
     """Why a road is no descent; empty when it is one. poly is [[x, y, z], ...] from start to finish, y up."""
     ys = [p[1] for p in poly]
     first, last, top, low = ys[0], ys[-1], max(ys), min(ys)
     if last >= first:
-        return [f"It ends {last - first:.0f} m above its start. Swap start and finish."]
+        return [f"It ends {_feet(last - first)} above its start. Swap the top and the bottom."]
     far = distances(poly)
     out = []
     if top - first > SLACK_M:
-        out.append(f"It climbs {top - first:.0f} m above its start. The highest point is {far[ys.index(top)] / 1000:.1f} km down the road: start there.")
+        out.append(f"It climbs to {_feet(top - first)} above its start. Its highest point is {_feet(far[ys.index(top)])} down the road: start there.")
     if last - low > SLACK_M:
-        out.append(f"It ends {last - low:.0f} m above its lowest point. The lowest point is {(far[-1] - far[ys.index(low)]) / 1000:.1f} km before the finish: end there.")
+        out.append(f"It ends {_feet(last - low)} above its lowest point, which is {_feet(far[-1] - far[ys.index(low)])} before the bottom: end there.")
     return out
 
 

@@ -11,7 +11,7 @@ import { DT, BTN } from '../core/const.js';
 import { persistence } from '../sim/body.js';
 import { onHeels } from '../sim/tricks.js';
 import { inputToIntent, isSlide } from './sim2.js';
-import { CHEST, KNEES } from './biomech.js';
+import { CHEST, KNEES, PULL } from './biomech.js';
 import { crossed, leaning } from './groove.js';
 import { readWish, endWish, sense } from './slide_sense.js';
 
@@ -30,6 +30,7 @@ export const RIDE = {
   easy: 0.62, tilt: 0.45, // with a foot off the deck: the height he keeps (0..1) and how much of the lean asked for he can hold on one foot
   slow: 1.6, turn: 2.4, // m/s below which he helps the board round with his feet, and rad/s he does it with, standing
   low: 0.3,            // height (0..1) from which he reaches the board with a hand
+  reach: 15,           // ticks until that hand has hold of it and can pull (PULL in biomech.js) [ASSUMED]
   pivot: 34, hinge: 0.29, scrub: 0.4, // on the back wheels, as in slide.js (BOARD)
   late: 12, kick: 0.75, // ticks after a push or a landing in which a swipe that was already there still counts, and how hard at least
   heavy: 0.1, // share of his weight the road pushes back more than that while he lands: until then the wheels hold too well to kick, so he waits
@@ -112,7 +113,7 @@ export function createRide(course, sim, wish) {
     const rails = env.grooves = course.grooves && !(moves && moves.move) /* popping or in a manual his front wheels are up */ ? course.grooves(bs.x, bs.z) : null, x0 = bs.x, z0 = bs.z, c0 = cos(bs.psi), n0 = sin(bs.psi);
     let it = intentOf(whole); const steer = clamp(whole.intent ? it.leanTarget || 0 : (whole.steer || 0) / 127, -1, 1); if (!foot) turnSlow(steer);
     if (busy) it = { ...it, leanTarget: clamp(input.steer / 127, -RIDE.tilt, RIDE.tilt), heightTarget: RIDE.easy, foreAftTarget: 0.14, twistTarget: 0, gloveIntent: 0, grabIntent: 0, kickUrgency: 0, footBrake: 0, push: 0 };
-    else if (moves?.grab) it = { ...it, push: 0, heightTarget: Math.min(it.heightTarget, RIDE.low), gloveIntent: 0 }; // low enough to reach the board, and a hand that holds it is not on the road
+    else if (moves?.grab) it = { ...it, push: 0, heightTarget: Math.min(it.heightTarget, RIDE.low), gloveIntent: 0, ...(PULL.on ? { grab: moves.grab, grabbed: clamp(moves.grabT / RIDE.reach, 0, 1) } : null) }; // low enough to reach the board, and a hand that holds it is not on the road
     else if (it.push) it = { ...it, push: 0 };
     if (!busy && s.late > 0) { // both feet are on the board and the board is on the road again: a swipe that still stands counts now
       const lands = sim.bio.s.unweight < -RIDE.heavy || sim.bio.s.hComV < -RIDE.drop; if (!lands) s.late--; if (wish.side) s.late = 0;
