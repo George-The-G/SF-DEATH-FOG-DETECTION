@@ -233,7 +233,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (unseen()) return;
     input.offerHints?.(offer && lessons.hints && !practise?.on && !game.mode.ride && (game.mode.body.kind || 'skater') === 'skater');
   };
-  const practise = F.createPlayerBody ? own(createPractise({ doc, root, storage: store, where: () => input.place?.() || null, onBegin: (v) => backTo(v), can: () => roaming() && !game.mode.ride }), 'destroy') : null;
+  const practise = F.createPlayerBody ? own(createPractise({ doc, root, storage: store, where: () => input.place?.() || null, onBegin: (v) => backTo(v), onEnd: () => lessons.practise('', false), can: () => roaming() && !game.mode.ride }), 'destroy') : null;
+  if (practise) lessons.practise('', false); // a pick is only for the practising it began, which does not outlast the page
   /* the name others see over your head online. ?name= sets it for this visit */
   const NAME_KEY = 'deathfog.name'; let myName = setup.name || ''; try { myName ||= store?.getItem(NAME_KEY) || ''; } catch { /* blocked */ }
   myName = cleanName(myName, '');

@@ -353,7 +353,8 @@ body[data-df-names~="left"] :is(.df-practise, .df-ask.film), body[data-df-names~
 @media (max-height: 460px) { body[data-df-names~="left"] .df-drift { left: auto; right: max(14px, env(safe-area-inset-right, 0px)); text-align: right; } body[data-df-names] .df-toast { visibility: hidden; } }
 .df-practise { position: fixed; z-index: 14; left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); top: calc(env(safe-area-inset-top, 0px) + 78px); display: grid; justify-items: start; font: 600 17px/1 var(--ui-font); color: var(--ui-ink); text-shadow: var(--ui-halo); user-select: none; -webkit-user-select: none; }
 .df-practise[hidden], .df-practise [hidden] { display: none; }
-.df-practise b { font-size: 20px; font-weight: 600; max-width: 110px; }
+.df-practise b { font-size: 20px; font-weight: 600; max-width: 150px; }
+.df-practise b small { display: block; margin-bottom: 4px; font-size: 22px; color: #ffb42e; } /* a mode of its own, and it says so */
 .df-practise button { min-height: 44px; min-width: 64px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-shadow: inherit; text-decoration: underline 2px transparent; text-underline-offset: 6px; }
 .df-practise button[aria-pressed="false"] { opacity: .65; }
 .df-practise [data-p="hint"][aria-pressed="true"] { text-decoration-color: currentColor; }

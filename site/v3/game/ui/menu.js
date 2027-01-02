@@ -217,7 +217,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     const on = (id) => list.filter((q) => q.cat === id), shelves = CATEGORIES.filter((c) => on(c.id).length), shelf = shelves.find((c) => c.id === now.cat);
     const learned = (all) => `${all.filter(p.done).length} of ${all.length}`; // every card counts, each grab too: the shelves add up to the total
     const card = (q) => ({ id: q.id, name: `${p.done(q) ? '★' : '☆'} ${q.name}`, blurb: pad ? padLesson(q.id, stance()) : q.say, note: p.done(q) || !p.count(q) ? '' : `${p.count(q)} of ${p.need(q)}` });
-    panel({ head: 'Tricks', tag: `★ ${learned(list)} learned. Practise one anywhere as you ride.${pad ? ' D-pad up reaches Reset and Done.' : ''}`,
+    panel({ head: 'Tricks', tag: `★ ${learned(list)} learned. Practise one anywhere as you ride.${pad ? ' D-pad up reaches Reset and Stop.' : ''}`,
       buttons: [{ id: 'go', label: `Practise: ${now.name}`, primary: true }, { id: 'back', label: 'Back' }], onBack: back,
       sections: [{ kind: 'shelf', sel: shelf.id, tight: true, cards: shelves.map((c) => ({ id: c.id, name: c.short, note: learned(on(c.id)) })) },
         { title: shelf.name, kind: 'lesson', sel: now.id, cards: on(shelf.id).map(card) }],
