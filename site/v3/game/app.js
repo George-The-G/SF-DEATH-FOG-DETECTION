@@ -30,6 +30,7 @@ import { createPartner, wayAt } from './partner/index.js';
 import { createFileSaver } from './ui/savefile.js';
 import { createReel } from './core/clip.js';
 import { createRideReel } from './core/reel.js';
+import { sliceOf } from './open/slice.js';
 import { createCinema } from './open/cinema.js';
 import { createClipStore } from './ui/clipstore.js';
 import { clock as clipTime } from './ui/clip.js';
@@ -204,7 +205,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
 
   // @sec: game state. phase: idle (not showing), title, play, pause, finish, clip (watching what was filmed), rewind (going back in time, open/rewind.js), above (on the map of a level)
   const unseen = setup.unseen || (() => false);
-  const audio = own(F.createAudio({ win, unseen }), 'destroy'), log = { rec: null }, rides = createRideLog(), changed = rides.changed.bind(rides), saveFile = createFileSaver({ win, doc });
+  const audio = own(F.createAudio({ win, unseen }), 'destroy'), log = { rec: null }, rides = createRideLog(), changed = rides.changed.bind(rides), saveFile = createFileSaver({ win, doc }), sliceFile = createFileSaver({ win, doc, what: 'Slice' });
   let city1 = null; // the running city of a single player in the open world
   rides.changed = (...a) => { rewind?.past.changed(); return changed(...a); }; // it can't be ridden again across a change either
   let rewind = null, turned = 0, away = 0, game = null, tview = null, phase = 'idle', last = 0, alpha = 0, finishAt = 0, choice = null, readInput = () => input.read();
@@ -214,7 +215,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const seen = [], prev = {}, pose = {}, crew = [], mates = [], focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
   if (!doc.querySelector('link[href$="game/ui/game.css"]')) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('game/ui/game.css', base).href; doc.head.append(l); undo.push(() => l.remove()); }
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, get blurb() { return `${long(r.length)}, ${height(r.drop)} down`; } }));
-  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, pads: !!setup.pads, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onSecond: setup.split ? () => setTimeout(() => { if (phase === 'play') menu.showNotice('Two controllers', 'A view for each of you', 'Split screen', setup.split); }) : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
+  let thumbAt = null, thumbId = null; const finger = (kind, id, x, y) => { if (kind === 0 && thumbId === null) thumbId = id; if (id !== thumbId) return; if (kind === 2) thumbId = thumbAt = null; else thumbAt = [x, y]; }; // the first finger down, for what is kept with your own ride (core/why.js)
+  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, pads: !!setup.pads, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onSecond: setup.split ? () => setTimeout(() => { if (phase === 'play') menu.showNotice('Two controllers', 'A view for each of you', 'Split screen', setup.split); }) : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { rides.touch(...a); finger(...a); practise?.touch(...a); } }), 'destroy');
   const hud = own(F.createHud({ doc, root, tidy: !!setup.tidy }), 'destroy');
   /* the realistic skater's board, from the skater page. ?physics=1 shows his numbers */
   const worn = () => { if (street.me.garage?.wear(game?.mode?.body?.wear)) street.me.save(); }; // his wheels as far as he has worn them, kept with his board
@@ -309,7 +311,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   };
   const keepAll = () => { const g = game.mode; keep(g.body.s, prev); g.actors.forEach((p, i) => keep(p, (crew[i] || (crew[i] = { prev: {}, pose: {} })).prev)); };
   const tick = () => {
-    keepAll(); let i = cleanInput(readInput()); const me = game.mode.body.s; if (stranded(still, me, i, () => saved(me), () => wayHome(world, me))) i = { ...i, btn: i.btn | BTN.RESPAWN }; gas = i.thr; log.rec.push(i); rides.push(i); game.step(i); partner?.step(me, together()); filmed(matchUp?.camera.filming ? reel.tick(game, aboutTake, matchUp.camera) : reel.tick(game, aboutTake)); own1?.tick(game, (game.mode.body.kind || 'skater') === 'skater' && !game.mode.ride, () => streetOf(game.mode.body.s)); rewind?.tick(game, i, free());
+    keepAll(); let i = cleanInput(readInput()); const me = game.mode.body.s; if (stranded(still, me, i, () => saved(me), () => wayHome(world, me))) i = { ...i, btn: i.btn | BTN.RESPAWN }; gas = i.thr; log.rec.push(i); rides.push(i); game.step(i); partner?.step(me, together()); filmed(matchUp?.camera.filming ? reel.tick(game, aboutTake, matchUp.camera) : reel.tick(game, aboutTake)); own1?.tick(game, (game.mode.body.kind || 'skater') === 'skater' && !game.mode.ride, () => streetOf(game.mode.body.s), i, thumbAt); rewind?.tick(game, i, free());
   };
   /* somebody to come down a level's road with, by himself in the background. Only a picture here, and not online: the others wouldn't see him */
   const ways = trackDir && setup.company && F.sim2 ? routes.filter((r) => !r.of) : [], partner = ways.length ? own(createPartner({ body: F.createPlayerBody(world, 'skater'), base, dir: trackDir, blend: { keep, mix: between }, roadAt: (x, z) => wayAt(ways, x, z, run && (run.of || run.id)) })) : null, his = {};
@@ -326,7 +328,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   } }));
 
   // @sec: clips. Both ways of filming (modes/follow.js on a board, modes/film.js in the car) are kept as they happen, and so is your own ride (core/reel.js). All are watched and shared from here
-  const reel = createReel(), own1 = setup.clipCam ? createRideReel() : null, store1 = createClipStore({ idb: (() => { try { return win.indexedDB; } catch { return null; } })() }), aimed = {}; let clips = [], fresh = null, longest = null;
+  const reel = createReel(), own1 = setup.clipCam ? createRideReel({ why: !!setup.slices }) : null, store1 = createClipStore({ idb: (() => { try { return win.indexedDB; } catch { return null; } })() }), aimed = {}; let clips = [], fresh = null, longest = null;
   const listClips = () => store1.list().then((l) => { clips = setup.clipCam ? l : l.filter((c) => !c.own); }); listClips();
   const streetOf = (s) => { const r = !trackDir && world.nearestRoad(s.x, s.z, 40); return (r && data.graph.streets && data.graph.streets[data.graph.edgeStreet[r.edge]]) || worldName; }; // a level goes by its nickname alone, never by the road's own name
   /* a clip can only be played where it was made: the city, or the road of a level. page is the way back there */
@@ -343,6 +345,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     clip.id = clip.made = Date.now(); fresh = clip; clips = [clip, ...clips]; setTimeout(() => store1.add(clip).then(listClips), 0); // not in the middle of a tick
   }
   const cinema = own(createCinema({ cams: !!setup.clipCam, THREE, camera, entities, groundAt, roofAt, canvas: renderer.domElement, doc, root, store: store1, dress: F.dress, wear: (p) => wear(p), ground: data.worldId, meta, turning: rewind ? (p, dt) => { rewind.begin(); if (p) rewind.aura(p, dt); rewind.end(dt); } : null, saveFile: createFileSaver({ win, doc, what: 'Video' }),
+    slice: setup.slices ? (c, row) => { const q = sliceOf(c, { row, size: [innerWidth, innerHeight, Math.round(innerHeight * (1 - (street.me.board.steer || 0.3)))], physics: physicsId(F.createPlayerBody || F.createBody) }); return q ? sliceFile(q.name, JSON.stringify(q)).then((said) => (said.startsWith('Slice') ? `${said}, ${Math.round((q.n - q.first) / 60)} s. Open it on the form check page` : said)) : Promise.resolve('Too short for a slice here. Move a little further from the cut.'); } : null,
     sharp: sharp || ((k) => { if (ownRenderer) { if (k) { renderer.setPixelRatio(k); renderer.setSize(innerWidth, innerHeight, false); } else resize(); } }),
     paint(at, dt) { const t = performance.now() / 1000; focus.x = at.x; focus.y = at.y; focus.z = at.z; mark.visible = false; if (tview) tview.hide(); gateView.update(null, focus, t); guide(null, dt, t); street.frame({ s: at, mode: null, live: false, focus, eye: camera.position, dt, t }); lessons.hide(); surroundings(dt, t, world.surface(at.x, at.z, 0, 0, groundAt.o).wet || 0); } }), 'destroy');
   let opening = false; // a second tap while a clip loads does nothing
