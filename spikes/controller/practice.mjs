@@ -64,11 +64,11 @@ export function makeSwing(seed) {
   q.linked = []; q.carve = null; q.weak = 1; q.switched = false; q.kick = pick(0.7, 1); q.lean = pick(0.6, 1); q.v = pick(10, 19); q.height = q.late;
   q.swing = { from: pick(18, 32), on: round ? pick(60, 80) : pick(30, 40), stay: pick(5, 50), home: 110, turn: pick(4, 5), round }; return q;
 }
-/** For the whole body (George, 2027-01-02): the slides of 'corners', and on top of it half of them on a board of his own, a third in switch where the trucks allow it, a third with a hand on the board all through the slides (PULL in biomech.js), some as fast as
+/** For the whole body (George, 2027-01-02): the slides of 'corners', and on top of it half of them on a board of his own, two in five in switch, but not on the ready-made boards with split trucks, a third with a hand on the board all through the slides (PULL in biomech.js), some as fast as
     a race (50 mph), and knocks as they really come: mostly from behind or twisting the board (LIKELY in animations/chaos.js). */
 export function makeWhole(seed) {
   const q = seed % 6 === 5 ? makeSwing(seed) : seed % 2 ? makeSlide(seed) : makeCornerSlide(seed, seed % 4 ? 'made' : 'practice'), r = rng(seed * 3571 + 29), pick = (a, b) => a + (b - a) * r();
-  if (r() < 0.5) { q.board = 5 + Math.floor(r() * 5); q.feet = null; } if (!q.swing && !SPLIT[q.board]) q.switched = r() < 0.33;
+  if (r() < 0.5) { q.board = 5 + Math.floor(r() * 5); q.feet = null; } if (!q.swing) q.switched = (q.board > 4 || !SPLIT[q.board]) && r() < 0.4;
   if (!q.ground && r() < 0.3) { q.v = pick(16, 22.5); q.kick = pick(0.7, 1); }
   if (r() < 0.33) { q.grab = 10 + Math.floor(r() * 5); q.late = Math.min(q.late, 0.36); q.height = Math.min(q.height, 0.36); }
   const k = r(), to = LIKELY_TO.find((t) => k < t[0]); q.knock.what = to[1]; if (to[2] !== undefined) q.knock.from = to[2]; return q;
