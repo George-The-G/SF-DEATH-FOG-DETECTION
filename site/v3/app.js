@@ -153,7 +153,7 @@ function lostForGood() {
   uncover(); setStatus('This device keeps losing the picture. Closing other apps or tabs can help.', true); $('retry').textContent = 'Reload'; document.documentElement.classList.add('df-back'); // over the street too
 }
 let freed = false; // given back for another place (overworld_lift.js)
-canvas.addEventListener('webglcontextlost', () => { if (freed) return; TRAIL.lost(true); clearTimeout(TRAIL.wait); TRAIL.wait = setTimeout(() => { if (!document.hidden) lostForGood(); else document.addEventListener('visibilitychange', lostForGood, { once: true }); }, 4000); });
+canvas.addEventListener('webglcontextlost', () => { if (freed) return; if (asleep && window.__lift?.alive) { window.__lift.free(); return; } TRAIL.lost(true); clearTimeout(TRAIL.wait); TRAIL.wait = setTimeout(() => { if (!document.hidden) lostForGood(); else document.addEventListener('visibilitychange', lostForGood, { once: true }); }, 4000); });
 canvas.addEventListener('webglcontextrestored', () => { clearTimeout(TRAIL.wait); TRAIL.lost(false); TRAIL.fail('picture lost and given back'); invalidate(8); });
 const BASE_PR = Math.min(devicePixelRatio || 1, isTouch ? 2 : 1.75);
 renderer.setPixelRatio(BASE_PR);
@@ -1287,7 +1287,7 @@ let side = null, MG = null; function aloftSide() { // MG: the level tool's pins
     /** Gives back the graphics card. Its frame goes now, or free() below asks. */ dark() { freed = asleep = true; dropChip(renderer); },
     /** For good, and the lists of numbers too: this page is not seen again, it only holds the frame of the Overworld. */
     free() {
-      if (freed) return; this.dark(); try { BUSES?.dispose(); } catch (e) { console.warn('buses:', e); } const all = (...of) => { try { letGo(...of); } catch (e) { console.warn('memory:', e); } };
+      if (freed) return; clearTimeout(TRAIL.wait); try { CL?.app?.stop(); } catch (e) { console.warn('street:', e); } this.dark(); TRAIL.stop(); try { BUSES?.dispose(); } catch (e) { console.warn('buses:', e); } const all = (...of) => { try { letGo(...of); } catch (e) { console.warn('memory:', e); } };
       all(scene, CL, GROUND, rib, buildingsMesh, LV, night, renderer, fog); for (const p of [LAND, FIRST]) Promise.resolve(p).then(all, () => {});
     },
   });
