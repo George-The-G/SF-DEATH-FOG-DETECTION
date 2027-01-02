@@ -1,0 +1,52 @@
+# Auto-generated Overworld track spec
+[track]
+online = true
+id = "mage-pill-18bb56"
+name = "Mage Pill"
+has_ocean = false
+
+[[route]]
+id = "mage-pill-18bb56-run"
+name = "Lower Mage Pill"
+color = "#5ef2ff"
+waypoints = [
+  "37.36359,-122.16883",
+  "37.37131,-122.16853",
+]
+
+[[route]]
+id = "mage-pill-18bb56-road2"
+name = "Upper Mage Pill"
+color = "#5ef2ff"
+start_label = "Bonus All Grip"
+waypoints = [
+  "37.33942,-122.17758",
+  "37.35469,-122.17339",
+]
+
+[[route]]
+id = "mage-pill-18bb56-road3"
+name = "Booty Road"
+color = "#5ef2ff"
+waypoints = [
+  "37.36068,-122.16988",
+  "37.35778,-122.16557",
+]
+
+[[checkpoint]]
+id = "pull-off-at-0-5-km"
+name = "Pull off at 0.5 km"
+at = "37.367016,-122.168798"
+found = true
+
+[[checkpoint]]
+id = "upper-mage-pill"
+name = "Upper Mage Pill"
+at = "37.34546,-122.17951"
+route = "mage-pill-18bb56-road2"
+
+[[checkpoint]]
+id = "pavement-change"
+name = "Pavement Change"
+at = "37.34841,-122.17541"
+route = "mage-pill-18bb56-road2"

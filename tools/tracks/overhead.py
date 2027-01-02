@@ -245,6 +245,9 @@ class Aside:
             if "node" not in s and not s["tunnel"] and not s["bridge"]:
                 q = resample(np.asarray(s["pts"], float)[:, :2], 0.5)[1]
                 self.roads.append((cKDTree(q), q, s["hw"] + CLEAR_M))
+            elif "node" in s:  # the asphalt of a junction reaches past its streets' edges
+                q = np.array([s["node"][:2]], float)
+                self.roads.append((cKDTree(q), q, s["r"] + CLEAR_M))
 
     def __call__(self, xz: np.ndarray) -> np.ndarray:
         for _ in range(3):  # out of one street may be into the next

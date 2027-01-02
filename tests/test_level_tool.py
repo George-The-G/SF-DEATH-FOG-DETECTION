@@ -328,6 +328,17 @@ def test_a_named_run_goes_with_the_checkpoint_it_began_at(tracks: Path, tmp_path
     assert len(v["checkpoint"]) == 1 and not v["run"]
 
 
+def test_a_rebuild_finds_every_checkpoint_on_its_own_road():
+    from build_track import load_track_spec
+
+    for p in levels.TRACKS_DIR.glob("*/source/level.toml"):
+        d = p.parent.parent
+        doc, meta = (json.loads((d / f).read_text(encoding="utf-8")) for f in ("routes.json", "meta.json"))
+        was = [r["id"] for r in doc.get("runs") or []]
+        runs, _ = levels.all_runs(load_track_spec(p), doc["routes"], levels.scene_of(meta))
+        assert {r["id"] for r in runs} == set(was), d.name
+
+
 def test_no_level_goes_by_a_real_road_name():
     for p in levels.TRACKS_DIR.glob("*/source/level.toml"):
         assert levels.name_faults(p.parent.parent.name) == [], p.parent.parent.name
@@ -335,6 +346,6 @@ def test_no_level_goes_by_a_real_road_name():
 
 def test_a_real_road_name_is_caught(tracks):
     path = levels.spec_path(TID, tracks)
-    for name, caught in (("Jaws", False), ("Skyline", False), ("Jamison Creek Road", True), ("Jamison Creek", True), ("Hwy 9 drop", True), ("CA-130", True), ("Hwy35", True), ("I-280", True)):
+    for name, caught in (("Jaws", False), ("Skyline", False), ("Jamison Creek Road", True), ("Jamison Creek", True), ("Hwy 9 drop", True), ("CA-130", True), ("Hwy35", True), ("I-280", True), ("Booty Road", False), ("Booty Road Rd", True)):
         path.write_text(f'[track]\nid = "{TID}"\nname = "{name}"\n', encoding="utf-8")
         assert levels.name_faults(TID, tracks) == ([name] if caught else []), name

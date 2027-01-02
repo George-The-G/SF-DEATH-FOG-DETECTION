@@ -79,6 +79,8 @@ def unknown_keys(raw: dict) -> list[str]:
 # @sec: nicknames. Players are not told where a spot is (George, 2026-12-31): a level, its roads and its checkpoints go by what riders call them
 ROAD_WORDS = re.compile(r"\b(road|rd|street|st|avenue|ave|boulevard|blvd|drive|dr|lane|ln|highway|hwy|parkway|pkwy|route)\b|\b(highway|hwy)\s*\d+|\b(ca|us|sr|i)[- ]?\d+\b", re.I)
 
+SAID_SO = frozenset({"booty road"})  # nicknames with such a word in them, each confirmed by George: no map calls a road that
+
 
 def _words(name: str) -> str:
     return " ".join("mount" if w == "mt" else w for w in name.lower().replace(".", " ").split())
@@ -87,7 +89,7 @@ def _words(name: str) -> str:
 def gives_away(name: str, streets: list[str]) -> bool:
     """Whether a name is that of the real road: see name_faults."""
     n = _words(name)
-    if ROAD_WORDS.search(name):
+    if ROAD_WORDS.search(name) and n not in SAID_SO:
         return True
     return any(n == _words(s) or (" " in n and f" {n} " in f" {_words(ROAD_WORDS.sub(' ', s))} ") for s in streets)
 

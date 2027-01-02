@@ -137,9 +137,9 @@ export function stranded(k, s, input, may, home = () => null) {
 /** A level's standing trees (render/trees.js readStand) without those in the way of a parked car: a trunk within `room` metres of one, or a crown that hangs lower than LOW and would reach into it. High branches may arch over. The same object where there are none. */
 export function clearTrees(S, zones, room = 1.2) {
   const cars = zones.flatMap((q) => q.cars); if (!S || !cars.length) return S;
-  const inCar = (x, z, by) => cars.some((c) => { const dx = x - c.x, dz = z - c.z, co = cos(c.h), si = sin(c.h); return Math.abs(dx * co + dz * si) < c.halfL + by && Math.abs(dz * co - dx * si) < c.halfW + by; });
-  const roomOf = (i) => (S.foot && S.foot[i] / 255 * S.h[i] < LOW ? Math.max(room, S.r[i] * CROWN) : room); // foot: the share of its height at which the crown starts
-  return thin(S, (i) => !inCar(S.x[i], S.z[i], roomOf(i)));
+  const inCar = (x, z, i) => cars.some((c) => { const by = roomOf(i, c.y), dx = x - c.x, dz = z - c.z, co = cos(c.h), si = sin(c.h); return Math.abs(dx * co + dz * si) < c.halfL + by && Math.abs(dz * co - dx * si) < c.halfW + by; });
+  const roomOf = (i, y) => (S.foot && S.foot[i] / 255 * S.h[i] + (S.y ? Math.min(0, S.y[i] - y) : 0) < LOW ? Math.max(room, S.r[i] * CROWN) : room); // foot: the share of its height at which the crown starts; a tree down the slope has it at the height of the car
+  return thin(S, (i) => !inCar(S.x[i], S.z[i], i));
 }
 /// The trees that stay: those for which stays(i) is true.
 export function thin(S, stays) {

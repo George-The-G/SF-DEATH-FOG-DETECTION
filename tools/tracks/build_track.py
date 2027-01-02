@@ -94,7 +94,8 @@ def load_track_spec(path: Path) -> dict:
         trk["name"] = trk["id"]
     if not routes:
         raise ValueError(f"{path}: at least one [[route]] is required")
-    return {"track": trk, "shaping": dict(DEFAULT_SHAPING), "dressing": dict(DEFAULT_DRESSING), "routes": routes, **{k: raw.get(k, []) for k in ("checkpoint", "run")}}
+    # "route" too: levels.py reads the file's own names, and a checkpoint that names no road is on the first
+    return {"track": trk, "shaping": dict(DEFAULT_SHAPING), "dressing": dict(DEFAULT_DRESSING), "routes": routes, "route": routes, **{k: raw.get(k, []) for k in ("checkpoint", "run")}}
 
 
 # @sec: projection, bbox & route solving

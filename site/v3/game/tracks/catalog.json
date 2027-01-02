@@ -1348,6 +1348,435 @@
    ]
   },
   {
+   "id": "mage-pill-18bb56",
+   "name": "Mage Pill",
+   "lat": 37.35536,
+   "lon": -122.17158,
+   "start_ll": [
+    37.33941,
+    -122.17757
+   ],
+   "end_ll": [
+    37.35468,
+    -122.17338
+   ],
+   "path_ll": [
+    [
+     37.33941,
+     -122.17757
+    ],
+    [
+     37.34,
+     -122.17703
+    ],
+    [
+     37.3405,
+     -122.17612
+    ],
+    [
+     37.34167,
+     -122.17633
+    ],
+    [
+     37.34238,
+     -122.17627
+    ],
+    [
+     37.34273,
+     -122.17618
+    ],
+    [
+     37.34313,
+     -122.17698
+    ],
+    [
+     37.34339,
+     -122.17789
+    ],
+    [
+     37.344,
+     -122.17872
+    ],
+    [
+     37.34425,
+     -122.17928
+    ],
+    [
+     37.34482,
+     -122.17974
+    ],
+    [
+     37.345,
+     -122.1803
+    ],
+    [
+     37.34563,
+     -122.18068
+    ],
+    [
+     37.34573,
+     -122.18034
+    ],
+    [
+     37.34543,
+     -122.17939
+    ],
+    [
+     37.34527,
+     -122.17772
+    ],
+    [
+     37.34556,
+     -122.17699
+    ],
+    [
+     37.3458,
+     -122.17633
+    ],
+    [
+     37.34612,
+     -122.1758
+    ],
+    [
+     37.34703,
+     -122.17578
+    ],
+    [
+     37.34772,
+     -122.17546
+    ],
+    [
+     37.34817,
+     -122.17571
+    ],
+    [
+     37.3486,
+     -122.17514
+    ],
+    [
+     37.34931,
+     -122.17523
+    ],
+    [
+     37.35032,
+     -122.17541
+    ],
+    [
+     37.35038,
+     -122.17524
+    ],
+    [
+     37.34987,
+     -122.17492
+    ],
+    [
+     37.34992,
+     -122.17464
+    ],
+    [
+     37.35065,
+     -122.17429
+    ],
+    [
+     37.35174,
+     -122.17447
+    ],
+    [
+     37.35204,
+     -122.17392
+    ],
+    [
+     37.35154,
+     -122.17311
+    ],
+    [
+     37.35108,
+     -122.17298
+    ],
+    [
+     37.35111,
+     -122.17281
+    ],
+    [
+     37.35187,
+     -122.17295
+    ],
+    [
+     37.35294,
+     -122.17295
+    ],
+    [
+     37.35391,
+     -122.17375
+    ],
+    [
+     37.35468,
+     -122.17338
+    ]
+   ],
+   "online": true,
+   "min_elev_m": 70.4,
+   "max_elev_m": 773.1,
+   "has_ocean": false,
+   "has_buildings": true,
+   "view_ex": 1.0,
+   "dominant_biome": "redwood",
+   "tier": "lidar-hd",
+   "trees_count": 74496,
+   "buildings_count": 417,
+   "total_kb": 2672.4,
+   "preview": "preview.jpg",
+   "routes": [
+    {
+     "id": "mage-pill-18bb56-run",
+     "name": "Lower Mage Pill",
+     "color": "#5ef2ff",
+     "length": 1105.0,
+     "drop": 69.9,
+     "climb_m": 0.3,
+     "pushed_m": 0.0,
+     "checkpoints": [
+      {
+       "id": "top",
+       "name": "Top",
+       "at": [
+        37.36359,
+        -122.16882
+       ]
+      },
+      {
+       "id": "pull-off-at-0-5-km",
+       "name": "Pull off at 0.5 km",
+       "at": [
+        37.36702,
+        -122.1688
+       ]
+      },
+      {
+       "id": "bottom",
+       "name": "Bottom",
+       "at": [
+        37.37132,
+        -122.16853
+       ]
+      }
+     ]
+    },
+    {
+     "id": "mage-pill-18bb56-road2",
+     "name": "Upper Mage Pill",
+     "color": "#5ef2ff",
+     "length": 3000.5,
+     "drop": 205.7,
+     "climb_m": 5.4,
+     "pushed_m": 31.1,
+     "checkpoints": [
+      {
+       "id": "top",
+       "name": "Bonus All Grip",
+       "at": [
+        37.33941,
+        -122.17757
+       ]
+      },
+      {
+       "id": "upper-mage-pill",
+       "name": "Upper Mage Pill",
+       "at": [
+        37.34543,
+        -122.17951
+       ]
+      },
+      {
+       "id": "pavement-change",
+       "name": "Pavement Change",
+       "at": [
+        37.34841,
+        -122.17541
+       ]
+      },
+      {
+       "id": "bottom",
+       "name": "Bottom",
+       "at": [
+        37.35468,
+        -122.17338
+       ]
+      }
+     ]
+    },
+    {
+     "id": "mage-pill-18bb56-road3",
+     "name": "Booty Road",
+     "color": "#5ef2ff",
+     "length": 888.5,
+     "drop": 98.4,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "checkpoints": [
+      {
+       "id": "top",
+       "name": "Top",
+       "at": [
+        37.36069,
+        -122.16988
+       ]
+      },
+      {
+       "id": "bottom",
+       "name": "Bottom",
+       "at": [
+        37.35777,
+        -122.16557
+       ]
+      }
+     ]
+    },
+    {
+     "id": "mage-pill-18bb56-top-pull-off-at-0-5-km",
+     "name": "Lower Mage Pill: Top to Pull off at 0.5 km",
+     "color": "#5ef2ff",
+     "length": 547.8,
+     "drop": 28.9,
+     "climb_m": 0.3,
+     "pushed_m": 0.0,
+     "of": "mage-pill-18bb56-run",
+     "from": {
+      "id": "top",
+      "name": "Top"
+     },
+     "to": {
+      "id": "pull-off-at-0-5-km",
+      "name": "Pull off at 0.5 km",
+      "found": true
+     },
+     "a": 0.0,
+     "b": 547.8
+    },
+    {
+     "id": "mage-pill-18bb56-pull-off-at-0-5-km-bottom",
+     "name": "Lower Mage Pill: Pull off at 0.5 km to Bottom",
+     "color": "#5ef2ff",
+     "length": 557.2,
+     "drop": 41.0,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "mage-pill-18bb56-run",
+     "from": {
+      "id": "pull-off-at-0-5-km",
+      "name": "Pull off at 0.5 km",
+      "found": true
+     },
+     "to": {
+      "id": "bottom",
+      "name": "Bottom"
+     },
+     "a": 547.8,
+     "b": 1105.0
+    },
+    {
+     "id": "mage-pill-18bb56-road2-top-pavement-change",
+     "name": "Upper Mage Pill: Bonus All Grip to Pavement Change",
+     "color": "#5ef2ff",
+     "length": 1770.0,
+     "drop": 107.7,
+     "climb_m": 1.9,
+     "pushed_m": 31.1,
+     "of": "mage-pill-18bb56-road2",
+     "from": {
+      "id": "top",
+      "name": "Bonus All Grip"
+     },
+     "to": {
+      "id": "pavement-change",
+      "name": "Pavement Change"
+     },
+     "a": 0.0,
+     "b": 1770.0
+    },
+    {
+     "id": "mage-pill-18bb56-road2-top-upper-mage-pill",
+     "name": "Upper Mage Pill: Bonus All Grip to Upper Mage Pill",
+     "color": "#5ef2ff",
+     "length": 1110.2,
+     "drop": 41.6,
+     "climb_m": 1.9,
+     "pushed_m": 31.1,
+     "of": "mage-pill-18bb56-road2",
+     "from": {
+      "id": "top",
+      "name": "Bonus All Grip"
+     },
+     "to": {
+      "id": "upper-mage-pill",
+      "name": "Upper Mage Pill"
+     },
+     "a": 0.0,
+     "b": 1110.2
+    },
+    {
+     "id": "mage-pill-18bb56-road2-upper-mage-pill-bottom",
+     "name": "Upper Mage Pill: Upper Mage Pill to Bottom",
+     "color": "#5ef2ff",
+     "length": 1890.3,
+     "drop": 164.1,
+     "climb_m": 3.5,
+     "pushed_m": 0.0,
+     "of": "mage-pill-18bb56-road2",
+     "from": {
+      "id": "upper-mage-pill",
+      "name": "Upper Mage Pill"
+     },
+     "to": {
+      "id": "bottom",
+      "name": "Bottom"
+     },
+     "a": 1110.2,
+     "b": 3000.5
+    },
+    {
+     "id": "mage-pill-18bb56-road2-upper-mage-pill-pavement-change",
+     "name": "Upper Mage Pill: Upper Mage Pill to Pavement Change",
+     "color": "#5ef2ff",
+     "length": 659.8,
+     "drop": 66.1,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "mage-pill-18bb56-road2",
+     "from": {
+      "id": "upper-mage-pill",
+      "name": "Upper Mage Pill"
+     },
+     "to": {
+      "id": "pavement-change",
+      "name": "Pavement Change"
+     },
+     "a": 1110.2,
+     "b": 1770.0
+    },
+    {
+     "id": "mage-pill-18bb56-road2-pavement-change-bottom",
+     "name": "Upper Mage Pill: Pavement Change to Bottom",
+     "color": "#5ef2ff",
+     "length": 1230.5,
+     "drop": 98.0,
+     "climb_m": 3.5,
+     "pushed_m": 0.0,
+     "of": "mage-pill-18bb56-road2",
+     "from": {
+      "id": "pavement-change",
+      "name": "Pavement Change"
+     },
+     "to": {
+      "id": "bottom",
+      "name": "Bottom"
+     },
+     "a": 1770.0,
+     "b": 3000.5
+    }
+   ]
+  },
+  {
    "id": "montevina-road",
    "name": "Big Vine",
    "lat": 37.20575,

@@ -77,6 +77,13 @@ class Poles(unittest.TestCase):
             net = P.add_known({"poles": [], "wires": []}, Path("."), {}, pts, wide, Path("."), lambda s: None)
         self.assertEqual([round(q[0]) for q in net["poles"]], [200])
 
+    def test_the_asphalt_of_a_junction_counts_too(self):
+        crossing = laser.Aside([{"pts": [[0, 0], [300, 0]], "hw": 4.0, "tunnel": False, "bridge": False}, {"node": [100.0, 0.0, 0.0, 0.0, 0.0], "r": 9.0}])
+        self.assertTrue(crossing.paved(np.array([100.0, 8.0])) and not crossing.paved(np.array([130.0, 8.0])))
+        out = crossing(np.array([100.0, 8.0]))
+        self.assertFalse(crossing.paved(out))
+        self.assertAlmostEqual(out[1], 9.0 + laser.CLEAR_M)
+
     def test_the_map_is_asked_for_poles(self):
         answer = mock.Mock(status_code=200, text="{", json=lambda: {"elements": []})
         with tempfile.TemporaryDirectory() as d, mock.patch("requests.post", return_value=answer) as post:

@@ -12,8 +12,17 @@ import { createWalks, drivesOf, listWidths, widthsOf } from './walks.js';
 
 const WALKS_ID = '-walks'; // in a level's worldId: a kerb is something to ride against and up
 
-/// The longest run of a level: it covers the shorter ones on its road, so traffic and crowd go by it.
-export const runOf = (data) => data.routes.reduce((a, r) => (r.length > a.length ? r : a));
+/// The longest run of a level: it covers the shorter ones on its road, so traffic and crowd go by it. route: only of the runs that share a stretch with this one, as a level may have roads that lie apart. Rooms online have one traffic for all, so they keep to the longest of all.
+export const runOf = (data, route = null) => {
+  const own = route && data.routes.find((r) => r.id === route.id), on = new Set((own ? own.edges : []).map(([e]) => e)), mine = own ? data.routes.filter((r) => r === own || r.edges.some(([e]) => on.has(e))) : [];
+  return (mine.length ? mine : data.routes).reduce((a, r) => (r.length > a.length ? r : a));
+};
+
+/// The same for where somebody begins: route as the game has it, one of `routes` or a spot on the map, which counts as the road it is nearest to.
+export const roadFor = (data, routes, route) => {
+  if (routes.includes(route)) return runOf(data, route); const { x, z } = route.start; let best = null, d = Infinity;
+  for (const r of routes) { const q = r.project(x, z).d; if (q < d) { d = q; best = r; } } return runOf(data, best);
+};
 
 /** The trees of a level that readyLevel() made: S = readStand() of its file, null if it has none or it did not load (missing: true). They are solid from now on; gives back those that stand. */
 export function plantLevel(world, data, S, missing = false) {
@@ -28,5 +37,5 @@ export function readyLevel(F, data) {
   world.pulloffs = data.edge ? data.edge.turnouts : null; world.endZones = endZones(world, data.routes); createParking(world, data.routes, parkedAt(world.endZones)); data.worldId += PARKED_ID; // one of these cars takes you back up
   data.worldId += createEdge(world, data.edge || null) + createPave(world, data.surface || null);
   hardLevel(world, data); data.worldId += data.bare ? `${HARD_ID}-bare` : HARD_ID; // last: it goes by all that is there. Its trees come with plantLevel()
-  return { F: { ...F, createTraffic: (o) => createClimb({ ...o, run: data.run, closed: data.closed }) }, world };
+  return { F: { ...F, createTraffic: (o) => createClimb({ ...o, run: o.run || data.run, closed: data.closed }) }, world };
 }

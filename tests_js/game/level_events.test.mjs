@@ -9,6 +9,8 @@ import * as film from '../../site/v3/game/modes/film.js';
 import * as friend from '../../site/v3/game/modes/film_friend.js';
 import * as car from '../../site/v3/game/modes/car.js';
 import { endZones, parkedAt } from '../../site/v3/game/world/endzone.js';
+import { roadFor, runOf } from '../../site/v3/game/world/level.js';
+import { spotRoute } from '../../site/v3/game/modes/roam.js';
 import { createParking } from '../../site/v3/game/world/parking.js';
 import { createClimb } from '../../site/v3/game/traffic/climb.js';
 import { createCrowd } from '../../site/v3/game/npc/crowd.js';
@@ -30,7 +32,7 @@ const list = JSON.parse(readFileSync(new URL('../../site/v3/game/tracks/catalog.
 for (const { id } of list) { const dir = `game/tracks/${id}/`; LEVELS.push({ id, d: await W.loadWorld({ base, dataDir: dir, buildings: `${dir}buildings.bin`, read }) }); }
 
 function make({ d }, mode, { route = d.routes[0], real = false, per5 = 0, seed = 5, full = 'medium' } = {}) {
-  const world = W.createWorld(d), session = makeSession({ seed, density: 2, todStartMin: 960 }), run = d.routes.reduce((a, r) => (r.length > a.length ? r : a)); world.real = real; world.endZones = endZones(world, d.routes); createParking(world, d.routes, parkedAt(world.endZones)); // as app.js does
+  const world = W.createWorld(d), session = makeSession({ seed, density: 2, todStartMin: 960 }), run = runOf(d, route); world.real = real; world.endZones = endZones(world, d.routes); createParking(world, d.routes, parkedAt(world.endZones)); // as app.js does
   const traffic = createClimb({ graph: d.graph, session, world, run, per5 }), npc = createNpc({ graph: d.graph, session, world, traffic, routes: d.routes, crowds: true }), crowd = createCrowd({ graph: d.graph, session, world, traffic, size: 24, crowds: true, run }); crowd.set(full);
   return createGame({ parts: { world, graph: d.graph, session, net: createLoopback(), traffic, npc, crowd, createBody, createPlayerBody, createScore }, mode, route: makeRoute(route) });
 }
@@ -59,6 +61,17 @@ for (const L of LEVELS) {
     assert.ok(r.rows[0][1] >= 3, `${r.rows[0][1]} crashes`); assert.ok(worst < 2 * TICK_HZ, `${worst} ticks beside the road`); assert.equal(g.parts.traffic.per5, 0, 'the setting is not touched');
   });
 }
+test('cars and skaters keep to the chosen road, and to the longest run that covers it', () => {
+  const d = { routes: [{ id: 'low', length: 2, edges: [[1, 1]] }, { id: 'full', length: 5, edges: [[0, 1], [1, 1]] }, { id: 'apart', length: 3, edges: [[7, -1]] }, { id: 'bit', length: 1, edges: [[7, -1]] }] }, of = (id) => runOf(d, { id }).id;
+  assert.deepEqual(['low', 'full', 'apart', 'bit', 'a spot on the map'].map(of), ['full', 'full', 'apart', 'apart', 'full']); assert.equal(runOf(d).id, 'full');
+  for (const L of LEVELS) if (L.id !== 'mage-pill-18bb56') for (const r of L.d.routes) assert.equal(runOf(L.d, r), runOf(L.d), `${L.id}: as before`);
+});
+test('whoever begins at a spot on the map, or beside a friend, has the cars and skaters of the road that is there', () => {
+  for (const L of LEVELS) { const routes = L.d.routes.map(makeRoute); for (const r of routes) for (const part of [0, 0.5, 0.95]) { const q = r.at(r.length * part, {}), road = roadFor(L.d, routes, spotRoute(q.x + 3, q.z - 3, 1)); assert.equal(road, runOf(L.d, r), `${r.id} at ${part}`); } for (const r of routes) assert.equal(roadFor(L.d, routes, r), runOf(L.d, r)); }
+});
+test('on a level of several roads the map has pins for the ends of each', () => {
+  for (const t of list) { const roads = t.routes.filter((r) => !r.of); if (roads.length > 1) for (const r of roads) assert.ok(r.checkpoints?.length >= 2, `${t.id}: ${r.name}`); }
+});
 test('the cars of the bumper car are gone when the next game begins', () => {
   const g = make(LEVELS[0], car), t = g.parts.traffic; g.step({ steer: 0, thr: 0, btn: 0 }); assert.ok(t.debug.row.length > 0); createGame({ parts: g.parts, mode: friend, route: g.route }); t.step(); assert.equal(t.debug.row.filter((i) => Math.hypot(t.view(i, 1, {}).x - g.route.start.x, t.view(i, 1, {}).z - g.route.start.z) > 300).length, 0);
 });
