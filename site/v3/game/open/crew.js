@@ -50,7 +50,7 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
   function teleport(back) {
     const ids = reachable(), land = (id) => { if (!there(id)) { hud.toast(`No sign of ${nameOf(id)} on the street right now`); back(); return; } menu.hide(); goTo(id); };
     if (ids.length === 1) { land(ids[0]); return; } if (!ids.length) { hud.toast('None of your crew is on the street right now'); back(); return; }
-    menu.showPanel({ head: 'Teleport to', sections: [{ kind: 'mate', cards: ids.map((id) => ({ id, name: nameOf(id), blurb: '', note: `${farWords(distance(id))} away` })) }], buttons: [{ id: 'back', label: 'Back' }], onBack: back, onButton: back, onPick: (_, id) => land(+id) });
+    menu.showPanel({ head: 'Teleport to', sections: [{ kind: 'mate', list: true, cards: ids.map((id) => ({ id, name: nameOf(id), blurb: `${farWords(distance(id))} away` })) }], buttons: [{ id: 'back', label: 'Back' }], onBack: back, onButton: back, onPick: (_, id) => land(+id) });
   }
 
   // @sec: to another level
@@ -87,7 +87,7 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
     const cards = list.map((id) => { const d = distance(id); return { id, name: nameOf(id), blurb: d === null ? (net().onMap(id) ? 'Looking at the map' : 'Not on the street yet') : `${farWords(d)} away`, note: d === null ? '' : 'Teleport', ...(d !== null && called().has(id) ? { blurb: `Wants you to come, ${farWords(d)} away` } : {}) }; }), on = going(), wants = [...standing()].map(([id, a]) => ({ id, name: a.name, blurb: 'Wants to ride with you', note: 'Join' }));
     const words = off ? 'You are not online. Go online to ride with your crew.' : list.length ? 'Pick a friend to teleport to them.' : code ? 'Nobody else is here yet. A friend who opens your link lands next to you.' : 'Send a friend a link. They land next to you, on the same street.';
     const ev = event();
-    menu.showPanel({ head: 'Your crew', tag: note || [last(), words].filter(Boolean).join(' '), sections: [...(ev ? [{ kind: 'event', cards: [{ id: 'event', name: ev.name, blurb: ev.words, note: ev.note }] }] : []), ...(on ? [{ kind: 'trip', cards: [{ id: on.to, name: on.place, blurb: `${on.name} went there`, note: 'Join' }] }] : []), ...(wants.length ? [{ kind: 'ask', cards: wants }] : []), ...(list.length ? [{ kind: 'mate', cards }] : [])],
+    menu.showPanel({ head: 'Friends', online: true, tag: note || [last(), words].filter(Boolean).join(' '), sections: [...(ev ? [{ kind: 'event', cards: [{ id: 'event', name: ev.name, blurb: ev.words, note: ev.note }] }] : []), ...(on ? [{ kind: 'trip', cards: [{ id: on.to, name: on.place, blurb: `${on.name} went there`, note: 'Join' }] }] : []), ...(wants.length ? [{ kind: 'ask', cards: wants }] : []), ...(list.length ? [{ kind: 'mate', cards }] : [])],
       buttons: [...(off ? [{ id: 'online', label: 'Go online', primary: true }] : []), ...(full ? [] : [{ id: 'link', label: 'Invite a friend', primary: !off }]), ...(go.travel && code && net() ? [{ id: 'level', label: 'Change level' }] : []), ...(code ? [{ id: 'leave', label: 'Leave the crew' }] : []), { id: 'back', label: 'Back' }],
       onBack: () => { open = null; back(); }, onPick: (kind, id) => { if (kind === 'event') { ev.act(); open = null; back(); } else if (kind === 'trip') { open = null; menu.hide(); leave(id, true); } else if (kind === 'ask') accept(+id); else if (there(+id)) { open = null; menu.hide(); goTo(+id); } },
       onButton(id) {

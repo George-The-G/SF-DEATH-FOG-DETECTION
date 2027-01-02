@@ -97,7 +97,7 @@ function draw() {
 }
 const screenLabel = () => (seats.list.length > 1 ? `Screen: ${layoutName(shape, seats.list.length)}` : null);
 /// A Pause menu that another player has open already says the new layout too.
-function relabel() { for (const s of seats.list) for (const t of s.frame?.contentDocument?.querySelectorAll('[data-custom="screen"] span') || []) t.textContent = screenLabel(); }
+function relabel() { for (const s of seats.list) for (const t of s.frame?.contentDocument?.querySelectorAll('[data-custom="screen"] em') || []) t.textContent = layoutName(shape, seats.list.length); }
 function choose(id) { shape = id; keep(); fit(); draw(); relabel(); }
 function toPanel() { open = true; said = ''; draw(); $('go').focus(); }
 function toGame() { if (!seats.list.length) return; open = false; on = true; said = ''; for (const g of pads()) hushed.add(g.index); seats.list.forEach(show); draw(); toKeys(); wake(); }

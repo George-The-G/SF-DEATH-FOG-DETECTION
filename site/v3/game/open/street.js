@@ -17,6 +17,8 @@ import { away, long, height } from '../core/units.js';
 
 // what a skater's answer, or the end of filming, sounds like in passing
 const FILM_SAID = { [NOTE.YES]: ['They’re up for it', 'good'], [NOTE.NO]: ['They waved you off', ''], [NOTE.THEIRS]: ['That’s their run', ''], [NOTE.LOST]: ['You lost them', 'bad'], [NOTE.CLOSE]: ['Too close!', 'bad'], [NOTE.FELL]: ['Take lost', 'bad'], [NOTE.BUMP]: ['Watch it!', 'bad'] };
+/* what one can ride from here, in a few words: a list is read in passing */
+const SHORT = { run: 'Through the gates, against the clock', race: 'Six skaters, first one down', group: 'Bomb it with a crew', film_friend: 'Keep them in your shot', film: 'Drive along and keep them in the shot', car: 'Hit traffic, fly, hit the next one', bus_line: 'Keep to time, drive gently', bus_crazy: 'Race skaters to where they want to go', drive_up: 'Take a car back up', ride_along: 'A friend is at the wheel' };
 const SLOW = 7;                    // slower than this you can join in (m/s)
 const LOOK_EVERY = 0.3;            // seconds between looks at the way ahead
 const SAVE_EVERY = 5, CROWD_SEEN = 160; // seconds between saves, and how far away the people at a hilltop are drawn (m)
@@ -120,10 +122,11 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   /* a road may have several checkpoints (world/runs.js): one is chosen from each, and the events are those of the run between them */
   const roads = routes.filter((r) => !r.of), roadOf = (r) => r.of || r.id, family = (r) => { const c = r && choices(routes, r); return c && ((go.away && roads.length > 1) || c.starts.length + c.ends.length > 2) ? c : null; };
   const wayOf = (r) => `${long(r.length)}, ${height(r.drop)} down`;
-  const spotCards = (all) => all.map((q) => ({ id: q.id, name: q.name, blurb: wayOf(q.run) }));
+  /* one form for every list of places to start from or go to: the name, and at the right how long and how high (George, 2027-01-02) */
+  const spotCards = (all) => all.map((q) => ({ id: q.id, name: q.name, blurb: wayOf(q.run), minor: !!q.minor }));
   /* every place to drop in, on every road of the level; on the road one is on, each keeps the end that is chosen */
-  const drops = (on) => roads.flatMap((r) => { const own = r.id === roadOf(on), c = choices(routes, own ? on : r); return c.starts.map((q) => ({ ...q, name: roads.length > 1 && q.id === 'top' ? shortName(r.name) : q.name, id: q.run.id, sel: own && q.id === c.from })); });
-  const dropCards = (on) => { const all = go.away ? drops(on) : []; /* in the city you go there on the map, or by bus or car */ return all.length > 1 ? [{ title: 'Drop in at', kind: 'drop', sel: all.find((q) => q.sel)?.id, cards: spotCards(all) }] : []; };
+  const drops = (on) => roads.flatMap((r) => { const own = r.id === roadOf(on), c = choices(routes, own ? on : r); return c.starts.map((q) => ({ ...q, name: roads.length > 1 && q.id === 'top' ? shortName(r.name) : q.name, id: q.run.id, minor: roads.length > 1 && q.id !== 'top', sel: own && q.id === c.from })); });
+  const dropCards = (on) => { const all = go.away ? drops(on) : []; /* in the city you go there on the map, or by bus or car */ return all.length > 1 ? [{ title: 'Start from', kind: 'drop', list: true, sel: all.find((q) => q.sel)?.id, cards: spotCards(all) }] : []; };
   const dropIn = (id) => { const r = routes.find((q) => q.id === id); if (!r) return; go.run(r); if (hereIs(r)) atTop(here); else go.top(); };
   const hereIs = (r) => here.some((a) => a.kind === 'hill' && a.level === r.id);
   const upOf = (q) => { const on = go.run?.(); return (on && (q.find((a) => a.level === on.id) || q.find((a) => (a.route.from?.id || 'top') === (on.from?.id || 'top')))) || q[0]; };
@@ -137,30 +140,28 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     return all.map((a) => ({ id: a.id, name: nameOf(a.route), blurb: `${long(a.route.length)}, ${height(a.route.drop)} up`, note: on && near(on.start, a.route.start) ? 'Where you dropped in' : '' }));
   }
   function driveTo(q) {
-    const cards = upCards(q); offer(''); go.hold();
-    menu.showPanel({ head: 'Drive up to', sections: [{ title: '', kind: 'act', cards }], buttons: [{ id: 'back', label: 'Back' }],
-      onPick: (_, id) => { menu.hide(); go.resume(); begin(list.find((a) => a.id === id)); }, onButton: go.resume, onBack: go.resume }, '.df-card');
+    const cards = upCards(q), on = () => { menu.hide(); go.resume(); }; offer(''); go.hold();
+    menu.showPanel({ head: 'Drive up to', sections: [{ title: '', kind: 'act', list: true, cards }], buttons: [{ id: 'back', label: 'Back' }],
+      onPick: (_, id) => { on(); begin(list.find((a) => a.id === id)); }, onButton: on, onBack: on });
   }
   function atTop(q, focus = '') {
     const on = go.run(), a = (on && (q.find((o) => o.level === on.id) || q.find((o) => o.route.of && (o.route.to?.id || 'bottom') === (on.to?.id || 'bottom')))) || q.find((o) => !o.route.of) || q[0], c = family(a.route); if (!c) { choose(q, false); return; }
     if (!both.has(q[0].place)) go.run(a.route); offer(''); // who only looks at a checkpoint's cars stays on the run they came down
     const ends = c.ends.filter((o) => q.some((e) => e.level === o.run.id)), others = [...new Set(q.map((o) => roadOf(o.route)))].map((id) => q.find((o) => o.route.id === id) || q.find((o) => o.route.of === id)); // roads that begin at this very place
-    const sections = [...dropCards(a.route), ...(!go.away && others.length > 1 ? [{ title: 'Road', kind: 'road', sel: roadOf(a.route), cards: others.map((o) => ({ id: roadOf(o.route), name: shortName(routes.find((r) => r.id === roadOf(o.route)).name), blurb: wayOf(o.route) })) }] : []), ...(ends.length > 1 ? [{ title: 'Ride down to', kind: 'end', sel: c.to, cards: spotCards(ends) }] : []), { title: '', kind: 'act', cards: q.filter((o) => o.level === a.level).map(cardOf) }];
-    const cars = both.get(q[0].place); if (cars) { const up = { title: 'Drive up to', kind: 'act', cards: upCards(cars.up) }; if (atCar) sections.unshift(up); else sections.push(up); } // the car one stands at comes first
+    const from = dropCards(a.route)[0], to = ends.find((o) => o.id === c.to);
+    const sections = [{ title: '', kind: 'act', cards: q.filter((o) => o.level === a.level).map(cardOf) }, ...(from ? [{ ...from, fold: { id: 'from', label: 'Start from', value: from.cards.find((o) => o.id === from.sel)?.name } }] : []), ...(!go.away && others.length > 1 ? [{ title: 'Road', kind: 'road', list: true, fold: { id: 'road', label: 'Road', value: shortName(routes.find((r) => r.id === roadOf(a.route)).name) }, sel: roadOf(a.route), cards: others.map((o) => ({ id: roadOf(o.route), name: shortName(routes.find((r) => r.id === roadOf(o.route)).name), blurb: wayOf(o.route) })) }] : []), ...(ends.length > 1 ? [{ title: 'Ride down to', kind: 'end', list: true, fold: { id: 'to', label: 'Ride down to', value: to ? `${to.name}, ${long(to.run.length)}` : '' }, sel: c.to, cards: spotCards(ends) }] : [])];
+    const cars = both.get(q[0].place); if (cars) { const up = { title: 'Drive up to', kind: 'act', list: true, cards: upCards(cars.up) }; if (atCar) sections.unshift(up); else sections.push(up); } // the car one stands at comes first
     const kept = (kind, id) => atTop(q, `[data-pick="${kind}"][data-id="${id}"]`); // chosen with a controller: one stays there
-    panel({ head: go.away ? dropName(a.route) : titleOf(q), sections, focus: focus || (atCar && cars ? '[data-pick="act"]' : ''), onPick: (kind, id) => { if (kind === 'road') { go.run(others.find((o) => roadOf(o.route) === id).route); kept(kind, id); } else if (kind === 'end') { go.run(c.ends.find((o) => o.id === id).run); kept(kind, id); } else if (kind === 'drop') dropIn(id); else begin(list.find((o) => o.id === id)); } });
+    panel({ key: q[0].place, before: go.away && go.place?.() !== dropName(a.route) ? go.place?.() : '', head: go.away ? dropName(a.route) : titleOf(q), tag: wayOf(a.route), sections, focus: focus || (atCar && cars ? '[data-pick="act"]' : ''), onPick: (kind, id) => { if (kind === 'road') { go.run(others.find((o) => roadOf(o.route) === id).route); kept(kind, id); } else if (kind === 'end') { go.run(c.ends.find((o) => o.id === id).run); kept(kind, id); } else if (kind === 'drop') dropIn(id); else begin(list.find((o) => o.id === id)); } });
   }
-  /* on a level the traffic and the crowd are chosen here too */
-  const panel = ({ head, sections, onPick, focus }) => {
-    offer(''); if (go.hilltop) { go.hilltop.open({ head, sections, onPick, focus }); return; }
-    go.hold(); menu.showPanel({ head, sections, buttons: [{ id: 'back', label: 'Back' }], onPick: (kind, id) => { menu.hide(); go.resume(); onPick(kind, id); }, onButton: go.resume, onBack: go.resume }, focus || '.df-card');
-  };
-  const cardOf = (a) => { const rank = a.modeId ? me.rank(a.modeId, a.level) : ''; return { id: a.id, name: a.kind === 'ride' ? `Ride to ${shortName(a.route.name)}` : a.name, blurb: a.kind === 'ride' ? `${height(a.route.drop)} up. Skip when you like.` : blurbs[a.modeId] || '', note: rank ? `Best rank ${rank}` : '' }; };
-  function choose(q, pick = !!go.hilltop || q[0].kind === 'hill') {
+  /* the top of a run, and whatever else has something to ride: one panel everywhere (hilltop.js), with how busy it is there */
+  const panel = (p) => { offer(''); go.hilltop.open(p); };
+  const cardOf = (a) => { const rank = a.modeId ? me.rank(a.modeId, a.level) : ''; return { id: a.id, name: a.kind === 'ride' ? `Ride to ${shortName(a.route.name)}` : a.name, blurb: a.kind === 'ride' ? `${height(a.route.drop)} up. Skip when you like.` : SHORT[a.modeId] || blurbs[a.modeId] || '', note: rank ? `Best rank ${rank}` : '' }; };
+  function choose(q, pick = go.away || q[0].kind === 'hill') {
     if (pick) { atTop(q); return; }
     const sections = []; for (const a of q) { const title = a.kind === 'hill' || go.away ? shortName(a.route.name) : a.kind === 'ride' ? 'Back to the top' : 'Take the wheel'; let s = sections.find((o) => o.title === title); if (!s) sections.push(s = { title, kind: 'act', cards: [] }); s.cards.push(cardOf(a)); }
     if (sections.length === 1) sections[0].title = ''; // the heading says it already
-    panel({ head: titleOf(q), sections, onPick: (_, id) => begin(list.find((a) => a.id === id)) });
+    panel({ key: q[0].place, head: titleOf(q), plain: q[0].kind !== 'hill', sections, onPick: (_, id) => begin(list.find((a) => a.id === id)) });
   }
   /* with friends online every event asks first: together, or alone. One question for all of them, so that new ones need nothing */
   function together(a) {
@@ -173,35 +174,27 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     if (a.kind === 'ride') { const m = go.mode(); if (m && m.board(a.line)) go.changed(); return; }
     go.play(a);
   }
-  const hills = () => roads.map((r) => ({ id: r.id, name: shortName(r.name), color: r.color, blurb: `${height(r.drop)} down over ${long(r.length)}`, note: me.rank('run', r.id) ? `Hill run ${me.rank('run', r.id)}` : '' }));
-  const dropAt = (id) => { const r = routes.find((q) => q.id === id); if (r) go.roam({ ...r.start }); };
-  const summary = () => { const d = me.data, n = me.stars(); return `★ ${n}${n === 1 ? ' star' : ' stars'} · ${long(d.metres)} skated · ${d.drifts.toLocaleString('en-US')} drifts`; };
-  function home(focus) {
-    offer(''); const at = me.at;
-    menu.showPanel({ logo: true, tag: at ? summary() : 'One foggy city, all downhill. The bus takes you back up.', settings: true,
-      sections: [{ title: at ? 'Or start at the top of a hill' : 'Or start at the top of', kind: 'hill', cards: hills() }],
-      buttons: [{ id: 'go', label: at ? 'Skate on' : 'Drop in', primary: true }, { id: 'me', icon: 'skater', label: 'Skater' }],
-      onPick: (_, id) => { audio?.unlock(); menu.hide(); dropAt(id); },
-      onButton: (id) => { if (id === 'me') skater(() => home('[data-custom="me"]')); else { audio?.unlock(); menu.hide(); go.roam(at || { ...routes[0].start }); } } }, focus);
-  }
+  const summary = () => { const d = me.data, n = me.stars(); return [n && `★ ${n}${n === 1 ? ' star' : ' stars'}`, d.metres > 160 && `${long(d.metres)} skated`, d.drifts && `${d.drifts.toLocaleString('en-US')} ${d.drifts === 1 ? 'drift' : 'drifts'}`].filter(Boolean).join(' · '); };
   /* the one pause screen (../ui/pause.js), wherever one is and whatever one is doing */
   function pause(focus) {
     offer(''); save(); const event = go.event?.() || null, seat = globalThis.__seat, riding = !event && !!go.mode()?.ride, again = (id) => () => pause(`[data-custom="${id}"]`);
-    const on = go.top && family(go.run?.()) && go.run(), tops = on ? dropCards(on) : [], list1 = tops.length ? tops : go.map ? [] : [{ title: 'Guide me to', kind: 'way', cards: places.filter((q) => MAIN.has(q[0].kind) && q[0].kind !== 'up' && q.some((a) => !a.route.of)).map((q) => ({ id: q[0].place, name: titleOf(q), blurb: q[0].kind === 'hill' ? 'Hill run, race, group run' : 'Up the hill, or take the wheel', note: q[0].place === goal ? 'On your way' : '' })) }];
+    const on = go.top && family(go.run?.()) && go.run(), tops = on ? dropCards(on) : [], list1 = tops.length ? tops : go.map ? [] : [{ title: 'Guide me to', kind: 'way', list: true, cards: places.filter((q) => MAIN.has(q[0].kind) && q[0].kind !== 'up' && q.some((a) => !a.route.of)).map((q) => ({ id: q[0].place, name: titleOf(q), blurb: q[0].kind === 'hill' ? 'Hill run, race, group run' : 'Up the hill, or take the wheel', note: q[0].place === goal ? 'On your way' : '' })) }];
     const say = { // what a tap does; the rest closes the screen first
       update: () => go.update()(), screen: () => { seat.turn(); again('screen')(); }, up: (b) => go.up(b), split: () => go.split(), places: () => pickPlace(list1[0], again('places')),
       ride: (b) => go.saveRide().then((said) => { (b.querySelector('span') || b).textContent = said; }), level: () => { const f = go.crew.level; if (f) f(again('level')); else pause(); /* the last friend has just left */ },
       teleport: () => go.crew.teleport(again('teleport')), crew: () => go.crew.show(again('crew')), clips: () => go.clips.show(again('clips')), tricks: () => menu.showTricks(again('tricks')), me: () => skater(again('me')),
     }, shut = { quit: () => (event ? event.leave() : go.leave()), top: () => go.top(), restart: () => event.again(), respawn: () => { go.resume(); go.respawn(); }, off: () => { go.resume(); go.off(); } };
-    menu.showPanel({ head: 'Paused', tag: go.update?.() ? 'A new version of the game is out' : summary(), settings: true, wheels: true, again: pause,
-      buttons: pauseItems({ event, riding, update: !!go.update?.(), top: !!go.top, places: !list1[0]?.cards.length ? '' : tops.length ? 'Drop in' : 'Guide me', reset: !!go.respawn, teleport: go.crew?.teleportLabel, screen: seat?.screen(), level: go.crew?.level ? 'Change level' : '', crew: go.crew?.label, teach: !!menu.teaches?.(), clips: !!go.clips?.count(), save: true, split: !!go.split, map: !!go.up,
-        exit: seat || (go.up && go.map) ? '' : go.leaveLabel }), // several on one screen (party.js): a controller can't come back from the map. On a level the Overworld is one step further out, on its map, as in San Francisco
+    const clips = go.clips?.count() || 0;
+    menu.showPanel({ before: 'Paused', head: event?.name || go.place?.() || 'Paused', tag: go.update?.() ? 'A new version of the game is out' : summary(), again: pause,
+      pause: pauseItems({ event, riding, update: !!go.update?.(), top: !!go.top, places: !list1[0]?.cards.length ? '' : tops.length ? 'Start from' : 'Guide me', reset: !!go.respawn, teleport: go.crew?.teleportLabel, screen: seat?.screen() ? 'Screen' : '', level: go.crew?.level ? 'Change level' : '', crew: go.crew ? 'Friends' : '', teach: !!menu.teaches?.(), clips: !!clips, save: true, split: !!go.split, map: !!go.up,
+        exit: seat || (go.up && go.map) ? '' : go.leaveLabel, // several on one screen (party.js): a controller can't come back from the map. On a level the Overworld is one step further out, on its map, as in San Francisco
+        now: { places: tops[0]?.cards.find((q) => q.id === tops[0].sel)?.name || (goal ? titleOf(places.find((q) => q[0].place === goal)) : ''), me: go.named?.() || '', tricks: menu.learned || '', crew: go.crew?.label === 'Friends' ? menu.onlineWords || '' : go.crew?.label || '', screen: (seat?.screen() || '').replace(/^Screen: /, ''), clips: go.clips?.kept?.() || '' } }),
       onBack: () => { menu.hide(); go.resume(); }, onButton: (id, b) => { if (say[id]) { say[id](b); return; } menu.hide(); (shut[id] || go.resume)(); } }, focus);
   }
   /* where to drop in on a level, or where to be guided to */
   function pickPlace({ title, ...list1 }, back) {
-    menu.showPanel({ head: title, sections: [list1], buttons: [{ id: 'back', label: 'Back' }], onBack: back, onButton: back,
-      onPick: (kind, id) => { menu.hide(); if (kind === 'way') aim(id); go.resume(); if (kind === 'drop') dropIn(id); } }, '.df-card.sel, .df-card');
+    menu.showPanel({ head: title, sections: [{ ...list1, title: '' }], buttons: [{ id: 'back', label: 'Back' }], onBack: back, onButton: back,
+      onPick: (kind, id) => { menu.hide(); if (kind === 'way') aim(id); go.resume(); if (kind === 'drop') dropIn(id); } }, '[data-pick][aria-pressed="true"], [data-pick]');
   }
   function skater(back, focus) {
     if (go.wardrobe) { go.wardrobe(back); return; } // the new skater has a page of his own (open/wardrobe.js)
@@ -225,7 +218,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     if (friendly(mode)) offer(`Ride with ${go.crew.near.name}`, true); else if (f.state === FILM.ON) offer('Stop filming', true); else if (f.near >= 0) offer('Film them', true); else offer('');
   }
   return {
-    me, summary, home, pause, save, learn, aim, titleOf, dropName,
+    me, summary, pause, save, learn, aim, titleOf, dropName,
     /// What stands about the places within r metres of (x, z), as models: the parked car one gets into and those who wait there.
     standing: (x, z, r) => decor.map((o) => (o.vehicle ? o.vehicle : { ...o.skater, kind: 'skater' })).filter((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r),
     get goal() { return goal; }, get way() { return way; }, get places() { return places; },
