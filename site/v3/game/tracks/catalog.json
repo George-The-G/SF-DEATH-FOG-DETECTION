@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2027-01-02T10:40:10Z",
+ "generated_iso": "2027-01-02T13:38:48Z",
  "tracks": [
   {
    "id": "clare-d3a107",
@@ -179,7 +179,7 @@
    "tier": "lidar-hd",
    "trees_count": 59462,
    "buildings_count": 1685,
-   "total_kb": 2087.3,
+   "total_kb": 2087.6,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -510,7 +510,7 @@
    "tier": "lidar-hd",
    "trees_count": 20536,
    "buildings_count": 1,
-   "total_kb": 1612.1,
+   "total_kb": 1614.6,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -588,6 +588,263 @@
      },
      "a": 1709.8,
      "b": 3862.0
+    }
+   ]
+  },
+  {
+   "id": "hoopa-cb1d62",
+   "name": "Hoopa",
+   "lat": 41.07945,
+   "lon": -123.76047,
+   "start_ll": [
+    41.03994,
+    -123.75024
+   ],
+   "end_ll": [
+    41.11896,
+    -123.75667
+   ],
+   "path_ll": [
+    [
+     41.03994,
+     -123.75024
+    ],
+    [
+     41.04232,
+     -123.75232
+    ],
+    [
+     41.04406,
+     -123.75196
+    ],
+    [
+     41.046,
+     -123.75248
+    ],
+    [
+     41.04878,
+     -123.75378
+    ],
+    [
+     41.05096,
+     -123.75346
+    ],
+    [
+     41.05241,
+     -123.75417
+    ],
+    [
+     41.05327,
+     -123.75507
+    ],
+    [
+     41.05528,
+     -123.75576
+    ],
+    [
+     41.05518,
+     -123.75447
+    ],
+    [
+     41.05542,
+     -123.75403
+    ],
+    [
+     41.05716,
+     -123.75431
+    ],
+    [
+     41.05773,
+     -123.75396
+    ],
+    [
+     41.06054,
+     -123.7547
+    ],
+    [
+     41.06474,
+     -123.75473
+    ],
+    [
+     41.06754,
+     -123.75673
+    ],
+    [
+     41.07012,
+     -123.75688
+    ],
+    [
+     41.07273,
+     -123.75657
+    ],
+    [
+     41.07393,
+     -123.75753
+    ],
+    [
+     41.07702,
+     -123.75897
+    ],
+    [
+     41.07949,
+     -123.76083
+    ],
+    [
+     41.08323,
+     -123.7615
+    ],
+    [
+     41.08518,
+     -123.76286
+    ],
+    [
+     41.08783,
+     -123.76401
+    ],
+    [
+     41.09133,
+     -123.7666
+    ],
+    [
+     41.09493,
+     -123.76907
+    ],
+    [
+     41.09986,
+     -123.76958
+    ],
+    [
+     41.10262,
+     -123.77057
+    ],
+    [
+     41.10662,
+     -123.77057
+    ],
+    [
+     41.10889,
+     -123.76971
+    ],
+    [
+     41.11007,
+     -123.76863
+    ],
+    [
+     41.11056,
+     -123.7665
+    ],
+    [
+     41.11175,
+     -123.76364
+    ],
+    [
+     41.11228,
+     -123.76025
+    ],
+    [
+     41.11413,
+     -123.76039
+    ],
+    [
+     41.11582,
+     -123.76189
+    ],
+    [
+     41.11726,
+     -123.75953
+    ],
+    [
+     41.11896,
+     -123.75667
+    ]
+   ],
+   "online": true,
+   "min_elev_m": 201.8,
+   "max_elev_m": 1239.8,
+   "has_ocean": false,
+   "has_buildings": false,
+   "view_ex": 1.0,
+   "dominant_biome": "mixed_evergreen",
+   "tier": "lidar-hd",
+   "trees_count": 279687,
+   "buildings_count": 0,
+   "total_kb": 5589.7,
+   "preview": "preview.jpg",
+   "routes": [
+    {
+     "id": "hoopa-cb1d62-run",
+     "name": "Hoopa",
+     "color": "#5ef2ff",
+     "length": 11412.6,
+     "drop": 717.8,
+     "climb_m": 60.2,
+     "pushed_m": 700.4,
+     "checkpoints": [
+      {
+       "id": "top",
+       "name": "Top",
+       "at": [
+        41.03994,
+        -123.75024
+       ]
+      },
+      {
+       "id": "event-start",
+       "name": "Event Start",
+       "at": [
+        41.10491,
+        -123.7707
+       ]
+      },
+      {
+       "id": "bottom",
+       "name": "Bottom",
+       "at": [
+        41.11896,
+        -123.75667
+       ]
+      }
+     ]
+    },
+    {
+     "id": "hoopa-cb1d62-top-event-start",
+     "name": "Hoopa: Top to Event Start",
+     "color": "#5ef2ff",
+     "length": 8739.0,
+     "drop": 533.8,
+     "climb_m": 54.6,
+     "pushed_m": 700.4,
+     "of": "hoopa-cb1d62-run",
+     "from": {
+      "id": "top",
+      "name": "Top"
+     },
+     "to": {
+      "id": "event-start",
+      "name": "Event Start"
+     },
+     "a": 0.0,
+     "b": 8739.0
+    },
+    {
+     "id": "hoopa-cb1d62-event-start-bottom",
+     "name": "Hoopa: Event Start to Bottom",
+     "color": "#5ef2ff",
+     "length": 2673.6,
+     "drop": 183.9,
+     "climb_m": 5.6,
+     "pushed_m": 0.0,
+     "of": "hoopa-cb1d62-run",
+     "from": {
+      "id": "event-start",
+      "name": "Event Start"
+     },
+     "to": {
+      "id": "bottom",
+      "name": "Bottom"
+     },
+     "a": 8739.0,
+     "b": 11412.6
     }
    ]
   },
@@ -768,7 +1025,7 @@
    "tier": "lidar-hd",
    "trees_count": 38890,
    "buildings_count": 9,
-   "total_kb": 1800.4,
+   "total_kb": 1801.1,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1099,7 +1356,7 @@
    "tier": "lidar-hd",
    "trees_count": 62324,
    "buildings_count": 37,
-   "total_kb": 2145.8,
+   "total_kb": 2148.3,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1524,7 +1781,7 @@
    "tier": "lidar-hd",
    "trees_count": 81473,
    "buildings_count": 55,
-   "total_kb": 2795.2,
+   "total_kb": 2797.7,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1849,7 +2106,7 @@
    "tier": "lidar-hd",
    "trees_count": 67294,
    "buildings_count": 57,
-   "total_kb": 3005.4,
+   "total_kb": 3010.6,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -2274,7 +2531,7 @@
    "tier": "lidar-hd",
    "trees_count": 106327,
    "buildings_count": 1303,
-   "total_kb": 3621.1,
+   "total_kb": 3622.4,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -2605,7 +2862,7 @@
    "tier": "lidar-hd",
    "trees_count": 3735,
    "buildings_count": 10,
-   "total_kb": 1114.6,
+   "total_kb": 1115.2,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -2864,7 +3121,7 @@
    "tier": "lidar-hd",
    "trees_count": 48190,
    "buildings_count": 5,
-   "total_kb": 2064.7,
+   "total_kb": 2066.8,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -3195,7 +3452,7 @@
    "tier": "lidar-hd",
    "trees_count": 76869,
    "buildings_count": 638,
-   "total_kb": 3730.9,
+   "total_kb": 3734.2,
    "preview": "preview.jpg",
    "routes": [
     {

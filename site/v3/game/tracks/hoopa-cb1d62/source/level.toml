@@ -1,0 +1,31 @@
+# Auto-generated Overworld track spec
+[track]
+online = true
+id = "hoopa-cb1d62"
+name = "Hoopa"
+has_ocean = false
+
+[[route]]
+id = "hoopa-cb1d62-run"
+name = "Hoopa"
+color = "#5ef2ff"
+waypoints = [
+  "41.03994,-123.75025",
+  "41.10491,-123.77070",
+  "41.11897,-123.75667",
+]
+
+[[checkpoint]]
+id = "event-start"
+name = "Event Start"
+at = "41.10491,-123.77070"
+
+[[surface]]
+kind = "good"
+from = "41.09199,-123.76753"
+to = "41.11897,-123.75667"
+
+[[surface]]
+kind = "good"
+from = "41.11897,-123.75667"
+to = "41.123741,-123.747833"
