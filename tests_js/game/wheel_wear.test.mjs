@@ -2,8 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as W from '../../site/v3/game/skater/workshop.js';
-import { mountBoard, wornWheel, PRESETS } from '../../site/v3/game/skater/hardware.js';
+import { mountBoard, wornWheel, PRESETS, compileWheel } from '../../site/v3/game/skater/hardware.js';
 import { WALL, sectionOf, profileOf, deepest, kindOf, outline, lowered, loadOn, STRIP, EACH, IN, OUT, DEPTH, STOPPED, TURN, flatsOf, FLATS, wearWheel, THANE, slidShare } from '../../site/v3/game/skater/wheel_wear.js';
+import { urethaneMu } from '../../site/v3/game/skater/board_sim.js';
 import { WORN_AT } from '../../site/v3/game/skater/warm_wheels.js';
 import { createGarage } from '../../site/v3/game/open/garage.js';
 import { BTN } from '../../site/v3/game/core/const.js';
@@ -137,7 +138,7 @@ test('urethane is counted once: nothing is left on the road while the board is i
 /** Runs f with the review's changes (docs/game/URETHANE.md) turned on. */
 const turnedOn = (o, f) => { const was = { ...THANE }; try { return f(Object.assign(THANE, o)); } finally { Object.assign(THANE, was); } };
 test('a carve he grips: with scrub it leaves no line and hardly wears, a slide leaves and wears as before', () => {
-  assert.deepEqual(THANE, { scrub: 0, fresh: 0, wide: 1 }, 'off until George has chosen'); assert.ok(slidShare(0.6) < 0.06 && slidShare(1) < 0.15 && slidShare(6) === 1); let was = 0; for (let u = 0.1; u < 8; u += 0.1) { assert.ok(slidShare(u) >= was); was = slidShare(u); }
+  assert.deepEqual(THANE, { scrub: 0, fresh: 0, holds: 0 }, 'off until George has chosen'); assert.ok(slidShare(0.6) < 0.06 && slidShare(1) < 0.15 && slidShare(6) === 1); let was = 0; for (let u = 0.1; u < 8; u += 0.1) { assert.ok(slidShare(u) >= was); was = slidShare(u); }
   const carve = () => { const b = at(made(), 11); let most = 0; for (let k = 0; k < 180; k++) { b.step({ steer: 90, thr: 0, btn: 0 }, {}, () => {}); const s = b.sim.s; most = Math.max(most, s.uFL, s.uFR, s.uRL, s.uRR); } assert.ok(most > 0.4 && most < 1, `${most}`); return b.s.rolls.shed.reduce((n, v) => n + v, 0); };
   const thrown = () => { const b = at(made()); slide(b); return b.s.rolls.shed.reduce((n, v) => n + v, 0); }, a = [carve(), thrown()], b = turnedOn({ scrub: 1 }, () => [carve(), thrown()]);
   assert.ok(b[0] < 0.15 * a[0], `${b[0] / a[0]}`); assert.ok(b[1] > 0.9 * a[1] && b[1] <= a[1], `${b[1] / a[1]}`);
@@ -145,7 +146,16 @@ test('a carve he grips: with scrub it leaves no line and hardly wears, a slide l
 test('the hook: what a slide does to the surface is rolled out, so the wheels pull harder as they grip again', () => {
   const hook = (side) => { const b = at(made()), bs = b.sim.s; let out = false, most = 0; const th = newThumb(); th.stance = 1; th.size(390, 844, 590, 1); th.down(1, 195, 690, 0);
     for (let k = 1; k < 190; k++) { const t = k * 1000 / 60, f = Math.min(1, Math.max(0, (t - 400) / 90)) * Math.max(0, Math.min(1, 1 - (t - 1500) / 200)); th.feel(false, b.s.on); th.move(1, 195 + side * 100 * f, 690, t); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, bs.speed) }, {}, () => {}); if (Math.abs(bs.slide) > 0.6) out = true; if (out && t > 1500 && Math.abs(bs.slide) < 0.4) most = Math.max(most, Math.abs(bs.latA)); } assert.ok(out); return most; };
-  const both = () => hook(1) + hook(-1), was = both(), now = turnedOn({ fresh: 1 }, both), wide = turnedOn({ fresh: 1, wide: 1.6 }, both); assert.ok(now > 1.02 * was, `${now / was}`); assert.ok(wide > 1.04 * was, `${wide / was}`);
+  const both = () => hook(1) + hook(-1), was = both(), now = turnedOn({ fresh: 1 }, both), holds = turnedOn({ fresh: 1, holds: 1 }, both); assert.ok(now > 1.02 * was, `${now / was}`); assert.ok(holds > 1.06 * was, `${holds / was}`);
+});
+
+test('past its limit a wheel holds on as the gear bench solves it: longer when slow or heavily loaded, and with less grip far across', () => {
+  const w = compileWheel({ diameter: 0.072, contactPatch: 0.044, duroA: 78, rebound: 0.7 }), none = { limit: 0, slide: 0 }, mu = (deg, v, n = 233, f = none) => urethaneMu(w, deg * Math.PI / 180, v, n, n, 0, 0, 0, f);
+  const today = mu(20, 10); turnedOn({ holds: 1 }, () => {
+    for (const [v, deg, bench] of [[5, 13, 1.1], [5, 24, 1.11], [5, 36, 1.03], [5, 60, 0.63], [11, 13, 1.09], [11, 24, 1.0], [11, 36, 0.65], [11, 60, 0.46], [16, 13, 1.05], [16, 24, 0.88], [16, 45, 0.45]]) assert.ok(Math.abs(mu(deg, v) - bench) < 0.12, `${v} m/s ${deg}: ${mu(deg, v)} ${bench}`);
+    assert.ok(mu(20, 10) > today + 0.2 && mu(25, 10, 400) > mu(25, 10, 120) && mu(80, 10) < mu(50, 10)); assert.equal(mu(20, 10, 233, null), urethaneMu(w, 20 * Math.PI / 180, 10, 233, 233), 'ready-made boards: untouched');
+  });
+  let was = 9; turnedOn({ holds: 1 }, () => { for (let a = 16; a < 88; a += 2) { const m = mu(a, 10); assert.ok(m <= was + 1e-3, `${a}: ${m} ${was}`); was = m; } }); // it never grips again further out
 });
 
 const T = await import(process.env.THREE_PATH || 'three').catch(() => null);

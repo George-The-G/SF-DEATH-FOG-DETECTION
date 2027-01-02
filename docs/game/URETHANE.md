@@ -10,7 +10,7 @@ All numbers are from the game's own ride (`open/rides.js`) or the gear bench (`t
 |---|---|---|
 | Faint lines in gripped carves | Real, and a fault. Every joule a wheel takes counts as sliding, also while it grips | `scrub`: only the part of the contact that slides takes urethane off |
 | Wheels die too quickly | Partly the same fault: ten seconds of hard carving wore them as much as a slide or more. Besides that wear was set to three times life on purpose (`WEAR.pace`) | `scrub`, and wear at the pace of life (George, 2027-01-02: "Wheels wear out too soon") |
-| Weak hook | Three things: grip lost twice over for one cause, grip that ends too abruptly past its limit, and a board that swings straight so fast that front and rear wheels never hold together | `fresh` and `wide` for the first two. The third is the body's |
+| Weak hook | Three things: grip lost twice over for one cause, grip that ends too abruptly past its limit, and a board that swings straight so fast that front and rear wheels never hold together | `fresh` and `holds` for the first two. The third is the body's |
 
 Only workshop boards are concerned. Ready-made boards draw no lines below 14 degrees of slide and don't wear, so he was on a board of his own.
 
@@ -65,21 +65,46 @@ Above the limit lines begin faint and grow. The race board at full lean is past 
 |---|---|---|---|
 | Today | 0.69 g | 0.73 g | 0.81 g |
 | `fresh` | 0.74 | 0.78 | 0.87 |
-| `fresh`, `wide` 1.6 | 0.75 | 0.78 | 0.86 |
-| `fresh`, `wide` 2.5 | 0.75 | 0.77 | 0.84 |
+| `fresh` and `holds` | 0.82 | 0.84 | 0.91 |
+| The path turns, today | 8.4 deg | 5.9 | 6.1 |
+| with both | 10.9 | 8.1 | 8.6 |
+| A slide slows him, today | 0.34 g | 0.31 | 0.32 |
+| with both | 0.35 | 0.37 | 0.37 |
 
-and the path turns 9 to 11 % further with `wide` 1.6, 17 to 19 % with 2.5. So over many slides 2.5 pulls no harder than 1.6, it only holds on longer, and slides slow him 23 % more than today instead of 9. In the one slide that the page shows it does pull harder (67 % of his weight against 60). No slide was lost with either. The bench's whole board hooks up with 0.94 g (race), 1.06 and 1.09 g (kick boards).
+The bench's whole board hooks up with 0.94 g (race), 1.06 and 1.09 g (kick boards).
 
 - **Counted twice** (`fresh`). A warm wheel holds less when it comes back, and on top of that a "memory" of the slide took up to another 8 to 24 %, for a fixed time, and let go of it only once the wheel was well under its limit. In the bench the heat alone makes a wheel hook up 16 % weaker than it broke loose. Rubber's own memory of sliding is about the size of the road's stones, millimetres ([Persson](https://arxiv.org/pdf/1007.2713)), and a rolling wheel brings fresh urethane with every turn. So it now fades with the distance rolled. Without the memory the hook is 8 to 13 % stronger, without the heat's effect 7 to 12 %.
-- **Ends too abruptly** (`wide`). The bench's usual wheel holds 90 % of its most from 9 to 25 degrees at 10 m/s, the game's from 7 to 15. A board that comes back at 270 degrees a second is through the game's range in three hundredths of a second. `wide` 1 is the game, 2.8 would be the bench; 1.6 is half way between them, like the other numbers taken from it. Price: slides slow him more (0.31 to 0.35 g at 1.6, 0.40 at 2.5).
+- **Ends too abruptly** (`holds`). George, 2027-01-02: "I want to match the physics". See the next part.
 - **Bracing (PR 483) does not soften it.** Without it the hook is 12 to 14 % weaker.
 - **The rest is the swing.** The board comes straight at about 270 degrees a second. As the rear wheels take hold at 10 degrees, the front ones are still at 34; when the front ones do, the rear has swung past and pulls the other way. No wheel can mend that: it is his hips and feet, and belongs to the work on his body.
 
-With both, none of the 576 slides was lost and as many swipes became slides as before. `fresh` alone lost 1 of 192 on the double kick, and on the race board 83 % of the swipes became slides instead of 88.
+With both, 6 of the 576 slides were lost (today none), five of them on the double kick and five from 17 to 19 m/s: a harder hook can throw him at 38 mph and more, and his body was trained on the old wheels.
+
+## 4. Grip past the limit, matched
+
+`holds` is one rule read off the bench's wheel at nine speeds, three loads and five wheels: past its limit a wheel has lost half of what it will lose at 4.15 times the slip angle of its limit, sooner with speed (to the power 0.56), later with load (to the power 1/3). The bench's shape hardly depends on its own guess about waves in the urethane: with that from a twentieth to double, the long hold stays. Average distance from the bench's curve, as a share of the load:
+
+| Speed, m/s | 3 | 5 | 9 | 13 | 20 | 25 |
+|---|---|---|---|---|---|---|
+| Today | 0.28 | 0.24 | 0.18 | 0.14 | 0.08 | 0.07 |
+| `holds` | 0.05 | 0.05 | 0.05 | 0.04 | 0.03 | 0.04 |
+
+**Against recorded slides** (`tools/physics-bench`, the race boards of two riders; the angles come from one of them, 60 slides). How hard the wheels held, in g, as the board came back:
+
+| Slide angle, degrees | 14 to 20 | 20 to 27 | 27 to 35 | 35 to 45 | 45 to 60 | 60 to 90 |
+|---|---|---|---|---|---|---|
+| Recorded | 0.77 | 0.79 | 0.74 | 0.67 | 0.58 | 0.57 |
+| Today | 0.72 | 0.69 | 0.67 | 0.67 | 0.67 | 0.67 |
+| `holds` | 0.80 | 0.73 | 0.67 | 0.62 | 0.58 | 0.53 |
+
+- The recordings show the slope that today's wheels don't have. Misfit over all angles 0.077 g today, 0.048 with `holds`. Less sliding grip alone, without the longer hold: 0.075.
+- The bench's shape alone braked slides too hard (3.0 km/h a slide too much, today 2.0). So sliding grip is a tenth lower (`slides` 0.9), chosen on these same rides. Then the error of the speed lost in a slide falls from 3.8 to 2.9 km/h, and `compare` calls it better.
+- As the wheels grip again: 0.82 g recorded, 0.72 today, 0.79 with `holds` (53 slides).
+- Weak points: few riders, a slide angle that is only good to about 10 degrees, and weight on the hand and the lean of the deck are assumed.
 
 ## Is the fidelity right?
 
-- **Too low:** wear and lines while gripping (1); the shape of grip past the limit, which also should change with speed (3).
+- **Too low:** wear and lines while gripping (1); the shape of grip past the limit (4).
 - **Good enough:** heat.
 - **Finer than anyone can check:** wear in twelve strips, five flats a wheel. They do no harm, but they rest on a wear rate that could be off by a factor of two or more. Better numbers would do more than more detail.
 - **What would settle it:** the weight of a wheel before and after a day of counted slides; a thermometer on it after a run; a phone's sensors on the board through a few slides, for the pull as it hooks up.

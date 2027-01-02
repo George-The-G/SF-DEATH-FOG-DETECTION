@@ -18,7 +18,7 @@ import { wallOn } from './groove.js';
 import { persistence } from '../sim/body.js';
 import { gritUnder } from './grit.js';
 import { useWheel, skinGrip, freshUsed, WORN_AT } from './warm_wheels.js';
-import { THANE, slidShare, wearWheel, loadOn, lowered, flatsOf, deepOf, placeOf, EACH, FLATS, IN, OUT, TURN, STOPPED, COARSE, STRIP, MORE } from './wheel_wear.js';
+import { HOLDS, THANE, holdsTo, slidShare, wearWheel, loadOn, lowered, flatsOf, deepOf, placeOf, EACH, FLATS, IN, OUT, TURN, STOPPED, COARSE, STRIP, MORE } from './wheel_wear.js';
 import { thumps, missing } from './wheel_round.js';
 import { mountBoard, wornWheel, bushingTorque, bushingSlope, bushingDamp, truckSteer, PRESETS } from './hardware.js';
 
@@ -141,14 +141,17 @@ export function urethaneMu(wheel, alpha, speed, normalN, refLoad, tempRiseC = 0,
   const hystMult = 1 - (wheel.hystDrop ?? 0.14) * clamp(slipMem, 0, 1);
 
   const vLow = Math.min(1, 0.45 + 0.55 * speed / 2.2);
-  const muSlide = wheel.muSlideBase * loadMult * thermSlide * vLow / (1 + speed / wheel.speedHalfV);
+  const held = fade && THANE.holds, far = held ? HOLDS.slides * (1 - HOLDS.across * Math.max(0, aAbs - 0.785)) : 1;
+  const muSlide = wheel.muSlideBase * far * loadMult * thermSlide * vLow / (1 + speed / wheel.speedHalfV);
   const muPeak = Math.max(muSlide * 1.05, wheel.muPeak * loadMult * thermPeak * hystMult);
 
   const rise = dtanh((wheel.cornerStiff * aAbs) / Math.max(0.1, wheel.muPeak));
   let env = muPeak;
   if (aAbs > wheel.alphaPeakRad) {
-    const excess = (aAbs - wheel.alphaPeakRad) / (Math.max(0.06, wheel.alphaPeakRad * 1.45) * (fade ? THANE.wide : 1));
-    const decay = exp(-dpow(excess, wheel.falloffExp));
+    let decay;
+    if (held) { // as the gear bench solves it: half of what it loses is gone at `half`, later the slower it slides and the more it carries (wheel_wear.js)
+      const x = (aAbs / wheel.alphaPeakRad - 1) / (holdsTo(normalN, speed) - 1); decay = exp(-0.6931 * x * x * x);
+    } else decay = exp(-dpow((aAbs - wheel.alphaPeakRad) / Math.max(0.06, wheel.alphaPeakRad * 1.45), wheel.falloffExp));
     env = muSlide + (muPeak - muSlide) * decay;
   }
   const mag = env * rise;
@@ -409,7 +412,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
         if (wear) {
           const util = aAbs / peakA, rub = useWheel(wear, used, tWheel, tCore, idx, { power: Math.abs(fLat * vLat) + (stuck ? Math.abs(fRoll * vRoll) : 0), util, roll: stuck ? 0 : vRoll, v: vWheel, n: Nw, h: H, fine, skin: wheel.skin });
           if (rub > 0 && !told[idx]) { told[idx] = true; const way = idx & 1 ? 1 : -1; loadOn(hw.spec.wheels.section, used, at5, wheel.duroA, Nw, -way * fLat / Math.max(1, Nw), way * arm, shares[idx]); } // which lip leads, once a tick
-          shed[idx] += wearWheel(used, at5, hw.spec.wheels.section, wheel.left, { rub: THANE.scrub ? rub * (1 - THANE.scrub * (1 - slidShare(util))) : rub, share: shares[idx], slides: util > 1, mu: Math.abs(muLat), roll: vRoll, v: vWheel, n: Nw, mass: wheel.massEach, warm: tWheel[idx], duro: wheel.duroA, fine, h: H });
+          shed[idx] += wearWheel(used, at5, hw.spec.wheels.section, wheel.left, { rub: THANE.scrub ? rub * (1 - THANE.scrub * (1 - slidShare(THANE.holds ? util * HOLDS.at / holdsTo(Nw, vWheel) : util))) : rub, share: shares[idx], slides: util > 1, mu: Math.abs(muLat), roll: vRoll, v: vWheel, n: Nw, mass: wheel.massEach, warm: tWheel[idx], duro: wheel.duroA, fine, h: H });
         }
         else {
         // Sliding heats a thin skin. A rolling wheel spreads that around its tread; one held square to its path burns a single spot.
