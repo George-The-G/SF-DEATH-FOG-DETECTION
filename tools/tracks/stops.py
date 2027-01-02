@@ -47,9 +47,9 @@ LEAST_FALL = 0.02  # and it falls at least this much on average
 KIND = re.compile(r" (Street|Avenue|Boulevard|Drive|Way|Road|Lane|Court|Terrace|Place)$")
 
 
-def name_of(spot: dict) -> str:
-    """The corner it is at, as people say it: "10th & Moraga". Away from any named crossing, how far down the road."""
-    if spot["on"] and spot["cross"]:
+def name_of(spot: dict, corners: bool = False) -> str:
+    """How far down the road it is. corners: as people say it, "10th & Moraga", where there is a named crossing. In San Francisco only: on a level the corner would tell players where the spot is."""
+    if corners and spot["on"] and spot["cross"]:
         return f"{KIND.sub('', spot['on'])} & {KIND.sub('', spot['cross'])}"
     return f"Pull off at {spot['s'] / 1000:.1f} km"
 
@@ -80,7 +80,7 @@ def look(place: str) -> list[dict]:
     return json.loads(subprocess.run(["node", str(REPO_ROOT / "tools" / "tracks" / "stops.mjs"), place], check=True, capture_output=True, text=True, encoding="utf-8").stdout)
 
 
-def suggest(found: list[dict], spec: dict, meta: dict, roads: list[dict]) -> dict:
+def suggest(found: list[dict], spec: dict, meta: dict, roads: list[dict], corners: bool = False) -> dict:
     """The spec with checkpoints on every road that has none. found: look(); roads: those of routes.json."""
     from pyproj import Transformer
     back = Transformer.from_crs(int(str(meta["crs"]).split(":")[-1]), 4326, always_xy=True)
@@ -99,7 +99,7 @@ def suggest(found: list[dict], spec: dict, meta: dict, roads: list[dict]) -> dic
     for road in found:
         names = set()
         for q in picked[road["road"]]:
-            name = name_of(q)
+            name = name_of(q, corners)
             if name in names:
                 name = f"{name}, {q['s'] / 1000:.1f} km"
             names.add(name)
@@ -120,7 +120,7 @@ def add_sf() -> list[str]:
     found = [r for r in look(SF) if r["road"] in here.routes]
     for r in found:
         r["def"] = here.routes[r["road"]]
-    spec = suggest(found, here.spec, here.meta, list(here.routes.values()))
+    spec = suggest(found, here.spec, here.meta, list(here.routes.values()), corners=True)
     without = here.write(spec)
     return told(SF, spec, without)
 

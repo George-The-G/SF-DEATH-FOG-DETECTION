@@ -7,6 +7,7 @@ import { createDrop } from '../../site/v3/overworld_drop.js';
 import { softEdge } from '../../site/v3/game/world/woods.js';
 import { createLift, onward } from '../../site/v3/overworld_lift.js';
 import { createTrip, turnOf } from '../../site/v3/overworld_trip.js';
+import { letGo } from '../../site/v3/city/letgo.js';
 import { unletter } from '../../site/v3/overworld_water.js';
 import { cameraOf, poseOf } from '../../site/v3/overworld_fly.js';
 
@@ -114,4 +115,14 @@ test('names printed on the water pictures go: land under them stays land, water 
 test('the city answers the Overworld before it waits for anything, or the flight down is given up', () => {
   const s = readFileSync(new URL('../../site/v3/app.js', import.meta.url), 'utf8').split('\n'), here = s.findIndex((l) => l.includes('HOST?.here()')), wait = s.findIndex((l) => /^(const|let) [^=]*= await /.test(l));
   assert.ok(here > 0 && wait > 0 && here < wait, `here() in line ${here + 1}, the first wait in line ${wait + 1}`);
+});
+test('on the way to another place San Francisco gives its memory back before that place loads, and a level its graphics card before its frame goes', async () => {
+  const order = [], nav = { nav: null, onpop() {}, free: () => order.push('free') }, b = map(); nav.nav = b.win; const c = map({ nav }), make = c.win.document.createElement; c.win.document.createElement = (k) => { order.push('frame'); return make(k); };
+  c.drop.open('game.html?track=a', 'a', true); assert.deepEqual(order.slice(0, 2), ['free', 'frame']);
+  const e = map(); e.game.dark = () => order.push(e.win.frames[0].gone ? 'late' : 'dark'); e.drop.open('game.html?track=a', 'a', true); globalThis.__drop.here(); globalThis.__drop.ready(e.game); await faded(); globalThis.__drop.leave(); await tick(); e.stage.rose[3](true); assert.equal(order.at(-1), 'dark'); assert.ok(e.win.frames[0].gone);
+  const d = map({ nav }); order.length = 0; d.drop.open('index.html', 'sf', true); assert.ok(!order.includes('free'));
+});
+test('letGo() takes the bytes from every long list it can reach, and from no other', () => {
+  const far = new Float32Array(9000), left = new Float32Array(9000), small = new Float32Array(10), ring = { at: new Map([['a', { lists: [far] }]]), small, get bad() { throw new Error('no'); } }; ring.ring = ring;
+  assert.equal(letGo(ring, null), 36000); assert.equal(far.length, 0); assert.equal(left.length, 9000); assert.equal(small.length, 10); assert.equal(letGo(ring), 0);
 });

@@ -11,7 +11,7 @@ export function watchLost({ canvas, box, say, unseen = () => false, gone = () =>
     const b = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Try again', onclick: () => location.reload() }); b.style.cssText = 'justify-self:center;font:inherit;padding:12px 20px;min-height:44px'; box.append(b); b.focus();
   };
   const again = () => { if (!mayReload(() => localStorage)) { if (!fallBack('the picture was lost again and again')) stuck(); return; } try { sessionStorage.setItem(SAID, '1'); } catch { /* then without a word */ } location.reload(); };
-  const lost = () => { if (unseen()) { gone(); return; } setTimeout(() => { if (!document.hidden) again(); else document.addEventListener('visibilitychange', again, { once: true }); }, WAIT); }; if (canvas.gpuLost) lost(); /* before this script was here */ else canvas.addEventListener('webglcontextlost', lost, { once: true });
+  const lost = () => { if (canvas.given) return; /* by the page itself (game/main.js) */ if (unseen()) { gone(); return; } setTimeout(() => { if (!document.hidden) again(); else document.addEventListener('visibilitychange', again, { once: true }); }, WAIT); }; if (canvas.gpuLost) lost(); /* before this script was here */ else canvas.addEventListener('webglcontextlost', lost, { once: true });
 }
 
 /// One line at the top for some seconds, over whatever the game says meanwhile.

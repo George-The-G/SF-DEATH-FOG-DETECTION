@@ -18,7 +18,7 @@ import { STRIPS, LIP, lipStrips, lipLoad, stiffOf } from './lip_load.js';
 
 const MM = 0.001;
 export const WEAR = {
-  pace: 3,             // the round wheel wears this many times as fast as in life [George to choose]
+  pace: 1,             // the round wheel wears this many times as fast as in life. Was 3 until George, 2027-01-02: "wheels wear out too soon"
   rate: 0.25e-9,       // m3 of usual urethane (80A) lost for each joule rubbed off on good pavement: between abrasion tests of urethane on sandpaper (0.1 to 0.2 mm3) and sets that are gone after a few hundred slides (0.5)
   soft: 0.022,         // more of it per point softer than 80A
   heat: 0.012,         // more per degree C that the surface is warmer than the air
@@ -41,6 +41,18 @@ export const FLAT = {
   apart: 0.1,          // rad from a flat's edge from which it still settles on it
   most: 6 * MM,
 };
+/** Three changes from the review of the urethane (docs/game/URETHANE.md), for workshop boards. `scrub` and `holds` are on since George chose the wheels that match the physics (2027-01-02, online number 23). All at 0 is the ride before that, bit for bit; the playground's Compare tab shows it beside this one.
+    scrub: a wheel that grips only smears with the back of its contact, so a joule rubbed off there takes little urethane and draws no line. Share of it, 0 to 1
+    fresh: what sliding does to the surface is rolled out of the contact within one turn of the wheel, not after so many tenths of a second. 0 or 1. Off: riding switch he was thrown off two to three times as often with it, and the recorded slides don't ask for it. Try it again once his body has practised on these wheels
+    holds: past its limit a wheel holds on as the gear bench solves it (HOLDS), instead of letting go within a few degrees at any speed. 0 or 1 */
+export const THANE = { scrub: 1, fresh: 0, holds: 1 };
+/** Where a wheel has lost half of what it loses between its limit and sliding: `at` times its limit's slip angle under `load` N at `v` m/s; sooner the faster, to the power `slows`, later with load, to the power 1/3.
+    across: past 45 degrees the sliding grip falls by this share for each radian further. All read off the bench's wheel (tools/gear-lab) at 3 to 25 m/s, 120 to 400 N and 73A to 88A; the recorded slides agree with the shape (tools/physics-bench/slope.mjs). How high the whole curve lies rests on a wheel's rebound, which for them is a guess. */
+export const HOLDS = { at: 4.15, load: 233, v: 10, slows: 0.56, across: 0.33 };
+/** That angle for a wheel under n N at v m/s, in times its limit's slip angle. */
+export const holdsTo = (n, v) => Math.max(1.3, HOLDS.at * pow(n / HOLDS.load, 1 / 3) * pow(HOLDS.v / Math.max(3, v), HOLDS.slows));
+/** How much of the contact slides at `util` times the slip angle of the limit, against a full slide [fitted to the gear bench's usual wheel, 5 to 15 m/s: 0.05 at 0.6, 0.12 at 0.95, 0.5 at 2.3, all of it from 5.8 on]. */
+export const slidShare = (util) => { const q = util * util; return Math.min(1, 1.25 * q / (q + 8.4)); };
 /** What the plastic core holds on pavement. */
 export const CORE = { muPeak: 0.40, muSlideBase: 0.30, alphaPeakRad: 0.075, loadExp: 0.05, hystDrop: 0.24, thermalSoft: 0.08, crr: 0.0012, spread: [0.25, 0.5, 0.25] };
 

@@ -52,7 +52,7 @@ export async function createCityView(host, { show = true } = {}) {
   let on = show, life = null;
   const early = { x: 0, z: 0 };
   const api = {
-    world, one, fogAt, ratio: () => (life && life.sharp) || host.streetRatio(), awake: null, laid: Promise.all(laid) /* what the laser city brings later is in place */,
+    world, one, fogAt, lists: [data] /* for letgo.js */, ratio: () => (life && life.sharp) || host.streetRatio(), awake: null, laid: Promise.all(laid) /* what the laser city brings later is in place */,
     /// Shown or hidden on the map. The map itself, and going down to the street, do not change with it.
     get on() { return on; }, setOn(v) { if (life && life.state !== 'above') return; on = v; if (life) life.show(v); host.invalidate(4); },
     /// The city view moves the camera: on the street, or on the way down or up. Then app.js calls frame() in place of its own controls.

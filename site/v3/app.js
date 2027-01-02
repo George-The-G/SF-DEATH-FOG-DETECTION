@@ -19,6 +19,7 @@ import { keepWanted } from './game/net/switch.js';
 import { createTrail, backWords } from './city/trail.js';
 import { listWithEnds } from './game/world/ends.js';
 import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS, ICON_WORLD, MENU_ICONS } from './icons.js';
+import { letGo, dropChip } from './city/letgo.js';
 import { long, height, tempNum, tempUnit, speedNum, speedUnit, rain, onUnits } from './game/core/units.js';
 
 /* ------------------------------------------------------------------ config */
@@ -152,7 +153,7 @@ function lostForGood() {
   uncover(); setStatus('This device keeps losing the picture. Closing other apps or tabs can help.', true); $('retry').textContent = 'Reload'; document.documentElement.classList.add('df-back'); // over the street too
 }
 let freed = false; // given back for another place (overworld_lift.js)
-canvas.addEventListener('webglcontextlost', () => { if (freed) return; TRAIL.lost(true); clearTimeout(TRAIL.wait); TRAIL.wait = setTimeout(() => { if (!document.hidden) lostForGood(); else document.addEventListener('visibilitychange', lostForGood, { once: true }); }, 4000); });
+canvas.addEventListener('webglcontextlost', () => { if (freed) return; if (asleep && window.__lift?.alive) { window.__lift.free(); return; } TRAIL.lost(true); clearTimeout(TRAIL.wait); TRAIL.wait = setTimeout(() => { if (!document.hidden) lostForGood(); else document.addEventListener('visibilitychange', lostForGood, { once: true }); }, 4000); });
 canvas.addEventListener('webglcontextrestored', () => { clearTimeout(TRAIL.wait); TRAIL.lost(false); TRAIL.fail('picture lost and given back'); invalidate(8); });
 const BASE_PR = Math.min(devicePixelRatio || 1, isTouch ? 2 : 1.75);
 renderer.setPixelRatio(BASE_PR);
@@ -1283,7 +1284,12 @@ let side = null, MG = null; function aloftSide() { // MG: the level tool's pins
       MG = toolOn({ THREE, scene, camera, controls, world: c.world, heightAt }); let from = null; addEventListener('pointerdown', (e) => { from = e.target === canvas ? [e.clientX, e.clientY] : null; }); addEventListener('pointerup', (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 6) MG.tap(e.clientX, e.clientY); from = null; });
       return { set(o, go) { MG.set(o, go); invalidate(4); }, look(pts) { const v = viewOfRun({ px: pts.map((p) => p[0]), pz: pts.map((p) => p[1]) }, innerWidth / innerHeight, camera.fov, heightAt), V = (p) => (p.isVector3 ? p : new THREE.Vector3(...(Array.isArray(p) ? p : [p.x, p.y, p.z]))); flyTo(V(v.p), V(v.t), 1200); } };
     },
-    free() { freed = asleep = true; if (renderer.forceContextLoss) renderer.forceContextLoss(); else renderer.dispose(); },
+    /** Gives back the graphics card. Its frame goes now, or free() below asks. */ dark() { freed = asleep = true; dropChip(renderer); },
+    /** For good, and the lists of numbers too: this page is not seen again, it only holds the frame of the Overworld. */
+    free() {
+      if (freed) return; clearTimeout(TRAIL.wait); try { CL?.app?.stop(); } catch (e) { console.warn('street:', e); } this.dark(); TRAIL.stop(); try { BUSES?.dispose(); } catch (e) { console.warn('buses:', e); } const all = (...of) => { try { letGo(...of); } catch (e) { console.warn('memory:', e); } };
+      all(scene, CL, GROUND, rib, buildingsMesh, LV, night, renderer, fog); for (const p of [LAND, FIRST]) Promise.resolve(p).then(all, () => {});
+    },
   });
 }
 if (HOST) { let n = 0, since = 0; const landed = () => { since ||= performance.now(); return !LIVE || !UIX || MACRO?.landed || performance.now() - since > 2500; }; const wait = () => { if ((window.__ready || (RISE && rib && LV && landed())) && !flight) n++; invalidate(3); if (n < 8) { requestAnimationFrame(wait); return; } offered = performance.now(); aloftSide().unseen(); HOST.ready(aloftSide()); }; requestAnimationFrame(wait); }
