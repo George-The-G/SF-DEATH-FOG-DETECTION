@@ -20,6 +20,8 @@ def data(tmp_path):
     (tmp_path / "source").mkdir()
     for f in city.FILES:
         shutil.copy(city.DATA / f, tmp_path / f)
+    if city.view(road_id="ggh-red", data=tmp_path)["moved"]:  # the tests begin with it as it was built
+        city.change("move", {"road": "ggh-red", "back": True}, tmp_path)
     city._steps.clear()
     yield tmp_path
     city._steps.clear()

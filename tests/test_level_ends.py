@@ -31,6 +31,9 @@ SMALL = ("routes.json", "meta.json", "roads.json", "source/level.toml")
 def tracks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     shutil.copytree(levels.TRACKS_DIR / TID, tmp_path / "tracks" / TID)
     monkeypatch.setattr(level_api, "write_catalog", lambda d: None)
+    if (tmp_path / "tracks" / TID / ends.KEPT).exists():  # its road has been moved since it was built: the tests begin with the built one
+        level_api.move(TID, {"back": True}, tmp_path / "tracks")
+        level_api._steps.clear()
     return tmp_path / "tracks"
 
 
@@ -111,7 +114,7 @@ def test_an_uphill_or_tiny_road_is_refused(tracks: Path, tmp_path: Path) -> None
 def test_a_checkpoint_that_the_top_has_passed_goes_and_is_named(tracks: Path, tmp_path: Path) -> None:
     v = level_api.view(TID, tracks, tmp_path)
     out = level_api.move(TID, {"top": at(v, 2200)}, tracks)
-    assert "Checkpoint 1" in out["say"] and not level_api.view(TID, tracks, tmp_path)["checkpoint"]
+    assert v["checkpoint"][0]["name"] in out["say"] and not level_api.view(TID, tracks, tmp_path)["checkpoint"]
     level_api.undo(TID, tracks)
     assert level_api.view(TID, tracks, tmp_path)["checkpoint"] == v["checkpoint"]
 
