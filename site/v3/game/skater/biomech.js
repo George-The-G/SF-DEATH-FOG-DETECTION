@@ -17,7 +17,7 @@ import { PI, sin, cos, atan, clamp } from '../core/dmath.js';
 import { persistence } from '../sim/body.js';
 import { G, RHO_AIR } from './board_sim.js';
 import { FLEX } from './deck_ride.js';
-import { ARMS, swapArms, freshArms, wantArms, stepArms, armTarget, armWork } from './arms.js';
+import { ARMS, swapArms, freshArms, wantArms, moveArms, stepArms, armTarget, armWork, armPlaces, KEYS as ARM_KEYS } from './arms.js';
 
 const DT = 1 / 60;
 
@@ -191,6 +191,27 @@ export const CHEST = { on: 1, hips: 0.75, tall: 0.3, low: 0.1, settle: 3.5, open
     left of both when he is limp; effort: W it costs to brace legs, waist and arms, muscles working against each other. Style only damps: stiffer as well, his hands shook more, not less.
     road: share of a sudden bump or dip that his legs, at his style, hand straight on to the rest of him; braced they hand on all of it and hold the board more exactly, loose they fold and the wheels stay evenly loaded; used: how much of the new push of the road he has got used to in a tick [ASSUMED]. */
 export const TENSE = { quick: 0.18, hard: 0.9, most: 1.2, least: 0.45, effort: [140, 70, 50], road: 0.55, used: 0.06 };
+/** How hard he is to tip, by the pose he is in (George, 2027-01-02: counter motion, the balance beam, wound up and let go). Off: a point at his middle's height and 8 % more, whatever he does with his limbs.
+    On: every part of him weighs where it is. Arms held out make him tip more slowly, and so does a long body against a folded one. Pulling in while he is tipping makes it go faster, reaching out or standing up slows it, as with a skater who spins.
+    roll, pitch: kg m2 for each kg of him without his arms, about his own middle, over the board's long side and over its ends: a, b, c of a + b h + c h^2, h his middle over the deck (m). up: m from his middle to between his shoulders, the same way; fwd: m they are ahead of it.
+    Fitted to 5,474 moments of the drawn body in made-up rides, with the weights of real body parts (de Leva 1996); the sum is within 1.3 kg m2 (about 2 %) of the drawn body, off was within 4 to 6. arms: 0 leaves their place out, to see what they do. turns: 0 leaves out pulling in and reaching out; soon: s it looks ahead for that.
+    middle: 1 swings his arms about the middle of the pose he is in. Off, his shoulders are 0.62 m over it always (they are, standing, about 0.5, and in a tuck hardly 0.2), so that reaching out to one side first threw him the wrong way. */
+export const HEFT = { on: 0, roll: [0.0644, -0.2367, 0.3568], pitch: [0.0721, -0.1603, 0.2631], up: [0.07, -0.08, 0.56], fwd: 0.05, arms: 1, turns: 0, soon: 0.004, middle: 1 };
+const places = new Float64Array(12), by = (a, h) => a[0] + a[1] * h + a[2] * h * h;
+/** kg m2 about his own middle into o: against tipping across his path (+ right) and along it. s: the body's state; slide: of the board (rad); toes: +1 or -1, the side his toes are on; m: his weight, kg. */
+export function heft(o, s, slide, toes, m) {
+  const h = s.hCom, c = cos(slide), n = sin(slide), ix = by(HEFT.roll, h) * m, iz = by(HEFT.pitch, h) * m, chest = slide + s.psiUpper, cg = cos(chest), sg = sin(chest), fold = foldOf(h, slide), cf = cos(fold), sf = sin(fold), top = by(HEFT.up, h);
+  o[0] = c * c * ix + n * n * iz; o[1] = n * n * ix + c * c * iz;
+  armPlaces(places, s);
+  for (let w = 0; w < 4; w++) {
+    const k = m * ARMS.share[w & 1], i = w * 3, out = places[i] * toes * HEFT.arms, ahead = HEFT.fwd + (places[i + 1] * sf + places[i + 2] * cf) * HEFT.arms, up = top + (places[i + 1] * cf - places[i + 2] * sf) * HEFT.arms, lon = ahead * cg + out * sg, lat = ahead * sg - out * cg;
+    o[0] += k * (lat * lat + up * up); o[1] += k * (lon * lon + up * up);
+  }
+  return o;
+}
+/** How far his chest is folded forward, rad. */
+const foldOf = (h, slide) => 1.2 * clamp((0.7 - h) / 0.24, 0, 1) * (1 - 0.6 * clamp(Math.abs(slide) * 1.5, 0, 1));
+const own = [0, 0], then = {}, middle = [0, 0];
 const feel = [1, 1], braced = (t, more) => 1 + t * (t > 0 ? more : 1 - TENSE.least);
 /** What the Tension slider (cfg.damp, 1 as he learned it) does to legs, back and arms: how much of it each takes loosened, how much locked, and how much locked is drawn (render/skeleton.js). A person hangs
     loose in the arms first and in the legs next; back and neck keep hold of him. All loosened alike, his limbs swung through each other. A back locked as much as his arms can't throw a short flick any more [ASSUMED] */
@@ -319,7 +340,7 @@ function hillLegForce(fCmd, vUp, strength, massScale) {
 /** createBiomech(opts): direct weight-distribution 11-DOF biomechanical rider model. */
 export function createBiomech(opts = {}) {
   const s = fresh(), KEYS = Object.keys(s);
-  const persist = persistence(s, KEYS);
+  const persist = persistence(s, KEYS), heavy = [0, 0];
   const cfg = {
     mass: opts.mass ?? RIDER_BODY.mass,
     strength: opts.strength ?? 1.0,
@@ -611,6 +632,18 @@ export function createBiomech(opts = {}) {
     const thetaDes = clamp(s.balFelt + leadInRad + planned + soonLat + xCopDes * alongLat / hEff, -maxLeanLim, maxLeanLim);
 
     const iPend = m * hEff * hEff * 1.08;
+    // What tipping him takes, across his path and along it, and how fast that changes: the spin he has stays when he pulls in or reaches out, so he tips faster or slower for it.
+    let iLat = iPend, iLon = iPend, grewLat = 0, grewLon = 0;
+    if (HEFT.on) {
+      heft(own, s, slide, toes, m); iLat = m * hEff * hEff + own[0]; iLon = m * hEff * hEff + own[1];
+      if (HEFT.turns) { // where his limbs go in the next moment says how fast it changes, so nothing of it has to be kept in a save
+        const soon = HEFT.soon; then.hCom = s.hCom + s.hComV * soon; then.psiUpper = s.psiUpper + (s.wUpper - bs.r) * soon; for (const k of ARM_KEYS) then[k] = s[k] + s[k + 'V'] * soon;
+        heft(own, then, slide + slideRate * soon, toes, m); const grow = m * (then.hCom * then.hCom - s.hCom * s.hCom);
+        grewLat = clamp((m * hEff * hEff + grow + own[0] - iLat) / soon, -9 * iLat, 9 * iLat) * s.thetaLatV; grewLon = clamp((m * hEff * hEff + grow + own[1] - iLon) / soon, -9 * iLon, 9 * iLon) * s.thetaLonV;
+      }
+    }
+    heavy[0] = iLat; heavy[1] = iLon; middle[0] = by(HEFT.up, hEff); middle[1] = HEFT.fwd;
+    const knows = ARMS.expects[0] + ARMS.expects[1] * cfg.skill, slowLat = HEFT.on ? Math.sqrt(iLat / (m * G * hEff)) : Math.sqrt(hEff / G); // s, how slowly he tips by himself
     const gravLeanT = m * G * hEff * sin(s.thetaLat - roadBank);
     const centripT = -m * (bs.latA || 0) * hEff * cos(s.thetaLat);
     // Shoving the board out to one side leaves his middle where it was, so he leans the other way by just as much.
@@ -627,10 +660,10 @@ export function createBiomech(opts = {}) {
     const toLean = clamp(wnBal * wnBal * (thetaDes - s.thetaLat) - 2 * zetaBal * wnBal * s.thetaLatV, -14, 14);
     // He throws himself into a turn only as hard as he can still catch: where his middle is heading stays within reach of his balance, now or in the
     // turn he is about to make. At walking pace the board hardly turns, so there he may lean only a little.
-    const heading = s.thetaLat + s.thetaLatV * Math.sqrt(hEff / G), turnBal = atan(targetLatA / G) * grip, reachLat = (CATCH.reach[0] + CATCH.reach[1] * clamp((sp - CATCH.trust[0]) / CATCH.trust[1], 0, 1)) * maxBodyBalT / (m * G * hEff);
+    const heading = s.thetaLat + s.thetaLatV * slowLat, turnBal = atan(targetLatA / G) * grip, reachLat = (CATCH.reach[0] + CATCH.reach[1] * clamp((sp - CATCH.trust[0]) / CATCH.trust[1], 0, 1)) * maxBodyBalT / (m * G * hEff);
     const tooFar = heading - clamp(heading, Math.min(s.balFelt, turnBal) - reachLat, Math.max(s.balFelt, turnBal) + reachLat);
     const thetaDDDes = clamp(toLean - CATCH.pull * tooFar, -14, 14);
-    const tauNeed = iPend * thetaDDDes - (gravLeanT + centripT + gloveRestT + pushReactT);
+    const tauNeed = iLat * thetaDDDes - (gravLeanT + centripT + gloveRestT + pushReactT - knows * grewLat);
     // His arms help: held to one side their weight pulls him that way, and throwing them there pushes the rest of him the other way.
     // Close to the body they can do little of either. A new rider moves them later and slower.
     const armM = m * RIDER_BODY.armShare, reach = RIDER_BODY.armReach * (0.2 + 0.8 * s.armSpread), wnArm = 6 + 8 * cfg.skill;
@@ -648,8 +681,8 @@ export function createBiomech(opts = {}) {
       : -atan(HILL.mu * Math.abs(sin(slideWant))) * clamp(Math.max(wantsSlide, intent.slideTarget ? 1 : 0), 0, 1);
     const lonDes = clamp(s.lonFelt + (intent.looks ? AHEAD.brake[1] : HILL.ready) * cfg.skill * (soonLon - s.lonFelt) + 0.3 * clamp(intent.leanBack ?? 0, -1, 1) + xCopDes * alongLon / hEff, -maxLeanLim, 0.35);
     const wnLon = (QUICK.back[0] + QUICK.back[1] * cfg.skill) * (1 - HILL.easy[1] * grip);
-    const lonFree = (m * gEff * hEff * sin(s.thetaLon) - m * brakeA * hEff * cos(s.thetaLon) + handLonT + (ARMS.on ? s.armLon : 0)) / iPend;
-    const lonWant = clamp(wnLon * wnLon * (lonDes - s.thetaLon) - (1.9 * grip + QUICK.back[2] * (1 - grip)) * wnLon * s.thetaLonV, -14, intent.looks && !intent.wish && absSlide > 0.3 ? AHEAD.rise : 14), needLon = (lonWant - lonFree) * iPend;
+    const lonFree = (m * gEff * hEff * sin(s.thetaLon) - m * brakeA * hEff * cos(s.thetaLon) + handLonT + (ARMS.on ? s.armLon : 0) - grewLon) / iLon;
+    const lonWant = clamp(wnLon * wnLon * (lonDes - s.thetaLon) - (1.9 * grip + QUICK.back[2] * (1 - grip)) * wnLon * s.thetaLonV, -14, intent.looks && !intent.wish && absSlide > 0.3 ? AHEAD.rise : 14), needLon = (lonWant - lonFree) * iLon - (1 - knows) * grewLon;
 
     // 5c. What his feet, hips and waist make of it. Along the board he shifts the load from leg to leg, which takes a moment, and across it he has the
     // width of his feet and his ankles. A shove on one foot that is to turn the board tips him as well, and his hips have to make up for it.
@@ -669,19 +702,19 @@ export function createBiomech(opts = {}) {
     s.share += (clamp(0.5 + pressAt / (2 * footAt), 0.5 - 0.5 * LEGS.edge, 0.5 + 0.5 * LEGS.edge) - s.share) * LEGS.lag;
     s.xCop = footAt * (s.legF0 - s.legF1) / Math.max(60, fLeg);
     const tauBody = gotAlong * alongLat + gotAcross * alongLon, tauLeanCtrl = tauBody + armT;
-    const thetaDD = (gravLeanT + centripT + gloveRestT + pushReactT + tauLeanCtrl) / iPend;
+    const thetaDD = (gravLeanT + centripT + gloveRestT + pushReactT + tauLeanCtrl - grewLat) / iLat;
     // W: what his balance takes for granted beyond what feet can press on a deck this wide (CARVE.reach). It holds him up, but nothing pays for it, so it may not drive the board (PUMP)
     const feetLat = feetAcross * alongLon + feetAlong * alongLat, unpaid = (feetLat - clamp(feetLat, -maxFootRollT, maxFootRollT)) * s.thetaLatV;
     s.thetaLatV = clamp(s.thetaLatV + thetaDD * DT, -5.5, 5.5);
     s.thetaLat = clamp(s.thetaLat + s.thetaLatV * DT, -maxLeanLim, maxLeanLim);
     if (Math.abs(s.thetaLat) >= maxLeanLim - 1e-4) s.thetaLatV *= 0.5;
     const gotLon = gotAlong * alongLon - gotAcross * alongLat;
-    s.thetaLonV = clamp(s.thetaLonV + (lonFree + gotLon / iPend) * DT, -5.5, 5.5);
+    s.thetaLonV = clamp(s.thetaLonV + (lonFree + gotLon / iLon) * DT, -5.5, 5.5);
     s.thetaLon = clamp(s.thetaLon + s.thetaLonV * DT, -1.2, 1.2);
     if (Math.abs(s.thetaLon) >= 1.2 - 1e-4) s.thetaLonV = 0;
-    s.arc += ARC * (clamp(-hEff * (s.thetaLatV * s.thetaLatV * cos(s.thetaLat) + thetaDD * sin(s.thetaLat) + s.thetaLonV * s.thetaLonV * cos(s.thetaLon) + (lonFree + gotLon / iPend) * sin(s.thetaLon)), -0.8 * G, 0.8 * G) - s.arc);
+    s.arc += ARC * (clamp(-hEff * (s.thetaLatV * s.thetaLatV * cos(s.thetaLat) + thetaDD * sin(s.thetaLat) + s.thetaLonV * s.thetaLonV * cos(s.thetaLon) + (lonFree + gotLon / iLon) * sin(s.thetaLon)), -0.8 * G, 0.8 * G) - s.arc);
     // Where his middle is heading (lean plus speed over the pendulum's own rate) against the farthest he can still push from, along the board and across it.
-    const fall = Math.sqrt(hEff / gEff), goLat = s.thetaLat - thetaBalNow + s.thetaLatV * fall, goLon = s.thetaLon - lonBal + s.thetaLonV * fall;
+    const fall = Math.sqrt(hEff / gEff), goLat = s.thetaLat - thetaBalNow + s.thetaLatV * (HEFT.on ? Math.sqrt(iLat / (m * gEff * hEff)) : fall), goLon = s.thetaLon - lonBal + s.thetaLonV * (HEFT.on ? Math.sqrt(iLon / (m * gEff * hEff)) : fall);
     const gone = weightT * Math.max(Math.abs(goLon * alongLon + goLat * alongLat) / alongT, Math.abs(goLat * alongLon - goLon * alongLat) / acrossT) / Math.max(1e-6, Math.abs(goLat), Math.abs(goLon));
     s.tipLat = clamp(goLat * gone, -9, 9); s.tipLon = clamp(goLon * gone, -9, 9);
 
@@ -801,10 +834,11 @@ export function createBiomech(opts = {}) {
     // Leaning over while the board turns under him, his ankles and hips have to go right round with every turn, the faster the further he leans. They can do that only so fast: then they
     // hold his hips back, and his weight is dragged round with them. Without it he lay over sideways and span five or six times under himself.
     const leanOver = Math.sqrt(sin(s.thetaLat) * sin(s.thetaLat) + sin(s.thetaLon) * sin(s.thetaLon));
-    const YAW_SUB = 4, dtYaw = DT / YAW_SUB, gamma = slide + s.psiUpper, cg = cos(gamma), sg = sin(gamma), iChest = iUpper - RIDER_BODY.iUpperArms * s.armSpread * massScale, fold = 1.2 * clamp((0.7 - s.hCom) / 0.24, 0, 1) * (1 - 0.6 * clamp(absSlide * 1.5, 0, 1));
+    const YAW_SUB = 4, dtYaw = DT / YAW_SUB, gamma = slide + s.psiUpper, cg = cos(gamma), sg = sin(gamma), iChest = iUpper - RIDER_BODY.iUpperArms * s.armSpread * massScale, fold = foldOf(s.hCom, slide);
     if (ARMS.on) { // where he wants his arms, with how far he is off his balance seen from his chest
       const eLat = thetaDes - s.thetaLat - ARMS.save[2] * s.thetaLatV, eLon = lonDes - s.thetaLon - ARMS.save[2] * s.thetaLonV;
       wantArms(armTarget, { spread: s.armSpread, low: clamp((0.78 - s.hCom) / 0.26, 0, 1), slid: clamp(absSlide * 1.5, 0, 1), turn: clamp((s.chestSeen / RIDER_BODY.maxWaistYaw) * toes, -1, 1), road: gamma * toes, out: (eLon * sg - eLat * cg) * toes, on: eLon * cg + eLat * sg, hand: clamp(s.gloveLoad / 65, 0, 1), heels: clamp((-(s.thetaLat * cos(slide) - s.thetaLon * sin(slide)) * toes - 0.1) / 0.3, 0, 1) });
+      if (intent.arms) moveArms(armTarget, intent.arms); // for trials (animations/chaos.js): the game never asks for it
     }
     const outWas = s.swingOut, onWas = s.swingOn;
     let tauWaist = 0, footYawT = 0; told.waist = told.feet = told.arms = 0;
@@ -817,10 +851,10 @@ export function createBiomech(opts = {}) {
       const hipRel = s.wPelvis - bs.r;
       const hip = clamp(46 * (1 - 0.75 * drift * (1 - CHECK.hips * check)) * (psiPelvisDes - s.psiPelvis) - (10 + TURN.hips * drift) * hipRel - feetPush, -legsR, legsL)
         + jointEnd(s.psiPelvis, hipRel, RIDER_BODY.maxPelvisYaw);
-      s.wUpper = clamp(ARMS.on ? toes * stepArms(s, dtYaw, iChest, toes * s.wUpper, toes * (waist + gloveTurn), fold, azActual, m, str, cfg.skill, armTarget, toes * waist, cArms, kArms) : s.wUpper + ((waist + gloveTurn) / iUpper) * dtYaw, -14, 14);
+      s.wUpper = clamp(ARMS.on ? toes * stepArms(s, dtYaw, iChest, toes * s.wUpper, toes * (waist + gloveTurn), fold, azActual, m, str, cfg.skill, armTarget, toes * waist, cArms, kArms, HEFT.on && HEFT.middle ? middle : null) : s.wUpper + ((waist + gloveTurn) / iUpper) * dtYaw, -14, 14);
       s.hipOff = s.psiPelvis - psiPelvisDes;
       const goRound = (s.wPelvis - turnWay) * leanOver, joints = -JOINTS.hold * massScale * leanOver * (goRound - clamp(goRound, -JOINTS.fast, JOINTS.fast));
-      if (joints) { const q = -joints / Math.max(0.04, leanOver * leanOver) / iPend * dtYaw; s.thetaLatV += q * sin(s.thetaLon); s.thetaLonV -= q * sin(s.thetaLat); }
+      if (joints) { const q = -joints / Math.max(0.04, leanOver * leanOver); s.thetaLatV += q / iLat * dtYaw * sin(s.thetaLon); s.thetaLonV -= q / iLon * dtYaw * sin(s.thetaLat); }
       s.wPelvis = clamp(s.wPelvis + ((hip - waist + footTurn + joints) / iPelvis) * dtYaw, -14, 14);
       s.psiPelvis += (s.wPelvis - bs.r) * dtYaw;
       s.psiUpper += (s.wUpper - bs.r) * dtYaw;
@@ -894,6 +928,7 @@ export function createBiomech(opts = {}) {
 
   return {
     s,
+    heavy, // kg m2: what tipping him took in this tick, across his path and along it. Worked out anew each time, not part of a save
     told,
     flex,
     cfg,
