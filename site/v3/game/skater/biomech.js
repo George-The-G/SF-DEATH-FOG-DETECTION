@@ -730,7 +730,7 @@ export function createBiomech(opts = {}) {
     // First his feet and ankles, then the board moved under him, and what is still missing his trunk does: pushed one way at the hips it swings the other
     // way, which holds him only as long as it still has room to swing.
     const place = iPend * LEGS.place * str, placeAcross = place * clamp(Math.max(sliding, 1.4 * s.unweight), 0, 1);
-    const feetAlong = -fLeg * s.xCop, feetAcross = clamp(wantAcross, hipsT - acrossT, acrossT - hipsT), handAcross = hold ? clamp(wantAcross - feetAcross, -handL, handR) : 0, restAlong = wantAlong - feetAlong, restAcross = wantAcross - feetAcross - handAcross;
+    const feetAlong = -fLeg * s.xCop, feetAcross = clamp(wantAcross, hipsT - acrossT, acrossT - hipsT), restAlong = wantAlong - feetAlong, restAcross = wantAcross - feetAcross;
     const movedAlong = clamp(restAlong, -place, place), movedAcross = clamp(restAcross, -placeAcross, placeAcross);
     const footAt = hw.feet ? hw.feet.half : LEGS.at, footMid = hw.feet ? hw.feet.mid : 0; // he balances over the middle between his feet, wherever on the board that is (hw.feet: half his stance and its middle, m, + to the nose; none: LEGS.at either side)
     const ownAlong = feetAlong + movedAlong + swing('swingA', clamp(restAlong - movedAlong, -hipsT, hipsT), hipsT, hipsT, bend ? -POWER.side : -TRUNK.room, bend ? POWER.side : TRUNK.room);
@@ -738,8 +738,9 @@ export function createBiomech(opts = {}) {
     const deckN = fLeg + hw.mass * G * (bs.bears ?? 1), loadAt = s.xCop * fSign + footMid, tip = pullX < 0 ? -1 : 1;
     const lift = hold && reachX && !reachY ? clamp(-PULL.balance * clamp((wantAlong - ownAlong) * tip, 0, pullMost * reachX) * tip * fSign / Math.max(60, deckN), Math.min(0, LOAD[0] * hw.wheelbaseAxle - hw.lr - loadAt), Math.max(0, LOAD[1] * hw.wheelbaseAxle - hw.lr - loadAt)) : 0; // m the load moves, + to the nose
     const handAlong = lift ? -lift * fSign * deckN : 0, gotAlong = ownAlong + handAlong;
+    const ownAcross = feetAcross + movedAcross + (bend ? swing('swingS', clamp(restAcross - movedAcross, -hipR, hipL), hipL, hipR, toes > 0 ? -bend[3] : -bend[2], toes > 0 ? bend[2] : bend[3]) : swing('swingS', clamp(restAcross - movedAcross, -hipsT, hipsT), hipsT));
+    const handAcross = hold ? clamp(wantAcross - ownAcross, -handL, handR) : 0, gotAcross = ownAcross + handAcross; // the rail too holds him up only when nothing else does: what it holds rolls the board under him
     if (hold) { pullN = reachY ? Math.abs(handAcross) / reachY : reachX ? Math.abs(handAlong) / reachX : 0; told.legs = (Math.max(s.legF0, s.legF1) + pullN / 2) / Math.max(1, oneMost); }
-    const gotAcross = feetAcross + handAcross + movedAcross + (bend ? swing('swingS', clamp(restAcross - movedAcross, -hipR, hipL), hipL, hipR, toes > 0 ? -bend[3] : -bend[2], toes > 0 ? bend[2] : bend[3]) : swing('swingS', clamp(restAcross - movedAcross, -hipsT, hipsT), hipsT));
     // Where he presses: over his middle, and off it to turn. More weight on the foot in front holds the board further round.
     const stand = round ? 0 : (1 - lettingGo) * (1 + CHECK.stand * check) * clamp(TURN.stand[0] * (Math.abs(slideWant) - Math.abs(slide + TURN.stand[2] * slideRate)), -TURN.stand[1], TURN.stand[1]);
     const pressAt = s.xCom + turnShove + (pressSide + stand + 0.3 * clamp(intent.press ?? 0, -1, 1)) * drift;

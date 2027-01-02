@@ -2,7 +2,7 @@
    One knock a ride at a random moment, the same rides and the same knocks for every version. Falls from slides are off in the game. Counted are falls: he is past catching himself for more than 0.2 s; and close calls: he is past it for a moment.
      node tools/play/knocks.mjs [rides of each kind, 400] [name:file.TABLE.key=value,... ...]     without a version: the game as it is
      HARD=1.5 before it makes every knock half as hard again. GRAB=1: in every slide he takes the board by the hand, each of the five grabs in turn, and below it says what that did: N he pulls with, Nm he turns the board with, how far off its angle the board is, how near he is to tipping (1: past catching himself).
-     ONLY=none,gust only these; the same ride is often lost whatever is thrown at it, so for falls many rides with one kind say more than few with all. OWN=1 rides a board of his own. SHOW=1 lists the rides he is lost in.
+     ONLY=none,gust only these; the same ride is often lost whatever is thrown at it, so for falls many rides with one kind say more than few with all. OWN=1 rides a board of his own. SHOW=1 lists the rides he is lost in. FOLLOW=1: the thumb as a player on a phone has it, where it also turns his shoulders in a slide.
      weights=out.json in a version: a training that is not in the game.
      node tools/play/knocks.mjs 400 game new:biomech.HEFT.on=1 */
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -36,13 +36,13 @@ if (isMainThread) {
 
   function ride(i, kind) {
     let a = (i * 7919 + 13) % 2147483647; const r = () => (a = (a * 48271) % 2147483647) / 2147483647, R = (lo, hi) => lo + (hi - lo) * r(), side = () => (r() < 0.5 ? 1 : -1); for (let q = 0; q < 5; q++) r();
-    const b = createBody(createWorld()), th = newThumb(); b.setPreset(...(process.env.OWN ? [null, { build: freshBuild(['none', 'single', 'double'][i % 3]), lb: 180 }] : [BOARDS[i % 3]])); b.s.skill = R(0.2, 1); b.s.strength = R(0.7, 1.3); b.place(0, 0, 0, R(8, 20)); const back = process.env.GRAB && i % 30 > 14 && (process.env.OWN || i % 3); if (back) { b.sim.s.psi = Math.PI; b.sim.s.fakie = true; } th.size(390, 844, 590, 1); th.stance = 1; // back: every other one in switch, but not on split trucks: nobody rides them that way
+    const b = createBody(createWorld()), th = newThumb(); b.setPreset(...(process.env.OWN ? [null, { build: freshBuild(['none', 'single', 'double'][i % 3]), lb: 180 }] : [BOARDS[i % 3]])); b.s.skill = R(0.2, 1); b.s.strength = R(0.7, 1.3); b.place(0, 0, 0, R(8, 20)); const back = process.env.GRAB && i % 30 > 14 && (process.env.OWN || i % 3); if (back) { b.sim.s.psi = Math.PI; b.sim.s.fakie = true; } th.size(390, 844, 590, 1); th.stance = 1; if (process.env.FOLLOW) th.follow = true; // back: every other one in switch, but not on split trucks: nobody rides them that way
     let d = side(), t = 300; const y = 700 - R(-110, 95), seg = [[100, -d * 20, 200]], many = 1 + Math.floor(r() * 4); for (let q = 0; q < many; q++) { seg.push([t += R(200, 500), d * R(75, 125), R(60, 130)]); t += R(400, 1100); d = -d; }
     const end = t + 300, at = R(300, end + 200), how = { hard: r() * (+process.env.HARD || 1), way: side(), turn: R(-Math.PI, Math.PI) }; let l = 0, hit = false, near = false; const worst = []; th.down(1, 195, y, 0);
     for (let n = 1; n < (end + 2500) / 16.667; n++) {
       const T = n * 16.667; if (!hit && T >= at) { hit = true; if (kind !== 'none') knocks.begin(kind, b, how); }
       const [ox, oy] = knocks.thumb(1 / 60); if (T < end) { let dx = 0; for (const [f, to, ms] of seg) dx += (to - dx) * Math.min(1, Math.max(0, (T - f) / ms)); th.move(1, 195 + dx + ox, y + oy, T); } else if (l >= 0 && !b.let) { th.up(1, T); b.let = true; }
-      knocks.tick(b, 1 / 60); th.feel(b.s.air > 0, b.s.on); const q = th.read(T), g = i % 5, holds = process.env.GRAB && T > 620 && T < end; b.step({ steer: q.steer, thr: q.thr, btn: q.btn | (holds ? 128 | (g === 4 ? 8 : g) : 0), intent: { ...th.intent(T, b.s.speed) } }, {});
+      knocks.tick(b, 1 / 60); th.feel(b.s.air > 0, b.s.on, ...(process.env.FOLLOW ? [b.sim.s.round || 0, b.sim.s.slide || 0] : [])); const q = th.read(T), g = i % 5, holds = process.env.GRAB && T > 620 && T < end; b.step({ steer: q.steer, thr: q.thr, btn: q.btn | (holds ? 128 | (g === 4 ? 8 : g) : 0), intent: { ...th.intent(T, b.s.speed) } }, {});
       const s = b.sim.s, p = b.sim.bio.s; if (holds && Math.abs(s.slide) > 0.25) { const d = did[g], tip = Math.max(Math.abs(p.tipLat), Math.abs(p.tipLon)), t = b.sim.bio.told; d[0] += t.pull; d[1] += Math.abs(t.turn); d[2] += Math.abs(p.holdErr) * 57.3; d[3] += tip; d[5]++; worst.push(tip); }
       l = Math.max(Math.abs(p.tipLat), Math.abs(p.tipLon)) > 1 && s.speed > 4 ? l + 1 : 0; if (l > 2) near = true; if (l > 12) return { ...tell(true), at: `${(T / 1000).toFixed(2)} s of ${(end / 1000).toFixed(2)}, ${Math.round(s.speed * 2.237)} mph, slide ${Math.round(s.slide * 57.3)}` };
     }
