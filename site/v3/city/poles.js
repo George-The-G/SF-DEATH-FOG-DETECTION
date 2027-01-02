@@ -55,7 +55,7 @@ export function plantPoles({ poles, wires }, world) {
   const stand = (c) => { stood[c] = 1; const T = P.T; for (let o = P.start[c] * 8; o < P.start[c + 1] * 8; o += 8) { world.surface(T[o], T[o + 2], 0, 0, sf); T[o + 1] = Math.min(sf.y, T[o + 3] - 4, foot(T[o], T[o + 2])); } };
   const pole = (o) => { const T = P.T, on = []; for (let i = T[o + 6]; i < T[o + 7]; i++) on.push([arms[i * 2], arms[i * 2 + 1]]); return [T[o], T[o + 1], T[o + 2], T[o + 3], T[o + 4], T[o + 5], on]; };
   const wire = (o) => { const T = W.T; return [T[o], T[o + 1], T[o + 2], T[o + 3], T[o + 4], T[o + 5], T[o + 6], T[o + 7], T[o + 8] === 1]; };
-  return { network: true, near(x, z, reach) {
+  return { network: true, lists: [P.T, W.T], near(x, z, reach) {
     const out = { poles: [], wires: [] }, r2 = reach * reach;
     for (let a = Math.floor((x - reach) / CELL); a <= Math.floor((x + reach) / CELL); a++) for (let b = Math.floor((z - reach) / CELL); b <= Math.floor((z + reach) / CELL); b++) {
       const k = key(a, b), c = P.cell(k), d = W.cell(k);

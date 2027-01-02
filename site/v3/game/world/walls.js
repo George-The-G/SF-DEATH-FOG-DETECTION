@@ -105,7 +105,7 @@ export function createWalls(W, passages = null, piece = null) {
     }
     return t;
   }
-  const own = { push, roof, n }, here = () => own; own.collide = (px, pz, r, out, y) => pushOut(here, px, pz, r, out, y); return own;
+  const own = { push, roof, n, lists: [box, go, items] }, here = () => own; own.collide = (px, pz, r, out, y) => pushOut(here, px, pz, r, out, y); return own;
 }
 
 /// Push a circle out of buildings. at(x, z): the walls of that place. y is optional: with it, buildings that start more than 3 m above y are passed under.

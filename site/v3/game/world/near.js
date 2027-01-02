@@ -61,8 +61,8 @@ export async function withNear(ground, buffer, { lazy = false } = {}) {
     return { H, first, i0, j0, wide: w1 };
   }
 
-  let of;
-  if (!lazy) { const all = lay(0, 0, nx, nz, () => {}); of = () => all; lo = hi = null; } // one row after the other, as in the file
+  let of, lists;
+  if (!lazy) { const all = lay(0, 0, nx, nz, () => {}); lists = [all.H, all.first, parts]; of = () => all; lo = hi = null; } // one row after the other, as in the file
   else {
     const cols = Math.ceil(nx / SQUARE), from = new Uint32Array(cols * nz), kept = new Map(); let last = null, lastKey = -1;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { if (i % SQUARE === 0) from[j * cols + i / SQUARE] = at; if (parts[j * nx + i] > 1) skip(parts[j * nx + i]); }
@@ -74,7 +74,7 @@ export async function withNear(ground, buffer, { lazy = false } = {}) {
   }
 
   return {
-    ...ground,
+    ...ground, lists,
     at(x, z) {
       const fx = (x - x0) / cell, fz = (z - z0) / cell, i = Math.floor(fx), j = Math.floor(fz), n = N(i, j); if (!(n > 1)) return ground.at(x, z);
       const { H, first, i0, j0, wide } = of(i, j), u = (fx - i) * n, v = (fz - j) * n, a = Math.min(n - 1, Math.floor(u)), b = Math.min(n - 1, Math.floor(v)), o = first[(j - j0) * wide + i - i0] + b * (n + 1) + a;

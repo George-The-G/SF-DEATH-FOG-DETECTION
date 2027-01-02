@@ -31,6 +31,7 @@ export const MENU_ICONS = {
   resume: ICON_PLAY,
   reset: line('<path d="M5 5v5h5M5.5 10A7.5 7.5 0 1 1 4.6 14"/>'),
   again: line('<path d="M19 5v5h-5M18.5 10A7.5 7.5 0 1 0 19.4 14"/>'),
+  drop: line('<path d="M12 4v9M7.5 9L12 13.500 16.500 9M4 20c3-3.500 5-3.500 8-3.500s5 0 8 3.500"/>'), // where to drop in
   top: line('<path d="M12 20V8M6.5 13.5L12 8l5.5 5.5M5 4h14"/>'),
   skater: ICON_SKATER,
   tricks: line('<path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.700l5.600-.7z"/>'),

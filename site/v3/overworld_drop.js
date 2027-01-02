@@ -17,11 +17,12 @@ export function createDrop({ wrap, stage, stay, back, soft = null, nav = null })
   // stage(): the 3D ground (overworld_flyover.js) or null; stay(): not down after all; back(id): the map is there again
   const top = nav?.nav || globalThis; let now = null, seq = 0, bad = null; // bad: what did not start under the map, and is not tried there again
   const plain = (href) => { top.location.href = href; }, full = (href) => new URL(href, location.href).href;
-  function close() { if (!now) return; for (const t of [now.late, now.long, now.calm]) clearTimeout(t); now.way?.remove(); now.frame.remove(); now = null; delete window.__drop; wrap.classList.remove('dropping'); wrap.style.cssText = ''; wrap.inert = false; }
+  function close() { if (!now) return; for (const t of [now.late, now.long, now.calm]) clearTimeout(t); now.way?.remove(); try { now.game?.dark?.(); } catch (e) { console.warn('memory:', e); } /* not when the browser gets round to it: the next place may come at once */ now.frame.remove(); now = null; delete window.__drop; wrap.classList.remove('dropping'); wrap.style.cssText = ''; wrap.inert = false; }
   const roomy = () => !!soft && !matchMedia('(pointer: coarse)').matches && !(navigator.deviceMemory < 8), withMap = (url) => { const u = new URL(url); u.searchParams.set('above', '1'); return u.href; }; // roomy: the ground of the map stays in memory while one skates
   function lost(me, to = me.url) { if (now !== me) return; const { in: pushed, warm } = me; if (warm) bad = me.url + me.key; close(); if (warm) return; if (pushed) top.location.replace(to); else plain(to); }
   /** The game's page starts in a frame that nobody sees. warm: nobody has asked for it yet. */
   function load(url, id, key, warm) {
+    if (id !== 'sf' && !roomy()) nav?.free(); // on the way to another place San Francisco's memory comes first: a phone that had to hold both at once closed the page
     const mine = ++seq, frame = document.createElement('iframe'), me = now = { frame, id, url, key, warm, mine, in: false }; let loads = 0;
     me.late = setTimeout(lost, SLOW, me); frame.title = 'Skate'; frame.inert = warm; frame.allow = 'autoplay; fullscreen; gamepad; accelerometer; gyroscope; clipboard-write; screen-wake-lock'; frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;background:#0b1020';
     frame.onload = () => { if (++loads === 1 && !me.here) lost(me); /* its script did not come */ if (loads > 1) { let to = url; try { to = frame.contentWindow.location.href; } catch { /* another site */ } if (!me.in && pageOf(to) === pageOf(url)) return; /* it only started anew, with other words in its address */ lost(me, to); } }; // it went on to another page: that is the browser's to show
