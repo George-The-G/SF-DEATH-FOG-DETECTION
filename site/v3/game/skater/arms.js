@@ -104,3 +104,5 @@ export function stepArms(s, dt, chest, rate, push, fold, up, m, str, skill, targ
   return rate + y[0] * dt;
 }
 export const armTarget = want;
+/** How hard the joint that worked hardest in the last small step pulled, as a share of the most it can (str: as for stepArms). */
+export function armWork(str) { let most = 0; for (let i = 0; i < 6; i++) most = Math.max(most, Math.abs(pull[i]) / (ARMS.most[i % 3] * str)); return Math.min(1, most); }

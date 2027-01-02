@@ -89,3 +89,25 @@ test('form check: shoulders square to the road read 0, turned right +, and the l
   const put = (turn, down) => { const w = turn + Math.PI / 2 - a; for (const [i, k] of [[4, 1], [5, -1]]) { j[i * 3] = Math.cos(w) * 0.19 * k; j[i * 3 + 1] = 1 - down * k; j[i * 3 + 2] = Math.sin(w) * 0.19 * k; } return measure(f).shoulders; };
   assert.equal(Math.abs(put(0, 0).turned), 0); assert.equal(put(0.5, 0).turned, 29); assert.ok(put(0, 0.05).frontLower > 10);
 });
+
+test('form check: a slice of a ride of his own opens, tells what was asked and what he did on both stances, and a note on it reads back', { skip }, async () => {
+  const { filmOfSlice, seen, about, handsOf, idOf } = await import('../spikes/playgrounds/form/slice.js'), { get, packed, unpacked } = await import('../spikes/playgrounds/form/ride.js'), { compare, wish, isSlice, slicesOf, told } = await import('../tools/play/form.mjs');
+  const { createBody } = await import('../site/v3/game/skater/player2.js'), { createRideReel, openRide } = await import('../site/v3/game/core/reel.js'), { sliceOf } = await import('../site/v3/game/open/slice.js'), { cleanInput } = await import('../site/v3/game/core/inputlog.js'), { street } = await import('../site/v3/animations/street.js');
+  /* one slide, by somebody who stands this way round and leans that way (+ right), with the hand asked for and grab buttons */
+  const cut = (stance, lean, glove, btn = 0) => {
+    const body = createBody(street('good', 0.07), 'skater'), reel = createRideReel({ why: true }), none = { near: (x, z, r, out) => { out.length = 0; return out; }, view() {} }, g = { tick: 0, mode: { body, actors: [] }, parts: { npc: none, traffic: none, net: { peers: (t, out) => { out.length = 0; } } } };
+    body.s.stance = stance; body.place(400, 0, -90, 11); body.s.stance = stance;
+    for (let t = 0; t < 420; t++) { const on = t > 120 && t < 200, i = cleanInput({ steer: 0, thr: 0, btn: on ? btn : 0, intent: { leanTarget: on ? lean * 0.7 : 0, heightTarget: on ? 0.2 : 0.6, gloveIntent: on ? glove : 0, kickUrgency: t > 120 && t < 150 ? 1 : 0 } }); body.step(i, { tick: t, wetMinute: 0, cars: null }, () => {}); g.tick++; reel.tick(g, true, () => 'here', i, t % 50 ? [200, 700] : null); }
+    return JSON.stringify(sliceOf(openRide(reel.take({ outfit: { style: null, kit: null } })), { row: 180, size: [390, 844, 590], made: new Date('2027-01-02T05:00:00.000Z') }));
+  };
+  for (const stance of [1, -1]) for (const [side, kind, glove, btn] of [[-1, 'glove', 1, 0], [1, 'glove', 1, 0], [-1, 'squat', 0, 0], [-1, 'grab', 0, 128]]) {
+    const film = filmOfSlice(JSON.parse(cut(stance, side * stance, glove, btn))), a = about(film); assert.equal(a.side, side < 0 ? 'toes' : 'heels', `${stance} ${side}`); assert.equal(a.kind, kind, `${stance} ${side}`); const mid = 175; // ticks into the slice: in the slide
+    const f0 = film.frames[0]; assert.ok(Math.abs(get(f0, 'x')) < 1e-6 && Math.abs(get(f0, 'z')) < 1e-6 && Math.abs(get(f0, 'h')) < 1e-6); assert.ok(get(film.frames.at(-1), 'x') > 20, 'down the road of the page'); assert.ok(film.frames.every((f) => f.every(Number.isFinite)));
+    const all = film.frames.flatMap((_, i) => handsOf(film, i)); if (glove) assert.ok(all.some((h) => h.on === 'road' && h.load > 0.02)); else assert.ok(all.every((h) => h.load >= 0)); if (btn) { const h = film.frames.map((_, i) => handsOf(film, i)).filter((q) => q[0].on === 'board'); assert.ok(h.length > 20, 'a melon is held with the front hand'); }
+    for (const i of [0, 60, mid, film.frames.length - 1]) for (const [, lines] of seen(film, i)) for (const [, words] of lines) assert.doesNotMatch(words, /NaN|undefined|Infinity/);
+  }
+  { const q = filmOfSlice(JSON.parse(cut(1, -1, 0))); for (let i = q.names.indexOf('heightTarget'); i < q.why.length; i += q.names.length) q.why[i] = NaN; assert.equal(about(q).kind, 'other', 'with keys nothing is asked of his body'); }
+  const text = cut(1, -1, 1), film = filmOfSlice(JSON.parse(text)); assert.ok(film.slice.touched); assert.equal(filmOfSlice({}), null); assert.equal(film.ride.slice, idOf(JSON.parse(text)));
+  const parts = [{ id: 's1-0', t: text.slice(0, 50000) }, { id: 's1-1', t: text.slice(50000) }]; assert.equal(slicesOf([{ id: 's1', pieces: 2 }], parts)[0].text, text); assert.match(told(film, { side: 'toes', kind: 'squat' }, [2]).join('\n'), /read: Toeside, glove down\. He says he meant: Toeside, squat, hands off[^]*Hands: front/);
+  const kept = { ride: { ...film.ride, points: '' }, kept: packed(film.frames, 100, 200) }, note = { from: 100, to: 200, parts: ['shoulders'], angles: {}, want: null }; assert.ok(isSlice(kept)); assert.equal(unpacked(kept.kept).frames.length > 20, true); assert.equal(wish(note, kept), null); for (const q of Object.values(compare(note, kept))) assert.deepEqual(q.now, q.then);
+});

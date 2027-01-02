@@ -17,7 +17,7 @@ import { PI, sin, cos, atan, clamp } from '../core/dmath.js';
 import { persistence } from '../sim/body.js';
 import { G, RHO_AIR } from './board_sim.js';
 import { FLEX } from './deck_ride.js';
-import { ARMS, swapArms, freshArms, wantArms, stepArms, armTarget, armPlaces, KEYS as ARM_KEYS } from './arms.js';
+import { ARMS, swapArms, freshArms, wantArms, stepArms, armTarget, armWork, armPlaces, KEYS as ARM_KEYS } from './arms.js';
 
 const DT = 1 / 60;
 
@@ -379,6 +379,7 @@ export function createBiomech(opts = {}) {
     pushAx: 0,
   };
 
+  const told = { legs: 0, waist: 0, feet: 0, arms: 0 }; // the share of what they could do at that moment that his harder worked leg, his waist, his feet against each other and his arms used in the last tick. Only for looking at (core/why.js): nothing rides by it, so no save holds it
   const flex = { z: 0, v: 0 }; // m his feet have pressed a flexy deck down, and how fast (springOf in deck_ride.js). player2.js saves it with the board it belongs to
   function reset(hCom = 0.78) {
     flex.z = flex.v = 0;
@@ -487,7 +488,7 @@ export function createBiomech(opts = {}) {
     // Each leg pushes for itself and has its own limit, lower the deeper it is bent. What one can't carry is missing under that foot.
     const legTop = LEGS.most / RIDER_BODY.fLegIso * (LEGS.squat + (1 - LEGS.squat) * clamp((s.hCom - RIDER_BODY.hMin) / 0.3, 0, 1));
     const both = hillLegForce(fLegCmd, s.hComV, str, massScale), oneMost = hillLegForce(9e9, s.hComV, str * legTop, massScale);
-    s.legF0 = Math.min(both * s.share, oneMost); s.legF1 = Math.min(both * (1 - s.share), oneMost);
+    s.legF0 = Math.min(both * s.share, oneMost); s.legF1 = Math.min(both * (1 - s.share), oneMost); told.legs = Math.max(s.legF0, s.legF1) / Math.max(1, oneMost);
     if (spring) { // The deck sinks by what his legs press it with along his lean, and his legs give way as it comes back. Solved for the end of the tick, or so light a thing between his feet and the road would shake.
       const F = s.legF0 + s.legF1, a = (m * (bs.latA || 0)) / Math.max(50, F), slant = Math.sqrt(1 + clamp(a * a, 0, 1.5)), D = m * 2 * 0.88 * wnV * (1 - (1 - FLEX.calm) * firm) * cLegs * slant, c = 2 * FLEX.loss * Math.sqrt(spring.k * m);
       const room = hw.ride.room(0.5 * (bs.phiF + bs.phiR)), hit = spring.stop * spring.over, moved = (k, up) => clamp((F * slant + D * flex.v + up - k * flex.z) / (c + D + k * DT), -1.5, 1.5);
@@ -838,7 +839,7 @@ export function createBiomech(opts = {}) {
       wantArms(armTarget, { spread: s.armSpread, low: clamp((0.78 - s.hCom) / 0.26, 0, 1), slid: clamp(absSlide * 1.5, 0, 1), turn: clamp((s.chestSeen / RIDER_BODY.maxWaistYaw) * toes, -1, 1), road: gamma * toes, out: (eLon * sg - eLat * cg) * toes, on: eLon * cg + eLat * sg, hand: clamp(s.gloveLoad / 65, 0, 1), heels: clamp((-(s.thetaLat * cos(slide) - s.thetaLon * sin(slide)) * toes - 0.1) / 0.3, 0, 1) });
     }
     const outWas = s.swingOut, onWas = s.swingOn;
-    let tauWaist = 0, footYawT = 0;
+    let tauWaist = 0, footYawT = 0; told.waist = told.feet = told.arms = 0;
     for (let i = 0; i < YAW_SUB; i++) {
       const wRel = s.wUpper - s.wPelvis, turn = s.psiUpper - s.hipsAt - s.psiPelvis; // hipsAt is 0 without CHEST
       const pCapT = Math.abs(wRel) > 0.1 ? pWaistMax / Math.abs(wRel) : tauWaistMax;
@@ -855,7 +856,7 @@ export function createBiomech(opts = {}) {
       s.wPelvis = clamp(s.wPelvis + ((hip - waist + footTurn + joints) / iPelvis) * dtYaw, -14, 14);
       s.psiPelvis += (s.wPelvis - bs.r) * dtYaw;
       s.psiUpper += (s.wUpper - bs.r) * dtYaw;
-      tauWaist += waist / YAW_SUB;
+      tauWaist += waist / YAW_SUB; told.waist += Math.min(1, Math.abs(waist) / cap) / YAW_SUB; told.feet += Math.min(1, Math.abs(hip) / Math.max(1, hip < 0 ? legsR : legsL)) / YAW_SUB; if (ARMS.on) told.arms += armWork(str) / YAW_SUB;
       footYawT -= hip / YAW_SUB;
     }
     if (ARMS.on) { // swinging his arms one way tips the rest of him the other way
@@ -926,6 +927,7 @@ export function createBiomech(opts = {}) {
   return {
     s,
     heavy, // kg m2: what tipping him took in this tick, across his path and along it. Worked out anew each time, not part of a save
+    told,
     flex,
     cfg,
     reset,

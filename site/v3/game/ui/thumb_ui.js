@@ -43,7 +43,7 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
   const put = (node, x, y) => node.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
   /** On foot: a ring where the thumb came down and a ball under it, nothing else. */
   function onFoot(d) { word.classList.remove('on'); el.classList.remove('push', 'flick', 'armed'); grabs.hide(); grip.style.display = 'none'; ring.style.display = tie.style.display = ball.style.display = d ? '' : 'none'; if (d) { ball.setAttribute('class', 'ball'); put(ring, d.ox, d.oy); put(ball, d.x, d.y); tie.setAttribute('d', `M${d.ox.toFixed(1)} ${d.oy.toFixed(1)}L${d.x.toFixed(1)} ${d.y.toFixed(1)}`); } }
-  const release = () => { ids.clear(); thumb.cancel(); };
+  const release = () => { if (onTouch) for (const id of ids) onTouch(3, id, 0, 0, 0); ids.clear(); thumb.cancel(); }; // 3: let go of without a lift, as for a pause
 
   return {
     read(now) { const i = thumb.read(now); if (i.btn & 16 && ++pushes === TAUGHT) (taught = true); return i; },

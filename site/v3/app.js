@@ -245,6 +245,7 @@ function cityHost() {
     spots: shipped('spots'), // Save spot while choosing a moment, and the flag that takes you back there at once (game/open/rewind.js); ?feat=-spots leaves it out
     fastCam: shipped('fastcam'), // the lower, wider follow cam, the blur and their sliders (game/render/feel.js); ?feat=-fastcam brings the view before back
     clipCam: shipped('clipcam'), // the Camera button and third person on the clip screen (game/render/lens.js CAM), and your own rides among the clips (game/core/reel.js); ?feat=-clipcam leaves it out.
+    slices: featOn('slices', true), // what he was asked and what his body did is kept with your own rides, and a few seconds can be cut out for the form check page (game/open/slice.js); beta only, ?feat=-slices leaves it out
     poles: shipped('poles'), // the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?feat=-poles shows the ones before.
     greens: shipped('greens'), // all measured trees as far as one can see them, in nine kinds (game/render/trees.js); ?feat=-greens shows the ones before.
     split: SPLIT, // to the split screen, from the pause menu; beta, on a computer
