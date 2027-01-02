@@ -25,3 +25,13 @@ export function inkOf(px, n = SIDE) {
   const round = blurred(light, n, 7); for (let i = 0; i < light.length; i++) ink[i] = smoothstep(0.1, 0.32, round[i] - light[i]) * (1 - smoothstep(10, 34, px[i * 4 + 1] - px[i * 4 + 2]));
   const near = blurred(ink, n, 2); for (let i = 0; i < light.length; i++) { out[i * 4] = ink[i] * 255; out[i * 4 + 1] = Math.min(255, near[i] * 700); out[i * 4 + 3] = 255; } return out;
 }
+
+// @sec: contour lines
+/** Contour lines every `feet`, every fifth a stronger one, out of the colours of a tile of heights. -> how strong one is at each of n by n points, 0 to 255 */
+export function contoursOf(px, n, feet) {
+  const m = metresOf(px), h = new Float32Array((n + 1) * (n + 1)), out = new Uint8Array(n * n), step = feet * 0.3048; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) h[j * (n + 1) + i] = between(m, (i + 0.5) / n, (j + 0.5) / n) / step;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = j * (n + 1) + i, a = h[k], slope = Math.hypot(h[k + 1] - a, h[k + n + 1] - a); if (slope < 1e-4 || a < 0.02) continue; const near = Math.round(a), off = Math.abs(a - near) / slope, strong = near % 5 === 0; // off: how many points to the line
+    out[j * n + i] = (strong ? 120 : 62) * clamp((strong ? 1.5 : 1.15) - off, 0, 1) * clamp(1.6 - slope * 2.5, 0, 1); // on a cliff they would run together
+  } return out;
+}
