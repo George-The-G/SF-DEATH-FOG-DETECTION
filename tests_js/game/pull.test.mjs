@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PULL } from '../../site/v3/game/skater/biomech.js';
+import { LOAD } from '../../site/v3/game/skater/board_sim.js';
 import { GRABS } from '../../site/v3/game/render/pose.js';
 import { createCompare } from '../../site/v3/animations/compare.js';
 
@@ -27,4 +28,13 @@ test('the arm that holds the board stays with it, the other one is free', () => 
 test('a save in the middle of a pull goes on the same way', () => {
   const C = ride({ way: 1, grab: 2, sides: [{ name: 'B', tune: ON }] }, 80), b = C.riders[0].body, was = b.save(), heavy = [...b.sim.bio.heavy], i = C.riders[0].asked, go = () => { for (let k = 0; k < 20; k++) b.step(i, {}, () => {}); return [b.s.x, b.s.z, b.sim.s.slide]; };
   PULL.on = 1; try { const one = go(); b.load(was); Object.assign(b.sim.bio.heavy, heavy); assert.ok(b.sim.bio.told.hand > 0); assert.deepEqual(go(), one); } finally { PULL.on = 0; }
+});
+test('what an end pulled up holds him with is load that left those wheels, and no turning of the board gets lost', () => {
+  PULL.on = 1; try {
+    let seen = 0; for (const mph of [20, 28, 36]) for (const grab of [1, 2]) for (const way of [1, -1]) {
+      const C = createCompare(); C.load({ id: 'x', name: '', ride: 'slide', lb: 180, shape: 'none', mph, up: 40, way, grab, sides: [{ name: 'A', tune: ON }] }); C.still = true; C.reset(); const b = C.riders[0].body, { bio, hw } = b.sim, step = bio.step; let w; bio.step = (...a) => (w = step.apply(bio, a));
+      for (let i = 0; i < 200; i++) { C.step(1 / 60 + 1e-7); const x = (hw.lr + w.xCop + w.lift) / hw.wheelbaseAxle; assert.ok(!w.lift || (x > LOAD[0] - 1e-9 && x < LOAD[1] + 1e-9), `${x}`); if (w.lift) { seen++; assert.ok((grab === 1) === (w.lift * (b.sim.s.fakie ? -1 : 1) < 0), 'the load leaves the end he pulls up'); } }
+    }
+    assert.ok(seen > 5, `${seen} ticks`);
+  } finally { PULL.on = 0; }
 });
