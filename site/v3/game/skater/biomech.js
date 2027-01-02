@@ -17,7 +17,7 @@ import { PI, sin, cos, atan, clamp } from '../core/dmath.js';
 import { persistence } from '../sim/body.js';
 import { G, RHO_AIR } from './board_sim.js';
 import { FLEX } from './deck_ride.js';
-import { ARMS, swapArms, freshArms, wantArms, stepArms, armTarget, armWork, armPlaces, KEYS as ARM_KEYS } from './arms.js';
+import { ARMS, swapArms, freshArms, wantArms, moveArms, stepArms, armTarget, armWork, armPlaces, KEYS as ARM_KEYS } from './arms.js';
 
 const DT = 1 / 60;
 
@@ -838,6 +838,7 @@ export function createBiomech(opts = {}) {
     if (ARMS.on) { // where he wants his arms, with how far he is off his balance seen from his chest
       const eLat = thetaDes - s.thetaLat - ARMS.save[2] * s.thetaLatV, eLon = lonDes - s.thetaLon - ARMS.save[2] * s.thetaLonV;
       wantArms(armTarget, { spread: s.armSpread, low: clamp((0.78 - s.hCom) / 0.26, 0, 1), slid: clamp(absSlide * 1.5, 0, 1), turn: clamp((s.chestSeen / RIDER_BODY.maxWaistYaw) * toes, -1, 1), road: gamma * toes, out: (eLon * sg - eLat * cg) * toes, on: eLon * cg + eLat * sg, hand: clamp(s.gloveLoad / 65, 0, 1), heels: clamp((-(s.thetaLat * cos(slide) - s.thetaLon * sin(slide)) * toes - 0.1) / 0.3, 0, 1) });
+      if (intent.arms) moveArms(armTarget, intent.arms); // for trials (animations/chaos.js): the game never asks for it
     }
     const outWas = s.swingOut, onWas = s.swingOn;
     let tauWaist = 0, footYawT = 0; told.waist = told.feet = told.arms = 0;

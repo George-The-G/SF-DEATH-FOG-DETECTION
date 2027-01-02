@@ -24,10 +24,10 @@ export function probe(body, asks, at) {
   }
   body.load(was); const worst = Math.max(...each); return { chaos: each.reduce((a, b) => a + b, 0) / each.length, worst, way: each.indexOf(worst), each, falls, base };
 }
-/** How else he carries himself, chosen anew every SEG ticks: [how much taller he wants to be, of his whole range; how much further he winds his chest on into the slide (+) or back against it]. way: +1 or -1, the side of the slide. */
+/** How else he carries himself, chosen anew every SEG ticks: [how much taller he wants to be, of his whole range; how much further he winds his chest on into the slide (+) or back against it; how much further he leans into it, of a full thumb; how far he goes over the front foot (+) or the back one; how much further out to the sides he holds both arms, rad; how much further forward]. What is left out is 0. way: +1 or -1, the side of the slide. */
 export const SEG = 12;
 const hold = (x, a, b) => Math.min(b, Math.max(a, x));
 export function carried(input, plan, tick, way) {
-  const c = plan && plan[Math.floor(tick / SEG)]; if (!c || !(c[0] || c[1]) || !input.intent) return input; const it = input.intent;
-  return { ...input, intent: { ...it, heightTarget: hold((it.heightTarget ?? 0) + c[0], 0, 1), twistTarget: hold((it.twistTarget ?? 0) + c[1] * way, -1, 1) } };
+  const c = plan && plan[Math.floor(tick / SEG)]; if (!c || !c.some((v) => v) || !input.intent) return input; const it = input.intent;
+  return { ...input, intent: { ...it, heightTarget: hold((it.heightTarget ?? 0) + c[0], 0, 1), twistTarget: hold((it.twistTarget ?? 0) + c[1] * way, -1, 1), ...(c[2] ? { leanTarget: hold((it.leanTarget ?? 0) + c[2] * way, -1, 1) } : null), ...(c[3] ? { foreAftTarget: hold((it.foreAftTarget ?? 0) + c[3], -1, 1) } : null), ...(c[4] || c[5] ? { arms: [c[4], c[5]] } : null) } };
 }

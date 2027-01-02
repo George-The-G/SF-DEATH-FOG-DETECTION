@@ -67,6 +67,9 @@ export function wantArms(o, { spread, low, slid, turn, road, out, on, still, han
   return o;
 }
 
+/** Both arms further out to their sides and further forward than he wants them: [rad, rad]. */
+export function moveArms(o, [out, on]) { for (let i = 0; i < 6; i += 3) { o[i] = clamp(o[i] + out, LOW[0], HIGH[0]); o[i + 1] = clamp(o[i + 1] + on, LOW[1], HIGH[1]); } return o; }
+
 /** One small step of dt. s: the state (freshArms). chest: his chest's own inertia (kg m2), its turning rate (rad/s, + toward his toes) and the turning push on it (Nm).
     fold: rad he is bent forward; up: m/s2 his chest is thrown up; m: his weight, kg; str, skill. own: the part of that push he makes himself, and so knows beforehand. damp, stiff: how his muscles settle and how hard they hold just now, 1 as he is, less is loose, more is braced. mid: where his shoulders are from his middle as he stands now, [up, ahead] in m and upright; null: ARMS.down along his chest. Returns the chest's turning rate after it. */
 export function stepArms(s, dt, chest, rate, push, fold, up, m, str, skill, target, own = 0, damp = 1, stiff = 1, mid = null) {
