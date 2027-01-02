@@ -10,12 +10,12 @@ const pose = (h, chest, el, f, b) => ({ hCom: h, psiUpper: chest * R, el0: el * 
 const withHeft = (on, f) => { const was = { ...HEFT }; Object.assign(HEFT, on); try { return f(); } finally { Object.assign(HEFT, was); } };
 const ride = (cut = -1) => { let sim = createSim2(hill, { hardware: PRESETS.ryan_zm1 }); sim.place(0, 0, 0, 12); const seen = [];
   for (let t = 0; t < 200; t++) { if (t === cut) { const was = sim.save(); sim = createSim2(hill, { hardware: PRESETS.ryan_zm1 }); sim.load(was); }
-    sim.stepIntent({ ...ZERO_INTENT, leanTarget: t < 90 ? 0.6 : -0.6, heightTarget: t < 50 ? 0.1 : 0.7, twistTarget: t > 60 && t < 95 ? -0.7 : 0, kickUrgency: t > 60 && t < 85 ? 0.8 : 0 }); seen.push({ ...sim.bio.s }); }
+    sim.stepIntent({ ...ZERO_INTENT, leanTarget: t < 90 ? 0.6 : -0.6, heightTarget: t < 50 ? 0.1 : 0.7, twistTarget: t > 60 && t < 95 ? -0.7 : 0, kickUrgency: t > 60 && t < 85 ? 0.8 : 0 }); seen.push({ ...sim.bio.s, heavy: sim.bio.heavy[0] }); }
   return { hash: sim.hash(), seen }; };
 
-test('it is off in the game, and then his state carries nothing of it', () => {
+test('it is off in the game, and what it works out is not kept in a save: rides saved before still load', () => {
   assert.equal(HEFT.on, 0);
-  assert.ok(ride().seen.every((s) => s.heftLat === 0 && s.heftLon === 0));
+  assert.ok(!Object.keys(createSim2(hill, { hardware: PRESETS.ryan_zm1 }).bio.s).some((k) => /heft|heavy/.test(k)));
 });
 
 test('arms held out make him harder to tip toward them, and a tall body harder than a folded one', () => {
@@ -36,6 +36,6 @@ test('turned right round with the board, the two sums change places', () => {
 });
 
 test('on, the ride is the same each time and after a save in the middle, and no number breaks', () => {
-  for (const turns of [0, 1]) withHeft({ on: 1, turns }, () => { const a = ride(), b = ride(100); assert.equal(a.hash, b.hash); assert.ok(a.seen.every((s) => Object.values(s).every((v) => typeof v !== 'number' || Number.isFinite(v)))); assert.ok(a.seen[150].heftLat > 20); });
+  for (const turns of [0, 1]) withHeft({ on: 1, turns }, () => { const a = ride(), b = ride(100); assert.equal(a.hash, b.hash); assert.ok(a.seen.every((s) => Object.values(s).every((v) => typeof v !== 'number' || Number.isFinite(v)))); assert.ok(a.seen[150].heavy > 20); });
   assert.notEqual(withHeft({ on: 1 }, () => ride().hash), ride().hash);
 });

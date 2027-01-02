@@ -17,7 +17,7 @@ import { PI, sin, cos, atan, clamp } from '../core/dmath.js';
 import { persistence } from '../sim/body.js';
 import { G, RHO_AIR } from './board_sim.js';
 import { FLEX } from './deck_ride.js';
-import { ARMS, swapArms, freshArms, wantArms, stepArms, armTarget, armPlaces } from './arms.js';
+import { ARMS, swapArms, freshArms, wantArms, stepArms, armTarget, armPlaces, KEYS as ARM_KEYS } from './arms.js';
 
 const DT = 1 / 60;
 
@@ -194,8 +194,8 @@ export const TENSE = { quick: 0.18, hard: 0.9, most: 1.2, least: 0.45, effort: [
 /** How hard he is to tip, by the pose he is in (George, 2027-01-02: counter motion, the balance beam, wound up and let go). Off: a point at his middle's height and 8 % more, whatever he does with his limbs.
     On: every part of him weighs where it is. Arms held out make him tip more slowly, and so does a long body against a folded one. Pulling in while he is tipping makes it go faster, reaching out or standing up slows it, as with a skater who spins.
     roll, pitch: kg m2 for each kg of him without his arms, about his own middle, over the board's long side and over its ends: a, b, c of a + b h + c h^2, h his middle over the deck (m). up: m from his middle to between his shoulders, the same way; fwd: m they are ahead of it.
-    Fitted to 5,474 moments of the drawn body in made-up rides, with the weights of real body parts (de Leva 1996); the sum is within 1.3 kg m2 (about 2 %) of the drawn body, off was within 4 to 6. arms: 0 leaves their place out, to see what they do. turns: 0 leaves out pulling in and reaching out. */
-export const HEFT = { on: 0, roll: [0.0644, -0.2367, 0.3568], pitch: [0.0721, -0.1603, 0.2631], up: [0.07, -0.08, 0.56], fwd: 0.05, arms: 1, turns: 1 };
+    Fitted to 5,474 moments of the drawn body in made-up rides, with the weights of real body parts (de Leva 1996); the sum is within 1.3 kg m2 (about 2 %) of the drawn body, off was within 4 to 6. arms: 0 leaves their place out, to see what they do. turns: 0 leaves out pulling in and reaching out; soon: s it looks ahead for that. */
+export const HEFT = { on: 0, roll: [0.0644, -0.2367, 0.3568], pitch: [0.0721, -0.1603, 0.2631], up: [0.07, -0.08, 0.56], fwd: 0.05, arms: 1, turns: 1, soon: 0.004 };
 const places = new Float64Array(12), by = (a, h) => a[0] + a[1] * h + a[2] * h * h;
 /** kg m2 about his own middle into o: against tipping across his path (+ right) and along it. s: the body's state; slide: of the board (rad); toes: +1 or -1, the side his toes are on; m: his weight, kg. */
 export function heft(o, s, slide, toes, m) {
@@ -210,7 +210,7 @@ export function heft(o, s, slide, toes, m) {
 }
 /** How far his chest is folded forward, rad. */
 const foldOf = (h, slide) => 1.2 * clamp((0.7 - h) / 0.24, 0, 1) * (1 - 0.6 * clamp(Math.abs(slide) * 1.5, 0, 1));
-const own = [0, 0];
+const own = [0, 0], then = {};
 const feel = [1, 1], braced = (t, more) => 1 + t * (t > 0 ? more : 1 - TENSE.least);
 /** What the Tension slider (cfg.damp, 1 as he learned it) does to legs, back and arms: how much of it each takes loosened, how much locked, and how much locked is drawn (render/skeleton.js). A person hangs
     loose in the arms first and in the legs next; back and neck keep hold of him. All loosened alike, his limbs swung through each other. A back locked as much as his arms can't throw a short flick any more [ASSUMED] */
@@ -265,7 +265,6 @@ const fresh = () => ({
   hipsAt: 0, chestSeen: 0, // CHEST: where his hips point, and how far his chest is wound up against the slide, as the trained controller learned to see it
   // Arm spread (0 tucked behind back, 1 wide balance pole / T-pose airbrake)
   armSpread: 0.22, armSpreadV: 0,
-  heftLat: 0, heftLon: 0, // HEFT: kg m2 against tipping over the board, across his path and along it; 0 until the first tick
   // Middle of both arms' weight to one side of him (m, + right), and the balance point as he feels it (rad)
   armSide: 0, armSideV: 0, balFelt: 0,
   ...freshArms(), // the joints of both arms (arms.js)
@@ -340,7 +339,7 @@ function hillLegForce(fCmd, vUp, strength, massScale) {
 /** createBiomech(opts): direct weight-distribution 11-DOF biomechanical rider model. */
 export function createBiomech(opts = {}) {
   const s = fresh(), KEYS = Object.keys(s);
-  const persist = persistence(s, KEYS);
+  const persist = persistence(s, KEYS), heavy = [0, 0];
   const cfg = {
     mass: opts.mass ?? RIDER_BODY.mass,
     strength: opts.strength ?? 1.0,
@@ -635,9 +634,13 @@ export function createBiomech(opts = {}) {
     let iLat = iPend, iLon = iPend, grewLat = 0, grewLon = 0;
     if (HEFT.on) {
       heft(own, s, slide, toes, m); iLat = m * hEff * hEff + own[0]; iLon = m * hEff * hEff + own[1];
-      if (s.heftLat && HEFT.turns) { grewLat = clamp((iLat - s.heftLat) / DT, -9 * iLat, 9 * iLat) * s.thetaLatV; grewLon = clamp((iLon - s.heftLon) / DT, -9 * iLon, 9 * iLon) * s.thetaLonV; }
-      s.heftLat = iLat; s.heftLon = iLon;
+      if (HEFT.turns) { // where his limbs go in the next moment says how fast it changes, so nothing of it has to be kept in a save
+        const soon = HEFT.soon; then.hCom = s.hCom + s.hComV * soon; then.psiUpper = s.psiUpper + (s.wUpper - bs.r) * soon; for (const k of ARM_KEYS) then[k] = s[k] + s[k + 'V'] * soon;
+        heft(own, then, slide + slideRate * soon, toes, m); const grow = m * (then.hCom * then.hCom - s.hCom * s.hCom);
+        grewLat = clamp((m * hEff * hEff + grow + own[0] - iLat) / soon, -9 * iLat, 9 * iLat) * s.thetaLatV; grewLon = clamp((m * hEff * hEff + grow + own[1] - iLon) / soon, -9 * iLon, 9 * iLon) * s.thetaLonV;
+      }
     }
+    heavy[0] = iLat; heavy[1] = iLon;
     const knows = ARMS.expects[0] + ARMS.expects[1] * cfg.skill, slowLat = HEFT.on ? Math.sqrt(iLat / (m * G * hEff)) : Math.sqrt(hEff / G); // s, how slowly he tips by himself
     const gravLeanT = m * G * hEff * sin(s.thetaLat - roadBank);
     const centripT = -m * (bs.latA || 0) * hEff * cos(s.thetaLat);
@@ -922,6 +925,7 @@ export function createBiomech(opts = {}) {
 
   return {
     s,
+    heavy, // kg m2: what tipping him took in this tick, across his path and along it. Worked out anew each time, not part of a save
     flex,
     cfg,
     reset,

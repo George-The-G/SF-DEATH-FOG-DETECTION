@@ -126,7 +126,7 @@ export function createCompare({ before = null, alone = false } = {}) {
       const s = q.body.s, bs = q.body.sim.s; let i = { steer: 0, thr: 0, btn: 0 }; q.th.feel(s.air > 0, s.on); if (p || set.ride === 'steer') { const k = q.th.read(ms); i = { steer: k.steer, thr: k.thr, btn: k.btn, intent: q.th.intent(ms, bs.speed) }; }
       const kick = RIDES[set.ride].kick; if (kick && C.t % kick < 0.15) i = { steer: 0, thr: 80, btn: BTN.GRAB };
       if (nudge) { bs.phiFV += 0.6; bs.phiRV += 0.6; bs.r += 0.15; } // a small knock every four seconds
-      const shove = RIDES[set.ride].shove; if (shove && Math.floor((C.t + 1) / 4) > Math.floor((C.t + 1 - TICK) / 4)) { const r = q.body.sim.bio.s, m = q.body.sim.bio.cfg.mass; q.from = r.thetaLat; r.thetaLatV += (Math.floor((C.t + 1) / 4) % 2 ? 1 : -1) * shove * r.hCom / (r.heftLat || 1.08 * m * r.hCom * r.hCom); } // the same push for everyone: who is harder to tip, tips more slowly
+      const shove = RIDES[set.ride].shove; if (shove && Math.floor((C.t + 1) / 4) > Math.floor((C.t + 1 - TICK) / 4)) { const r = q.body.sim.bio.s, m = q.body.sim.bio.cfg.mass; q.from = r.thetaLat; r.thetaLatV += (Math.floor((C.t + 1) / 4) % 2 ? 1 : -1) * shove * r.hCom / (q.body.sim.bio.heavy?.[0] || 1.08 * m * r.hCom * r.hCom); } // the same push for everyone: who is harder to tip, tips more slowly
       if (set.keep && set.ride === set.home && RIDES[set.ride].hold && C.t % 4 < 0.9) { const f = 1 + (C.mph() / MPH / Math.max(1, bs.speed) - 1) * 0.12; bs.vx *= f; bs.vz *= f; bs.speed *= f; } // every slide begins at the same speed
       tuned(q.side.tune, () => q.body.step(i, {}, () => {})); if (alone) { C.draw(q, 1, 0, {}); q.pose.ownBody?.(mem, q.pose, TICK, q.pose.slide); } note(q);
     });
