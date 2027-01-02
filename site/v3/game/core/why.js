@@ -11,6 +11,8 @@ const WORK = ['legs', 'waist', 'feet', 'arms'];
 const BOARD = ['r', 'latA', 'lonA', 'uFL', 'uFR', 'uRL', 'uRR'];
 export const WHY = [...ASKED, 'thumbX', 'thumbY', 'on', 'mass', ...BODY, ...WORK, ...BOARD]; // thumb: px on the screen, nothing when it is up. on: 1 while he rides by this body; in the air, pushing or fallen it says nothing
 
+/// Where his first finger is, for thumbX and thumbY. touch(kind, id, x, y): 0 down, 1 moved, 2 lifted, 3 let go of without a lift (a pause); more fingers are left out. at: [x, y] or null.
+export function createFinger() { let first = null; const api = { at: null, touch(kind, id, x, y) { if (kind === 0 && first === null) first = id; if (id !== first) return; if (kind > 1) first = api.at = null; else api.at = [x, y]; } }; return api; }
 /// One tick into `to` from place `at` on. input: what he was given; thumb: [x, y] or null. What isn't known is NaN.
 export function putWhy(body, input, thumb, to, at) {
   let k = at; const mind = input && input.intent, sim = body.sim, rides = !!(sim && body.s.bio), b = rides ? sim.bio.s : null, w = rides ? sim.bio.told : null, d = rides ? sim.board.s : null, num = (v) => (v === undefined || v === null ? NaN : +v);

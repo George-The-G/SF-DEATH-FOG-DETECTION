@@ -29,6 +29,8 @@ pip.*
 
 # Rides to watch, made with tools/play/watch.mjs
 /site/v3/play/rides/
+# Slices of somebody's own ride (site/v3/game/open/slice.js): they hold where he rode
+death-fog-slice-*.json*
 # Playground pages ready to publish, made with tools/play/playground.mjs
 /playground_pages/
 # cut from the roads by spikes/controller/corners.mjs when it is missing or out of date
