@@ -108,8 +108,8 @@ const TRUNK = { inertia: 6, back: 5, room: 0.6 };
     Hips: two legs' measured strength by how far the hip is bent and how fast it already moves (Anderson et al. 2007, men of 18 to 25: most of weight times height, wide and best in rad; quick: what is left at v rad/s is (a - b v) / (a + c v)); share: of that
     strength both legs reach together while they carry him [ASSUMED]. bend: how far trunk and thighs are folded in his lowest pose and how much less for each m he stands up (rad, measured on the drawn body), hip: the share of it that is in the hips and not in the back
     [ASSUMED]. hold: share of his weight above the hips, and m it hangs out in front of them folded right over: in a squat part of his back is busy with that. room: rad he can be folded at most, and bent back; side: to either side.
-    Waist: short: what is left of its push wound to the end the same way, long: what is added wound the other way [ASSUMED, no measurements found]; both: a hard bend at the same time takes this share of it (measured, 15 to 20 %). spring: a wound waist pushes back by itself, Nm and
-    1/rad: a (e^(b turn) - 1), from a stiffness of 0.13 Nm a degree at 2 degrees and 0.64 at 24. */
+    Waist: short: what is left of its push wound to the end the same way, long: what is added wound the other way [ASSUMED: that people get weaker the further they are wound is measured (Kumar 1995, 1997, 2002), how much we have not read]; both: a hard bend at the same time takes this share of it (15 to 20 %, Sheikhzadeh 2008). spring: a wound waist pushes back by itself, Nm and
+    1/rad: a (e^(b turn) - 1), from a stiffness of 0.13 Nm a degree at 2 degrees and 0.64 at 24 (McGill 1994, standing; further round than 24 it is drawn on from there). */
 export const POWER = {
   on: 0, tall: 1.78, share: 0.75, flex: { most: 0.113, wide: 0.738, best: -0.214, quick: [17.88, 2.018, 0.154] }, ext: { most: 0.161, wide: 0.958, best: 0.932, quick: [10.07, 1.544, 0.068] },
   bend: [2.62, 4.0], hip: 0.77, hold: [0.62, 0.25], room: [2.9, 0.35, 0.9], side: 0.5, short: 0.6, long: 0.1, both: 0.18, spring: [1.554, 4.15],

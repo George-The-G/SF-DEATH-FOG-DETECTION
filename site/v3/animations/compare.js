@@ -37,7 +37,7 @@ export const RIDES = {
 /** What is measured on every ride, all of it over the last four seconds. least: the smallest span the graph shows. feel: a smaller difference nobody would see [our own judgement]. */
 export const MEASURES = {
   lean: { name: 'Board leans', unit: '\u00b0', least: 5, feel: 0.5 }, turn: { name: 'Tightest turn', unit: ' ft', feel: 2 }, rise: { name: 'Rises and sinks', unit: ' cm', least: 4, feel: 0.5 }, shake: { name: 'Shakes', unit: '\u00b0/s', least: 15, feel: 1 },
-  left: { name: 'Push he can take on his weakest side', unit: ' lb', least: 40, feel: 2 }, chaos: { name: 'Chaos, on average', unit: '\u00b0', least: 3, feel: 0.2 }, tips: { name: 'A shove tips him by', unit: '\u00b0', least: 10, feel: 1 }, slide: { name: 'Slides at', unit: '\u00b0', least: 15, feel: 3 }, tilt: { name: 'Shoulders tilt', unit: '\u00b0', least: 15, feel: 2 }, legs: { name: 'Legs as the wheels grip, + tense, \u2212 loose', unit: ' %', least: 15, feel: 10 },
+  left: { name: 'Sudden shove he can take on his weakest side', unit: ' lb', least: 40, feel: 2 }, chaos: { name: 'Chaos, on average', unit: '\u00b0', least: 3, feel: 0.2 }, tips: { name: 'A shove tips him by', unit: '\u00b0', least: 10, feel: 1 }, slide: { name: 'Slides at', unit: '\u00b0', least: 15, feel: 3 }, tilt: { name: 'Shoulders tilt', unit: '\u00b0', least: 15, feel: 2 }, legs: { name: 'Legs as the wheels grip, + tense, \u2212 loose', unit: ' %', least: 15, feel: 10 },
   brake: { name: 'His last slide slowed him by', unit: ' mph a second', feel: 0.6 }, warm: { name: 'Wheels warmer by', unit: ' \u00b0F', least: 40, feel: 10 }, room: { name: 'Least room under the deck', unit: ' mm', least: 40, feel: 3 }, ahead: { name: 'Ahead of the first', unit: ' ft', feel: 2 } };
 const GRAPHED = ['lean', 'left', 'tips', 'chaos', 'rise', 'shake', 'slide', 'tilt', 'legs', 'warm', 'room'];
 
@@ -92,7 +92,7 @@ function tuned(tune, f) {
 }
 /** How far one shoulder hangs lower than the other as he is drawn, degrees. */
 const tiltOf = (p) => { const j = p.ownBody?.joints, a = J.SHN * 3, b = J.SHT * 3; return j ? Math.asin((j[a + 1] - j[b + 1]) / (Math.hypot(j[a] - j[b], j[a + 1] - j[b + 1], j[a + 2] - j[b + 2]) || 1)) * DEG : 0; };
-export const SHOVE = 2 / 4.448; const left = []; // kg m/s as lb of push held for half a second
+export const SHOVE = 2 / 4.448; const left = []; // one sudden shove, kg m/s, as the lb that would add up to it in half a second. Spread over that half second he can take about 2.4 times as much
 const biggest = (list) => list.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 
 /** alone: no page draws the riders, so their poses are worked out here. */
@@ -141,7 +141,7 @@ export function createCompare({ before = null, alone = false } = {}) {
     const bs = q.body.sim.s, bio = q.body.sim.bio, r = bio.s, L = q.logs, up = 100 * (r.hCom - (bio.flex?.z ?? 0)), across = Math.abs(bs.slide); // cm, his middle over the road
     if (across > 0.26) { if (!q.out++) q.came = bs.speed; } else { if (q.out > 12) q.brake = Math.max(0, q.came - bs.speed) * MPH / (q.out * TICK); if (q.out > 12 && bs.speed > 3) q.grip = r.tenseLegs * 100; q.out = 0; } // how tense his legs are at the moment the wheels hold again
     q.mean = (q.mean ?? bs.r) + (bs.r - (q.mean ?? bs.r)) * 0.12; q.tall = (q.tall ?? up) + (up - (q.tall ?? up)) * 0.01; const quick = (bs.r - q.mean) * DEG;
-    if (bio.spare) { const o = bio.spare(left); let least = o[0]; for (let i = 1; i < 8; i++) least = Math.min(least, o[i]); L.left.push(least * SHOVE); } // from the side he is weakest on, as a push of half a second
+    if (bio.spare) { const o = bio.spare(left); let least = o[0]; for (let i = 1; i < 8; i++) least = Math.min(least, o[i]); L.left.push(least * SHOVE); } // from the side he is weakest on
     L.lean.push((bs.phiF + bs.phiR) / 2 * DEG); L.tips.push((r.thetaLat - (q.from ?? r.thetaLat)) * DEG); if (q.side.chaos) { const l = q.side.chaos, f = Math.min(l.length - 1, C.t * 10), a = Math.floor(f); L.chaos.push(l[a] + (l[Math.min(l.length - 1, a + 1)] - l[a]) * (f - a)); } L.rise.push(up - q.tall); L.shake.push(quick); L.slide.push(bs.slide * DEG); L.tilt.push(tiltOf(q.pose)); L.legs.push(r.tenseLegs * 100); L.warm.push(Math.max(bs.tFL, bs.tFR, bs.tRL, bs.tRR) * 1.8); const ride = q.body.sim.hw.ride; if (ride?.room && ride.spring) L.room.push(Math.max(0, 1000 * (ride.room((bs.phiF + bs.phiR) / 2) - ride.spring.over * bio.flex.z))); L.bend.push(Math.abs(q.mean) / Math.max(1, bs.speed)); if (L.lean.length > 240) for (const k in L) L[k].shift();
     if (C.t > 0.7) { q.sum = (q.sum || 0) + quick * quick; q.n = (q.n || 0) + 1; } q.mph = bs.speed * MPH;
   }
