@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2027-01-02T12:44:39Z",
+ "generated_iso": "2027-01-02T10:40:10Z",
  "tracks": [
   {
    "id": "clare-d3a107",
@@ -179,7 +179,7 @@
    "tier": "lidar-hd",
    "trees_count": 59462,
    "buildings_count": 1685,
-   "total_kb": 2087.1,
+   "total_kb": 2087.3,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1524,7 +1524,7 @@
    "tier": "lidar-hd",
    "trees_count": 74496,
    "buildings_count": 417,
-   "total_kb": 2670.2,
+   "total_kb": 2672.4,
    "preview": "preview.jpg",
    "routes": [
     {

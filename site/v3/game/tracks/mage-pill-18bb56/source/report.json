@@ -16,6 +16,7 @@
   {"id": "surface", "name": "Dirt and bad pavement", "source": "The open map, and people who know the road", "real": "", "rule": "", "missing": "None found here", "said": "surface: 0 m of dirt, 0 m of bad pavement"},
   {"id": "humps", "name": "Speed humps", "source": "The laser survey, the open map", "real": "", "rule": "", "missing": "None found here", "said": "humps: 0 measured, 0 only on the map; the map has 0 on streets of the level"},
   {"id": "signs", "name": "Stop signs and traffic lights", "source": "The open map, street photos (Mapillary)", "real": "9 stop signs", "rule": "", "said": "signs: 9 stop signs stand (9 known from the map, 1 only from photos); 0 traffic lights at 0 mapped signals, 0 of them by rule"},
-  {"id": "lamps", "name": "Street lamps", "source": "The open map, street photos (Mapillary)", "real": "8 street lamps", "rule": "", "said": "lamps: 8 street lamps stand; 0 known from the map, 9 only from photos"}
+  {"id": "lamps", "name": "Street lamps", "source": "The open map, street photos (Mapillary)", "real": "8 street lamps", "rule": "", "said": "lamps: 8 street lamps stand; 0 known from the map, 9 only from photos"},
+  {"id": "course", "name": "Skate event: bales, water walls", "source": "The finished road: where a rider who loses it in a corner would hit something", "real": "", "rule": "66 m of bales before rails, 54 m of water wall, 86 posts with bales", "said": "course: 54 corners, 226 bales, 66 m before rails, 54 m of water wall, 86 posts"}
  ]
 }
