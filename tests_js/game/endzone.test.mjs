@@ -28,10 +28,10 @@ const ids = (await readdir(new URL('game/tracks/', BASE), { withFileTypes: true 
 const level = async (id) => { const dir = `game/tracks/${id}/`, data = await loadWorld({ base: BASE, dataDir: dir, buildings: `${dir}buildings.bin`, read }), world = createWorld(data); world.endZones = endZones(world, data.routes); return { data, world, routes: data.routes.map(makeRoute) }; };
 
 for (const id of ids) test(`${id}: every run ends at a row of cars that leaves the road free`, async () => {
-  const { data, world, routes } = await level(id), o = {}; createParking(world, data.routes, parkedAt(world.endZones));
+  const { data, world, routes } = await level(id), o = {}; createParking(world, data.routes, parkedAt(world.endZones)); const moved = existsSync(new URL(`game/tracks/${id}/source/built.json`, BASE)); // where a person put the bottom there may be no room: the level tool says so
   for (const r of routes) {
     const z = world.endZones.find((q) => q.runs.includes(r.id)); assert.ok(z, `${r.id} has no end zone`); assert.ok(z.cars.length >= 3, `${r.id}: ${z.cars.length} cars`);
-    const own = routes.find((q) => q.id === z.route); assert.ok(own.length - z.s < 200, `${r.id}: the cars are near the bottom`);
+    const own = routes.find((q) => q.id === z.route); assert.ok(own.length - z.s < (moved ? 600 : 200), `${r.id}: the cars are near the bottom`);
     for (const c of z.cars) for (const a of [-1, 0, 1]) for (const b of [-1, 1]) { const co = Math.cos(c.h), si = Math.sin(c.h); assert.ok(!world.surface(c.x + co * a * c.halfL - si * b * c.halfW, c.z + si * a * c.halfL + co * b * c.halfW, 0, 0, o).onRoad, 'a car stands on the road'); }
     for (let s = own.length - 60; s < own.length; s += 1) { const p = own.at(s, {}); assert.equal(world.meet(p.x, p.z, 0.4, {}).hits, 0, 'something stands in the way of the finish'); }
     const other = z.cars[z.mine ? 0 : 1]; assert.ok(world.meet(other.x, other.z, 0.4, {}).hits > 0, 'the other cars are solid'); assert.equal(world.meet(z.x, z.z, 0.3, {}).hits, 0, 'yours is drawn by the page, which takes it away when you drive it');

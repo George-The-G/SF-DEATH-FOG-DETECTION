@@ -10,15 +10,16 @@ has_ocean = false
 id = "cowtown-024520-run"
 name = "Cowtown"
 color = "#5ef2ff"
+end_label = "Dirt Bottom"
 ends_at = "stop-yylv"
 waypoints = [
-  "38.38473,-122.08792",
-  "38.38541,-122.06156",
+  "38.384147,-122.088834",
+  "38.385423,-122.061553",
 ]
 
 [[checkpoint]]
 id = "stop-yylv"
-name = "Checkpoint 1"
+name = "Run End"
 at = "38.38875,-122.07854"
 
 [[surface]]

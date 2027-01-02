@@ -1,7 +1,7 @@
 /* Bad pavement and dirt (world/pave.js, surface.json from tools/tracks/surface.py): the file, the ground they make, and that dirt is rumbly and harder to hold, but can be ridden. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as W from '../../site/v3/game/world/index.js';
 import { readyLevel } from '../../site/v3/game/world/level.js';
@@ -31,8 +31,14 @@ function ride(kind, v, steer = 0, make = createBody) {
 
 test('Cowtown: good, bad, dirt and bad pavement again, where George says it is', async () => {
   assert.ok(laid.includes('cowtown-024520')); const d = await load('cowtown-024520'), w = W.createWorld(d); createPave(w, d.surface);
-  const poly = JSON.parse(readFileSync(here('cowtown-024520/routes.json'), 'utf8')).routes[0].poly, at = [0]; for (let i = 1; i < poly.length; i++) at.push(at[i - 1] + Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][2] - poly[i - 1][2]));
-  const kind = (m) => { const p = poly[at.findIndex((a) => a >= m)]; return w.surface(p[0], p[2], 1, 0, {}, p[1]).pave; };
+  /* metres down the road as it was built: its top may have been moved since (tools/tracks/ends.py), the places on its streets have not */
+  const json = (f) => JSON.parse(readFileSync(here(`cowtown-024520/${f}`), 'utf8')), now = json('routes.json').routes[0], r = existsSync(here('cowtown-024520/source/built.json')) ? json('source/built.json').roads[now.id] : now, g = d.graph;
+  const kind = (m) => {
+    for (let k = 0; k < r.edges.length; k++) {
+      const [e, dir] = r.edges[k], L = g.edgeLen[e], from = k ? (dir > 0 ? 0 : L) : r.s0, len = dir > 0 ? L - from : from; if (m > len) { m -= len; continue; }
+      const s = from + dir * m; let p = g.polyOff[e]; while (p < g.polyOff[e + 1] - 1 && g.ps[p] < s) p++; return w.surface(g.px[p], g.pz[p], 1, 0, {}, g.py[p]).pave;
+    }
+  };
   for (const [m, k] of [[100, GOOD], [1700, GOOD], [1800, BAD], [1900, BAD], [1950, DIRT], [2500, DIRT], [3080, DIRT], [3150, BAD], [3700, BAD]]) assert.equal(kind(m), k, `${m} m`);
 });
 for (const id of laid) test(`${id}: its surfaces lie on its own streets, in order, and the server has the file`, async () => {
