@@ -4,6 +4,11 @@
    pins: [{ key, x, z, name, color, small, along: [[x, z], ..] or null }]: along = it stays on this line (a checkpoint); without it, it goes to the street under the pointer, and loose where there is none.
    go = { drag(key, at) -> words beside the pin, drop(key, at), tap(at) }, at = { x, z, on: is a street of the level there }.
    under(x, y) -> the ground under that pixel, { x, z, d: how far off }, or null. nearest(x, z, reach) -> { x, z } on a street, or null. V: three's Vector3. lines: [{ points: [[x, z], ..], color, loose: no street is built there }], drawn by drawLines(list) -> { show(), dispose() }. */
+import { groundUnder } from '../../city/guide.js';
+import { createRoadLines } from '../render/lead.js';
+import { overLand } from './aloft.js';
+import { layWay } from './lead.js';
+
 const REACH = 34, MOVED = 4; // so near to a street the pointer means it (px); less than this is a tap and no drag (px)
 
 /** The nearest place of a line to (x, z). */
@@ -49,11 +54,19 @@ export function createManage({ camera, controls, under, heightAt, nearest, drawL
     tap(x, y) { const at = place(x, y, null); if (at) go?.tap(at); },
     frame() {
       for (const p of all.values()) {
-        v.set(p.x, heightAt(p.x, p.z) + 1, p.z).project(camera); const seen = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1; p.el.hidden = !seen; if (seen) p.el.style.transform = `translate(${((v.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - v.y) / 2 * innerHeight).toFixed(1)}px)`;
+        v.set(p.x, heightAt(p.x, p.z) + 1, p.z).project(camera); const seen = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1; p.el.hidden = !seen; if (!seen) continue; const x = (v.x + 1) / 2 * innerWidth, flip = x > innerWidth * .72; // near the right edge its name stands on the left
+        p.el.classList.toggle('flip', flip); p.el.style.transform = `translate(${x.toFixed(1)}px, ${((1 - v.y) / 2 * innerHeight).toFixed(1)}px)${flip ? ' translateX(calc(-100% + 24px))' : ''}`;
       }
       drawn?.show();
     },
     get busy() { return !!held; },
     close() { drawn?.dispose(); drawn = null; box.remove(); all.clear(); held = null; controls.enabled = true; },
   };
+}
+
+/** The same on a map with its streets: a level's (aloft.js) or San Francisco's (../../app.js). heightAt = of the ground as it is drawn. */
+export function toolOn({ THREE, scene, camera, controls, world, heightAt }) {
+  const at = new THREE.Vector3(), of = (list, loose) => createRoadLines({ THREE, scene, camera, pixels: () => innerHeight, ways: list.filter((l) => !!l.loose === loose && l.points.length > 1).map((l) => ({ way: loose ? overLand(l.points, heightAt) : layWay(world, l.points, 0), color: l.color })) });
+  const drawLines = (list) => { const built = of(list, false), not = of(list, true); return { show() { built.show(1); not.show(0.75); }, dispose() { built.dispose(); not.dispose(); } }; };
+  return createManage({ camera, controls, heightAt, drawLines, V: THREE.Vector3, under: (x, y) => groundUnder(camera, heightAt, x, y, at), nearest: (x, z, reach) => world.nearestRoad(x, z, reach) });
 }

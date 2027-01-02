@@ -717,7 +717,7 @@ function renderTrackList() {
         ${r && OUTLOOK ? skyRow() : ''}${ONE && r ? '</details>' : ''}
         <div class="ow-card-actions">
           <a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' && !ONE ? 'Go to the city' : 'Start skating'}</a>${ONE ? '<button type="button" class="ow-btn ghost" data-action="explore">Explore</button>' : ''}
-          ${state.localApi && t.id !== 'sf' ? `<a class="ow-btn ghost" href="${esc(buildViewUrl(t.id, r ? r.of || r.id : ''))}">View</a><button type="button" class="ow-btn ghost" data-action="manage">Manage</button>` : ''}
+          ${state.localApi ? `${t.id === 'sf' ? '' : `<a class="ow-btn ghost" href="${esc(buildViewUrl(t.id, r ? r.of || r.id : ''))}">View</a>`}<button type="button" class="ow-btn ghost" data-action="manage">Manage</button>` : ''}
         </div>
       </div>`;
 

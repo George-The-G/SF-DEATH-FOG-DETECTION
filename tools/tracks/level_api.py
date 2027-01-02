@@ -225,6 +225,29 @@ def undo(tid: str, tracks_dir: Path = TRACKS_DIR) -> dict:
     return {"ok": True}
 
 
+def fit_road(spec: dict, rid: str, poly: list, to_scene) -> tuple[dict, list[dict]]:
+    """A road got another top or bottom: refuses what is no road, and takes the checkpoints off it that it has passed, or that have become its top or bottom. -> (the spec, those checkpoints)"""
+    along, gone = distances(poly), []
+    if along[-1] < MIN_RUN_M:
+        raise ValueError(f"Only {along[-1] / 0.3048:,.0f} ft would be left. A road needs {MIN_RUN_M / 0.3048:,.0f} ft.")
+    if faults := descent_faults(poly):
+        raise ValueError(faults[0])
+    mine = of_road(spec, rid)
+    for q in mine.get("checkpoint", []):
+        s, off = place(poly, *to_scene(*(float(v) for v in q["at"].split(","))), along)
+        if off > ON_ROAD_M or min(s, along[-1] - s) < SAME_M:
+            gone.append(q)
+    ids = {q["id"] for q in gone}
+    named = mine.get("run", [])
+    return {**spec, "route": [dict(r) for r in spec["route"]], "checkpoint": [q for q in spec.get("checkpoint", []) if q not in gone],
+            "run": [r for r in spec.get("run", []) if r not in named or not {r.get("start"), r.get("end")} & ids]}, gone
+
+
+def gone_say(gone: list[dict]) -> str:
+    one = len(gone) == 1
+    return f"{', '.join(q['name'] for q in gone)} {'is' if one else 'are'} no longer on the road, so {'it is' if one else 'they are'} gone. Undo brings {'it' if one else 'them'} back." if gone else ""
+
+
 def move(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
     """Another top or bottom for a road, on streets that are built: {road, top: "lat,lon", bottom: "lat,lon"}, either or both, or {road, back: true} for the road as the last build laid it.
     Nothing is built, and every run keeps its id, so that best scores stay. -> {ok, say}, or {ok, build: True, say} and nothing changed where the level has no street there."""
@@ -245,21 +268,8 @@ def move(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
             new = ends.moved(streets, {**route, **built[route["id"]]}) if body.get("back") is True else ends.moved(streets, route, at("top"), at("bottom"))
         except ends.NotBuilt as e:
             return {"ok": True, "build": True, "say": f"{e}."}
-        far = distances(new["poly"])[-1]
-        if far < MIN_RUN_M:
-            raise ValueError(f"Only {far / 0.3048:,.0f} ft would be left. A road needs {MIN_RUN_M / 0.3048:,.0f} ft.")
-        if faults := descent_faults(new["poly"]):
-            raise ValueError(faults[0])
-        # checkpoints that the road has passed, or that have become its top or bottom
-        along, gone = distances(new["poly"]), []
-        for q in of_road(spec, route["id"]).get("checkpoint", []):
-            s, off = place(new["poly"], *to_scene(*(float(v) for v in q["at"].split(","))), along)
-            if off > ON_ROAD_M or min(s, far - s) < SAME_M:
-                gone.append(q)
+        spec, gone = fit_road(spec, route["id"], new["poly"], to_scene)
         ids = {q["id"] for q in gone}
-        spec = {**spec, "route": [dict(r) for r in spec["route"]], "checkpoint": [q for q in spec.get("checkpoint", []) if q not in gone]}
-        mine = of_road(spec, route["id"]).get("run", [])
-        spec["run"] = [r for r in spec.get("run", []) if r not in mine or not {r.get("start"), r.get("end")} & ids]
         own = next(r for r in spec["route"] if r["id"] == route["id"])
         if own.get("ends_at") in ids:
             del own["ends_at"]
@@ -277,7 +287,7 @@ def move(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
         save_spots(tid, spec, tracks_dir)
         (d / "preview.jpg").unlink(missing_ok=True)  # it shows the road
         write_catalog(tracks_dir)
-    return {"ok": True, "say": f"{', '.join(q['name'] for q in gone)} {'is' if len(gone) == 1 else 'are'} no longer on the road, so {'it is' if len(gone) == 1 else 'they are'} gone. Undo brings {'it' if len(gone) == 1 else 'them'} back." if gone else ""}
+    return {"ok": True, "say": gone_say(gone)}
 
 
 def _to_ll(meta: dict):

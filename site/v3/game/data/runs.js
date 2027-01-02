@@ -1,4 +1,4 @@
-/* San Francisco's runs from and to its checkpoints, as `runs` in a level's routes.json. Written by tools/tracks/stops.py from source/level.toml. */
+/* San Francisco's runs from and to its checkpoints, as `runs` in a level's routes.json. Written by tools/tracks/city.py from source/level.toml. */
 export const RUNS = [
   {"id":"potrero-top-kansas-mariposa","name":"Potrero Hill District: 20th & Kansas to Kansas & Mariposa","of":"potrero","from":{"id":"top","name":"20th & Kansas"},"to":{"id":"kansas-mariposa","name":"Kansas & Mariposa","found":true},"a":0.0,"b":487.8,"length":487.8,"drop":61.6,"drop_m":61.6,"climb_m":0.0,"pushed_m":0.0},
   {"id":"potrero-kansas-mariposa-bottom","name":"Potrero Hill District: Kansas & Mariposa to 15th & Rhode Island","of":"potrero","from":{"id":"kansas-mariposa","name":"Kansas & Mariposa","found":true},"to":{"id":"bottom","name":"15th & Rhode Island"},"a":487.8,"b":930.7,"length":442.9,"drop":14.8,"drop_m":14.8,"climb_m":0.0,"pushed_m":0.0},

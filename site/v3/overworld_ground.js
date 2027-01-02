@@ -10,7 +10,7 @@ export function createGround({ wrap, href, shown = () => {}, failed = () => {} }
   const fail = (why) => { if (gone) return; close(); failed(why); }, late = setTimeout(() => fail('The 3D view did not start. The flat map is here instead.'), SLOW); let loads = 0;
   const host = {
     frame, soft: true, waits: false, here() { host.came = true; }, failed: () => fail('The 3D view could not start. The flat map is here instead.'), leave() {},
-    async ready(g) { game = g; clearTimeout(late); try { await g.above(null); if (gone) return; ground = groundOf({ ...g.meta, ...g.middle }); tool = await g.manage(); } catch (e) { console.warn('level tool:', e); fail('The 3D view could not open its map. The flat map is here instead.'); return; } if (gone) return; g.fly(null); g.land(); wrap.classList.add('ground3d-on'); shown(); if (last) send(...last); last = null; },
+    async ready(g) { game = g; clearTimeout(late); try { await g.above?.(null); if (gone) return; ground = groundOf({ ...g.meta, ...g.middle }); tool = await g.manage(); } catch (e) { console.warn('level tool:', e); fail('The 3D view could not open its map. The flat map is here instead.'); return; } if (gone) return; g.fly(null); g.land(); wrap.classList.add('ground3d-on'); shown(); if (last) send(...last); last = null; },
   };
   frame.onload = () => { if (++loads > 3 || tool || !host.came) fail('The 3D view did not open. The flat map is here instead.'); }; // more than once: it starts anew by itself where WebGPU does not work
   const xz = ([la, lo]) => ground.to(la, lo), at = (q) => ({ at: ground.from(q.x, q.z), on: q.on });

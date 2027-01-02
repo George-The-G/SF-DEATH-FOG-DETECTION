@@ -115,21 +115,13 @@ def suggest(found: list[dict], spec: dict, meta: dict, roads: list[dict]) -> dic
 
 def add_sf() -> list[str]:
     """San Francisco: its checkpoints are kept in game/data/source/level.toml like a level's, its runs in game/data/runs.js. Its roads are those that are played, so the runs are worked out on them."""
-    p = SF_DATA / "source" / "level.toml"
-    old = read_spec(p) if p.exists() else {"track": {"id": SF, "name": "San Francisco"}}
-    meta = {**json.loads((SF_DATA.parent.parent / "data" / "meta.json").read_text(encoding="utf-8")), "crs": "EPSG:32610"}
-    found = look(SF)
-    roads = [r["def"] for r in found]
-    spec = {**old, "route": [{"id": r["id"], "name": r["name"], "waypoints": []} for r in roads]}
-    spec = suggest(found, spec, meta, roads)
-    # the first road's id in place of the city's, so that every run's id begins with that of its road
-    runs, without = all_runs({**spec, "track": {**spec["track"], "id": roads[0]["id"]}}, roads, scene_of(meta))
-    for r in runs:  # "Sunset District: 10th & Moraga to 9th & Judah"
-        r["name"] = f"{r['name'].split(': ')[0]}: {r['from']['name']} to {r['to']['name']}"
-    p.parent.mkdir(exist_ok=True)
-    p.write_text(spec_text({k: spec[k] for k in ("track", "checkpoint")}), encoding="utf-8", newline="\n")
-    rows = ",\n".join("  " + json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in runs)
-    (SF_DATA / "runs.js").write_text(f"/* San Francisco's runs from and to its checkpoints, as `runs` in a level's routes.json. Written by tools/tracks/stops.py from source/level.toml. */\nexport const RUNS = [\n{rows},\n];\n", encoding="utf-8", newline="\n")
+    import city
+    here = city.City()
+    found = [r for r in look(SF) if r["road"] in here.routes]
+    for r in found:
+        r["def"] = here.routes[r["road"]]
+    spec = suggest(found, here.spec, here.meta, list(here.routes.values()))
+    without = here.write(spec)
     return told(SF, spec, without)
 
 

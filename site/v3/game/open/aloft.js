@@ -146,9 +146,8 @@ export function createAloft({ canvas, camera, scene, renderer, world, routes, bo
   }
   /// The level tool has the map: its own pins and lines in place of the runs, and nothing leads off the map (manage.js). -> { set(..), look(points) }
   async function manage() {
-    const { createManage } = await import('./manage.js'); if (state !== 'above') throw new Error('the map is not open'); show(false); lines.show(0); const at = new THREE.Vector3();
-    const drawLines = (list) => { const sets = [true, false].map((loose) => createRoadLines({ THREE, scene, camera, pixels: () => innerHeight, ways: list.filter((l) => !!l.loose === loose && l.points.length > 1).map((l) => ({ way: loose ? overLand(l.points, heightAt) : layWay(world, l.points, 0), color: l.color })) })); return { show() { sets[0].show(.75); sets[1].show(1); }, dispose() { for (const s of sets) s.dispose(); } }; };
-    tool = createManage({ camera, controls, heightAt, drawLines, V: THREE.Vector3, under: (x, y) => groundUnder(camera, heightAt, x, y, at), nearest: (x, z, reach) => world.nearestRoad(x, z, reach) });
+    const { toolOn } = await import('./manage.js'); if (state !== 'above') throw new Error('the map is not open'); show(false); lines.show(0);
+    tool = toolOn({ THREE, scene, camera, controls, world, heightAt });
     return { set: tool.set, look(pts) { const v = viewOfRun({ px: pts.map((p) => p[0]), pz: pts.map((p) => p[1]) }, wide(), fov(), heightAt); look.fly(v.p, v.t, 1200); } };
   }
   /// On the way out to the Overworld, which gets ready meanwhile: the camera draws back slowly, and the buttons are gone.

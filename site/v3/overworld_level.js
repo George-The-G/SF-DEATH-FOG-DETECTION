@@ -67,9 +67,9 @@ export function createLevelTool(go) {
     const own = (kind, name, note, value, k) => `<li><i class="lv-dot ${kind}"></i><input value="${esc(value)}" placeholder="${name}" maxlength="60" aria-label="${name}" data-end="${k}"><small>${note}</small></li>`;
     return `<section><div class="lv-views"><h2>Road</h2><span role="group" aria-label="How the road is shown">${[['3d', '3D'], ['map', 'Flat map']].map(([k, t]) => `<button type="button" class="ow-chip" data-do="see-${k}" aria-pressed="${(k === 'map') === flat}">${t}</button>`).join('')}</span></div>${L.roads.length > 1 ? `<select class="ow-route-pick" data-road aria-label="Which road">${L.roads.map((r) => `<option value="${esc(r.id)}"${r.id === cur ? ' selected' : ''}>${esc(r.name)}, ${km(r.length)}</option>`).join('')}</select>` : ''}${profile()}
       <ul class="lv-rows">${own('start', 'Top of the road', `${height(L.line[0][2])} high`, L.top, 'top')}${all.map(row).join('')}${own('end', 'Bottom of the road', `${km(L.road.length)} down`, L.bottom, 'bottom')}</ul>
-      <div class="lv-acts"><button type="button" class="ow-btn" data-do="add-stop">Add a checkpoint</button><button type="button" class="ow-btn ghost" data-do="add-via">Point to pass</button><button type="button" class="ow-btn" data-do="add-road">Add a route</button>${L.roads.length > 1 ? '<button type="button" class="ow-btn ghost" data-do="drop-road">Take this road out</button>' : ''}</div>
-      <p class="lv-note">${adding ? (adding === 'road' ? (from1 ? `Now tap where it ends, further down. It begins on ${esc(from1.name || 'a road without a name')}.` : 'Tap any white road on the map where the new route begins, at its top.') : adding === 'via' ? 'Tap the map where the road should pass.' : 'Tap the road on the map, or the picture above. Cars will be parked there.') : 'Drag the top, the bottom or a checkpoint. On a road that this level has it takes effect at once, without a build, and best scores stay. At a checkpoint one can drop in, end a ride, or take a parked car back up.'}</p>
-      ${L.undo || L.moved ? `<div class="lv-acts">${L.undo ? '<button type="button" class="ow-chip" data-do="undo">Undo the last change</button>' : ''}${L.moved ? '<button type="button" class="ow-chip" data-do="as-built">Top and bottom as they were built</button>' : ''}</div>` : ''}
+      <div class="lv-acts"><button type="button" class="ow-btn" data-do="add-stop">Add a checkpoint</button>${L.city ? '' : '<button type="button" class="ow-btn ghost" data-do="add-via">Point to pass</button><button type="button" class="ow-btn" data-do="add-road">Add a route</button>'}${L.roads.length > 1 && !L.city ? '<button type="button" class="ow-btn ghost" data-do="drop-road">Take this road out</button>' : ''}</div>
+      <p class="lv-note">${adding ? (adding === 'road' ? (from1 ? `Now tap where it ends, further down. It begins on ${esc(from1.name || 'a road without a name')}.` : 'Tap any white road on the map where the new route begins, at its top.') : adding === 'via' ? 'Tap the map where the road should pass.' : 'Tap the road on the map, or the picture above. Cars will be parked there.') : `Drag the top, the bottom or a checkpoint. ${L.city ? 'It can go on any street of the city, takes effect at once and never needs a build.' : 'On a road that this level has it takes effect at once, without a build.'} Best scores stay. At a checkpoint one can drop in, end a ride, or take a parked car back up.`}</p>
+      ${L.undo || L.moved ? `<div class="lv-acts">${L.undo ? '<button type="button" class="ow-chip" data-do="undo">Undo the last change</button>' : ''}${L.moved ? '<button type="button" class="ow-chip" data-do="as-built">Top and bottom as they were at first</button>' : ''}</div>` : ''}
       ${L.outside > 30 ? `<p class="lv-note">${km(L.outside)} of the road is on a street that the last build took for a side road, so the ground beside it is coarser. A new build measures it like the rest.</p>` : ''}
       ${next ? longer() : ''}</section>`;
   }
@@ -84,7 +84,7 @@ export function createLevelTool(go) {
 
   // @sec: runs
   function runs() {
-    const all = [L.road, ...L.runs.filter((r) => r.of === L.road.id)], row = (r) => `<li data-run="${esc(r.id)}">${r.of ? `<input value="${esc(r.name)}" maxlength="80" aria-label="Name of the run">` : `<b>${esc(r.name)}${all.length > 1 ? ', whole road' : ''}</b>`}<small>${km(r.length)}, ${height(r.drop)} down${r.pushed_m > 60 ? `, about ${height(r.pushed_m)} to push` : ''}</small><span class="lv-go">${r.of ? '' : `<a class="ow-chip" href="${esc(go.look(r.id))}">View</a> `}<a class="ow-chip" href="${esc(go.play(r.id))}">Skate</a></span></li>`;
+    const all = [L.road, ...L.runs.filter((r) => r.of === L.road.id)], row = (r) => `<li data-run="${esc(r.id)}">${r.of ? `<input value="${esc(r.name)}" maxlength="80" aria-label="Name of the run">` : `<b>${esc(r.name)}${all.length > 1 ? ', whole road' : ''}</b>`}<small>${km(r.length)}, ${height(r.drop)} down${r.pushed_m > 60 ? `, about ${height(r.pushed_m)} to push` : ''}</small>${L.city ? '' : `<span class="lv-go">${r.of ? '' : `<a class="ow-chip" href="${esc(go.look(r.id))}">View</a> `}<a class="ow-chip" href="${esc(go.play(r.id))}">Skate</a></span>`}</li>`;
     return `<section><h2>Runs</h2><ul class="lv-rows">${all.map(row).join('')}</ul>${L.without.length ? `<p class="lv-note">Not possible: ${L.without.map(esc).join('; ')}</p>` : ''}</section>`;
   }
 
@@ -135,17 +135,17 @@ export function createLevelTool(go) {
   // @sec: the pane
   function show() {
     const top = pane.scrollTop, had = document.activeElement?.closest?.('[data-do]')?.dataset.do;
-    el.innerHTML = `<div class="lv-head"><button type="button" class="ow-chip" data-do="leave">All roads</button><input class="lv-name" value="${esc(L.name)}" maxlength="80" aria-label="Name of the level"><p class="ow-meta">${km(L.road.length)}, ${height(L.road.drop)} down. Players download ${mb(L.bytes.game)}. Built ${esc(String(L.built).slice(0, 10)) || 'before this list'}.</p></div>
+    el.innerHTML = `<div class="lv-head"><button type="button" class="ow-chip" data-do="leave">All roads</button>${L.city ? `<h2>${esc(L.name)}</h2>` : `<input class="lv-name" value="${esc(L.name)}" maxlength="80" aria-label="Name of the level">`}<p class="ow-meta">${km(L.road.length)}, ${height(L.road.drop)} down.${L.city ? '' : ` Players download ${mb(L.bytes.game)}. Built ${esc(String(L.built).slice(0, 10)) || 'before this list'}.`}</p></div>
       ${L.unnamed?.length ? `<p class="ow-status bad">Give a nickname before this goes to beta. Players must not see: ${esc(L.unnamed.join(', '))}</p>` : ''}
-      <p class="ow-status lv-say${bad ? ' bad' : ''}"${said ? '' : ' hidden'}>${esc(said)}</p>${road()}${runs()}${fresh()}${placed()}${sources()}
+      <p class="ow-status lv-say${bad ? ' bad' : ''}"${said ? '' : ' hidden'}>${esc(said)}</p>${road()}${runs()}${L.city ? '' : `${fresh()}${placed()}${sources()}
       <section><h2>Level</h2><label class="ow-check"><input type="checkbox" data-online${L.online ? ' checked' : ''}><span><b>Online play</b><small>For everyone, once this is on beta</small></span></label>
-      <div class="lv-acts">${L.published ? '' : '<button type="button" class="ow-btn danger" data-do="delete">Delete the level</button>'}</div></section>`;
+      <div class="lv-acts">${L.published ? '' : '<button type="button" class="ow-btn danger" data-do="delete">Delete the level</button>'}</div></section>`}`;
     pane.scrollTop = top; if (had) $(`[data-do="${had}"]`)?.focus({ preventScroll: true }); paint();
   }
 
   // @sec: the level in 3D
   const paint = () => { queueDraw(); if (ground && L) send(); };
-  function startGround() { ground?.close(); drawn = ''; ground = flat || !go.ground ? null : go.ground(L.road.id, () => say(''), (why) => { ground = null; flat = true; show(); say(why, true); }); if (ground) say('Loading the level in 3D. The list works already.'); }
+  function startGround() { ground?.close(); drawn = ''; ground = flat || !go.ground ? null : go.ground(L.road.id, () => { ground?.look(L.line); say(''); }, (why) => { ground = null; flat = true; show(); say(why, true); }); if (ground) say('Loading the level in 3D. The list works already.'); }
   function send() {
     const two = (l) => l.map((p) => [p[0], p[1]]), lines = [...L.lines.filter((r) => r.id !== cur).map((r) => ({ points: two(r.line), color: '#3b8f9c' })), { points: two(L.line), color: START }, ...(adding === 'road' ? around.more.map(([, l]) => ({ points: two(l), color: '#aab4c8', loose: true })) : []), ...(next ? [{ points: two(next.line), color: NEXT, loose: true }] : [])];
     const now = JSON.stringify(lines.map((l) => [l.color, l.points.length, l.points[0], l.points.at(-1)])), same = now === drawn; drawn = now;
@@ -153,8 +153,8 @@ export function createLevelTool(go) {
   }
   /* beside a pin while it is dragged */
   function words(key, { at, on }) {
-    const q = onLine(L.line, at), far = L.line.at(-1)[3], [kind, i] = key.split(':'); if (kind === 'stop') return `${km(q.s)} down`; if (!on) return 'No road here in this level: needs a build';
-    if (next || !(i === '0' || Number(i) === waysNow().length - 1)) return ''; if (q.off > 15) return 'Another road of this level'; const h = along(L.line, q.s)[2]; return i === '0' ? `${km(far - q.s)}, ${height(h - L.line.at(-1)[2])} down` : `${km(q.s)}, ${height(L.line[0][2] - h)} down`;
+    const q = onLine(L.line, at), far = L.line.at(-1)[3], [kind, i] = key.split(':'); if (kind === 'stop') return `${km(q.s)} down`; if (!on) return L.city ? 'No street here' : 'No road here in this level: needs a build';
+    if (next || !(i === '0' || Number(i) === waysNow().length - 1)) return ''; if (q.off > 15) return L.city ? 'Another street' : 'Another road of this level, no build needed'; const h = along(L.line, q.s)[2]; return i === '0' ? `${km(far - q.s)}, ${height(h - L.line.at(-1)[2])} down` : `${km(q.s)}, ${height(L.line[0][2] - h)} down`;
   }
   /* the top or the bottom was dropped: on a street of the level it is moved at once, elsewhere it is another road to build */
   async function moveEnd(i, at) {
@@ -261,7 +261,7 @@ export function createLevelTool(go) {
     const t = e.target, k = t.dataset.k, spot = t.closest('li[data-spot]'), run = t.closest('[data-run]');
     if (k) tell(sourceOf(e), { [k]: k === 'use' ? t.checked : t.value }); else if ('keep' in t.dataset) next.keep = t.checked;
     else if ('online' in t.dataset) { try { await post('/api/online', { id, online: t.checked }); L.online = t.checked; go.reload(); say(t.checked ? 'Online play is on.' : 'Online play is off.'); } catch (x) { t.checked = !t.checked; say(x.message, true); } }
-    else if ('road' in t.dataset) { cur = t.value; next = null; adding = ''; await load(); show(); go.fitPoints(L.line.map((p) => [p[0], p[1]])); queueDraw(); }
+    else if ('road' in t.dataset) { cur = t.value; next = null; adding = ''; await load(); show(); go.fitPoints(L.line.map((p) => [p[0], p[1]])); ground?.look(L.line); queueDraw(); }
     else if (t.classList.contains('lv-name')) save({ name: t.value }, 'Renamed.');
     else if (t.dataset.end) save({ road: L.road.id, top: L.top, bottom: L.bottom, [t.dataset.end]: t.value }, 'Renamed.');
     else if (spot) { const r = L.checkpoint.find((q) => q.id === spot.dataset.spot); r.name = t.value.trim() || r.name; save({}, 'Renamed.'); }
