@@ -32,7 +32,7 @@ import { HOLDS, MOVES } from './moves.js';
 import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
 import { STATE } from '../core/const.js';
 import { createKit } from './kit.js';
-import { createMarks, OWN as MINE } from './marks.js';
+import { createMarks, darkOf, sweeps, FAINT, OWN as MINE } from './marks.js';
 import { createEasy, dressStranger, isStranger } from './easy.js';
 import { sample } from './sample.js';
 import { createGarments, endsOf, formOf } from './garments.js';
@@ -180,7 +180,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     }
   }
   /* The urethane a slide leaves on the road, a line for each wheel. How wide: what the wheel sweeps, all of its contact when it slides a little, only the short length of it when it slides square. What color: the wheel's. How strong: how thick a film it left there, from the ride itself on his own board (rolls, skater/player2.js), so soft, hot and thin wheels leave more, a bare core next to nothing; for everybody else from how far they are slid round. */
-  const FILM = 0.9e-6, OTHERS = [[0.3, -0.1], [0.3, 0.1], [-0.3, -0.1], [-0.3, 0.1]], GRIME = new THREE.Color(0x26262a), CREAM = 0xe9e0c6, tmpD = new THREE.Color(); // FILM: m of urethane that hides about two thirds of the road [ASSUMED]
+  const OTHERS = [[0.3, -0.1], [0.3, 0.1], [-0.3, -0.1], [-0.3, 0.1]], GRIME = new THREE.Color(0x26262a), CREAM = 0xe9e0c6, tmpD = new THREE.Color();
   function lines(key, p, yaw) {
     const R = p.rolls, slid = Math.abs(p.slide || 0), slides = (p.state == null || p.state === STATE.SLIDE) && slid >= 0.25;
     if (p.warp) { marks.tracks.delete(key); return; } // somebody online who goes back in time flies, he doesn't roll
@@ -192,9 +192,9 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       const [along, side] = R ? R.at[w] : OTHERS[w], u = along * SKATER_SCALE, o = side * SKATER_SCALE, x = p.x + c * u - sn * o, z = p.z + sn * u + c * o, i = w * 3, g = groundAt ? groundAt(x, z) : p.y, kerb = (groundAt && groundAt.o && groundAt.o.kerb) || 0, y = drawY(Math.abs(g - p.y) < 2.5 ? g + kerb : p.y) + 0.06;
       const gap = fresh ? 0 : Math.hypot(x - t.at[i], z - t.at[i + 2]); if (!fresh && gap < 0.25) continue;
       if (!fresh && gap < 4) {
-        const wide = R ? R.wide[w] * square + R.long[w] * across : 0.042 * square + 0.022 * across, film = R ? Math.max(0, R.shed[w] - t.shed[w]) / (gap * wide) : slides ? 1.0e-6 * Math.min(1, 2.5 * (slid - 0.2)) : 0;
-        const alpha = dirt ? (slides ? 0.6 : 0) : p.chargeLvl && slides ? 0.72 : 0.9 * (1 - Math.exp(-film / FILM)); // on dirt nothing stays, only a furrow
-        if (alpha > 0.04) marks.quad(t.at[i], t.at[i + 1], t.at[i + 2], x, y, z, 0.5 * wide * SKATER_SCALE, dirt ? 0x4a3824 : p.chargeLvl ? SKID_HOT[Math.min(3, p.chargeLvl) - 1] : R && R.core[w] > 0.9 ? 0x8b9096 : own, alpha, key === OWN ? MINE : typeof key === 'number' ? key : 0, p.when);
+        const wide = R ? sweeps(R.wide[w], R.long[w], slid) : 0.042 * square + 0.022 * across, film = R ? Math.max(0, R.shed[w] - t.shed[w]) / (gap * wide) : slides ? 1.0e-6 * Math.min(1, 2.5 * (slid - 0.2)) : 0;
+        const alpha = dirt ? (slides ? 0.6 : 0) : p.chargeLvl && slides ? 0.72 : darkOf(film); // on dirt nothing stays, only a furrow
+        if (alpha > FAINT) marks.quad(t.at[i], t.at[i + 1], t.at[i + 2], x, y, z, 0.5 * wide * SKATER_SCALE, dirt ? 0x4a3824 : p.chargeLvl ? SKID_HOT[Math.min(3, p.chargeLvl) - 1] : R && R.core[w] > 0.9 ? 0x8b9096 : own, alpha, key === OWN ? MINE : typeof key === 'number' ? key : 0, p.when);
       }
       t.at[i] = x; t.at[i + 1] = y; t.at[i + 2] = z; if (R) t.shed[w] = R.shed[w];
     }

@@ -1,0 +1,78 @@
+# How the wheels' urethane is modelled: a review
+
+George, 2027-01-02: wheels "die out too quickly", leave "faint thane lines when I don't expect them to - in hard carves that I'm still gripping", and "at the end of slides I'm expecting my slide to hook a bit harder into the turn". Is it simulated with the right fidelity?
+
+All numbers are from the game's own ride (`open/rides.js`) or the gear bench (`tools/gear-lab`). **Nothing here was measured on a real wheel.** Race board: the workshop's board without a kick. 200 lb rider.
+
+## In short
+
+| He says | Cause | Change (`THANE` in `skater/wheel_wear.js`, off until he chooses) |
+|---|---|---|
+| Faint lines in gripped carves | Real, and a fault. Every joule a wheel takes counts as sliding, also while it grips | `scrub`: only the part of the contact that slides takes urethane off |
+| Wheels die too quickly | Partly the same fault: ten seconds of hard carving wore them as much as a slide or more. Besides that wear is set to three times life on purpose (`WEAR.pace`) | `scrub`; the pace is his choice |
+| Weak hook | Three things: grip lost twice over for one cause, grip that ends too abruptly past its limit, and a board that swings straight so fast that front and rear wheels never hold together | `fresh` and `wide` for the first two. The third is the body's |
+
+Only workshop boards are concerned. Ready-made boards draw no lines below 14 degrees of slide and don't wear, so he was on a board of his own.
+
+## 1. Lines and wear while gripping
+
+A wheel in a turn always runs at a small slip angle and takes power from the ride. In `warm_wheels.js` about two thirds of it became rubbing on the road, and `wheel_wear.js` took urethane off in proportion, wherever it came from.
+
+Held turns, no wheel past its limit, darkness of the line (a line is drawn from 4 %):
+
+| Board, lean, speed | Share of the limit's slip angle | Before | With `scrub` |
+|---|---|---|---|
+| Race, 0.7, 9 m/s | 0.85 | 15 % | 1.6 % |
+| Race, 0.7, 17 m/s | 0.66 | 10 % | 0.7 % |
+| Single kick, full, 6 m/s | 0.98 | 18 % | 2.5 % |
+| Single kick, full, 13 m/s | 0.72 | 11 % | 0.9 % |
+
+Raising the threshold alone would have hidden the lines and kept the wear.
+
+Real urethane and rubber: while it grips, only the back of the contact slides, slowly. The bench's wheel slides with 7 to 18 % of its contact at 8 degrees and with all of it at 45 to 60. And wear grows faster than the energy: rubber abrasion rises with the severity of the sliding, in one recent tire study with the sliding speed to the power 2.2 and with the second to fourth power of the slip angle ([KIT](https://publikationen.bibliothek.kit.edu/1000181766/160106917)); the plain "wear goes with energy" law, which the game uses, is not "generally valid" ([review of rubber wear](https://arxiv.org/pdf/2503.19494)). Those are tires, not skate wheels. Shops agree on direction only: wheels that leave lots of lines wear faster, some last less than a week of sliding, others months ([Motion](https://www.motionboardshop.com/pages/how-do-i-make-my-wheels-last-longer-which-wheels-last-the-longest)).
+
+`slidShare` is fitted to the bench's share by eye. It multiplies what comes off, not the heat: holding a turn still warms the wheel.
+
+| Urethane gone, mm a wheel | Before | With the changes |
+|---|---|---|
+| One big slide (single kick / race) | 0.073 / 0.064 | 0.071 / 0.061 |
+| 10 s of linked hard carves, 0.9 lean | 0.060 / 0.109 | 0.005 / 0.027 |
+
+A run with 40 s of hard carving and six slides wears 34 % (single kick) and 42 % (race) less.
+
+Above the limit lines begin faint and grow. The race board at full lean is past it at every speed (1.1 to 1.8 times), so there a faint line stays at low speed: that wheel is slipping.
+
+## 2. How wheels fade
+
+- **Worn wheels slow him as well as new ones while cold**: 0.35 to 0.37 g on the single kick from new to 12 mm gone.
+- **Slides back to back do fade**, because thin urethane gets hot faster. One every 5.5 s: 0.34 g, 0.28 at the 50th slide, 0.21 at the 100th. From about 6 mm of urethane down it gets icy on top, as George asked.
+- **Pace**: 120 such slides leave 2 mm of urethane on the single kick. True to life (`WEAR.pace` 1) would be about three times as many; the rate itself is an estimate.
+- **Heat** is fair: the surface ends a slide about 28 C warmer, in the bench 23 to 29. George agreed to its effect on 2026-12-31 and nothing here changes it. The bench would take more grip per degree, not less.
+
+## 3. The hook
+
+192 thumb slides per board at 9 to 19 m/s, strongest pull into the turn as the wheels grip again:
+
+| | Race | Single kick | Double kick |
+|---|---|---|---|
+| Today | 0.69 g | 0.73 g | 0.81 g |
+| `fresh` | 0.74 | 0.78 | 0.87 |
+| `fresh`, `wide` 1.6 | 0.75 | 0.78 | 0.86 |
+
+and the path turns 9 to 11 % further with `wide` 1.6. The bench's whole board hooks up with 0.94 g (race), 1.06 and 1.09 g (kick boards).
+
+- **Counted twice** (`fresh`). A warm wheel holds less when it comes back, and on top of that a "memory" of the slide took up to another 8 to 24 %, for a fixed time, and let go of it only once the wheel was well under its limit. In the bench the heat alone makes a wheel hook up 16 % weaker than it broke loose. Rubber's own memory of sliding is about the size of the road's stones, millimetres ([Persson](https://arxiv.org/pdf/1007.2713)), and a rolling wheel brings fresh urethane with every turn. So it now fades with the distance rolled. Without the memory the hook is 8 to 13 % stronger, without the heat's effect 7 to 12 %.
+- **Ends too abruptly** (`wide`). The bench's usual wheel holds 90 % of its most from 9 to 25 degrees at 10 m/s, the game's from 7 to 15. A board that comes back at 270 degrees a second is through the game's range in three hundredths of a second. `wide` 1 is the game, 2.8 would be the bench; 1.6 is half way between them, like the other numbers taken from it. Price: slides slow him more (0.31 to 0.35 g at 1.6, 0.40 at 2.5).
+- **Bracing (PR 483) does not soften it.** Without it the hook is 12 to 14 % weaker.
+- **The rest is the swing.** The board comes straight at about 270 degrees a second. As the rear wheels take hold at 10 degrees, the front ones are still at 34; when the front ones do, the rear has swung past and pulls the other way. No wheel can mend that: it is his hips and feet, and belongs to the work on his body.
+
+With both, none of the 576 slides was lost and as many swipes became slides as before. `fresh` alone lost 1 of 192 on the double kick, and on the race board 83 % of the swipes became slides instead of 88.
+
+## Is the fidelity right?
+
+- **Too low:** wear and lines while gripping (1); the shape of grip past the limit, which also should change with speed (3).
+- **Good enough:** heat.
+- **Finer than anyone can check:** wear in twelve strips, five flats a wheel. They do no harm, but they rest on a wear rate that could be off by a factor of two or more. Better numbers would do more than more detail.
+- **What would settle it:** the weight of a wheel before and after a day of counted slides; a thermometer on it after a run; a phone's sensors on the board through a few slides, for the pull as it hooks up.
+
+Run it again: `node tools/play/compare.mjs run hook` and `run thane`; the same two are in the Compare tab of the animations playground.

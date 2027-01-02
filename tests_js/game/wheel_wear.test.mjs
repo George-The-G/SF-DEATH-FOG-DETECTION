@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as W from '../../site/v3/game/skater/workshop.js';
 import { mountBoard, wornWheel, PRESETS } from '../../site/v3/game/skater/hardware.js';
-import { WALL, sectionOf, profileOf, deepest, kindOf, outline, lowered, loadOn, STRIP, EACH, IN, OUT, DEPTH, STOPPED, TURN, flatsOf, FLATS, wearWheel } from '../../site/v3/game/skater/wheel_wear.js';
+import { WALL, sectionOf, profileOf, deepest, kindOf, outline, lowered, loadOn, STRIP, EACH, IN, OUT, DEPTH, STOPPED, TURN, flatsOf, FLATS, wearWheel, THANE, slidShare } from '../../site/v3/game/skater/wheel_wear.js';
 import { WORN_AT } from '../../site/v3/game/skater/warm_wheels.js';
 import { createGarage } from '../../site/v3/game/open/garage.js';
 import { BTN } from '../../site/v3/game/core/const.js';
@@ -132,6 +132,20 @@ test('urethane is counted once: nothing is left on the road while the board is i
   b.sim.board.shed.fill(1e-9); b.place(0, 0, 0, 0); const now = sum(); for (let k = 0; k < 30; k++) b.step({ steer: 0, thr: 0, btn: 0 }, {}, () => {}); assert.ok(sum() - now < 1e-12, 'standing with a foot down');
   let last = sum(), up = 0; const j = at(made()); slide(j, { v: 14 }); last = j.s.rolls.shed[0];
   for (let k = 0; k < 90; k++) { const before = [...j.sim.board.used], s0 = j.s.rolls.shed.reduce((n, v) => n + v, 0); j.step({ steer: 0, thr: 0, btn: k === 5 ? BTN.JUMP : 0 }, {}, () => {}); const wore = j.sim.board.used.some((v, i) => i >= WORN_AT && ((i - WORN_AT) % EACH < 3 || (i - WORN_AT) % EACH > 5) && v !== before[i]); if (!wore) { up++; assert.equal(j.s.rolls.shed.reduce((n, v) => n + v, 0), s0, `tick ${k}`); } } assert.ok(up > 0 && last > 0);
+});
+
+/** Runs f with the review's changes (docs/game/URETHANE.md) turned on. */
+const turnedOn = (o, f) => { const was = { ...THANE }; try { return f(Object.assign(THANE, o)); } finally { Object.assign(THANE, was); } };
+test('a carve he grips: with scrub it leaves no line and hardly wears, a slide leaves and wears as before', () => {
+  assert.deepEqual(THANE, { scrub: 0, fresh: 0, wide: 1 }, 'off until George has chosen'); assert.ok(slidShare(0.6) < 0.06 && slidShare(1) < 0.15 && slidShare(6) === 1); let was = 0; for (let u = 0.1; u < 8; u += 0.1) { assert.ok(slidShare(u) >= was); was = slidShare(u); }
+  const carve = () => { const b = at(made(), 11); let most = 0; for (let k = 0; k < 180; k++) { b.step({ steer: 90, thr: 0, btn: 0 }, {}, () => {}); const s = b.sim.s; most = Math.max(most, s.uFL, s.uFR, s.uRL, s.uRR); } assert.ok(most > 0.4 && most < 1, `${most}`); return b.s.rolls.shed.reduce((n, v) => n + v, 0); };
+  const thrown = () => { const b = at(made()); slide(b); return b.s.rolls.shed.reduce((n, v) => n + v, 0); }, a = [carve(), thrown()], b = turnedOn({ scrub: 1 }, () => [carve(), thrown()]);
+  assert.ok(b[0] < 0.15 * a[0], `${b[0] / a[0]}`); assert.ok(b[1] > 0.9 * a[1] && b[1] <= a[1], `${b[1] / a[1]}`);
+});
+test('the hook: what a slide does to the surface is rolled out, so the wheels pull harder as they grip again', () => {
+  const hook = (side) => { const b = at(made()), bs = b.sim.s; let out = false, most = 0; const th = newThumb(); th.stance = 1; th.size(390, 844, 590, 1); th.down(1, 195, 690, 0);
+    for (let k = 1; k < 190; k++) { const t = k * 1000 / 60, f = Math.min(1, Math.max(0, (t - 400) / 90)) * Math.max(0, Math.min(1, 1 - (t - 1500) / 200)); th.feel(false, b.s.on); th.move(1, 195 + side * 100 * f, 690, t); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, bs.speed) }, {}, () => {}); if (Math.abs(bs.slide) > 0.6) out = true; if (out && t > 1500 && Math.abs(bs.slide) < 0.4) most = Math.max(most, Math.abs(bs.latA)); } assert.ok(out); return most; };
+  const both = () => hook(1) + hook(-1), was = both(), now = turnedOn({ fresh: 1 }, both), wide = turnedOn({ fresh: 1, wide: 1.6 }, both); assert.ok(now > 1.02 * was, `${now / was}`); assert.ok(wide > 1.04 * was, `${wide / was}`);
 });
 
 const T = await import(process.env.THREE_PATH || 'three').catch(() => null);

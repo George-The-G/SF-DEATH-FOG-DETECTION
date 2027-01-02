@@ -41,6 +41,13 @@ export const FLAT = {
   apart: 0.1,          // rad from a flat's edge from which it still settles on it
   most: 6 * MM,
 };
+/** Three changes from the review of the urethane (docs/game/URETHANE.md), for workshop boards. All off: the ride is then what it was, bit for bit. Until George has chosen, only the playground's Compare tab turns them on.
+    scrub: a wheel that grips only smears with the back of its contact, so a joule rubbed off there takes little urethane and draws no line. Share of it, 0 to 1
+    fresh: what sliding does to the surface is rolled out of the contact within one turn of the wheel, not after so many tenths of a second. 0 or 1
+    wide: how much further the grip holds on past its limit before it falls to sliding, times the slip angles in between. 1 as it was */
+export const THANE = { scrub: 0, fresh: 0, wide: 1 };
+/** How much of the contact slides at `util` times the slip angle of the limit, against a full slide [fitted to the gear bench's usual wheel, 5 to 15 m/s: 0.05 at 0.6, 0.12 at 0.95, 0.5 at 2.3, all of it from 5.8 on]. */
+export const slidShare = (util) => { const q = util * util; return Math.min(1, 1.25 * q / (q + 8.4)); };
 /** What the plastic core holds on pavement. */
 export const CORE = { muPeak: 0.40, muSlideBase: 0.30, alphaPeakRad: 0.075, loadExp: 0.05, hystDrop: 0.24, thermalSoft: 0.08, crr: 0.0012, spread: [0.25, 0.5, 0.25] };
 
