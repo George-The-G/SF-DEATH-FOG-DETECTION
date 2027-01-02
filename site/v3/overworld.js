@@ -32,7 +32,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /* Background maps: The National Map of the US Geological Survey, which may be used freely and needs no key. It covers the United States; elsewhere the grid shows. Dark is its relief in the night blue of the city map with its water on top. */
 const USGS = (name) => (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/${name}/MapServer/tile/${z}/${y}/${x}`;
-const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], roads: [USGS('USGSTopo')] }, MAX_TILE_Z = 16;
+const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], roads: [USGS('USGSTopo')], hills: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached'), (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`] }, MAX_TILE_Z = 16; // hills: under the roads that overworld_roads.js draws; roads: shown in their place where those can't be reached
 /* Building roads needs a build server: the one of tools/preview.py on this computer, or a deployed one. Without it "New road" is left out. "Manage" is on this computer only. */
 const BETA = !['0', null].includes(new URLSearchParams(location.search).get('beta')), SIM2 = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-sim2'), SF_PAGE = buildPlayUrl(null, { beta: BETA, sim2: SIM2 }); // the city this page came from
 const OUTLOOK = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-outlook'), store = (() => { try { return localStorage; } catch { return null; } })();
@@ -84,9 +84,11 @@ const state = {
 
 const canvas = $('ow-map');
 const ctx = canvas.getContext('2d');
-const tileCache = new Map();
+const tileCache = new Map(), HILLS = matchMedia('(pointer: coarse)').matches ? 100 : 280; // HILLS: tiles kept of the map with contour lines
 let stage = null, stageOnce = null, visit = 0; // the ground in 3D, once it is needed; visit: a newer place to go to ends the one before
 let drawQueued = false;
+let net = null; // the roads and their names (overworld_roads.js), for the two tools only
+const baseOf = (layer) => (layer === 'roads' && !(net?.failed && !net.ready) ? 'hills' : layer); // the pictures under a layer
 let drag = null;
 let dragPin = null;
 
@@ -122,6 +124,14 @@ function darkTile([relief, water]) {
   return out;
 }
 
+/** The dark map with contour lines out of the heights, every fifth a stronger one, closer together the nearer one is. */
+const CONTOURS = [[11, 500], [12, 400], [13, 200], [14, 100], [15, 50], [16, 40]]; // from a zoom on, feet between them
+function hillTile([relief, water, heights], z) {
+  const out = darkTile([relief, water]), feet = CONTOURS.findLast(([from]) => z >= from)?.[1]; if (!out || !heights || !feet || !contoursOf) return out; const N = TILE * 2, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = c.height = N;
+  g.drawImage(heights, 0, 0); const at = contoursOf(g.getImageData(0, 0, TILE, TILE).data, N, feet), px = g.createImageData(N, N); for (let i = 0; i < at.length; i++) { px.data[i * 4] = 150; px.data[i * 4 + 1] = 176; px.data[i * 4 + 2] = 226; px.data[i * 4 + 3] = at[i]; } g.putImageData(px, 0, 0);
+  const o = document.createElement('canvas'), d = o.getContext('2d'); o.width = o.height = N; d.drawImage(out, 0, 0, N, N); d.drawImage(c, 0, 0); return o;
+}
+
 /** The topographic map with its roads and names, turned light on dark: white paper becomes the night blue. */
 function roadTile([map]) {
   if (!map) return null; const out = document.createElement('canvas'), g = out.getContext('2d'); out.width = out.height = TILE; g.drawImage(map, 0, 0, TILE, TILE);
@@ -145,11 +155,14 @@ function getTile(layer, z, x, y, ask = true) {
   if (y < 0 || y >= n) return null;
   const key = `${layer}/${z}/${wx}/${y}`;
   const cached = tileCache.get(key);
+  if (cached && layer === 'hills') { tileCache.delete(key); tileCache.set(key, cached); } // used last, so it goes last
   if (cached || !ask) return cached || { ok: false };
-  for (const old of tileCache.keys()) { if (tileCache.size <= 640) break; tileCache.delete(old); } // the oldest first
+  const most = layer === 'hills' ? Math.max(HILLS, Math.ceil(canvas.clientWidth / 181 + 2) * Math.ceil(canvas.clientHeight / 181 + 2) * 1.3) : 640; // more than a large window shows, or those in the picture would push each other out without end; 181: the smallest a tile is drawn (px)
+  for (const [k, old] of tileCache) { if (tileCache.size <= most) break; tileCache.delete(k); if (k.startsWith('hills/') && old.img) old.img.width = old.img.height = 0; } // the oldest first. One with contour lines takes 1 MB, and a phone gives a page only so much for such sheets
   const entry = { img: null, ok: false };
   entry.coming = Promise.all(LAYERS[layer].map((at) => loadTile(at(z, wx, y)))).then((all) => {
-    entry.img = layer === 'dark' ? darkTile(all) : layer === 'roads' ? roadTile(all) : all[0];
+    if (layer === 'hills' && tileCache.get(key) !== entry) return null; // gone again meanwhile
+    entry.img = layer === 'dark' ? darkTile(all) : layer === 'hills' ? hillTile(all, z) : layer === 'roads' ? roadTile(all) : all[0];
     entry.ok = !!entry.img;
     if (entry.ok) queueDraw(); else setTimeout(() => { if (tileCache.get(key) === entry) { tileCache.delete(key); queueDraw(); } }, 15000); // asked for again, for when the signal was gone
     return entry.img;
@@ -159,11 +172,11 @@ function getTile(layer, z, x, y, ask = true) {
 }
 
 /** The level of the tiles for a zoom. Those with names are never drawn smaller than they are, or nobody could read them. */
-const tileZoom = (zoom) => (state.layer === 'roads' ? Math.floor(zoom) : Math.round(zoom));
+const tileZoom = (zoom) => (baseOf(state.layer) === 'roads' ? Math.floor(zoom) : Math.round(zoom + (net && state.layer === 'aerial' && devicePixelRatio > 1.5 ? 0.7 : 0))); // the photos finer on a fine screen
 /** Ask for the tiles of a view before it shows, `coarser` levels below its own. -> them */
 function askTiles(v, coarser = 0) { const all = []; if (waits || relief?.on) return all; // the hills ask for their own
   const z = clamp(tileZoom(v.zoom) - coarser, 2, MAX_TILE_Z), px = TILE * 2 ** (v.zoom - z), cx = lon2x(v.lon, v.zoom), cy = lat2y(v.lat, v.zoom), w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
-  for (let y = Math.floor((cy - h / 2) / px); y <= Math.floor((cy + h / 2) / px); y++) for (let x = Math.floor((cx - w / 2) / px); x <= Math.floor((cx + w / 2) / px); x++) all.push(getTile(state.layer, z, x, y)); return all;
+  for (let y = Math.floor((cy - h / 2) / px); y <= Math.floor((cy + h / 2) / px); y++) for (let x = Math.floor((cx - w / 2) / px); x <= Math.floor((cx + w / 2) / px); x++) all.push(getTile(baseOf(state.layer), z, x, y)); return all;
 }
 const tilesHere = (v, coarser) => Promise.all(askTiles(v, coarser).map((t) => t?.coming));
 
@@ -314,6 +327,7 @@ function drawLabels(road = []) {
     ...pins.filter((p) => p.act).map((p) => ({ box: around(p, { x0: p.x, x1: p.x, y0: p.y, y1: p.y }), square: [p.x, p.y], act: p.act }))];
   /* the chosen road's place and lettering; last, so that a name or a point over it comes first */
   if (again) { taps.push({ box: own.at.text, act: again }); if (own.pin) taps.push({ box: { x0: own.pin.x - 14, x1: own.pin.x + 14, y0: own.pin.y - 14, y1: own.pin.y + 14 }, square: [own.pin.x, own.pin.y], act: again }); }
+  if (net) busyBoxes = [...names.map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 })), ...pins.map((p) => ({ x0: p.x - 6, x1: p.x + 6, y0: p.y - 6, y1: p.y + 6 }))];
   ctx.restore(); pins = [];
 }
 /** What a tap at (x, y) takes: the square it hits, else the nearest name, line or square within a thumb's reach. */
@@ -364,7 +378,7 @@ function trackScreenGeometry(t, w, h) {
 }
 
 function drawMap() {
-  const dpr = Math.min(2, devicePixelRatio || 1);
+  const dpr = Math.min(net ? 3 : 2, devicePixelRatio || 1); // names on the map are small letters
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
@@ -389,16 +403,17 @@ function drawMap() {
   let anyTile = false;
   for (let ty = yStart; ty <= yEnd; ty++) {
     for (let tx = xStart; tx <= xEnd; tx++) {
-      const t = getTile(state.layer, tz, tx, ty, !flying);
+      const t = getTile(baseOf(state.layer), tz, tx, ty, !flying);
       const sx = w / 2 + tx * tilePx - cx;
       const sy = h / 2 + ty * tilePx - cy;
       if (t && t.ok) {
         ctx.drawImage(t.img, sx, sy, tilePx + 0.6, tilePx + 0.6);
         anyTile = true;
-      } else if (t && standIn(state.layer, tz, tx, ty, sx, sy, tilePx)) anyTile = true;
+      } else if (t && standIn(baseOf(state.layer), tz, tx, ty, sx, sy, tilePx)) anyTile = true;
     }
   }
-  if (!anyTile) {
+  const named = net && state.layer === 'roads' && net.ready; if (named) { const all = net.drawFlat(ctx, { lat: state.lat, lon: state.lon, zoom: state.zoom, w, h }, !flying), world = mapPx(state.zoom); names(all, w, h, `${state.lat}/${state.lon}/${state.zoom}/${w}/${h}`, { where: (x, y) => [x * world - cx + w / 2, y * world - cy + h / 2] }); }
+  if (!anyTile && !named) {
     ctx.strokeStyle = 'rgba(255,255,255,0.08)';
     ctx.lineWidth = 1;
     const step = state.zoom > 8 ? 0.25 : state.zoom > 5 ? 2 : 10;
@@ -588,7 +603,7 @@ const canBuild = () => state.localApi || !!state.cfg.builderUrl;
 /** The map with the roads' names, for the two tools with which roads are looked for: the editor on this computer and the page for asking. Players are never told them, so its button is hidden until this is called. */
 function nameRoads() {
   const b = document.querySelector('[data-layer="roads"]'); if (!b.hidden) return; // the list is read again now and then: the map somebody chose meanwhile stays
-  b.hidden = false; b.click();
+  bringNet(); b.hidden = false; b.click();
 }
 
 async function loadCatalog() {
@@ -638,7 +653,7 @@ function selectTrack(trackId, { frameMap = true, how = 'tour' } = {}) {
 // @sec: from the flat map to the ground of a road and back
 const air = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : loadTile(LAYERS.aerial[0](z, x, y)));
 /** The flat map one comes from, for the ground of a place until it is built: mostly here already. */
-const flatTile = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : getTile(state.layer, z, x, y)?.coming ?? Promise.resolve(null));
+const flatTile = (z, x, y) => (z > MAX_TILE_Z ? Promise.resolve(null) : getTile(baseOf(state.layer), z, x, y)?.coming ?? Promise.resolve(null));
 /** The picture as the ground's camera needs it, see createStage(). */
 function groundView() { const f = free(), w = canvas.clientWidth, h = canvas.clientHeight, m = phone() ? 16 : 40; return { w, h, cx: (f.x0 + f.x1) / 2, cy: (f.y0 + f.y1) / 2, wide: Math.max(120, f.x1 - f.x0 - 2 * m), high: Math.max(90, f.y1 - f.y0 - 2 * m), seen: phone() ? { x: 0, y: 0, w, h: Math.max(1, Math.min(h, $('ow-panel').getBoundingClientRect().top + 1)) } : null }; }
 const DROPS = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-drop') && !spared(); const ONE = DROPS && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-onetrip');
@@ -760,7 +775,7 @@ async function openLevel(id) {
 const toolHooks = () => ({ /** Lay roads on the hills: [{ pts, color, wide, strong }]. -> false where the map is flat, and they have to be drawn on it. */ drape: (roads) => { if (relief?.on) draped = roads; return !!relief?.on; }, pane: $('pane-level'), post, fitPoints, queueDraw, worldToScreen, showMap, tracks: () => state.tracks, inUS: isRoughlyUS });
 async function askRoads() {
   document.title = 'Ask for a road to skate'; document.querySelector('.ow-title h1').textContent = 'Ask for a road'; $('ow-coords').textContent = 'Mark it on the map'; $('ow-wrap').classList.add('asking'); $('ow-back').hidden = true;
-  const layer = (name) => document.querySelector(`[data-layer="${name}"]`); layer('dark').hidden = true; layer('roads').hidden = false; layer('relief').hidden = false; layer(waits ? 'relief' : 'roads').click(); // a slow connection begins with the flat map
+  bringNet(); const layer = (name) => document.querySelector(`[data-layer="${name}"]`); layer('dark').hidden = true; layer('roads').hidden = false; layer('relief').hidden = false; layer(waits ? 'relief' : 'roads').click(); // a slow connection begins with the flat map
   const { createAsk } = await import('./overworld_ask.js'); state.level = createAsk(toolHooks()); setTab('ask');
   if (!await state.level.open()) { Object.assign(state, viewOf([[42, -124.4], [32.5, -114.2]])); queueDraw(); }
 }
@@ -1127,10 +1142,19 @@ function hitTestTrack(sx, sy, w, h) {
   return best;
 }
 
+// @sec: the roads and their names, for the two tools only
+let contoursOf = null, netOnce = null, busyBoxes = [], lastView = ''; // busyBoxes: where the marked places and their names stood in the picture before: the map's own names keep off them
+function bringNet() {
+  return netOnce ||= Promise.all([import('./overworld_roads.js'), import('./overworld_heights.js')]).then(([m, h]) => { contoursOf = h.contoursOf; net = m.createRoads({ frame: queueDraw }); tileCache.clear(); $('ow-wrap').classList.add('named'); $('ow-credit').insertAdjacentHTML('beforeend', ` ${m.CREDIT}`); queueDraw(); }).catch(() => { netOnce = null; });
+}
+function names(all, w, h, view, how) {
+  const moving = view !== lastView; lastView = view; net.drawNames(ctx, all, { w, h, zoom: state.zoom, moving, turned: view }, { ...how, blocks: [...covers(), { x0: 0, y0: 0, x1: phone() ? w : 0, y1: $('ow-search-form').getBoundingClientRect().bottom }, ...busyBoxes] });
+}
+
 // @sec: the map over real hills, on the page for asking
 let draped = []; // the roads on it, as overworld_ask.js gave them for this picture
 function drawRelief(w, h) {
-  relief.aim(); ctx.clearRect(0, 0, w, h); draped = []; if (state.found) drawPin(...worldToScreen(...state.found.at, w, h), '#ffffff', state.found.name, 6);
+  relief.aim(); ctx.clearRect(0, 0, w, h); draped = []; if (net?.ready) names(relief.roadsOf, w, h, relief.view, { where: relief.where, hidden: relief.hidden }); if (state.found) drawPin(...worldToScreen(...state.found.at, w, h), '#ffffff', state.found.name, 6);
   if (paned()) state.level?.draw(ctx, w, h, drawPin); drawLabels(); relief.draw(draped); $('ow-north').hidden = !relief.turned; $('ow-north').firstElementChild.style.transform = `rotate(${-relief.yaw}rad)`;
 }
 /** Move the middle of the map by a part of its square. */
@@ -1139,7 +1163,7 @@ const lit = (name) => document.querySelectorAll('[data-layer]').forEach((b) => b
 let hills = false, coming = null; // hills: what was chosen last; coming: the hills' code on its way, asked for once
 function bringHills() {
   const changed = () => { if (relief.on) document.querySelector('[data-layer="relief"]').hidden = false; if (hills) { lit(relief.on ? 'relief' : 'roads'); $('ow-wrap').classList.toggle('relief', relief.on); askRegion(); } };
-  return import('./overworld_relief.js').then((m) => { relief = m.createRelief({ canvas: $('ow-ground'), frame: queueDraw, changed, busy: () => move.until > performance.now(), photo: LAYERS.aerial[0], names: LAYERS.roads[0], view: () => ({ ...viewSeen(), ...groundView() }) }); if (!relief) return; $('ow-credit').insertAdjacentHTML('beforeend', ` ${m.CREDIT}`); document.querySelector('[data-layer="relief"]').hidden = false; }).catch(() => { /* the flat maps stay */ });
+  return import('./overworld_relief.js').then((m) => { relief = m.createRelief({ canvas: $('ow-ground'), frame: queueDraw, changed, busy: () => move.until > performance.now(), photo: LAYERS.aerial[0], names: LAYERS.roads[0], roads: () => net, view: () => ({ ...viewSeen(), ...groundView() }) }); if (!relief) return; $('ow-credit').insertAdjacentHTML('beforeend', ` ${m.CREDIT}`); document.querySelector('[data-layer="relief"]').hidden = false; }).catch(() => { /* the flat maps stay */ });
 }
 /** Between the hills and the flat maps. -> whether the hills can be shown; null: something else was chosen meanwhile. Code that takes longer than 10 s is not waited for, and the button is there again once it has come. */
 async function showRelief(on) {

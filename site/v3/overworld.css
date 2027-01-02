@@ -405,6 +405,7 @@ html, body {
   #ow-zoom { right: 6px; bottom: calc(var(--ow-panel, 50vh) + 6px); }
   #ow-credit { left: var(--ui-edge); right: 60px; bottom: calc(var(--ow-panel, 50vh) + 8px); text-align: left; }
   #ow-credit a { display: block; margin: 0; }
+  .named #ow-credit { line-height: 1.25; } .named #ow-credit a { display: inline; margin-right: 6px; } /* more to name where the roads are drawn */
   .ow-layers { display: none; }
   .ow-search { flex: 1 1 100%; }
   .ow-search input { flex: 1; width: auto; }
