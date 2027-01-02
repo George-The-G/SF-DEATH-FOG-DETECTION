@@ -1,7 +1,7 @@
 """What the level tool (site/v3/overworld_level.js, served by `python tools/preview.py --serve`) asks this computer to do with one level.
 
 view: everything about a level on one page, with one of its roads. roads: every road around it that the map knows. save: its name, checkpoints and named runs, at once, without building. build: another road, or the same one
-anew, put on the list of batch.py. lines: every road of every level, to compare with one that somebody asks for. spots: the checkpoints of such a road (site/v3/overworld_inbox.js). source, file, folder: what goes into it (sources.py)."""
+anew, put on the list of batch.py. move: another top or bottom on streets that are built, at once (ends.py). undo: the last change taken back. lines: every road of every level, to compare with one that somebody asks for. spots: the checkpoints of such a road (site/v3/overworld_inbox.js). source, file, folder: what goes into it (sources.py)."""
 from __future__ import annotations
 
 import json
@@ -15,11 +15,12 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "game")]
 
+import ends  # noqa: E402
 import features  # noqa: E402
 import sources  # noqa: E402
-from batch import ID, REPO_ROOT, _raw, not_building, only_builder, write_catalog  # noqa: E402
+from batch import ID, REPO_ROOT, _raw, not_building, only_builder, set_online, write_catalog  # noqa: E402
 from catalog import dynamic_spec, validate_waypoints  # noqa: E402
-from levels import BOTTOM, KEYS, MOST, ON_ROAD_M, SAME_M, TOP, TRACKS_DIR, all_runs, distances, local_dir, name_faults, of_road, place, read_spec, save_spots, scene_of, spec_path, spec_text  # noqa: E402
+from levels import BOTTOM, KEYS, MIN_RUN_M, MOST, ON_ROAD_M, SAME_M, TOP, TRACKS_DIR, all_runs, descent_faults, distances, local_dir, name_faults, of_road, place, read_spec, route_diagnostics, save_spots, scene_of, spec_path, spec_text  # noqa: E402
 
 LINE_M = 15.0  # metres between the points of the road that the page draws
 
@@ -125,7 +126,10 @@ def view(tid: str, tracks_dir: Path = TRACKS_DIR, local: Path | None = None, roa
     own = next(r for r in spec["route"] if r["id"] == road["id"])
     _, without = all_runs(spec, doc["routes"], scene_of(meta))
     size = {k: sum(p.stat().st_size for p in d.glob(g) if p.is_file()) for k, g in (("game", "*"), ("list", "source/*"))}
+    streets = ends.Streets(d)
+    built = ends.as_built(d, streets, doc["routes"])[road["id"]]
     return {
+        "moved": ends._as(road) != built, "outside": round(ends.outside(streets, ends._as(road), built)), "gains": features.gains(d), "streets": streets.id, "undo": bool(_before(d)),
         "id": tid, "name": spec["track"]["name"], "online": meta.get("online") is True, "waypoints": own["waypoints"], "line": _line(meta, road["poly"]),
         "road": _fields(road), "top": own.get("start_label", ""), "bottom": own.get("end_label", ""), "roads": [_fields(r) for r in doc["routes"]], "lines": [{"id": r["id"], "line": _line(meta, r["poly"])} for r in doc["routes"]], "runs": [_fields(r) for r in doc.get("runs", [])], "without": without,
         "checkpoint": spec.get("checkpoint", []), "run": spec.get("run", []),
@@ -169,6 +173,7 @@ def save(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
             if own:
                 r.update(start=own.get("start_label", own["waypoints"][0]), end=own.get("end_label", own["waypoints"][-1]))
         all_runs(spec, doc["routes"], scene_of(meta))  # refuses before anything is written
+        _remember(d)
         names = {r["id"]: r["name"] for r in spec["route"]}
         for r in [*doc["routes"], *meta.get("routes", [])]:
             r["name"] = names.get(r["id"], r["name"])
@@ -178,6 +183,108 @@ def save(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
         save_spots(tid, spec, tracks_dir)
         write_catalog(tracks_dir)
     return {"ok": True}
+
+
+# @sec: changes without a build, and back
+SMALL = ("source/level.toml", "routes.json", "meta.json", "roads.json", ends.KEPT)  # all that such a change writes
+BACK = 30  # so many steps back
+_steps: dict[Path, list[dict]] = {}  # while the server runs
+
+
+def _before(d: Path) -> list[dict]:
+    """What the level was before its last changes, the latest at the end. A build since then ends that."""
+    now = (d / "roads.bin").stat()
+    rows = _steps.setdefault(d.resolve(), [])
+    rows[:] = [r for r in rows if r["streets"] == (now.st_mtime_ns, now.st_size)]
+    return rows
+
+
+def _remember(d: Path) -> None:
+    now, rows = (d / "roads.bin").stat(), _before(d)
+    rows.append({"streets": (now.st_mtime_ns, now.st_size), "files": {f: (d / f).read_bytes() if (d / f).exists() else None for f in SMALL}})
+    del rows[:-BACK]
+
+
+def undo(tid: str, tracks_dir: Path = TRACKS_DIR) -> dict:
+    """Take back the last change that needed no build."""
+    d = folder(tid, tracks_dir)
+    with only_builder():
+        not_building(tid, tracks_dir)
+        if not (rows := _before(d)):
+            raise ValueError("There is nothing to take back")
+        online = _json(d / "meta.json").get("online")  # the switch is no such change
+        for f, was in rows.pop()["files"].items():
+            if was is None:
+                (d / f).unlink(missing_ok=True)
+            else:
+                (d / f).write_bytes(was)
+        (d / "preview.jpg").unlink(missing_ok=True)
+        if online is not None and _json(d / "meta.json").get("online") != online:
+            set_online(tid, online, tracks_dir=tracks_dir)
+        write_catalog(tracks_dir)
+    return {"ok": True}
+
+
+def move(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
+    """Another top or bottom for a road, on streets that are built: {road, top: "lat,lon", bottom: "lat,lon"}, either or both, or {road, back: true} for the road as the last build laid it.
+    Nothing is built, and every run keeps its id, so that best scores stay. -> {ok, say}, or {ok, build: True, say} and nothing changed where the level has no street there."""
+    d = folder(tid, tracks_dir)
+    with only_builder():
+        not_building(tid, tracks_dir)
+        spec, doc, meta = _spec(tid, tracks_dir), _json(d / "routes.json"), _json(d / "meta.json")
+        route = next((r for r in doc["routes"] if r["id"] == str(body.get("road") or doc["routes"][0]["id"])), None)
+        own = next((r for r in spec["route"] if route and r["id"] == route["id"]), None)
+        if not own:
+            raise ValueError("This road is not there")
+        to_scene, streets = scene_of(meta), ends.Streets(d)
+        built = ends.as_built(d, streets, doc["routes"])
+
+        def at(k: str):
+            return to_scene(*(float(v) for v in str(body[k]).split(","))) if body.get(k) else None
+        try:
+            new = ends.moved(streets, {**route, **built[route["id"]]}) if body.get("back") is True else ends.moved(streets, route, at("top"), at("bottom"))
+        except ends.NotBuilt as e:
+            return {"ok": True, "build": True, "say": f"{e}."}
+        far = distances(new["poly"])[-1]
+        if far < MIN_RUN_M:
+            raise ValueError(f"Only {far:.0f} m would be left. A road needs {MIN_RUN_M:.0f} m.")
+        if faults := descent_faults(new["poly"]):
+            raise ValueError(faults[0])
+        # checkpoints that the road has passed, or that have become its top or bottom
+        along, gone = distances(new["poly"]), []
+        for q in of_road(spec, route["id"]).get("checkpoint", []):
+            s, off = place(new["poly"], *to_scene(*(float(v) for v in q["at"].split(","))), along)
+            if off > ON_ROAD_M or min(s, far - s) < SAME_M:
+                gone.append(q)
+        ids = {q["id"] for q in gone}
+        spec = {**spec, "route": [dict(r) for r in spec["route"]], "checkpoint": [q for q in spec.get("checkpoint", []) if q not in gone]}
+        mine = of_road(spec, route["id"]).get("run", [])
+        spec["run"] = [r for r in spec.get("run", []) if r not in mine or not {r.get("start"), r.get("end")} & ids]
+        own = next(r for r in spec["route"] if r["id"] == route["id"])
+        if own.get("ends_at") in ids:
+            del own["ends_at"]
+        own["waypoints"] = ends.waypoints(streets, new, _to_ll(meta))
+        sums = route_diagnostics(new["poly"])
+        route.update(new, start=own.get("start_label", own["waypoints"][0]), end=own.get("end_label", own["waypoints"][-1]), length=sums["length_m"], drop=sums["drop_m"], **{k: sums[k] for k in ("drop_m", "climb_m", "pushed_m")})
+        all_runs(spec, doc["routes"], to_scene)  # refuses before anything is written
+        _remember(d)
+        for r in meta.get("routes", []):
+            if r["id"] == route["id"]:
+                r.update({k: route[k] for k in ("length", "drop", "climb_m", "pushed_m") if k in r})
+        ends.keep_built(d, streets, built, doc["routes"])
+        (d / "routes.json").write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8", newline="\n")
+        (d / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8", newline="\n")
+        save_spots(tid, spec, tracks_dir)
+        (d / "preview.jpg").unlink(missing_ok=True)  # it shows the road
+        write_catalog(tracks_dir)
+    return {"ok": True, "say": f"{', '.join(q['name'] for q in gone)} {'is' if len(gone) == 1 else 'are'} no longer on the road, so {'it is' if len(gone) == 1 else 'they are'} gone. Undo brings {'it' if len(gone) == 1 else 'them'} back." if gone else ""}
+
+
+def _to_ll(meta: dict):
+    """to_ll(x, z) -> (lat, lon) of a built level."""
+    from pyproj import Transformer
+    tr = Transformer.from_crs(int(str(meta["crs"]).split(":")[-1]), 4326, always_xy=True)
+    return lambda x, z: tr.transform(meta["x0"] + x, meta["y0"] - z)[::-1]
 
 
 def _metres(a: str, b: str) -> float:

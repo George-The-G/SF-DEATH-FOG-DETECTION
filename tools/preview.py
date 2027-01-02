@@ -177,6 +177,10 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
                 tid, act = str(body.get("id") or ""), body.get("do")
                 if act == "save":
                     out = level_api.save(tid, body)
+                elif act == "move":
+                    out = level_api.move(tid, body)
+                elif act == "undo":
+                    out = level_api.undo(tid)
                 elif act == "build":
                     out = level_api.build(tid, body, _batch())
                 elif act == "spots":

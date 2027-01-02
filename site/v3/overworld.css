@@ -430,3 +430,12 @@ html.see, html.see body { background: none; } /* the place itself shows through 
 .asking #ow-in3d { display: none; }
 @media (max-width: 720px) { #ow-panel.wide { width: auto; } .asking .ow-layers { display: flex; } .asking .ow-title { min-width: 0; } }
 #ow-desk { display: flex; gap: 14px; } /* in the program for the computer only (desk.js) */
+
+/* the level tool with the level itself beside the list (overworld_ground.js), on George's computer only */
+.ow-ground3d { position: absolute; z-index: 2; top: 0; right: 0; bottom: 0; left: calc(var(--ow-side, 440px) + var(--ui-edge)); width: calc(100% - var(--ow-side, 440px) - var(--ui-edge)); height: 100%; border: 0; opacity: 0; transition: opacity .4s; background: rgb(var(--ui-deep)); }
+.ground3d-on .ow-ground3d { opacity: 1; }
+.ground3d-on :is(.ow-search, .ow-layers, #ow-glide, #ow-zoom, #ow-credit) { display: none; }
+.lv-views { display: flex; align-items: baseline; justify-content: space-between; }
+.lv-views .ow-chip { min-height: var(--ui-tap); margin-left: 16px; padding: 0; border: 0; background: none; color: var(--ui-soft); }
+.lv-views .ow-chip[aria-pressed="true"] { color: var(--ui-ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+@media (max-width: 720px) { .ow-ground3d { left: 0; width: 100%; height: calc(100% - var(--ow-panel, 50vh)); bottom: auto; } }

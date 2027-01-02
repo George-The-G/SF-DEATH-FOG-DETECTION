@@ -1,6 +1,7 @@
 /* One level, managed: its road with the checkpoints on it, the runs these give, and everything the generator is fed. Part of the Overworld page, loaded only where that page comes
    from `python tools/preview.py --serve` on one's own computer; tools/tracks/level_api.py does the work there. A change of a name, a checkpoint or a source is kept at once.
-   Another top or bottom, or another way between them, is another road and has to be built (the list at the end of the pane, tools/tracks/batch.py). */
+   So is another top or bottom on a street that the level has (tools/tracks/ends.py). Where it has none, and for another way between them, the level has to be built (the list at the end of the pane, tools/tracks/batch.py).
+   The road is shown as the level itself in 3D (overworld_ground.js), or on the flat map, which also shows what lies beyond the level. */
 import { analyzeElevationProfile } from './game/tracks/registry.js';
 import { away, height } from './game/core/units.js';
 
@@ -39,24 +40,24 @@ export function movedWays(ways, i, to, line) {
   return out.filter((w, k) => k === i || k === 0 || k === out.length - 1 || (i === 0 ? onLine(line, w).s > q.s : onLine(line, w).s < q.s));
 }
 
-/** go = { id, pane, post(url, body), showBatch(list), fitPoints(points), queueDraw(), worldToScreen(lat, lon, w, h), reload() the list of levels, leave(), play(route id) -> address }.
+/** go = { ground(route id, shown, failed) -> createGround(), id, pane, post(url, body), showBatch(list), fitPoints(points), queueDraw(), worldToScreen(lat, lon, w, h), reload() the list of levels, leave(), play(route id) -> address }.
     The page draws with draw(), and tells it of the pointer: hit() -> what is under it, move(), drop() at the end of a drag, tap() on the map. */
 export function createLevelTool(go) {
   const { id, pane, post, queueDraw } = go, batch = document.getElementById('batch'), batchHome = batch.parentElement, el = document.createElement('div'); pane.replaceChildren(el, batch);
-  let L = null, around = { built: [], more: [] }, cur = '', from1 = null, adding = '', next = null, opened = '', said = '', bad = false, busy = false, asked = 0; // around: the roads of the map about it; cur: the road of the level that is shown; from1: the top of a route that is being added; next: a road that is not built yet { ways: [[lat, lon]], line, say, keep, add: the name of one more route }; opened: the source that is unfolded
+  let L = null, around = { built: [], more: [] }, cur = '', from1 = null, adding = '', next = null, opened = '', said = '', bad = false, busy = false, asked = 0, ground = null, flat = false, drawn = ''; // ground: the level in 3D; flat: the flat map was chosen; drawn: the lines it shows; around: the roads of the map about it; cur: the road of the level that is shown; from1: the top of a route that is being added; next: a road that is not built yet { ways: [[lat, lon]], line, say, keep, add: the name of one more route }; opened: the source that is unfolded
   const $ = (q) => el.querySelector(q), mine = (r) => (r.route || L.roads[0].id) === L.road.id, on = () => (L.road.id === L.roads[0].id ? {} : { route: L.road.id }), spots = () => L.checkpoint.filter(mine).map((r) => ({ ...r, ...onLine(L.line, point(r.at)) })).sort((a, b) => a.s - b.s);
   const say = (text, isBad = false) => { said = text; bad = isBad; const p = $('.lv-say'); if (p) { p.hidden = !text; p.textContent = text; p.classList.toggle('bad', isBad); } };
 
   // @sec: this computer
   async function load() {
-    const r = await fetch(`/api/level?id=${encodeURIComponent(id)}&road=${encodeURIComponent(cur)}`, { cache: 'no-store' }), o = await r.json(); if (!o.ok) throw new Error(o.error); L = o; cur = o.road.id;
+    const r = await fetch(`/api/level?id=${encodeURIComponent(id)}&road=${encodeURIComponent(cur)}`, { cache: 'no-store' }), o = await r.json(); if (!o.ok) throw new Error(o.error); const was = L; L = o; cur = o.road.id; if (ground && was && (was.streets !== o.streets || was.built !== o.built)) startGround(); // built anew meanwhile
   }
   /* do something there, then show the level as it is now, also when it was refused */
   async function act(body, done = '') {
-    if (busy) return false; busy = true; let ok = true, text = done;
-    try { const o = await post('/api/level', { id, ...body }); if (o.jobs) go.showBatch({ ...o }); } catch (e) { ok = false; text = e.message; }
+    if (busy) return false; busy = true; let ok = true, text = done, out = null;
+    try { const o = out = await post('/api/level', { id, ...body }); if (o.say && !o.build) text = o.say; if (o.jobs) go.showBatch({ ...o }); } catch (e) { ok = false; text = e.message; }
     try { await load(); } catch (e) { ok = false; text = e.message; } finally { busy = false; }
-    show(); say(text, !ok); return ok;
+    show(); say(text, !ok); return ok && (out || true);
   }
   const save = (more, done) => act({ do: 'save', checkpoint: L.checkpoint, run: L.run, ...more }, done).then((ok) => { if (ok) go.reload(); return ok; });
 
@@ -64,10 +65,12 @@ export function createLevelTool(go) {
   function road() {
     const all = spots(), row = (q) => `<li data-spot="${esc(q.id)}"><i class="lv-dot stop"></i><input value="${esc(q.name)}" maxlength="60" aria-label="Name"><small>${km(q.s)} down</small><button type="button" class="ow-chip" data-do="off">Remove</button></li>`;
     const own = (kind, name, note, value, k) => `<li><i class="lv-dot ${kind}"></i><input value="${esc(value)}" placeholder="${name}" maxlength="60" aria-label="${name}" data-end="${k}"><small>${note}</small></li>`;
-    return `<section><h2>Road</h2>${L.roads.length > 1 ? `<select class="ow-route-pick" data-road aria-label="Which road">${L.roads.map((r) => `<option value="${esc(r.id)}"${r.id === cur ? ' selected' : ''}>${esc(r.name)}, ${km(r.length)}</option>`).join('')}</select>` : ''}${profile()}
+    return `<section><div class="lv-views"><h2>Road</h2><span role="group" aria-label="How the road is shown">${[['3d', '3D'], ['map', 'Flat map']].map(([k, t]) => `<button type="button" class="ow-chip" data-do="see-${k}" aria-pressed="${(k === 'map') === flat}">${t}</button>`).join('')}</span></div>${L.roads.length > 1 ? `<select class="ow-route-pick" data-road aria-label="Which road">${L.roads.map((r) => `<option value="${esc(r.id)}"${r.id === cur ? ' selected' : ''}>${esc(r.name)}, ${km(r.length)}</option>`).join('')}</select>` : ''}${profile()}
       <ul class="lv-rows">${own('start', 'Top of the road', `${height(L.line[0][2])} high`, L.top, 'top')}${all.map(row).join('')}${own('end', 'Bottom of the road', `${km(L.road.length)} down`, L.bottom, 'bottom')}</ul>
       <div class="lv-acts"><button type="button" class="ow-btn" data-do="add-stop">Add a checkpoint</button><button type="button" class="ow-btn ghost" data-do="add-via">Point to pass</button><button type="button" class="ow-btn" data-do="add-road">Add a route</button>${L.roads.length > 1 ? '<button type="button" class="ow-btn ghost" data-do="drop-road">Take this road out</button>' : ''}</div>
-      <p class="lv-note">${adding ? (adding === 'road' ? (from1 ? `Now tap where it ends, further down. It begins on ${esc(from1.name || 'a road without a name')}.` : 'Tap any white road on the map where the new route begins, at its top.') : adding === 'via' ? 'Tap the map where the road should pass.' : 'Tap the road on the map, or the picture above. Cars will be parked there.') : 'At a checkpoint one can drop in, end a ride, or take a parked car back up. Drag one along the road to move it. Drag the top or the bottom to make the road longer or shorter.'}</p>
+      <p class="lv-note">${adding ? (adding === 'road' ? (from1 ? `Now tap where it ends, further down. It begins on ${esc(from1.name || 'a road without a name')}.` : 'Tap any white road on the map where the new route begins, at its top.') : adding === 'via' ? 'Tap the map where the road should pass.' : 'Tap the road on the map, or the picture above. Cars will be parked there.') : 'Drag the top, the bottom or a checkpoint. On a road that this level has it takes effect at once, without a build, and best scores stay. At a checkpoint one can drop in, end a ride, or take a parked car back up.'}</p>
+      ${L.undo || L.moved ? `<div class="lv-acts">${L.undo ? '<button type="button" class="ow-chip" data-do="undo">Undo the last change</button>' : ''}${L.moved ? '<button type="button" class="ow-chip" data-do="as-built">Top and bottom as they were built</button>' : ''}</div>` : ''}
+      ${L.outside > 30 ? `<p class="lv-note">${km(L.outside)} of the road is on a street that the last build took for a side road, so the ground beside it is coarser. A new build measures it like the rest.</p>` : ''}
       ${next ? longer() : ''}</section>`;
   }
   function profile() {
@@ -123,15 +126,40 @@ export function createLevelTool(go) {
     return `<section><h2>Beside the road</h2>${L.report.length ? `<ul class="lv-rows">${L.report.map(row).join('')}</ul>` : '<p class="lv-note">This level was built before the generator kept a record of this. Build it anew to see it, and to get what is new in the generator.</p>'}</section>`;
   }
 
+  /* what a new build is worth */
+  function fresh() {
+    return `<section><h2>New build</h2><p class="lv-note">${L.gains.length ? 'The generator has got better since this level was built. A new build brings, where this road has such things:' : L.outside > 30 ? 'Only for the finer ground on the new part of the road. The generator itself has nothing new for this level.' : 'Not needed. The generator has nothing new for this level.'}</p>
+      ${L.gains.length ? `<ul class="lv-rows">${L.gains.map((g) => `<li><b>${esc(g.name)}</b><small>${esc(g.why)}</small></li>`).join('')}</ul>` : ''}<div class="lv-acts"><button type="button" class="ow-btn${L.gains.length ? '' : ' ghost'}" data-do="rebuild">Build it anew</button></div></section>`;
+  }
+
   // @sec: the pane
   function show() {
     const top = pane.scrollTop, had = document.activeElement?.closest?.('[data-do]')?.dataset.do;
     el.innerHTML = `<div class="lv-head"><button type="button" class="ow-chip" data-do="leave">All roads</button><input class="lv-name" value="${esc(L.name)}" maxlength="80" aria-label="Name of the level"><p class="ow-meta">${km(L.road.length)}, ${height(L.road.drop)} down. Players download ${mb(L.bytes.game)}. Built ${esc(String(L.built).slice(0, 10)) || 'before this list'}.</p></div>
       ${L.unnamed?.length ? `<p class="ow-status bad">Give a nickname before this goes to beta. Players must not see: ${esc(L.unnamed.join(', '))}</p>` : ''}
-      <p class="ow-status lv-say${bad ? ' bad' : ''}"${said ? '' : ' hidden'}>${esc(said)}</p>${road()}${runs()}${placed()}${sources()}
+      <p class="ow-status lv-say${bad ? ' bad' : ''}"${said ? '' : ' hidden'}>${esc(said)}</p>${road()}${runs()}${fresh()}${placed()}${sources()}
       <section><h2>Level</h2><label class="ow-check"><input type="checkbox" data-online${L.online ? ' checked' : ''}><span><b>Online play</b><small>For everyone, once this is on beta</small></span></label>
-      <div class="lv-acts"><button type="button" class="ow-btn" data-do="rebuild">Build it anew</button>${L.published ? '' : '<button type="button" class="ow-btn danger" data-do="delete">Delete the level</button>'}</div></section>`;
-    pane.scrollTop = top; if (had) $(`[data-do="${had}"]`)?.focus({ preventScroll: true }); queueDraw();
+      <div class="lv-acts">${L.published ? '' : '<button type="button" class="ow-btn danger" data-do="delete">Delete the level</button>'}</div></section>`;
+    pane.scrollTop = top; if (had) $(`[data-do="${had}"]`)?.focus({ preventScroll: true }); paint();
+  }
+
+  // @sec: the level in 3D
+  const paint = () => { queueDraw(); if (ground && L) send(); };
+  function startGround() { ground?.close(); drawn = ''; ground = flat || !go.ground ? null : go.ground(L.road.id, () => say(''), (why) => { ground = null; flat = true; show(); say(why, true); }); if (ground) say('Loading the level in 3D. The list works already.'); }
+  function send() {
+    const two = (l) => l.map((p) => [p[0], p[1]]), lines = [...L.lines.filter((r) => r.id !== cur).map((r) => ({ points: two(r.line), color: '#3b8f9c' })), { points: two(L.line), color: START }, ...(adding === 'road' ? around.more.map(([, l]) => ({ points: two(l), color: '#aab4c8', loose: true })) : []), ...(next ? [{ points: two(next.line), color: NEXT, loose: true }] : [])];
+    const now = JSON.stringify(lines.map((l) => [l.color, l.points.length, l.points[0], l.points.at(-1)])), same = now === drawn; drawn = now;
+    ground.set({ adding: !!adding, lines: same ? null : lines, pins: pins().map((p) => ({ key: p.key, at: p.at, name: p.name, color: p.color, small: p.own && !p.name, along: p.key.startsWith('stop') ? two(L.line) : null })) }, { drag: words, drop: (key, q) => { held = { key, at: q.at }; api.drop(key, q.on); }, tap: (q) => api.tap(...q.at) });
+  }
+  /* beside a pin while it is dragged */
+  function words(key, { at, on }) {
+    const q = onLine(L.line, at), far = L.line.at(-1)[3], [kind, i] = key.split(':'); if (kind === 'stop') return `${km(q.s)} down`; if (!on) return 'No road here in this level: needs a build';
+    if (next || !(i === '0' || Number(i) === waysNow().length - 1)) return ''; if (q.off > 15) return 'Another road of this level'; const h = along(L.line, q.s)[2]; return i === '0' ? `${km(far - q.s)}, ${height(h - L.line.at(-1)[2])} down` : `${km(q.s)}, ${height(L.line[0][2] - h)} down`;
+  }
+  /* the top or the bottom was dropped: on a street of the level it is moved at once, elsewhere it is another road to build */
+  async function moveEnd(i, at) {
+    const ways = waysNow(), top = i === 0, out = await act({ do: 'move', road: L.road.id, [top ? 'top' : 'bottom']: at.map((v) => v.toFixed(6)).join() }, 'Moved. Nothing had to be built.'); if (!out) return;
+    if (out.build) { say(out.say); await reroute(movedWays(ways, i, at, L.line)); return; } go.reload();
   }
 
   // @sec: another road
@@ -151,7 +179,8 @@ export function createLevelTool(go) {
   }
 
   // @sec: what the pointer does on the map
-  const pins = () => (L ? spots().map((q) => ({ key: `stop:${q.id}`, at: q.at, name: q.name, color: STOP })) : []).concat(L ? waysNow().map((p, i, all) => ({ key: `way:${i}`, at: p, name: i === 0 ? (next?.add ? 'New top' : L.top || 'Top') : i === all.length - 1 ? (next?.add ? 'New bottom' : L.bottom || 'Bottom') : '', color: i === 0 ? START : i === all.length - 1 ? END : STOP, own: true })) : []);
+  const ends = () => { const w = waysNow().slice(); w[0] = L.line[0].slice(0, 2); w[w.length - 1] = L.line.at(-1).slice(0, 2); return w; }; // where the road that is there really begins and ends
+  const pins = () => (L ? spots().map((q) => ({ key: `stop:${q.id}`, at: q.at, name: q.name, color: STOP })) : []).concat(L ? (next ? next.ways : ends()).map((p, i, all) => ({ key: `way:${i}`, at: p, name: i === 0 ? (next?.add ? 'New top' : L.top || 'Top') : i === all.length - 1 ? (next?.add ? 'New bottom' : L.bottom || 'Bottom') : '', color: i === 0 ? START : i === all.length - 1 ? END : STOP, own: true })) : []);
   let held = null; // { key, at } while a pin is dragged
   const placeAt = (at) => {
     const q = onLine(L.line, at); if (q.off > ON_ROAD) { say('That is not on the road. Drag the top or the bottom of the road first to make it longer.', true); return; }
@@ -172,8 +201,8 @@ export function createLevelTool(go) {
   }
   const api = {
     id,
-    async open() { try { await load(); show(); go.fitPoints(L.line.map((p) => [p[0], p[1]])); fetch(`/api/level-roads?id=${encodeURIComponent(id)}`, { cache: 'no-store' }).then((r) => r.json()).then((o) => { if (o.ok) { around = o; queueDraw(); } }).catch(() => {}); } catch (e) { el.innerHTML = `<div class="lv-head"><button type="button" class="ow-chip" data-do="leave">All roads</button></div><p class="ow-status bad">${esc(e.message)}</p>`; } queueDraw(); },
-    close() { batchHome.append(batch); pane.replaceChildren(); L = null; },
+    async open() { try { await load(); show(); startGround(); paint(); go.fitPoints(L.line.map((p) => [p[0], p[1]])); fetch(`/api/level-roads?id=${encodeURIComponent(id)}`, { cache: 'no-store' }).then((r) => r.json()).then((o) => { if (o.ok) { around = o; paint(); } }).catch(() => {}); } catch (e) { el.innerHTML = `<div class="lv-head"><button type="button" class="ow-chip" data-do="leave">All roads</button></div><p class="ow-status bad">${esc(e.message)}</p>`; } queueDraw(); },
+    close() { ground?.close(); ground = null; batchHome.append(batch); pane.replaceChildren(); L = null; },
     draw(ctx, w, h, pin) {
       if (!L) return; const path = (line, color, wide, dash = []) => { ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = wide; ctx.lineJoin = 'round'; ctx.setLineDash(dash); ctx.beginPath(); line.forEach((p, i) => { const q = go.worldToScreen(p[0], p[1], w, h); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); }); ctx.stroke(); ctx.restore(); };
       const seen = (line) => line.some((p) => { const [x, y] = go.worldToScreen(p[0], p[1], w, h); return x > -200 && x < w + 200 && y > -200 && y < h + 200; });
@@ -186,9 +215,9 @@ export function createLevelTool(go) {
     },
     hit(sx, sy, w, h) { if (adding || busy) return null; let best = null, bd = GRAB; for (const p of pins()) { const [x, y] = go.worldToScreen(...p.at, w, h), d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; best = p.key; } } return best; },
     move(key, la, lo) { held = { key, at: key.startsWith('way') ? [la, lo] : onLine(L.line, [la, lo]).at }; queueDraw(); },
-    drop(key) {
+    drop(key) { // from the flat map, and from the 3D level
       const at = held?.key === key ? held.at : null; held = null; if (!at) { queueDraw(); return; } const [kind, sid] = key.split(':');
-      if (kind === 'way') reroute(movedWays(waysNow(), Number(sid), at, next?.add ? next.line.map((p) => [...p, 0, 0]) : L.line)); else { L.checkpoint.find((r) => r.id === sid).at = ll(at); save({}, 'Moved.'); }
+      if (kind === 'way' && !next && (Number(sid) === 0 || Number(sid) === waysNow().length - 1)) moveEnd(Number(sid), at); else if (kind === 'way') reroute(movedWays(waysNow(), Number(sid), at, next?.add ? next.line.map((p) => [...p, 0, 0]) : L.line)); else { L.checkpoint.find((r) => r.id === sid).at = ll(at); save({}, 'Moved.'); }
     },
     tap(la, lo) {
       if (!L || !adding || busy) return; if (adding === 'road') { addRoad([la, lo]); return; } if (adding !== 'via') { placeAt([la, lo]); return; }
@@ -200,6 +229,8 @@ export function createLevelTool(go) {
   const sourceOf = (e) => { const li = e.target.closest('[data-source]'); return li && L.sources.find((s) => s.id === li.dataset.source); }, tell = (s, o, done = 'Kept.') => act({ do: 'source', step: 'change', source: s.id, ...o }, done), hint = (text) => { const p = $('[data-hint]'); if (p) p.textContent = text; };
   let from = 0;
   const DO = {
+    undo: () => act({ do: 'undo' }, 'Taken back.').then((ok) => { if (ok) go.reload(); }), 'as-built': () => act({ do: 'move', road: L.road.id, back: true }, 'As it was built.').then((ok) => { if (ok) go.reload(); }),
+    'see-3d': () => { flat = false; if (!ground) startGround(); show(); }, 'see-map': () => { flat = true; ground?.close(); ground = null; say(''); show(); go.fitPoints(L.line.map((p) => [p[0], p[1]])); },
     leave: () => go.leave(), 'add-stop': () => { adding = 'stop'; show(); }, 'add-via': () => { adding = 'via'; show(); }, 'add-road': () => { adding = 'road'; from1 = null; show(); }, 'drop-road': () => { if (confirm(`Take ${L.road.name} out of this level? Its checkpoints and runs go too.`)) act({ do: 'build', drop: L.road.id, lidar: L.lidar }, 'On the list below. It takes some minutes.'); },
     off: (e) => { const sid = e.target.closest('[data-spot]').dataset.spot; L.checkpoint = L.checkpoint.filter((r) => r.id !== sid || !mine(r)); L.run = L.run.filter((r) => (r.start !== sid && r.end !== sid) || !mine(r)); save({}, 'Removed.'); },
     forget: () => { asked++; next = null; show(); }, build: async () => { if (await act({ do: 'build', waypoints: next.ways.map(ll), ...(next.add ? { add: next.add } : { road: L.road.id, keep: next.keep }), lidar: L.lidar }, 'On the list below. It takes some minutes.')) { next = null; show(); } }, rebuild: () => act({ do: 'build', lidar: L.lidar }, 'On the list below. It takes some minutes.'),
