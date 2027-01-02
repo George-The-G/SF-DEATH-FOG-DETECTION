@@ -5,13 +5,15 @@
 import { createSim2 } from '../../site/v3/game/skater/sim2.js';
 import { LEGS, ZERO_INTENT, CHEST } from '../../site/v3/game/skater/biomech.js';
 import { PRESETS } from '../../site/v3/game/skater/hardware.js';
+import { specOf, freshBuild } from '../../site/v3/game/skater/workshop.js';
 import './body.mjs';
 import { createWish, createPolicy } from './policy.mjs';
 import { createGround, cutCorners, makeCorner } from './corners.mjs';
 
 const CALM = +(process.env.CALM ?? 1); // what a jerk of his chest costs, for each rad/s it changes in a tick
 const EFFORT = +(process.env.EFFORT ?? 0.08); // what it costs each tick to be fully braced in legs, waist and arms together: tense only when it pays
-const DEG = 180 / Math.PI, BOARDS = [PRESETS.ryan_zm1, PRESETS.freeride, PRESETS.ryan_zm1, PRESETS.adrien_ap1, PRESETS.cruiser];
+const DEG = 180 / Math.PI, BOARDS = [PRESETS.ryan_zm1, PRESETS.freeride, PRESETS.ryan_zm1, PRESETS.adrien_ap1, PRESETS.cruiser, // the last ones only for the mix 'whole': boards of his own, as the workshop builds them, with a light and a heavy rider too
+  ...[['none', 180], ['single', 180], ['double', 180], ['none', 130], ['double', 230]].map(([shape, lb]) => specOf(freshBuild(shape), lb))];
 const SPLIT = BOARDS.map((b) => Math.abs(b.front.angleDeg - b.rear.angleDeg) > 5);
 const sims = BOARDS.map((hardware) => { const road = { g: 0.08, y(x) { return -this.g * x; }, slope() { return -this.g; } }; return { road, ground: createGround(), sim: createSim2(road, { hardware }) }; });
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -62,8 +64,18 @@ export function makeSwing(seed) {
   q.linked = []; q.carve = null; q.weak = 1; q.switched = false; q.kick = pick(0.7, 1); q.lean = pick(0.6, 1); q.v = pick(10, 19); q.height = q.late;
   q.swing = { from: pick(18, 32), on: round ? pick(60, 80) : pick(30, 40), stay: pick(5, 50), home: 110, turn: pick(4, 5), round }; return q;
 }
-/** What he practises on: `mix` 'straight', as until 2026-12-29, or 'corners', where half the slides are in one, made up and real alike. */
-export const practiceSlide = (seed, mix) => (seed % 6 === 5 ? makeSwing(seed) : mix !== 'corners' || seed % 2 ? makeSlide(seed) : makeCornerSlide(seed, seed % 4 ? 'made' : 'practice'));
+/** For the whole body (George, 2027-01-02): the slides of 'corners', and on top of it half of them on a board of his own, a third in switch where the trucks allow it, a third with a hand on the board all through the slides (PULL in biomech.js), some as fast as
+    a race (50 mph), and knocks as they really come: mostly from behind or twisting the board (LIKELY in animations/chaos.js). */
+export function makeWhole(seed) {
+  const q = seed % 6 === 5 ? makeSwing(seed) : seed % 2 ? makeSlide(seed) : makeCornerSlide(seed, seed % 4 ? 'made' : 'practice'), r = rng(seed * 3571 + 29), pick = (a, b) => a + (b - a) * r();
+  if (r() < 0.5) { q.board = 5 + Math.floor(r() * 5); q.feet = null; } if (!q.swing && !SPLIT[q.board]) q.switched = r() < 0.33;
+  if (!q.ground && r() < 0.3) { q.v = pick(16, 22.5); q.kick = pick(0.7, 1); }
+  if (r() < 0.33) { q.grab = 10 + Math.floor(r() * 5); q.late = Math.min(q.late, 0.36); q.height = Math.min(q.height, 0.36); }
+  const k = r(), to = LIKELY_TO.find((t) => k < t[0]); q.knock.what = to[1]; if (to[2] !== undefined) q.knock.from = to[2]; return q;
+}
+const LIKELY_TO = [[0.4, 'turn'], [0.62, 'push', 0], [0.78, 'push'], [0.9, 'grip'], [2, 'dip']]; // share of all below this, what, and for a push from where: 0 from behind, none from anywhere
+/** What he practises on: `mix` 'straight', as until 2026-12-29, 'corners', where half the slides are in one, made up and real alike, or 'whole'. */
+export const practiceSlide = (seed, mix) => mix === 'whole' ? makeWhole(seed) : (seed % 6 === 5 ? makeSwing(seed) : mix !== 'corners' || seed % 2 ? makeSlide(seed) : makeCornerSlide(seed, seed % 4 ? 'made' : 'practice'));
 const mix = (a, b, k) => a + (b - a) * (k < 0 ? 0 : k > 1 ? 1 : k), clampUp = (x) => (x > 1 ? 1 : x);
 
 /** How badly he is off balance, in rad: into the turn or the hill counts a third of being thrown out of it or downhill. */
@@ -74,7 +86,7 @@ export function danger(body, side) {
 }
 function give(sim, k) { // a small stone, a gust, a crack: nothing a rider would fall from
   const b = sim.bio.s, h = k.hard;
-  if (k.what === 'push') { b.thetaLatV += 0.9 * h * k.a; b.thetaLonV += 0.9 * h * k.b; } else if (k.what === 'turn') sim.s.r += 1.0 * h * k.a; else if (k.what === 'dip') b.hComV -= 0.9 * h;
+  if (k.what === 'push' && k.from === 0) b.thetaLonV += 1.2 * h; else if (k.what === 'push') { b.thetaLatV += 0.9 * h * k.a; b.thetaLonV += 0.9 * h * k.b; } else if (k.what === 'turn') sim.s.r += 1.0 * h * k.a; else if (k.what === 'dip') b.hComV -= 0.9 * h;
 }
 
 /** Rides a pendulum: past square or backwards where he should be, home at the end, and in balance all along. */
@@ -110,7 +122,7 @@ export function ride(q, weights, see, { bal = 3, knock = true } = {}) {
     const now = slides[n], was = n ? -slides[n - 1].lean : C ? C.lean : -q.setUp; let L = 0, k = 0; // L: lean towards the side of this slide
     if (t < T0) L = C && t > 18 + C.out ? mix(-q.setUp, C.lean, (t - 18 - C.out) / 15) : -q.setUp * Math.min(1, t / 9); else if (t < now.held) { L = mix(was, now.lean, (t - now.from + 1) / (now.held - now.from)); k = Math.abs(L) > 0.22 ? now.kick * clampUp((Math.abs(L) - 0.22) / 0.45) : 0; } else if (t < T2) L = now.lean; else L = now.lean * (1 - Math.min(1, (t - T2) / q.away));
     const h = mix(q.height, q.late, (t - T1) / 40), low = Math.min(1, Math.max(0, (0.4 - h) / 0.34));
-    const plain = { ...ZERO_INTENT, leanTarget: L * now.side, heightTarget: h, foreAftTarget: 0.18 + 0.28 * (0.64 - h) / 0.6, kickUrgency: k, twistTarget: -now.side * k * 0.85, gloveIntent: low * (0.4 + 0.6 * Math.abs(L)) };
+    const plain = { ...ZERO_INTENT, leanTarget: L * now.side, heightTarget: h, foreAftTarget: 0.18 + 0.28 * (0.64 - h) / 0.6, kickUrgency: k, twistTarget: -now.side * k * 0.85, gloveIntent: q.grab ? 0 : low * (0.4 + 0.6 * Math.abs(L)), ...(q.grab && t > T0 - 15 && t < T2 ? { grab: q.grab, grabbed: Math.min(1, (t - T0 + 15) / 15) } : null) };
     const w = wish.read(plain, sim.s.speed), u = act ? act(plain, w, sim.bio.s, sim.s) : plain, slip = !main && hit.what === 'grip' && t < TK + 14 ? 1 + 0.35 * hit.hard * hit.a : 1;
     sim.stepIntent(q.weak < 1 ? { ...u, kickUrgency: u.kickUrgency * q.weak } : u, { grip: q.grip * slip }); if (q.ground) ground.move(sim.s.x, sim.s.z, sim.s.vx, sim.s.vz);
     if (q.rough) sim.s.bears *= Math.max(0.1, 1 + shaken(q, gone += sim.s.speed / 60));
@@ -142,12 +154,12 @@ export function ride(q, weights, see, { bal = 3, knock = true } = {}) {
   }
   const mark = () => { const s = sim.s, b = sim.bio.s; return [s.slide, b.thetaLat, b.thetaLon, s.h, s.r * 0.25]; };
   const last = Math.min(END, TK + WATCH);
-  for (let t = 0; t < END; t++) { if (knock && t === TK) snap = { sim: sim.save(), gone, w: { ...wish.w }, n, ground: { ...ground.s } }; tick(t, true); if (knock && t >= TK && t < last) path.push(mark()); }
+  for (let t = 0; t < END; t++) { if (knock && t === TK) snap = { sim: sim.save(), heavy: [...sim.bio.heavy], gone, w: { ...wish.w }, n, ground: { ...ground.s } }; tick(t, true); if (knock && t >= TK && t < last) path.push(mark()); }
   const end = Math.abs(sim.s.slide) * DEG, astray = q.ground ? Math.abs(Math.atan2(sim.s.vz * Math.cos(ground.s.dir) - sim.s.vx * Math.sin(ground.s.dir), sim.s.vx * Math.cos(ground.s.dir) + sim.s.vz * Math.sin(ground.s.dir))) * DEG : 0; // how far he ends up off the way the road goes
   // The same ride again from the knock on: how far is it from the ride without? Small and shrinking is stable.
   let far = 0, count = 0, late = 0, lateN = 0;
   if (knock) {
-    sim.load(snap.sim); Object.assign(wish.w, snap.w); Object.assign(ground.s, snap.ground); n = snap.n; gone = snap.gone; lost = 0; hit = q.knock; give(sim, hit);
+    sim.load(snap.sim); Object.assign(sim.bio.heavy, snap.heavy); Object.assign(wish.w, snap.w); Object.assign(ground.s, snap.ground); n = snap.n; gone = snap.gone; lost = 0; hit = q.knock; give(sim, hit);
     for (let t = TK; t < last; t++) {
       cost += 0.6 * tick(t, false); const at = path[t - TK], me = mark(); let d = 0; for (let i = 0; i < 5; i++) d += (me[i] - at[i]) ** 2; d = Math.min(1.2, Math.sqrt(d));
       if (t > TK + 24) { far += d; count++; } if (t >= TK + 54) { late += d; lateN++; }
