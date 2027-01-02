@@ -84,7 +84,7 @@ const state = {
 
 const canvas = $('ow-map');
 const ctx = canvas.getContext('2d');
-const tileCache = new Map();
+const tileCache = new Map(), HILLS = matchMedia('(pointer: coarse)').matches ? 100 : 280; // HILLS: tiles kept of the map with contour lines
 let stage = null, stageOnce = null, visit = 0; // the ground in 3D, once it is needed; visit: a newer place to go to ends the one before
 let drawQueued = false;
 let net = null; // the roads and their names (overworld_roads.js), for the two tools only
@@ -155,10 +155,12 @@ function getTile(layer, z, x, y, ask = true) {
   if (y < 0 || y >= n) return null;
   const key = `${layer}/${z}/${wx}/${y}`;
   const cached = tileCache.get(key);
+  if (cached && layer === 'hills') { tileCache.delete(key); tileCache.set(key, cached); } // used last, so it goes last
   if (cached || !ask) return cached || { ok: false };
-  for (const old of tileCache.keys()) { if (tileCache.size <= 640) break; tileCache.delete(old); } // the oldest first
+  for (const [k, old] of tileCache) { if (tileCache.size <= (layer === 'hills' ? HILLS : 640)) break; tileCache.delete(k); if (k.startsWith('hills/') && old.img) old.img.width = old.img.height = 0; } // the oldest first. One with contour lines takes 1 MB, and a phone gives a page only so much for such sheets
   const entry = { img: null, ok: false };
   entry.coming = Promise.all(LAYERS[layer].map((at) => loadTile(at(z, wx, y)))).then((all) => {
+    if (layer === 'hills' && tileCache.get(key) !== entry) return null; // gone again meanwhile
     entry.img = layer === 'dark' ? darkTile(all) : layer === 'hills' ? hillTile(all, z) : layer === 'roads' ? roadTile(all) : all[0];
     entry.ok = !!entry.img;
     if (entry.ok) queueDraw(); else setTimeout(() => { if (tileCache.get(key) === entry) { tileCache.delete(key); queueDraw(); } }, 15000); // asked for again, for when the signal was gone

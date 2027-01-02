@@ -5,7 +5,7 @@ import { SIDE, clamp, mercX, mercY } from './overworld_heights.js';
 import { readTile } from './overworld_roads_read.js';
 import { bestPlaces, joined, sampler } from './overworld_roads_names.js';
 
-const SOURCE = 'https://tiles.openfreemap.org/planet', DEEPEST = 14, EXTENT = 4096, OPEN = 6, LIMIT = 12000, AGAIN = 1500, KEEP = 160, MARGIN = 0.16, PLACE = 400; // the finest tiles there are; files on their way at once; how long one may take, and after how long one that failed is asked for again, each time four times as long (ms); tiles kept; how far the flat map's sheet reaches beyond the picture; how often names are placed anew while the map moves (ms)
+const SOURCE = 'https://tiles.openfreemap.org/planet', DEEPEST = 14, EXTENT = 4096, OPEN = 6, LIMIT = 12000, AGAIN = 1500, KEEP = 160, MARGIN = 0.16, PLACE = 400, PATIENCE = 4000, LOST = 6, FIRST = [4, 2, 6], SIGNS = 400; // the finest tiles there are; files on their way at once; how long one may take, and after how long one that failed is asked for again, each time four times as long (ms); tiles kept; how far the flat map's sheet reaches beyond the picture; how often names are placed anew while the map moves (ms); how long the first answer may take before the older picture shows (ms), and after how many failures in a row it shows again; the tile that shows whether the service works, California from afar; letter pictures kept
 export const CREDIT = '<a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a>';
 
 // @sec: the look. Ranks: 0 freeway, 1 highway, 2 main road, 3 street or small road, 4 driveway or dirt track
@@ -22,12 +22,19 @@ const FROM = { 2: 10.5, 3: 12.3, 4: 14.6, village: 9, hamlet: 11, suburb: 11, ne
 export function createRoads(go) {
   const tiles = new Map(); let used = 0, url = '', tries = 0, wanted = [], open = 0, version = 0, failed = false;
   // @sec: the data
+  let ready = false, missed = 0; const lost = () => { if (ready || !failed) { ready = false; failed = true; version++; go.frame(); } };
+  const addressOf = (z, x, y) => url.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+  /** Look where the tiles are and whether one comes; only then is anything drawn from them. Asked again until it does. */
   async function find() {
-    try { const r = await fetch(SOURCE, { signal: AbortSignal.timeout(LIMIT) }); if (!r.ok) throw 0; url = (await r.json()).tiles[0]; failed = false; } catch { failed = tries > 0; setTimeout(find, AGAIN * 4 ** Math.min(tries++, 4)); } version++; go.frame();
+    const late = setTimeout(() => { if (!ready) lost(); }, PATIENCE), get = async (u, more) => { const r = await fetch(u, { signal: AbortSignal.timeout(LIMIT), ...more }); if (!r.ok) throw 0; return r; };
+    try {
+      url = (await (await get(SOURCE, tries ? { cache: 'no-cache' } : {})).json()).tiles[0]; const [z, x, y] = FIRST, t = { used, z, x, y, ...readTile(new Uint8Array(await (await get(addressOf(z, x, y))).arrayBuffer())) };
+      for (const [k, q] of tiles) if (q.late) tiles.delete(k); tiles.set(FIRST.join('/'), t); ready = true; failed = false; missed = tries = 0; version++; go.frame();
+    } catch { if (tries) lost(); setTimeout(find, AGAIN * 4 ** Math.min(tries++, 4)); } clearTimeout(late);
   }
   async function fetchOne({ z, x, y, key }) {
     const t = { used, z, x, y, roads: null, wait: (tiles.get(key)?.wait || AGAIN / 4) * 4 }; tiles.set(key, t); open++;
-    try { const r = await fetch(url.replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(LIMIT) }); if (r.ok) Object.assign(t, readTile(new Uint8Array(await r.arrayBuffer()))); else if (r.status === 404 || r.status === 204) Object.assign(t, { roads: [[], [], [], [], []], names: [], spots: [] }); else throw 0; version++; } catch { t.late = performance.now(); setTimeout(() => { version++; go.frame(); }, t.wait + 50); }
+    try { const r = await fetch(addressOf(z, x, y), { signal: AbortSignal.timeout(LIMIT) }); if (!r.ok) throw 0; Object.assign(t, readTile(new Uint8Array(await r.arrayBuffer()))); missed = 0; version++; } catch { if (++missed >= LOST && ready) { lost(); tries = 1; find(); } t.late = performance.now(); setTimeout(() => { version++; go.frame(); }, t.wait + 50); }
     open--; pump(); go.frame();
   }
   const pump = () => { while (open < OPEN && wanted.length) { const q = wanted.shift(); const t = tiles.get(q.key); if (!t || t.late) fetchOne(q); } };
@@ -36,7 +43,7 @@ export function createRoads(go) {
   function tile(z, x, y, ask = true) {
     x = wrap(z, x); if (y < 0 || y >= 1 << z) return null; if (z > DEEPEST) return tile(DEEPEST, x >> (z - DEEPEST), y >> (z - DEEPEST), ask);
     const key = `${z}/${x}/${y}`, t = tiles.get(key); if (t) t.used = used;
-    if (ask && url && (!t || (t.late && performance.now() - t.late > t.wait)) && !wanted.some((q) => q.key === key)) wanted.push({ z, x, y, key });
+    if (ask && ready && (!t || (t.late && performance.now() - t.late > t.wait)) && !wanted.some((q) => q.key === key)) wanted.push({ z, x, y, key });
     if (t?.roads) return t; for (let up = 1; up <= 6 && z - up >= 0; up++) { const c = tiles.get(`${z - up}/${x >> up}/${y >> up}`); if (c?.roads) { c.used = used; return c; } } return null;
   }
   function tidy() { if (tiles.size > KEEP) for (const [k, t] of [...tiles].filter(([, t]) => t.used < used - 1 && (t.roads || t.late)).sort((a, b) => a[1].used - b[1].used).slice(0, tiles.size - KEEP)) tiles.delete(k); }
@@ -79,23 +86,23 @@ export function createRoads(go) {
   /** Where each letter of a text stands along it, and how wide all of it is. */
   const measure = (ctx, text, size) => { const k = `${size}${text}`; let m = wides.get(k); if (!m) { ctx.font = `600 ${size}px ${FONT}`; m = { at: [...text].map((c, i) => ctx.measureText(text.slice(0, i)).width + ctx.measureText(c).width / 2), wide: ctx.measureText(text).width }; wides.set(k, m); } return m; };
   /** A text or a letter as a small picture, its dark rim and the letters apart: writing each anew in every frame is slow. -> [rim, letters], w and h in px */
-  const signs = new Map(); let fine = 1; function sign(ctx, text, size, color) {
-    const k = `${size}${color}${text}`; let q = signs.get(k); if (q) return q; if (signs.size > 1500) signs.clear(); const w = Math.ceil(measure(ctx, text, size).wide) + 8, h = size + 12;
+  const signs = new Map(), wipe = () => { for (const q of signs.values()) for (const c of q) c.width = c.height = 0; signs.clear(); }; let fine = 1; function sign(ctx, text, size, color) {
+    const k = `${size}${color}${text}`; let q = signs.get(k); if (q) return q; if (signs.size >= SIGNS) wipe(); const w = Math.ceil(measure(ctx, text, size).wide) + 8, h = size + 12;
     q = [0, 1].map((part) => { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.ceil(w * fine); c.height = Math.ceil(h * fine); g.scale(fine, fine); g.font = `600 ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 4.5; g.strokeStyle = HALO; g.fillStyle = color; if (part) g.fillText(text, w / 2, h / 2); else g.strokeText(text, w / 2, h / 2); return c; });
     q.w = q[0].width / fine; q.h = q[0].height / fine; signs.set(k, q); return q;
   }
-  document.fonts?.ready.then(() => { wides.clear(); signs.clear(); laidOf = ''; go.frame(); });
+  document.fonts?.ready.then(() => { wides.clear(); wipe(); laidOf = ''; go.frame(); });
   /** One line for each road through all tiles of the picture, and the towns, tops and lakes. */
-  function gather(all, zoom) {
-    const key = [...all].map((t) => `${t.z}/${t.x}/${t.y}`).sort().join() + Math.floor(zoom * 4); if (key === linesOf) return; linesOf = key; lines = joined(all, (k) => zoom >= (FROM[k] ?? 0)); const have = new Map();
+  function gather(all, ids, zoom) {
+    const key = ids + Math.floor(zoom * 4); if (key === linesOf) return; linesOf = key; lines = joined(all, (k) => zoom >= (FROM[k] ?? 0)); const have = new Map();
     for (const t of all) for (const s of t.spots) { const k = `${s.kind}/${s.name}`; if (zoom >= (FROM[s.kind] ?? 0) && !have.has(k)) have.set(k, { ...s, x: (t.x + s.x) / 2 ** t.z, y: (t.y + s.y) / 2 ** t.z }); } spots = [...have.values()];
   }
   /** Names over the map, drawn last and facing whoever looks. v = { w, h, zoom, moving, turned: changes when the picture is another one }, where(x, y, o, i) -> [px, px] of a place of the map's square, or null out of sight; hidden(x, y): a hill stands before it; blocks: boxes to keep off. */
   function drawNames(ctx, all, v, { where, hidden = () => false, blocks = [] }) {
-    const now = performance.now(), key = `${v.turned}/${version}/${blocks.length}`;
-    if (key !== laidOf && (!v.moving || !shown.length || now - laid > PLACE)) { gather(all, v.zoom); shown = bestPlaces({ lines, spots, was: shown, w: v.w, h: v.h, zoom: v.zoom, where, hidden, blocks, order: ORDER, size: LETTER, measure: (text, size) => measure(ctx, text, size) }); laid = now; laidOf = key; }
+    const now = performance.now(), ids = [...all].map((t) => `${t.z}/${t.x}/${t.y}`).sort().join(), key = `${v.turned}/${version}/${blocks.length}/${ids}`; // ids: the picture can have other tiles without having moved
+    if (key !== laidOf && (!v.moving || !shown.length || now - laid > PLACE)) { gather(all, ids, v.zoom); shown = bestPlaces({ lines, spots, was: shown, w: v.w, h: v.h, zoom: v.zoom, where, hidden, blocks, order: ORDER, size: LETTER, measure: (text, size) => measure(ctx, text, size) }); laid = now; laidOf = key; }
     else if (key !== laidOf) { clearTimeout(later); later = setTimeout(go.frame, 120); }
-    const sharp = ctx.getTransform().a; if (sharp !== fine) { fine = sharp; signs.clear(); }
+    const sharp = ctx.getTransform().a; if (sharp !== fine) { fine = sharp; wipe(); }
     const stamp = (q, part, x, y) => ctx.drawImage(q[part], x - q.w / 2, y - q.h / 2, q.w, q.h);
     ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     for (const q of shown) {
@@ -115,5 +122,5 @@ export function createRoads(go) {
     ctx.restore();
   }
   find();
-  return { get failed() { return failed; }, get ready() { return !!url; }, get version() { return version; }, get loading() { return open + wanted.length; }, get shown() { return shown; }, zoomOf, begin, end, tile, raster, drawFlat, drawNames };
+  return { get failed() { return failed; }, get ready() { return ready; }, get version() { return version; }, get loading() { return open + wanted.length; }, get shown() { return shown; }, zoomOf, begin, end, tile, raster, drawFlat, drawNames };
 }
