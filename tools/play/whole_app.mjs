@@ -25,6 +25,23 @@ const own = (s) => s.replace(/(?<![\w$.'"-])top(?=\.(location|history)\b)/g, '__
   .replace('`https://basemap.nationalmap.gov/arcgis/rest/services/${name}/MapServer/tile/${z}/${y}/${x}`', '(window.top0 || window).__tile(name, z, y, x)').replace(/\bframe\.src = (url|href)\b/g, '__frame(frame, $1)');
 for (const f of readdirSync(out, { recursive: true }).map(String)) if (f.endsWith('.js') && !/vendor|three/.test(f)) { const p = join(out, f), s = readFileSync(p, 'utf8'), t = own(s); if (t !== s) writeFileSync(p, t); }
 
+// @sec: a level's numbers in one file, as a page is published file by file
+function packed(base, keep) { // in every page and in the worker: fetch() takes them out of it again
+  const real = self.fetch.bind(self), at = new URL('game/tracks/', base).href;
+  const open = (id) => keep[id] ||= real(`${at}${id}.bin`).then(async (r) => { if (!r.ok) throw new TypeError(`${id}: ${r.status}`); const b = await r.arrayBuffer(), n = new DataView(b).getUint32(0, true); return { b, from: 4 + n, files: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) }; }).catch((e) => { delete keep[id]; throw e; });
+  self.fetch = async (what, how) => {
+    const u = typeof what === 'string' ? new URL(what, base).href : what.href || what.url, [, id, name] = (u.startsWith(at) && /^([^/?]+)\/([^?]+\.(?:bin|json))(?:\?|$)/.exec(u.slice(at.length))) || []; if (!id) return real(what, how);
+    const p = await open(id), f = p.files[name]; if (!f) return new Response('', { status: 404 }); return new Response(p.b.slice(p.from + f[0], p.from + f[0] + f[1]), { headers: { 'content-type': name.endsWith('.json') ? 'application/json' : 'application/octet-stream', 'content-length': String(f[1]) } });
+  };
+}
+for (const id of readdirSync(join(out, 'game/tracks'))) {
+  const dir = join(out, 'game/tracks', id); if (!statSync(dir).isDirectory()) continue; rmSync(join(dir, 'source'), { recursive: true, force: true });
+  const files = {}, all = []; let size = 0; for (const n of readdirSync(dir, { recursive: true }).map((q) => String(q).replaceAll('\\', '/'))) if (/\.(bin|json)$/.test(n)) { const b = readFileSync(join(dir, n)); files[n] = [size, b.length]; size += b.length; all.push(b); rmSync(join(dir, n)); }
+  const head = Buffer.from(JSON.stringify(files)), long = Buffer.alloc(4); long.writeUInt32LE(head.length); writeFileSync(join(out, `game/tracks/${id}.bin`), Buffer.concat([long, head, ...all]));
+}
+rmSync(join(out, 'game/data/source'), { recursive: true, force: true });
+{ const w = join(out, 'overworld_prepare.js'); writeFileSync(w, `if (typeof window === 'undefined') (${packed})(new URL('.', import.meta.url).href, {});\n${readFileSync(w, 'utf8')}`); }
+
 // @sec: the map pictures of the Overworld
 const tracks = JSON.parse(readFileSync(join(V3, 'game/tracks/catalog.json'))).tracks, spots = tracks.map((t) => t.origin || t.center || t.location || t).map((o) => [o.lat ?? o[0], o.lon ?? o.lng ?? o[1]]).filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b));
 const xy = (z, lat, lon) => { const n = 2 ** z, r = lat * Math.PI / 180; return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)]; }, want = new Map();
@@ -45,10 +62,10 @@ function start() { // runs in each page, before anything of its own
   Object.defineProperty(window, 'history', { value: { get state() { return list[i].state; }, get length() { return i + 1; }, scrollRestoration: 'auto', pushState: put(true), replaceState: put(false), back: () => step(-1), forward: () => step(1), go: (d) => (d ? step(d) : loc.reload()) } });
   window.__frame = shell.__frame; window.addEventListener('click', (e) => { const a = e.target.closest?.('a[href]'); if (!a || e.defaultPrevented || a.target === '_blank' || a.hasAttribute('download')) return; const h = a.getAttribute('href'); if (/^(blob|data|mailto):/.test(h)) return; e.preventDefault(); go(h); });
 }
-const html = Object.fromEntries(PAGES.map((f) => [f, own(readFileSync(join(V3, f), 'utf8')).replace('<head>', `<head><script>(${start})()</script>`)]));
+const html = Object.fromEntries(PAGES.map((f) => [f, own(readFileSync(join(V3, f), 'utf8')).replace('<head>', `<head><script>(${start})(); (${packed})(window.__base, window.top0.__kept);</script>`)]));
 html['index.html'] = html['index.html'].replace('<script type="importmap">', `<script>addEventListener('load', function go() { if (window.__ready) { if (window.__dbg && !/[?&]run=/.test(__loc.search)) { __dbg.tNow = ${START}; } } else setTimeout(go, 200); });</script>\n<script type="importmap">`);
 function run() {
-  window.__shell = true; const base = window.__base = new URL('.', document.baseURI).href, past = []; let first = null;
+  window.__shell = true; window.__kept = {}; const base = window.__base = new URL('.', document.baseURI).href, past = []; let first = null;
   const text = (at) => { const u = new URL(at, base), f = u.pathname.split('/').pop().replace(/\.html$/, '') || 'index'; return window.__pages[`${f}.html`] || window.__pages['index.html']; };
   const whole = (at) => { const u = new URL(at, base); if (/\/(index(\.html)?)?$/.test(u.pathname)) { if (!u.searchParams.has('beta')) u.searchParams.set('beta', '1'); u.searchParams.set('night', window.__night); u.searchParams.set('buses', '0'); u.searchParams.set('feat', '-split'); } return u.href; };
   window.__frame = (frame, at) => { const old = frame.__at; at = whole(at); if (frame === first && old) { past.push(old); const f = make(); f.__at = at; f.srcdoc = text(at); first.replaceWith(f); first = f; return; } frame.__at = at; frame.srcdoc = text(at); };
@@ -58,6 +75,6 @@ function run() {
   const open = () => { first = make(); document.body.append(first); window.__frame(first, 'index.html'); first.focus(); }; (async () => { for (const p of window.__tiles) try { Object.assign(pack, await (await fetch(`tiles/${p}.json`)).json()); } catch { /* the map stays dark there */ } })(); open();
 }
 const json = (v) => JSON.stringify(v).replaceAll('<', '\\u003c');
-writeFileSync(join(out, 'index.html'), `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title}</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#090f1e}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style></head><body><script>window.__night = ${json(NIGHT)}; window.__tiles = ${json(Object.keys(packs).sort((a, b) => a.includes('Imagery') - b.includes('Imagery') || b.includes('far') - a.includes('far')))}; window.__pages = ${json(html)}; (${run})();</script></body></html>\n`);
+writeFileSync(join(out, 'index.html'), `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><meta name="claude:search" content="A private preview of a 3D weather map of San Francisco with a skateboarding game in it: the map, the Overworld with runs in other places, the street, and every menu. Dark, minimal lettering over the 3D scene. It plays a recorded night of fog."><style>html,body{margin:0;height:100%;overflow:hidden;background:#090f1e}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style></head><body><script>window.__night = ${json(NIGHT)}; window.__tiles = ${json(Object.keys(packs).sort((a, b) => a.includes('Imagery') - b.includes('Imagery') || b.includes('far') - a.includes('far')))}; window.__pages = ${json(html)}; (${run})();</script></body></html>\n`);
 const files = readdirSync(out, { recursive: true }).map(String).filter((f) => statSync(join(out, f)).isFile()).map((f) => f.replaceAll('\\', '/')).sort();
 console.log(JSON.stringify({ bytes: files.reduce((n, f) => n + statSync(join(out, f)).size, 0), tiles, files }));
