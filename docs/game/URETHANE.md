@@ -66,8 +66,9 @@ Above the limit lines begin faint and grow. The race board at full lean is past 
 | Today | 0.69 g | 0.73 g | 0.81 g |
 | `fresh` | 0.74 | 0.78 | 0.87 |
 | `fresh`, `wide` 1.6 | 0.75 | 0.78 | 0.86 |
+| `fresh`, `wide` 2.5 | 0.75 | 0.77 | 0.84 |
 
-and the path turns 9 to 11 % further with `wide` 1.6. The bench's whole board hooks up with 0.94 g (race), 1.06 and 1.09 g (kick boards).
+and the path turns 9 to 11 % further with `wide` 1.6, 17 to 19 % with 2.5. So over many slides 2.5 pulls no harder than 1.6, it only holds on longer, and slides slow him 23 % more than today instead of 9. In the one slide that the page shows it does pull harder (67 % of his weight against 60). No slide was lost with either. The bench's whole board hooks up with 0.94 g (race), 1.06 and 1.09 g (kick boards).
 
 - **Counted twice** (`fresh`). A warm wheel holds less when it comes back, and on top of that a "memory" of the slide took up to another 8 to 24 %, for a fixed time, and let go of it only once the wheel was well under its limit. In the bench the heat alone makes a wheel hook up 16 % weaker than it broke loose. Rubber's own memory of sliding is about the size of the road's stones, millimetres ([Persson](https://arxiv.org/pdf/1007.2713)), and a rolling wheel brings fresh urethane with every turn. So it now fades with the distance rolled. Without the memory the hook is 8 to 13 % stronger, without the heat's effect 7 to 12 %.
 - **Ends too abruptly** (`wide`). The bench's usual wheel holds 90 % of its most from 9 to 25 degrees at 10 m/s, the game's from 7 to 15. A board that comes back at 270 degrees a second is through the game's range in three hundredths of a second. `wide` 1 is the game, 2.8 would be the bench; 1.6 is half way between them, like the other numbers taken from it. Price: slides slow him more (0.31 to 0.35 g at 1.6, 0.40 at 2.5).
