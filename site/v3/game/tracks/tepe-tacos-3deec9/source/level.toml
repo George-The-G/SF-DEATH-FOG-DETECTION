@@ -1,0 +1,27 @@
+# Auto-generated Overworld track spec
+[track]
+online = true
+id = "tepe-tacos-3deec9"
+name = "Tepe & Tacos"
+has_ocean = false
+
+[[route]]
+id = "tepe-tacos-3deec9-run"
+name = "Tepe & Tacos"
+color = "#5ef2ff"
+waypoints = [
+  "34.98728,-120.20520",
+  "34.99651,-120.19960",
+]
+
+[[checkpoint]]
+id = "pull-off-at-1-1-km"
+name = "Pull off at 1.1 km"
+at = "34.980941,-120.197751"
+found = true
+
+[[checkpoint]]
+id = "pull-off-at-2-4-km"
+name = "Pull off at 2.4 km"
+at = "34.984325,-120.196655"
+found = true

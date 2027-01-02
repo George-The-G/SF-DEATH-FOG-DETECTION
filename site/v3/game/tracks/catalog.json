@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2026-12-31T05:26:42Z",
+ "generated_iso": "2027-01-02T08:15:51Z",
  "tracks": [
   {
    "id": "cowtown-024520",
@@ -437,7 +437,7 @@
    "tier": "lidar-hd",
    "trees_count": 38890,
    "buildings_count": 9,
-   "total_kb": 1800.6,
+   "total_kb": 1800.4,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -768,7 +768,7 @@
    "tier": "lidar-hd",
    "trees_count": 62324,
    "buildings_count": 37,
-   "total_kb": 2146.0,
+   "total_kb": 2145.8,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1193,7 +1193,7 @@
    "tier": "lidar-hd",
    "trees_count": 81473,
    "buildings_count": 55,
-   "total_kb": 2795.3,
+   "total_kb": 2795.2,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1518,7 +1518,7 @@
    "tier": "lidar-hd",
    "trees_count": 67294,
    "buildings_count": 57,
-   "total_kb": 3005.7,
+   "total_kb": 3005.4,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1943,7 +1943,7 @@
    "tier": "lidar-hd",
    "trees_count": 106327,
    "buildings_count": 1303,
-   "total_kb": 3621.6,
+   "total_kb": 3621.1,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -2274,7 +2274,7 @@
    "tier": "lidar-hd",
    "trees_count": 3735,
    "buildings_count": 10,
-   "total_kb": 1114.7,
+   "total_kb": 1114.6,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -2353,6 +2353,337 @@
      },
      "a": 529.8,
      "b": 1173.7
+    }
+   ]
+  },
+  {
+   "id": "tepe-tacos-3deec9",
+   "name": "Tepe & Tacos",
+   "lat": 34.99189,
+   "lon": -120.2024,
+   "start_ll": [
+    34.98729,
+    -120.20518
+   ],
+   "end_ll": [
+    34.99651,
+    -120.19961
+   ],
+   "path_ll": [
+    [
+     34.98729,
+     -120.20518
+    ],
+    [
+     34.98612,
+     -120.20332
+    ],
+    [
+     34.98544,
+     -120.20232
+    ],
+    [
+     34.98477,
+     -120.2013
+    ],
+    [
+     34.98383,
+     -120.20053
+    ],
+    [
+     34.98294,
+     -120.20003
+    ],
+    [
+     34.98259,
+     -120.19917
+    ],
+    [
+     34.98173,
+     -120.19858
+    ],
+    [
+     34.98103,
+     -120.19811
+    ],
+    [
+     34.98112,
+     -120.19709
+    ],
+    [
+     34.98063,
+     -120.19684
+    ],
+    [
+     34.98026,
+     -120.19587
+    ],
+    [
+     34.98147,
+     -120.19553
+    ],
+    [
+     34.98237,
+     -120.19514
+    ],
+    [
+     34.98299,
+     -120.19486
+    ],
+    [
+     34.98302,
+     -120.19402
+    ],
+    [
+     34.98406,
+     -120.19359
+    ],
+    [
+     34.98456,
+     -120.19311
+    ],
+    [
+     34.98418,
+     -120.19405
+    ],
+    [
+     34.98351,
+     -120.19483
+    ],
+    [
+     34.98329,
+     -120.19563
+    ],
+    [
+     34.98376,
+     -120.19615
+    ],
+    [
+     34.98488,
+     -120.19759
+    ],
+    [
+     34.98533,
+     -120.19701
+    ],
+    [
+     34.98638,
+     -120.19691
+    ],
+    [
+     34.98731,
+     -120.19721
+    ],
+    [
+     34.98769,
+     -120.1981
+    ],
+    [
+     34.9881,
+     -120.19714
+    ],
+    [
+     34.98879,
+     -120.19637
+    ],
+    [
+     34.98961,
+     -120.19614
+    ],
+    [
+     34.99025,
+     -120.19586
+    ],
+    [
+     34.9915,
+     -120.19531
+    ],
+    [
+     34.99229,
+     -120.19602
+    ],
+    [
+     34.99154,
+     -120.19644
+    ],
+    [
+     34.99124,
+     -120.19678
+    ],
+    [
+     34.9926,
+     -120.19672
+    ],
+    [
+     34.9937,
+     -120.19846
+    ],
+    [
+     34.99651,
+     -120.19961
+    ]
+   ],
+   "online": true,
+   "min_elev_m": 261.3,
+   "max_elev_m": 772.6,
+   "has_ocean": false,
+   "has_buildings": true,
+   "view_ex": 1.0,
+   "dominant_biome": "oak",
+   "tier": "lidar-hd",
+   "trees_count": 48190,
+   "buildings_count": 5,
+   "total_kb": 2064.7,
+   "preview": "preview.jpg",
+   "routes": [
+    {
+     "id": "tepe-tacos-3deec9-run",
+     "name": "Tepe & Tacos",
+     "color": "#5ef2ff",
+     "length": 4504.3,
+     "drop": 273.0,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "checkpoints": [
+      {
+       "id": "top",
+       "name": "Top",
+       "at": [
+        34.98729,
+        -120.20518
+       ]
+      },
+      {
+       "id": "pull-off-at-1-1-km",
+       "name": "Pull off at 1.1 km",
+       "at": [
+        34.98094,
+        -120.19775
+       ]
+      },
+      {
+       "id": "pull-off-at-2-4-km",
+       "name": "Pull off at 2.4 km",
+       "at": [
+        34.98432,
+        -120.19665
+       ]
+      },
+      {
+       "id": "bottom",
+       "name": "Bottom",
+       "at": [
+        34.99651,
+        -120.19961
+       ]
+      }
+     ]
+    },
+    {
+     "id": "tepe-tacos-3deec9-top-pull-off-at-2-4-km",
+     "name": "Tepe & Tacos: Top to Pull off at 2.4 km",
+     "color": "#5ef2ff",
+     "length": 2413.9,
+     "drop": 155.2,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "tepe-tacos-3deec9-run",
+     "from": {
+      "id": "top",
+      "name": "Top"
+     },
+     "to": {
+      "id": "pull-off-at-2-4-km",
+      "name": "Pull off at 2.4 km",
+      "found": true
+     },
+     "a": 0.0,
+     "b": 2413.9
+    },
+    {
+     "id": "tepe-tacos-3deec9-top-pull-off-at-1-1-km",
+     "name": "Tepe & Tacos: Top to Pull off at 1.1 km",
+     "color": "#5ef2ff",
+     "length": 1075.8,
+     "drop": 66.1,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "tepe-tacos-3deec9-run",
+     "from": {
+      "id": "top",
+      "name": "Top"
+     },
+     "to": {
+      "id": "pull-off-at-1-1-km",
+      "name": "Pull off at 1.1 km",
+      "found": true
+     },
+     "a": 0.0,
+     "b": 1075.8
+    },
+    {
+     "id": "tepe-tacos-3deec9-pull-off-at-1-1-km-bottom",
+     "name": "Tepe & Tacos: Pull off at 1.1 km to Bottom",
+     "color": "#5ef2ff",
+     "length": 3428.5,
+     "drop": 206.9,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "tepe-tacos-3deec9-run",
+     "from": {
+      "id": "pull-off-at-1-1-km",
+      "name": "Pull off at 1.1 km",
+      "found": true
+     },
+     "to": {
+      "id": "bottom",
+      "name": "Bottom"
+     },
+     "a": 1075.8,
+     "b": 4504.3
+    },
+    {
+     "id": "tepe-tacos-3deec9-pull-off-at-1-1-km-pull-off-at-2-4-km",
+     "name": "Tepe & Tacos: Pull off at 1.1 km to Pull off at 2.4 km",
+     "color": "#5ef2ff",
+     "length": 1338.1,
+     "drop": 89.2,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "tepe-tacos-3deec9-run",
+     "from": {
+      "id": "pull-off-at-1-1-km",
+      "name": "Pull off at 1.1 km",
+      "found": true
+     },
+     "to": {
+      "id": "pull-off-at-2-4-km",
+      "name": "Pull off at 2.4 km",
+      "found": true
+     },
+     "a": 1075.8,
+     "b": 2413.9
+    },
+    {
+     "id": "tepe-tacos-3deec9-pull-off-at-2-4-km-bottom",
+     "name": "Tepe & Tacos: Pull off at 2.4 km to Bottom",
+     "color": "#5ef2ff",
+     "length": 2090.3,
+     "drop": 117.8,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "tepe-tacos-3deec9-run",
+     "from": {
+      "id": "pull-off-at-2-4-km",
+      "name": "Pull off at 2.4 km",
+      "found": true
+     },
+     "to": {
+      "id": "bottom",
+      "name": "Bottom"
+     },
+     "a": 2413.9,
+     "b": 4504.3
     }
    ]
   },
@@ -2533,7 +2864,7 @@
    "tier": "lidar-hd",
    "trees_count": 76869,
    "buildings_count": 638,
-   "total_kb": 3731.6,
+   "total_kb": 3730.9,
    "preview": "preview.jpg",
    "routes": [
     {
