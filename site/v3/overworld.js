@@ -16,7 +16,7 @@ import {
   trackSpec,
 } from './game/tracks/registry.js';
 import { choices } from './game/world/runs.js';
-import { outlookWords, weathersOf, TIMES, momentOf, readOutlook, keepOutlook } from './game/open/outlook.js';
+import { momentOf, readOutlook } from './game/open/outlook.js';
 import { flight, metresPerPixel } from './overworld_fly.js';
 import { CREEP, createTrip } from './overworld_trip.js';
 import { placeLabels, around } from './overworld_labels.js';

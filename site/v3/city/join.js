@@ -18,6 +18,7 @@ import { makeLevels, spotRoute, runWet, wetWord, fogWord } from './levels.js';
 import { withOthers } from './cities.js';
 import { makeCity } from './made.js';
 import { createSigns } from '../game/world/signs.js';
+import { MENU_ICONS } from '../icons.js';
 import { Files } from './ground.js';
 import { keepWanted, loadedWhole, mayReload } from '../game/net/switch.js';
 
@@ -107,7 +108,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   // @sec: panel
   const conditions = (route) => [wetWord(runWet(world, route)), fogWord(fogAt(route.start.x, route.start.z))].filter(Boolean).join(', ');
-  const root = el('div', 'cl-street'), backBtn = el('button', 'cl-back', 'Map');
+  const root = el('div', 'cl-street'), backBtn = el('button', 'cl-back'); backBtn.innerHTML = `${MENU_ICONS.map}<span>Map</span>`; backBtn.title = 'Map';
   root.hidden = true; backBtn.type = 'button';
   document.body.append(root);
   let trip = null, landing = null, audio = null, making = null, home = null, armed = true, last = 0, tidy = 0;

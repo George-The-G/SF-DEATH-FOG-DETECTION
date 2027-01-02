@@ -114,7 +114,7 @@ export function createMenu({ doc = document, root = doc.body, over = root, modes
   const section = (s) => {
     if (s.slide) { const q = s.slide; return slide({ id: q.id, label: s.title, sub: '', lo: q.lo, hi: q.hi, min: q.min, max: q.max, step: q.step, value: q.value, words: q.words(q.value), attrs: `data-slide="${esc(q.id)}"` }); }
     if (s.choice || s.tight) return pick({ label: s.title, sub: s.cards.find((c) => c.id === s.sel)?.blurb || '', sel: s.sel, of: s.cards, attrs: (c) => press(s.kind, c.id) });
-    const one = (c) => `<button type="button" class="pt-row${s.list ? ' slim' : ''}${c.minor ? ' minor' : ''}" ${press(s.kind, c.id, s.sel)}>${icon(c.icon) ? `<i class="pt-i">${icon(c.icon)}</i>` : ''}<span class="pt-t"><b>${sw(c)}${esc(c.name)}</b>${!s.list && c.blurb ? `<small>${esc(c.blurb)}</small>` : ''}</span>${(s.list ? c.blurb : c.note) ? `<em>${esc(s.list ? [c.note, c.blurb].filter(Boolean).join(' · ') : c.note)}</em>` : ''}</button>`;
+    const one = (c) => `<button type="button" class="pt-row${s.list ? ' slim' : ''}${c.minor ? ' minor' : ''}" ${press(s.kind, c.id, s.sel)}>${icon(c.icon) ? `<i class="pt-i">${icon(c.icon)}</i>` : ''}<span class="pt-t"><b>${sw(c)}${esc(c.name)}</b>${(s.list ? c.note : c.blurb) ? `<small>${esc(s.list ? c.note : c.blurb)}</small>` : ''}</span>${(s.list ? c.blurb : c.note) ? `<em>${esc(s.list ? c.blurb : c.note)}</em>` : ''}</button>`;
     return `${s.title && !s.fold ? `<h3 class="pt-head">${esc(s.title)}</h3>` : ''}${s.cards.map(one).join('')}`;
   };
   /* what stands behind Edit stays open while the same panel is written again. Sections with the same fold stand behind one line */

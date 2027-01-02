@@ -142,7 +142,6 @@ html, body {
   padding: 7px 9px;
   border-radius: var(--ui-round);
 }
-.ow-sky { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .ow-card-actions { display: flex; gap: 8px; align-items: center; }
 .ow-card-actions .ow-btn.primary { flex: 1; text-align: center; padding: 10px 14px; font-size: var(--ui-t2); }
 
@@ -420,9 +419,6 @@ html, body {
 html.see, html.see body { background: none; } /* the place itself shows through the map */
 .ow-stay { position: absolute; z-index: 9; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
 .ow-stay[hidden] { display: none; }
-/* what one may set before going down stays folded: a place needs none of it */
-.ow-more summary { min-height: var(--ui-tap); display: flex; align-items: center; gap: 6px; color: var(--ui-soft); font-size: var(--ui-t2); cursor: pointer; list-style: none; }
-.ow-more summary::-webkit-details-marker { display: none; }
 .ow-card-actions [data-action="explore"] { min-height: 48px; padding: 0 16px; font-size: var(--ui-t3); color: var(--ui-ink); }
 
 /* Asking for roads (overworld_ask.js), and George's list of what was asked for (overworld_inbox.js) */
@@ -455,3 +451,27 @@ html.see, html.see body { background: none; } /* the place itself shows through 
 .lv-views .ow-chip { min-height: var(--ui-tap); margin-left: 16px; padding: 0; border: 0; background: none; color: var(--ui-soft); }
 .lv-views .ow-chip[aria-pressed="true"] { color: var(--ui-ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 @media (max-width: 720px) { .ow-ground3d { left: 0; width: 100%; height: calc(100% - var(--ow-panel, 50vh)); bottom: auto; } }
+
+/* ---------- the list of places, as every list of the game (ui/parts.css): a name, a word at the right, and a shade that fades into the map */
+.ow-title h1 { font-size: 26px; font-weight: 500; line-height: 1.1; }
+#ow-panel { background: none; }
+#ow-list .ow-card + .ow-card, #ow-list .ow-fold { border: 0; }
+#ow-list .ow-card { position: relative; cursor: pointer; }
+#ow-list .ow-card::before { content: ""; position: absolute; inset: 0 -12px; border-radius: var(--ui-round); background: linear-gradient(90deg, rgba(255, 255, 255, .17), rgba(255, 255, 255, .03)); opacity: 0; pointer-events: none; transition: opacity .16s; }
+#ow-list .ow-card:active::before { opacity: 1; }
+@media (hover: hover) { #ow-list .ow-card:hover::before { opacity: 1; } }
+#ow-list .ow-card-mini { min-height: 48px; padding: 0; }
+#ow-list .ow-card-body { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+#ow-list .ow-card h3 { font-size: var(--ui-t3); }
+#ow-list .ow-card.sel h3 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+#ow-list .ow-meta { margin: 0; }
+#ow-list .ow-fold { min-height: 60px; } #ow-list .ow-fold b { font-size: 21px; font-weight: 500; line-height: 1.2; } #ow-list .ow-fold small { margin-top: 1px; font-size: var(--ui-t2); font-weight: 400; } #ow-list .ow-fold > span:last-child { color: var(--ui-soft); font-size: var(--ui-t2); font-weight: 500; }
+#ow-list .ow-card + .ow-fold { margin-top: 10px; }
+#ow-list .ow-area { border: 0; font-size: var(--ui-t2); font-weight: 500; }
+@media (min-width: 721px) {
+  #ow-panel::before { content: ""; position: absolute; z-index: -1; inset: -90px -130px -40px calc(-1 * var(--ui-edge)); height: 100vh; pointer-events: none; background: linear-gradient(90deg, rgba(var(--ui-deep), .92), rgba(var(--ui-deep), .84) 55%, rgba(var(--ui-deep), .45) 80%, rgba(var(--ui-deep), 0)); }
+  #ow-grip::after { opacity: 0; } #ow-grip:is(:hover, :active, :focus-visible)::after { opacity: 1; }
+}
+@media (max-width: 720px) {
+  #ow-panel { background: linear-gradient(rgba(var(--ui-deep), 0), rgba(var(--ui-deep), .55) 18px, rgba(var(--ui-deep), .86) 56px, rgba(var(--ui-deep), .94) 120px); }
+}

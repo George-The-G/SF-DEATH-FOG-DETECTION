@@ -70,6 +70,7 @@ import { createHero } from './render/hero.js';
 import { drawY, VIEW_EX, ENTITY_SCALE, setViewEx } from './render/scale.js';
 import { createSpeedBlur, RIDERS, SHAKE } from './render/feel.js';
 import { createWardrobe } from './open/wardrobe.js';
+import { MENU_ICONS } from '../icons.js';
 import { createWearIcon, wearState } from './ui/wear.js';
 import { createRate } from './ui/rate.js';
 import { createRewind } from './open/rewind.js';
@@ -85,6 +86,8 @@ const MAP_MS = 8000; // the map of a level may take this long to arrive; after t
 const ABOVE_MS = 20000; // the same on the way down from the Overworld, where a page of its own comes instead
 const AWAY_MS = 60000; // a page hidden this long leaves the online city, and joins again when it is back
 const STRAY = 12; // in the open world nobody is called back to a run they left longer ago than this (s), until they ride onto it again
+const MAP_WORD = `${MENU_ICONS.map}<span>Map</span>`;
+const BIG = { car: { far: 9, high: 2.6 }, bus: { far: 17, high: 4.2 } }; // where the camera stands off while paused (render/hero.js)
 const SAME = ['run', 'car', 'bus_line', 'bus_crazy']; // played alike alone and with friends, so a best is a best
 const HILL_MODES = ['run', 'race', 'group', 'film_friend']; // skated from top to bottom, so going again means a bus ride
 const optional = (p) => p.catch((e) => { console.warn('game:', e.message); return null; });
@@ -518,11 +521,11 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     } }));
   }).catch((e) => { making = null; throw e; });
   /* Map at the upper right of the street, as in San Francisco (../city/join.js) */
-  const upBtn = trips && setup.oneMap ? doc.createElement('button') : null; if (upBtn) { mapLooks(); Object.assign(upBtn, { type: 'button', className: 'cl-back', textContent: 'Map', hidden: true, onclick: () => goUp(upBtn) }); root.append(upBtn); undo.push(() => upBtn.remove()); }
+  const upBtn = trips && setup.oneMap ? doc.createElement('button') : null; if (upBtn) { mapLooks(); Object.assign(upBtn, { type: 'button', className: 'cl-back', innerHTML: MAP_WORD, title: 'Map', hidden: true, onclick: () => goUp(upBtn) }); root.append(upBtn); undo.push(() => upBtn.remove()); }
   /* what stands on the screen while one rides, for a controller: the cross up leads there (../ui/padnav.js) */
   undo.push(padNav(win).layer({ el: () => root, open: () => phase === 'play', z: 1, strip: true, only: '.df-done button, .df-wear, .df-practise button, .df-way button, .df-regroup, .df-name-tag.mate.go, .cl-back', first: '.df-done .df-again, .df-done .df-more, .df-practise button', calls: () => menu.passing,
     press: (e) => { if (!e.closest('.df-done, .df-way')) return false; e.dispatchEvent(new win.PointerEvent('pointerup', { bubbles: true, cancelable: true })); return true; } })); // these listen for a finger, not a click
-  const offerMap = (on) => { if (upBtn) { upBtn.hidden = !on; upBtn.textContent = 'Map'; if (on) mapScript().catch(() => {}); } };
+  const offerMap = (on) => { if (upBtn) { upBtn.hidden = !on; upBtn.innerHTML = MAP_WORD; if (on) mapScript().catch(() => {}); } };
   /// From the street or the pause menu, which stay until the map is there. button: the one that was tapped; it says how it goes, and the map comes only while it is still on the screen.
   async function goUp(button = null, then = null) {
     const word = button && (button.querySelector('span') || button); let late = 0;
@@ -574,7 +577,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   undo.push(() => clearTimeout(away));
 
   // @sec: frame
-  const hero = createHero({ THREE, camera, groundAt: (x, z) => drawY(groundAt(x, z)), roofAt, still: !!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches }), spare = { x: 0, y: 0 };
+  const inTheWay = (x, z, r) => { const out = street.standing(x, z, r).map((p) => ({ x: p.x, z: p.z, r: p.kind === 'skater' ? 0.45 : 1.7 })), g = game?.parts, ids = []; for (const q of [g?.npc, g?.crowd]) { if (!q?.near) continue; q.near(x, z, r, ids); for (const i of ids) { const o = q.view(i, 1, {}) || {}; if (Number.isFinite(o.x)) out.push({ x: o.x, z: o.z, r: 0.45 }); } } for (const p of game?.mode?.actors || []) if (m2(p, { x, z }) < r * r) out.push({ x: p.x, z: p.z, r: 0.45 }); return out; };
+  const hero = createHero({ THREE, camera, groundAt: (x, z) => drawY(groundAt(x, z)), roofAt, things: inTheWay, still: !!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches }), spare = { x: 0, y: 0 };
   /* the middle of what a panel leaves of the picture, a little low on a wide screen: the road shows over the skater */
   function freePart() {
     const b = doc.querySelector('.df-menu:not([hidden]) .pt-panel')?.getBoundingClientRect(), w = win.innerWidth, h = win.innerHeight; if (!b || !b.width) return spare;
@@ -656,7 +660,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       street.frame({ s, mode: roaming() ? g : null, live: phase === 'play', focus, eye: camera.position, dt, t });
       if (phase === 'play') message.frame(warning(s), dt); else message.hide(); focus.alpha = alpha; tview.update(focus, a10, dt, alpha); gateView.update(setup.gates === false ? null : (g.gates || null), focus, t, setup.gates === false ? null : (g.climbs || null)); const led = guide(s, dt, t);
       const under = world.surface(s.x, s.z, 0, 0, groundAt.o); wet = under.wet || 0; s.wet = wet; s.rough = (under.paved ?? under.onRoad) === false ? SHAKE.off : Math.min(1, (under.rough || 0) * (s.harsh || 1) + (s.flats || 0)); s.pave = under.pave || 0;
-      if (!rewind?.look(s, dt)) { cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); rewind?.settle(dt); } if (!setup.stub?.length) { const up = (phase === 'pause' || phase === 'finish') && !!menu.screen && !menu.sees; hero.frame({ x: s.x, y: focus.y, z: s.z }, up, up ? freePart() : spare); } if (phase === 'play') { input.show(true, seat()); input.walks?.(roaming() && !game.mode.ride); input.exits?.(roaming() ? (game.mode.ride ? 'off' : '') : choice.street && (g.body.kind || 'skater') !== 'skater' && !g.done ? 'out' : ''); if (input.frame) input.frame(s, cam.eye); if (setup.tidy) offerHints(); lessons.frame(s, { open: roaming(), quiet: !!practise?.on }); practise?.frame(s); hud.hints = lessons.hints; const st = led || with1 ? { ...g.status, wrongWay: led ? false : g.status.wrongWay } : g.status; if (with1 && st.timeMs > 0) st[st.goal ? 'cue' : 'goal'] ||= with1; hud.update(st); if (sim2Hud) { const show2 = !riding && (g.body.kind || 'skater') === 'skater'; sim2Hud.show(show2); if (show2) sim2Hud.update(g.body); } /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); } else { lessons.hide(); practise?.hide(); sim2Hud?.show(false); }
+      if (!rewind?.look(s, dt)) { cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); rewind?.settle(dt); } if (!setup.stub?.length) { const up = (phase === 'pause' || phase === 'finish') && !!menu.screen && !menu.sees; hero.frame({ x: s.x, y: focus.y, z: s.z, ...BIG[s.kind] }, up, up ? freePart() : spare); } if (phase === 'play') { input.show(true, seat()); input.walks?.(roaming() && !game.mode.ride); input.exits?.(roaming() ? (game.mode.ride ? 'off' : '') : choice.street && (g.body.kind || 'skater') !== 'skater' && !g.done ? 'out' : ''); if (input.frame) input.frame(s, cam.eye); if (setup.tidy) offerHints(); lessons.frame(s, { open: roaming(), quiet: !!practise?.on }); practise?.frame(s); hud.hints = lessons.hints; const st = led || with1 ? { ...g.status, wrongWay: led ? false : g.status.wrongWay } : g.status; if (with1 && st.timeMs > 0) st[st.goal ? 'cue' : 'goal'] ||= with1; hud.update(st); if (sim2Hud) { const show2 = !riding && (g.body.kind || 'skater') === 'skater'; sim2Hud.show(show2); if (show2) sim2Hud.update(g.body); } /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); } else { lessons.hide(); practise?.hide(); sim2Hud?.show(false); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt); surroundings(dt, t, wet, minute);
     tags.begin(); if (game) for (const p of peers) if (!crewUp?.has(p.id)) tags.add(p); tags.end(); // once the camera has drawn, so that the names sit on this frame
