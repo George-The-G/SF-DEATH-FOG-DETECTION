@@ -5,6 +5,7 @@
 import { createSim2 } from '../../site/v3/game/skater/sim2.js';
 import { LEGS, ZERO_INTENT, CHEST } from '../../site/v3/game/skater/biomech.js';
 import { PRESETS } from '../../site/v3/game/skater/hardware.js';
+import './body.mjs';
 import { createWish, createPolicy } from './policy.mjs';
 import { createGround, cutCorners, makeCorner } from './corners.mjs';
 

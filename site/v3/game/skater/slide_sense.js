@@ -31,6 +31,9 @@ const ROUND = { ticks: 90, from: 0.35, lean: 0.5, twist: 1, done: 0.2 };
 const OVER = { on: 0.8, at: 1.5, slide: 1, swing: 0.12, still: 1, thrown: 0.2 };
 const BACK = 0.3; // rad, how far the board has come back from one slide when he swings over for the next [ASSUMED]
 const LOOSE = [0.16, 0.12]; // rad, slide from which he has a say in how he stands over it, and over how much more he gets all of it [ASSUMED]
+/** His trained part has no say until the board slides (LOOSE), so a swipe whose wheels bite first throws him, and he only watches. With `on` he has that share of it from the moment he swings over, for firm swipes only: none at a swipe of `from`, all of it at `full`
+    (a full swipe is 1). A weak swipe stays the thumb's alone, or it breaks loose where the player meant to carve. Off until a training that practises with it. */
+export const SAY = { on: 0, from: 0.5, full: 0.7 };
 const ACROSS = 0.6; // rad: with the board this far across he leans as far back into the hill as the braking asks, or further. Standing up early threw him downhill as he went from one wide slide into the next
 const HEAVY = [0.55, 0.2]; // share of his weight: with the road pushing back this much more than he weighs, as in a landing, he doesn't start to kick; and how much lighter until he kicks fully [ASSUMED, the best of three]
 const READY = [0, 0.1]; // rad, lean into the slide from which he starts to kick, and how much further until he kicks fully [ASSUMED]
@@ -123,7 +126,7 @@ function wants(intent, w, r, b, p) {
   // hard as the thumb swiped, once. Whether he slides is not his to decide: trained with a say in it, he learned never to slide.
   const go = w.side && w.left > 0 && !first ? clamp((d * r.thetaLat - READY[0]) / READY[1], 0, 1) * (w.left === KICK ? clamp((r.unweight + HEAVY[0]) / HEAVY[1], 0, 1) : 1) : 0, crossing = w.side && w.left === KICK;
   // Until the board slides it is all the thumb's: leaning more, or into the hill early, breaks any board loose. Coming out of a slide he still needs his balance.
-  const mine = w.side && !first ? clamp((Math.abs(b.slide) - LOOSE[0]) / LOOSE[1], 0, 1) : 1;
+  const loose = clamp((Math.abs(b.slide) - LOOSE[0]) / LOOSE[1], 0, 1), mine = !w.side || first ? 1 : SAY.on ? Math.max(loose, SAY.on * clamp((w.kick - SAY.from) / (SAY.full - SAY.from), 0, 1)) : loose;
   w.left = Math.max(0, w.left - go * pace(b.speed, r.hCom));
   return { // small corrections around the pose the thumb asks for
     ...intent, looks: 1, wish: crossing && !go ? 0 : w.side, leanTarget: clamp(lean + 0.35 * mine * d * y[0], -1, 1), foreAftTarget: clamp((intent.foreAftTarget || 0) + 0.4 * mine * y[1], -1, 1),
