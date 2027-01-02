@@ -1,12 +1,10 @@
 /* The ground of a level in 3D, under the Overworld's own map. The flat map lies on top of it as a clear sheet: when one goes to a road the sheet fades, the camera tips over, flies down the road
    and rises again until all of it shows. Pins and names stay on the sheet; project() tells where they belong. overworld.js decides when, this file draws. Loaded with the first road one goes to. */
 import * as THREE from 'three';
-import { Line2 } from 'three/addons/lines/Line2.js';
-import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { parseTerrain } from './game/world/terrain.js';
 import { lightFor } from './game/render/light.js';
 import { createSharp, sharpen } from './overworld_sharp.js';
+import { roadLine } from './overworld_line.js';
 import { CREEP } from './overworld_trip.js';
 import { FLAT_FOV, between, cameraOf, groundOf, metresPerPixel, poseOf, zoomFor } from './overworld_fly.js';
 
@@ -209,16 +207,8 @@ export function createStage(go) { // go.enters: zooming in leads on into the map
     }
     scene.add(group); return true;
   }
-  /* A line of the same width near and far. Three layers: where a hill hides it a thin faint one, each pixel painted once (the pieces of a line overlap, which showed as a row of discs); then a dark rim and the line itself, both hiding what is
-     behind them, so that where two parts cross one sees which is nearer. `nearer` is the share of the way to the camera that a layer counts as nearer than it is,
-     or the ground would bite into the line, and the rim of one piece into the next. */
-  function line(points, color, wide, strong = 1) {
-    const g = new LineGeometry(); g.setPositions(points.flat());
-    for (const [ink, width, opacity, seen, nearer] of [[color, wide * 0.5, 0.3 * strong, false, 0], ['#06131f', wide + 2.5, 0.8 * strong, true, 0.002], [color, wide, strong, true, 0.03]]) {
-      const m = new LineMaterial({ color: ink, linewidth: width, transparent: true, opacity, depthTest: seen, depthWrite: seen }), l = new Line2(g, m), once = ++level.once & 255 || (level.once = 1); // its own number in the stencil
-      Object.assign(m, { stencilWrite: true, stencilRef: once, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp, onBeforeCompile: (q) => { q.vertexShader = q.vertexShader.replace('#include <logdepthbuf_vertex>', `gl_Position.z += projectionMatrix[3][2] * ${(1 / (1 - nearer) - 1).toFixed(5)};\n#include <logdepthbuf_vertex>`); }, customProgramCacheKey: () => `nearer${nearer}` }); l.frustumCulled = false; l.renderOrder = level.lines.length + 1; if (!seen) l.userData.faint = opacity; level.group.add(l); level.lines.push(l);
-    }
-  }
+  /** A road on the ground. Its layers each have a number of their own in the stencil. */
+  function line(points, color, wide, strong = 1) { for (const l of roadLine(points, color, wide, strong, () => (++level.once & 255) || (level.once = 1))) { l.renderOrder = level.lines.length + 1; level.group.add(l); level.lines.push(l); } }
   /** Which run is chosen: { id, of, a, b }, as in the catalog. The rest of its road stays faint. */
   function choose(run) {
     if (!level || level.files.sf) return; const road = level.files.routes.find((r) => r.id === (run?.of || run?.id)) || level.files.routes.reduce((p, q) => ((q.drop || 0) > (p.drop || 0) ? q : p)), key = `${road.id}/${run?.a}/${run?.b}`; if (level.key === key) return; level.key = key;

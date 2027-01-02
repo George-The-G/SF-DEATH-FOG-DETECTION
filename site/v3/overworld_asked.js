@@ -147,3 +147,15 @@ export function likest(line, roads, near = NEAR) {
   let best = null; for (const of of roads) { const q = alike(line, of.line, near); if (q.kind !== 'new' && (!best || RANK.indexOf(q.kind) < RANK.indexOf(best.kind) || (q.kind === best.kind && q.metres > best.metres))) best = { ...q, of }; }
   return best;
 }
+
+// @sec: which belong together
+const TOGETHER = { roads: 21, metres: 25000 }; // what one new level takes at once (MOST_TOGETHER in tools/tracks/level_api.py), and how much road a download of a few MB holds
+/// Roads that are next to each other or share a stretch, such as parallel streets, as groups that fit into one level. lines: [[[lat, lon], ..], ..] -> [[index, ..], ..], each in the order of the list.
+export function together(lines) {
+  const group = lines.map((_, i) => [i]), long = lines.map((l) => (l.length > 1 ? measured(l).at(-1)[3] : 0)), sum = (g) => g.reduce((n, i) => n + long[i], 0);
+  for (let j = 1; j < lines.length; j++) for (let i = 0; i < j; i++) {
+    const a = group[i], b = group[j]; if (a === b || a.length + b.length > TOGETHER.roads || sum(a) + sum(b) > TOGETHER.metres || alike(lines[i], lines[j]).kind === 'new') continue;
+    const all = [...a, ...b].sort((p, q) => p - q); for (const k of all) group[k] = all;
+  }
+  return [...new Set(group)];
+}

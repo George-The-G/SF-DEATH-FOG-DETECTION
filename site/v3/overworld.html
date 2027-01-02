@@ -32,6 +32,7 @@
       <button type="submit" class="ow-pill">Go</button>
     </form>
     <div class="ow-layers" role="group" aria-label="Map layer">
+      <button type="button" class="ow-pill" data-layer="relief" hidden>3D</button>
       <button type="button" class="ow-pill" data-layer="roads" hidden>Map</button>
       <button type="button" class="ow-pill on" data-layer="dark">Dark</button>
       <button type="button" class="ow-pill" data-layer="aerial">Satellite</button>
@@ -114,6 +115,7 @@
   <p id="ow-credit"><a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank" rel="noopener noreferrer">Map: USGS The National Map</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">Roads and search: © OpenStreetMap contributors</a></p>
 
   <div id="ow-zoom">
+    <button type="button" class="ow-pill" id="ow-north" aria-label="Turn the map back to north" hidden><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1 14 10H6Z" fill="#fff"/><path d="M10 19 6 10h8Z" fill="#fff" opacity=".4"/></svg></button>
     <button type="button" class="ow-pill" id="z-in" aria-label="Zoom in">+</button>
     <button type="button" class="ow-pill" id="z-out" aria-label="Zoom out">&minus;</button>
   </div>

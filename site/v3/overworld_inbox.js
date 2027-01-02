@@ -2,7 +2,7 @@
    Every road is compared with every road of every level, exactly as built, and with the other requests. The page suggests what to do with one that is alike; he can choose otherwise.
    Kept in this browser until taken off. Loaded by overworld.js where the page comes from `python tools/preview.py --serve`. */
 import { SF_ENTRY } from './game/tracks/registry.js';
-import { findLists, likest, measured, metres, pack, streetView, unpack } from './overworld_asked.js';
+import { findLists, likest, measured, metres, pack, streetView, together, unpack } from './overworld_asked.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KEPT = 'overworld-inbox', ll = (p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`, km = (m) => (m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
@@ -10,9 +10,10 @@ const inCity = (line) => { const [[s, w], [n, e]] = SF_ENTRY.areaBounds; return 
 
 /// What a road that was asked for is, beside the levels and the other requests, and what can be done with it.
 /// road: { key, name, points, line }; levels: [{ id, name, road, roadName, line }]; others: requests before it that are to be built, as { key, name, line, joins: whether this one can go into the same level }.
+/// beside: the first request before it that is near it, directly or through others between them, and is to be built: { key, name, by, into: { id, name } of the level it goes into, or none when that is a new one }.
 /// -> { say: [sentence], does: [[value, words], ..], best: value, hits: [the stretches that are there already] }
 /// longer: the roads (level/road) that a request before it makes longer already: that can be done once in a build.
-export function judge(road, levels, others = [], longer = new Set()) {
+export function judge(road, levels, others = [], longer = new Set(), beside = null) {
   const line = road.line.length > 1 ? road.line : null, say = [], does = [], hits = [], add = (v, words) => { if (!does.some((d) => d[0] === v)) does.push([v, words]); }; let best = '';
   if (!line) say.push('Its road could not be looked up when it was marked, so it is not compared with yours. Look at it on the map.');
   const ends = line && [line[0], line.at(-1)], stops = road.points.filter((p) => p.stop).length;
@@ -32,9 +33,10 @@ export function judge(road, levels, others = [], longer = new Set()) {
   if (as) {
     const { of, kind, up } = as; if (kind !== 'near') hits.push(...as.stretches);
     if (!up && ['same', 'part'].includes(kind)) { say.push(`${kind === 'same' ? 'The same road as' : 'A piece of'} ${of.name}${of.by ? ` from ${of.by}` : ''}, further up in this list.`); best ||= 'leave'; }
-    else if (kind === 'near') say.push(`It is next to ${of.name}, which is asked for too.`); else { say.push(`It shares ${km(as.metres)} with ${of.name}${of.by ? ` from ${of.by}` : ''}, which is asked for too.`); best ||= of.joins ? `with:${of.key}` : ''; }
+    else if (kind === 'near') { if (!beside) say.push(`It is next to ${of.name}, which is asked for too.`); } else { say.push(`It shares ${km(as.metres)} with ${of.name}${of.by ? ` from ${of.by}` : ''}, which is asked for too.`); best ||= of.joins ? `with:${of.key}` : ''; }
     if (of.joins) add(`with:${of.key}`, `In one level with ${of.name}`);
   }
+  if (beside) { const to = beside.into ? `road:${beside.into.id}` : `with:${beside.key}`; if (!best) { say.push(`It is close to ${beside.name}${beside.by ? ` from ${beside.by}` : ''}${beside.into ? `, which goes into the level ${beside.into.name}` : ''}, so both fit in one level, and players choose the road.`); best = to; } add(to, beside.into ? `Another road in the level ${beside.into.name}` : `In one level with ${beside.name}`); }
   if (line && !at && !as && !say.length) say.push('New. You have no road like it.');
   does.unshift(['new', 'Build it as a new level']); does.push(['leave', 'Leave it out']);
   return { say, does, best: best || 'new', hits };
@@ -62,7 +64,14 @@ export function createInbox(go) {
   let lists = [], levels = [], cur = '', said = '', bad = false, busy = false, sure = true, typed = ''; // lists: [{ code, by, note, roads: [{ key, state: '' or 'done', told, choice, .. }] }]; sure: the levels could be read
   const $ = (q) => el.querySelector(q), every = () => lists.flatMap((l) => l.roads.map((r) => ({ ...r, by: l.by, own: r }))), waiting = () => every().filter((r) => r.state !== 'done');
   let seen = new Map(); const chosen = (k) => { const r = every().find((q) => q.key === k), j = seen.get(k); return r?.choice && j?.does.some((d) => d[0] === r.choice) ? r.choice : j?.best || 'leave'; };
-  function look() { seen = new Map(); const before = []; for (const r of waiting()) { const j = judge(r, levels, before.map((o) => ({ ...o, act: chosen(o.key).split(':')[0] })).filter((o) => ['new', 'with', 'road', 'longer'].includes(o.act)).map((o) => ({ ...o, joins: o.act === 'new' || o.act === 'with' })), new Set(before.map((o) => chosen(o.key)).filter((c) => c.startsWith('longer:')).map((c) => c.slice(7)))); if (!r.points.every((p) => go.inUS(...p.at))) { j.say.unshift('Outside the United States: there are no aerial photos that a level may use.'); j.best = 'leave'; } seen.set(r.key, j); before.push(r); } }
+  function look() {
+    seen = new Map(); const before = [], all = waiting(), groups = together(all.map((r) => r.line)).map((g) => g.map((i) => all[i].key));
+    for (const r of all) {
+      const others = before.map((o) => ({ ...o, act: chosen(o.key).split(':')[0] })).filter((o) => ['new', 'with', 'road', 'longer'].includes(o.act)).map((o) => ({ ...o, joins: o.act === 'new' || o.act === 'with' })), mine = groups.find((g) => g.includes(r.key)), mate = others.find((o) => mine.includes(o.key));
+      const j = judge(r, levels, others, new Set(before.map((o) => chosen(o.key)).filter((c) => c.startsWith('longer:')).map((c) => c.slice(7))), mate && { ...mate, into: mate.joins ? null : levels.find((l) => l.id === chosen(mate.key).split(/[:/]/)[1]) });
+      if (!r.points.every((p) => go.inUS(...p.at))) { j.say.unshift('Outside the United States: there are no aerial photos that a level may use.'); j.best = 'leave'; } seen.set(r.key, j); before.push(r);
+    }
+  }
 
   // @sec: keeping them. Only the link and what became of each road: the rest is read, and checked, anew each time
   const keep = () => { try { localStorage.setItem(KEPT, JSON.stringify(lists.map((l) => ({ code: l.code, roads: l.roads.map((r) => [r.key, r.state, r.told, r.choice || '']) })))); } catch { /* not kept */ } };
