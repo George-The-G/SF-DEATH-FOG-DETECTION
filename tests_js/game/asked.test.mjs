@@ -2,9 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { alike, fileText, findLists, heading, lineText, likest, measured, pack, plain, read, streetView, textLine, thinned, unpack } from '../../site/v3/overworld_asked.js';
+import { alike, fileText, findLists, heading, lineText, likest, measured, pack, plain, read, streetView, textLine, thinned, together, unpack } from '../../site/v3/overworld_asked.js';
 import { settle } from '../../site/v3/overworld_ask.js';
-import { judge, orderOf, stepsOf } from '../../site/v3/overworld_inbox.js';
+import { judge, judgeAll, orderOf, stepsOf } from '../../site/v3/overworld_inbox.js';
+import { between, inkOf, latOf, lonOf, mercX, mercY, metresOf } from '../../site/v3/overworld_heights.js';
 
 const M = 1 / 110574, line = (from, to, x = 0) => Array.from({ length: 41 }, (_, i) => [37 - (from + (to - from) * i / 40) * M, -122 + x * M / Math.cos(37 * Math.PI / 180) + Math.sin(i) * 1e-5]); // straight south, metres from its top, x metres east
 const asked = (l, more = {}) => ({ name: 'Mine', note: '', points: [{ at: l[0], name: 'Gate', stop: false, way: false }, { at: l[20], name: 'Bend', stop: true, way: false }, { at: l.at(-1), name: '', stop: false, way: false }], line: l, length: measured(l).at(-1)[3], drop: 120, ...more });
@@ -89,4 +90,37 @@ test('checkpoints follow the road when it changes', () => {
   const l = line(0, 3000), p = (at, more) => ({ at, name: '', stop: true, way: false, ...more }), east = (at, m) => [at[0], at[1] + m * M];
   const got = settle([p(east(l[0], 20), { stop: false }), p(east(l[30], 20)), p(l[10]), p(east(l[15], 900)), p(l.at(-1), { stop: false })], l);
   assert.deepEqual(got.slice(1, -1).map((q) => !!q.off), [false, true, false]); assert.deepEqual(got[0].at, l[0]); near(got[3].at[1], l[30][1], 2e-5);
+});
+
+test('parallel streets belong in one level, as long as they fit', () => {
+  const street = (x, long = 1500) => line(0, long, x); assert.deepEqual(together([street(0), street(9000), street(150), street(300)]), [[0, 2, 3], [1]]);
+  assert.deepEqual(together([street(0), street(800), street(400)]), [[0, 1, 2]], 'also through one between them'); assert.deepEqual(together([street(0), []]), [[0], [1]]);
+  assert.deepEqual(together([street(0, 15000), street(150, 15000)]), [[0], [1]], 'not 30 km of road'); assert.equal(together(Array.from({ length: 24 }, (_, i) => street(i * 100, 900)))[0].length, 21, 'nor more roads than a level takes');
+});
+
+test('a road near one that is asked for too is suggested for the same level', () => {
+  const levels = [{ id: 'hill', name: 'Hill', road: 'hill-run', roadName: 'Hill', line: line(0, 5000) }], far = { key: 'a', ...asked(line(0, 1500, 9200)) }, mate = { key: 'b', by: 'Ana', joins: true, ...asked(line(0, 1500, 9000), { name: 'First' }) };
+  let j = judge(far, levels, [mate], new Set(), mate); assert.equal(j.best, 'with:b'); assert.match(j.say.join(), /close to First from Ana/); assert.equal(j.does.filter((d) => d[0] === 'with:b').length, 1); assert.equal(judge(far, levels, [mate]).best, 'new', 'not when they do not fit');
+  j = judge({ key: 'a', ...asked(line(0, 1500, 200)) }, levels, [], new Set(), { ...mate, joins: false, into: { id: 'hill', name: 'Hill' } }); assert.equal(j.best, 'road:hill'); assert.equal(j.does.filter((d) => d[0] === 'road:hill').length, 1);
+  assert.equal(judge({ key: 'a', ...asked(line(0, 5000)) }, levels, [], new Set(), mate).best, 'marks:hill/hill-run', 'a road that is there already stays that');
+});
+
+test('heights, places, and the roads and names out of the topographic map', () => {
+  near(latOf(mercY(37.3)), 37.3, 1e-9); near(lonOf(mercX(-121.6)), -121.6, 1e-9);
+  const h = metresOf([128, 0, 128, 255, 131, 232, 0, 255, 0, 0, 0, 255, 128, 100, 0, 255]); assert.deepEqual([...h], [0.5, 1000, -90, 100]); near(between(h, 0.5, 0.5, 2), (0.5 + 1000 - 90 + 100) / 4, 1e-3); near(between(h, 1, 0, 2), 1000, 1e-3);
+  const n = 32, px = new Uint8Array(n * n * 4).fill(240), put = (y, c) => { for (let x = 0; x < n; x++) px.set(c, (y * n + x) * 4); }; put(8, [90, 70, 75]); put(24, [200, 150, 90]); const ink = inkOf(px, n), at = (y) => ink[(y * n + 16) * 4];
+  assert.ok(at(8) > 240, 'a road'); assert.equal(at(24), 0, 'no contour line'); assert.equal(at(16), 0, 'no land'); assert.ok(ink[(9 * n + 16) * 4 + 1] > 60, 'dark beside the road');
+});
+
+test('the map over real hills is for asking only, and its lists stay readable', async () => {
+  const js = await readFile(new URL('../../site/v3/overworld.js', import.meta.url), 'utf8'), html = await readFile(new URL('../../site/v3/overworld.html', import.meta.url), 'utf8');
+  assert.match(html, /data-layer="relief" hidden/, 'hidden for players, who are never told road names'); assert.equal(js.match(/layer\('relief'\)\.hidden = false/g)?.length, 1); assert.ok(js.indexOf("layer('relief').hidden = false") > js.indexOf('async function askRoads'));
+});
+
+test('the suggestions for a whole list fit into levels', () => {
+  const levels = [{ id: 'hill', name: 'Hill', road: 'hill-run', roadName: 'Hill', line: line(0, 5000) }], all = (lines, picks = {}, lv = []) => { const roads = lines.map((l, i) => ({ key: `k${i}`, choice: picks[i], ...asked(l, { name: `R${i}` }) })), { seen, chosen } = judgeAll(roads, lv); return { seen, best: roads.map((r) => chosen(r.key)), sizes: stepsOf(roads, chosen).filter((s) => s.url === '/api/batch').map((s) => s.keys.length) }; };
+  const forked = Array.from({ length: 24 }, (_, i) => [...line(0, 400), ...line(400, 900, 60 + i * 45)]); assert.deepEqual(all(forked).sizes, [21, 3], 'roads that share a stretch, no more than a level takes');
+  assert.deepEqual(all(Array.from({ length: 24 }, (_, i) => line(0, 900, i * 100))).sizes, [21, 3]);
+  const beside = [line(0, 900, 200), line(0, 5000), line(0, 900, -200)]; let j = all(beside, {}, levels); assert.deepEqual(j.best, ['road:hill', 'marks:hill/hill-run', 'road:hill'], 'beside one that is there, wherever in the list that is'); assert.match(j.seen.get('k0').say.join(), /is in the level Hill/);
+  assert.deepEqual(all(beside, { 1: 'leave' }, levels).best, ['new', 'leave', 'with:k0']); assert.deepEqual(all([beside[0], beside[2]], {}, levels).best, ['new', 'with:k0']);
 });

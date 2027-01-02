@@ -33,21 +33,27 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 
 **The page to give away** is `request.html` (on beta: https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/request.html). Anybody marks the top and the bottom of a road on the map, taps the road for checkpoints, adds more roads, and sends the list back: a link that holds the whole list after its `#`, or a file. There is no server, account or storage; a list that is not sent yet is kept in the visitor's own browser. It opens on beta and on one's own computer only: for the live page, George's yes, then the check of the host in `request.html` and at `ASK` in `overworld.js` goes.
 
+**The map there is 3D** (`overworld_relief.js`, `overworld_heights.js`): the air photos of USGS from a slant over the open [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), for any place, with roads and names on them. Those are taken out of the USGS topographic map, where they are darker than what is around them; its orange contour lines are left out. From far away one looks straight down, and the map tips over between zoom 7 and 10.5. Drag moves it, the right button or two fingers turn and tilt it. "Map" and "Satellite" are the flat ones; a device without WebGL and a connection that saves data begin with "Map". Players never see it: it names the roads.
+
+**Several roads at once.** After the first, "Add more roads": two taps a road, top and bottom, until "Done". One marked from the bottom up is turned around by itself, once. Roads within 500 m of each other, directly or through others between them, belong together (`together()`), up to 21 roads and 25 km. The page says so, and Requests suggests one level for them (`judgeAll()`). Beside a road that a level has already, it suggests that level.
+
 **Street View** is a plain link that opens Google Maps at the spot ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started), no key). Nothing of it is shown, loaded or kept here, and the page says so. Keep it that way: never embed it or read anything from it.
 
 **Requests** in George's tool: paste the messages as they are, many at once, or open the files. Each road is compared with every road of every level as built, and with the other requests, within 30 m. Orange on the map is what is there already. The suggestion can be changed for each:
 
 | What it is | Suggested |
 |---|---|
-| New, or only next to a level | Build it as a new level |
+| New, or only next to a level, with no other request close by | Build it as a new level |
 | The same road | Only add its checkpoints; without any, leave it out |
 | A piece of a road | Its top, bottom and checkpoints become checkpoints there, no build |
 | A road, but longer | Make that road longer; today's run stays. Once per road and build: for the next request, another road in that level |
 | Shares a stretch | Another road in that level, so that the stretch is not there twice |
-| Shares a stretch with another request | Both in one level |
+| Shares a stretch with another request, or is close to one (parallel streets) | Both in one level; if that one goes into a level that is there, another road in that level |
 | The other way round, in San Francisco, or outside the United States | Leave it out |
 
 "Do this for .. roads" adds checkpoints at once and puts the rest on the list; **Build all** builds it. Checkpoints that were asked for go on the road after its build, in place of those the build chooses by itself. One that does not fit is named in the list and never fails a build. Roads typed in under "New road" that still wait are not compared.
+
+Of several roads in one level only the first is checked for being a descent, so look at the drop of each.
 
 Files: `site/v3/overworld_ask.js` (the page), `overworld_inbox.js` (George's list), `overworld_asked.js` (what is sent, and how alike two roads are), `put_spots()` in `tools/tracks/level_api.py`. Strangers write these lists: `read()` and `asked_for()` let through plain numbers and short plain text only. Tests: `tests_js/game/asked.test.mjs`, `tests/test_level_tool.py`.
 
@@ -120,7 +126,7 @@ Names keep clear of each other in `overworld_labels.js`; the line under a name r
 `overworld_tiles.js` says which and in what order, `overworld_sharp.js` keeps them in one stack on the graphics card (64 tiles on touch devices, 128 elsewhere) and draws them. Right beside the road the level's own `near_color.webp` is added when the camera comes close.
 Nothing of it holds up the first picture. With data saver or a slow connection it stays coarser.
 
-**The line of the road** has three layers (`line()`): a thin faint one where a hill hides it, a dark rim, and the line itself. The stencil paints each pixel once per layer, because the pieces of a `Line2` overlap.
+**The line of the road** has three layers (`roadLine()` in `overworld_line.js`): a thin faint one where a hill hides it, a dark rim, and the line itself. The stencil paints each pixel once per layer, because the pieces of a `Line2` overlap.
 
 ## Areas instead of places (beta)
 

@@ -57,7 +57,7 @@ export function createCompareUi({ THREE, scene, camera, C, el, again, pause, vie
   const one = (k, v) => (v === null || !Number.isFinite(v) ? '\u2013' : `${v.toFixed(1).replace('-', '\u2212')}${MEASURES[k].unit}`), many = (n) => (n >= 2 ? `${n.toFixed(1)} times as much` : `${Math.round((n - 1) * 100)} % more`);
   /** Who has most and least of what is looked at, in a sentence. */
   function sentence(rows, k) {
-    const v = rows.map((r) => r[k]); if (v.some((x) => x === null || !Number.isFinite(x)) || v.length < 2) return ''; const hi = v.indexOf(Math.max(...v)), lo = v.indexOf(Math.min(...v)), name = (i) => C.set.sides[i].name, what = MEASURES[k].name; if (C.t < 2) return 'Wait a moment for the numbers'; if (v[hi] - v[lo] < MEASURES[k].feel) return `${what}: no difference you would notice`;
+    const v = rows.map((r) => r[k]); if (v.some((x) => x === null || !Number.isFinite(x)) || v.length < 2) return ''; const hi = v.indexOf(Math.max(...v)), lo = v.indexOf(Math.min(...v)), name = (i) => C.set.sides[i].name, what = MEASURES[k].name; if (C.t < 2 && k !== 'chaos') return 'Wait a moment for the numbers'; if (v[hi] - v[lo] < MEASURES[k].feel) return `${what}: no difference you would notice`;
     return k === 'legs' ? `${what}: ${name(hi)} most, ${name(lo)} least` : `${what}: ${name(hi)} ${v[lo] >= MEASURES[k].feel ? `${many(v[hi] / v[lo])} ${v[hi] >= 2 * v[lo] ? 'as' : 'than'} ${name(lo)}` : `most, ${name(lo)} hardly at all`}`;
   }
   let cells = null;

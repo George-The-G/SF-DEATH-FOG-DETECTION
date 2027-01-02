@@ -2,7 +2,7 @@
    Every road is compared with every road of every level, exactly as built, and with the other requests. The page suggests what to do with one that is alike; he can choose otherwise.
    Kept in this browser until taken off. Loaded by overworld.js where the page comes from `python tools/preview.py --serve`. */
 import { SF_ENTRY } from './game/tracks/registry.js';
-import { findLists, likest, measured, metres, pack, streetView, unpack } from './overworld_asked.js';
+import { TOGETHER, findLists, likest, measured, metres, pack, streetView, together, unpack } from './overworld_asked.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KEPT = 'overworld-inbox', ll = (p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`, km = (m) => (m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
@@ -10,16 +10,17 @@ const inCity = (line) => { const [[s, w], [n, e]] = SF_ENTRY.areaBounds; return 
 
 /// What a road that was asked for is, beside the levels and the other requests, and what can be done with it.
 /// road: { key, name, points, line }; levels: [{ id, name, road, roadName, line }]; others: requests before it that are to be built, as { key, name, line, joins: whether this one can go into the same level }.
-/// -> { say: [sentence], does: [[value, words], ..], best: value, hits: [the stretches that are there already] }
+/// beside: the first request before it that is near it, directly or through others between them, and is to be built: { key, name, by, into: { id, name, there: it is built } of the level it goes into, or none when that is a new one }.
+/// -> { say: [sentence], does: [[value, words], ..], best: value, hits: [the stretches that are there already], home: the level it is in already, whole }
 /// longer: the roads (level/road) that a request before it makes longer already: that can be done once in a build.
-export function judge(road, levels, others = [], longer = new Set()) {
-  const line = road.line.length > 1 ? road.line : null, say = [], does = [], hits = [], add = (v, words) => { if (!does.some((d) => d[0] === v)) does.push([v, words]); }; let best = '';
+export function judge(road, levels, others = [], longer = new Set(), beside = null) {
+  const line = road.line.length > 1 ? road.line : null, say = [], does = [], hits = []; let home = null; const add = (v, words) => { if (!does.some((d) => d[0] === v)) does.push([v, words]); }; let best = '';
   if (!line) say.push('Its road could not be looked up when it was marked, so it is not compared with yours. Look at it on the map.');
   const ends = line && [line[0], line.at(-1)], stops = road.points.filter((p) => p.stop).length;
   if (line && inCity(line)) { say.push('It is in San Francisco, which is one level already with all its streets.'); best = 'leave'; }
   const at = line && likest(line, levels), as = line && likest(line, others);
   if (at) {
-    const { of, up, kind } = at, name = of.roadName && of.roadName !== of.name ? `${of.roadName} in ${of.name}` : of.name, id = `${of.id}/${of.road}`; hits.push(...at.stretches);
+    const { of, up, kind } = at, name = of.roadName && of.roadName !== of.name ? `${of.roadName} in ${of.name}` : of.name, id = `${of.id}/${of.road}`; hits.push(...at.stretches); if (!up && ['same', 'part'].includes(kind)) home = { id: of.id, name: of.name, there: true };
     const holds = kind === 'longer' && !up && [of.line[0], of.line.at(-1)].every((p) => Math.min(...line.map((q) => metres(p, q)), nearestTo(p, line)) < 40);
     if (up && ['same', 'part', 'longer'].includes(kind)) { say.push(`It is ${name} the other way round, so mostly uphill.`); best ||= 'leave'; }
     else if (kind === 'same') { const more = measured(line).at(-1)[3] - at.metres; say.push(`You have this road: ${name}${more >= 150 ? `, all but ${km(more)} of it` : ''}.`); best ||= stops ? `marks:${id}` : 'leave'; if (stops) add(`marks:${id}`, `Only add its checkpoints to ${name}`); }
@@ -32,20 +33,36 @@ export function judge(road, levels, others = [], longer = new Set()) {
   if (as) {
     const { of, kind, up } = as; if (kind !== 'near') hits.push(...as.stretches);
     if (!up && ['same', 'part'].includes(kind)) { say.push(`${kind === 'same' ? 'The same road as' : 'A piece of'} ${of.name}${of.by ? ` from ${of.by}` : ''}, further up in this list.`); best ||= 'leave'; }
-    else if (kind === 'near') say.push(`It is next to ${of.name}, which is asked for too.`); else { say.push(`It shares ${km(as.metres)} with ${of.name}${of.by ? ` from ${of.by}` : ''}, which is asked for too.`); best ||= of.joins ? `with:${of.key}` : ''; }
+    else if (kind === 'near') { if (!beside) say.push(`It is next to ${of.name}, which is asked for too.`); } else { say.push(`It shares ${km(as.metres)} with ${of.name}${of.by ? ` from ${of.by}` : ''}, which is asked for too.`); best ||= of.joins ? `with:${of.key}` : ''; }
     if (of.joins) add(`with:${of.key}`, `In one level with ${of.name}`);
   }
+  if (beside) { const to = beside.into ? `road:${beside.into.id}` : `with:${beside.key}`; if (!best) { say.push(`It is close to ${beside.name}${beside.by ? ` from ${beside.by}` : ''}${beside.into ? `, which ${beside.into.there ? 'is in' : 'goes into'} the level ${beside.into.name}` : ''}, so both fit in one level, and players choose the road.`); best = to; } add(to, beside.into ? `Another road in the level ${beside.into.name}` : `In one level with ${beside.name}`); }
   if (line && !at && !as && !say.length) say.push('New. You have no road like it.');
   does.unshift(['new', 'Build it as a new level']); does.push(['leave', 'Leave it out']);
-  return { say, does, best: best || 'new', hits };
+  return { say, does, best: best || 'new', hits, home };
 }
 const nearestTo = (p, line) => { let best = Infinity; const kx = 111320 * Math.cos(p[0] * Math.PI / 180); for (let i = 1; i < line.length; i++) { const [a, b] = [line[i - 1], line[i]], dx = (b[1] - a[1]) * kx, dy = (b[0] - a[0]) * 110574, x = (p[1] - a[1]) * kx, y = (p[0] - a[0]) * 110574, t = Math.min(1, Math.max(0, (x * dx + y * dy) / (dx * dx + dy * dy || 1))); best = Math.min(best, Math.hypot(x - dx * t, y - dy * t)); } return best; };
 /// What the computer is told about a road: where it goes, and its checkpoints with their names. Ends: also its top and bottom, for a road that is a piece of one that is there.
 export const orderOf = (r, ends = false) => ({ name: r.name, waypoints: r.points.filter((p, i, a) => i === 0 || i === a.length - 1 || p.way).map((p) => ll(p.at)), top: r.points[0].name, bottom: r.points.at(-1).name,
   spots: r.points.filter((p, i, a) => p.stop || (ends && (i === 0 || i === a.length - 1))).map((p, _, a) => ({ name: p.name || (ends && p === r.points[0] ? `Top of ${r.name}` : ends && p === r.points.at(-1) ? `Bottom of ${r.name}` : `Checkpoint ${a.indexOf(p) + 1}`), at: ll(p.at) })) });
+/// The road whose level a road goes into, along the chain of those that go with another.
+function rootOf(k, roads, chosen, seen = new Set()) { const c = chosen(k); if (!c.startsWith('with:') || seen.has(k)) return k; seen.add(k); const to = c.slice(5); return roads.some((r) => r.key === to) && ['new', 'with'].includes(chosen(to).split(':')[0]) ? rootOf(to, roads, chosen, seen) : k; }
+/// What is suggested for each request, one after the other, as each depends on those before it. roads: as for judge(), with by and choice (what was chosen by hand, or nothing) -> key -> judge()'s answer, and chosen(key).
+export function judgeAll(roads, levels) {
+  const seen = new Map(), before = [], groups = together(roads.map((r) => r.line)).map((g) => g.map((i) => roads[i])), chosen = (k) => { const r = roads.find((q) => q.key === k), j = seen.get(k); return r?.choice && j?.does.some((d) => d[0] === r.choice) ? r.choice : j?.best || 'leave'; };
+  const homes = new Map(roads.map((r) => [r.key, r.choice && !/^(marks|stops):/.test(r.choice) ? null : judge(r, levels).home])); // those that are there already: what is beside them goes into their level, wherever in the list they are
+  for (const r of roads) {
+    const size = new Map(); for (const o of before) { const k = rootOf(o.key, before, chosen); size.set(k, (size.get(k) || 0) + 1); }
+    const others = before.map((o) => ({ ...o, act: chosen(o.key).split(':')[0] })).filter((o) => ['new', 'with', 'road', 'longer'].includes(o.act)).map((o) => ({ ...o, joins: ['new', 'with'].includes(o.act) && size.get(rootOf(o.key, before, chosen)) < TOGETHER.roads }));
+    const mine = groups.find((g) => g.includes(r)), home = mine.find((o) => o !== r && homes.get(o.key)), into = (o) => levels.find((l) => l.id === chosen(o.key).split(/[:/]/)[1]), mate = others.find((o) => mine.some((q) => q.key === o.key) && (o.joins || ['road', 'longer'].includes(o.act)));
+    const longer = new Set(before.map((o) => chosen(o.key)).filter((c) => c.startsWith('longer:')).map((c) => c.slice(7)));
+    seen.set(r.key, judge(r, levels, others, longer, home ? { ...home, into: homes.get(home.key) } : mate && { ...mate, into: mate.joins ? null : into(mate) })); before.push(r);
+  }
+  return { seen, chosen };
+}
 /// The steps that put all chosen roads on the list: [{ keys, url, body }]. do_: key -> what was chosen. A road that goes with one that isn't built itself becomes a level of its own.
 export function stepsOf(roads, chosen, lidar = true) {
-  const root = (k, seen = new Set()) => { const c = chosen(k); if (!c.startsWith('with:') || seen.has(k)) return k; seen.add(k); const to = c.slice(5); return roads.some((r) => r.key === to) && ['new', 'with'].includes(chosen(to).split(':')[0]) ? root(to, seen) : k; }, groups = new Map(), out = [];
+  const root = (k) => rootOf(k, roads, chosen), groups = new Map(), out = [];
   for (const r of roads) {
     const [act, at = ''] = chosen(r.key).split(/:(.*)/s), [id, road] = at.split('/');
     if (act === 'new' || act === 'with') { const k = root(r.key); if (!groups.has(k)) { groups.set(k, []); out.push({ group: k }); } groups.get(k)[r.key === k ? 'unshift' : 'push'](r); }
@@ -62,7 +79,10 @@ export function createInbox(go) {
   let lists = [], levels = [], cur = '', said = '', bad = false, busy = false, sure = true, typed = ''; // lists: [{ code, by, note, roads: [{ key, state: '' or 'done', told, choice, .. }] }]; sure: the levels could be read
   const $ = (q) => el.querySelector(q), every = () => lists.flatMap((l) => l.roads.map((r) => ({ ...r, by: l.by, own: r }))), waiting = () => every().filter((r) => r.state !== 'done');
   let seen = new Map(); const chosen = (k) => { const r = every().find((q) => q.key === k), j = seen.get(k); return r?.choice && j?.does.some((d) => d[0] === r.choice) ? r.choice : j?.best || 'leave'; };
-  function look() { seen = new Map(); const before = []; for (const r of waiting()) { const j = judge(r, levels, before.map((o) => ({ ...o, act: chosen(o.key).split(':')[0] })).filter((o) => ['new', 'with', 'road', 'longer'].includes(o.act)).map((o) => ({ ...o, joins: o.act === 'new' || o.act === 'with' })), new Set(before.map((o) => chosen(o.key)).filter((c) => c.startsWith('longer:')).map((c) => c.slice(7)))); if (!r.points.every((p) => go.inUS(...p.at))) { j.say.unshift('Outside the United States: there are no aerial photos that a level may use.'); j.best = 'leave'; } seen.set(r.key, j); before.push(r); } }
+  function look() {
+    const all = waiting(), inside = (r) => r.points.every((p) => go.inUS(...p.at)); seen = judgeAll(all.filter(inside), levels).seen;
+    for (const r of all) if (!inside(r)) { const j = judge(r, levels); j.say.unshift('Outside the United States: there are no aerial photos that a level may use.'); j.best = 'leave'; seen.set(r.key, j); }
+  }
 
   // @sec: keeping them. Only the link and what became of each road: the rest is read, and checked, anew each time
   const keep = () => { try { localStorage.setItem(KEPT, JSON.stringify(lists.map((l) => ({ code: l.code, roads: l.roads.map((r) => [r.key, r.state, r.told, r.choice || '']) })))); } catch { /* not kept */ } };
