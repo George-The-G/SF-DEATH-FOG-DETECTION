@@ -42,6 +42,8 @@ function weights(o, q) {
     o[i] += side * ARMS.shoulder; o[i + 3] += side * ARMS.shoulder;
   }
 }
+/** The same for the arms as they are just now (s: freshArms), four weights of three numbers. */
+export function armPlaces(o, s) { for (let i = 0; i < 6; i++) qq[i] = s[KEYS[i]]; weights(o, qq); return o; }
 /** How the weights move with their own arm's joints: J[weight number * 3 + joint]. */
 function slopes(J, q) {
   for (let k = 0; k < 3; k++) {
@@ -65,9 +67,12 @@ export function wantArms(o, { spread, low, slid, turn, road, out, on, still, han
   return o;
 }
 
+/** Both arms further out to their sides and further forward than he wants them: [rad, rad]. */
+export function moveArms(o, [out, on]) { for (let i = 0; i < 6; i += 3) { o[i] = clamp(o[i] + out, LOW[0], HIGH[0]); o[i + 1] = clamp(o[i + 1] + on, LOW[1], HIGH[1]); } return o; }
+
 /** One small step of dt. s: the state (freshArms). chest: his chest's own inertia (kg m2), its turning rate (rad/s, + toward his toes) and the turning push on it (Nm).
-    fold: rad he is bent forward; up: m/s2 his chest is thrown up; m: his weight, kg; str, skill. own: the part of that push he makes himself, and so knows beforehand. damp, stiff: how his muscles settle and how hard they hold just now, 1 as he is, less is loose, more is braced. Returns the chest's turning rate after it. */
-export function stepArms(s, dt, chest, rate, push, fold, up, m, str, skill, target, own = 0, damp = 1, stiff = 1) {
+    fold: rad he is bent forward; up: m/s2 his chest is thrown up; m: his weight, kg; str, skill. own: the part of that push he makes himself, and so knows beforehand. damp, stiff: how his muscles settle and how hard they hold just now, 1 as he is, less is loose, more is braced. mid: where his shoulders are from his middle as he stands now, [up, ahead] in m and upright; null: ARMS.down along his chest. Returns the chest's turning rate after it. */
+export function stepArms(s, dt, chest, rate, push, fold, up, m, str, skill, target, own = 0, damp = 1, stiff = 1, mid = null) {
   for (let i = 0; i < 6; i++) { qq[i] = s[KEYS[i]]; vv[i] = s[RATES[i]]; }
   const a1 = -cos(fold), a2 = sin(fold); // the upright he turns about, seen from his chest, turned so that + is toward his toes
   slopes(JJ, qq); for (let i = 0; i < 6; i++) qq[i] += vv[i] * H; slopes(JK, qq); for (let i = 0; i < 6; i++) qq[i] -= vv[i] * H; weights(P, qq);
@@ -85,7 +90,9 @@ export function stepArms(s, dt, chest, rate, push, fold, up, m, str, skill, targ
       const K = 1 + arm * 3 + k, j0 = JJ[i * 3 + k], j1 = JJ[(i + 1) * 3 + k], j2 = JJ[(i + 2) * 3 + k], cross = mass * (c0 * j0 + c1 * j1 + c2 * j2); A[K] += cross; A[K * N] += cross; y[K] -= mass * (j0 * acc[0] + j1 * t1 + j2 * t2);
       for (let l = 0; l < 3; l++) A[K * N + 1 + arm * 3 + l] += mass * (j0 * JJ[i * 3 + l] + j1 * JJ[(i + 1) * 3 + l] + j2 * JJ[(i + 2) * 3 + l]);
     }
-    h0[0] += mass * ((u + ARMS.down) * v2 - z * v1); h0[2] += mass * ((u + ARMS.down) * v0 - x * v1); // the swing both arms have about his middle
+    // the swing both arms have about his middle
+    if (mid) { const cf = -a1, high = mid[0] + u * cf - z * a2, ahead = mid[1] + u * a2 + z * cf, goUp = v1 * cf - v2 * a2; h0[0] += mass * (high * (v1 * a2 + v2 * cf) - ahead * goUp); h0[2] += mass * (high * v0 - x * goUp); }
+    else { h0[0] += mass * ((u + ARMS.down) * v2 - z * v1); h0[2] += mass * ((u + ARMS.down) * v0 - x * v1); }
   }
   // What his muscles do: they take each joint to where he wants it, reckoning with the weight of the whole arm and, as far as he sees it coming, with what his chest is about to do and with the swing he is in.
   const know = ARMS.expects[0] + ARMS.expects[1] * skill, soon = (know * own) / A[0];
