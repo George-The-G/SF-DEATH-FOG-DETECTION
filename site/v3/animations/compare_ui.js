@@ -1,5 +1,5 @@
 /* The Compare tab of the animations playground: the list to pick from, the roads under the riders, the numbers, the sliders of each board and the thumb pad. What rides is in compare.js, what is on the list in comparisons.js. */
-import { MEASURES, MOST, PACES, RIDES, ROADS, SECONDS, SHAPES, offered, put, ready, said, settingOf, valueOf } from './compare.js';
+import { MEASURES, MOST, PACES, RIDES, ROADS, SECONDS, SHAPES, SHOVE, offered, put, ready, said, settingOf, valueOf } from './compare.js';
 import { lumpAt, GRIT } from '../game/skater/grit.js';
 
 const LOOK = { bad: [0x3a3f46, 0x6d747e], dirt: [0x5b4a38, 0x8a7355], good: [0x343a42, 0x343a42] }, LUMPS = 700, LONG = 9, HALF = 1;
@@ -12,16 +12,23 @@ export function createCompareUi({ THREE, scene, camera, C, el, again, pause, vie
   const lane = () => {
     const g = new THREE.Group(), base = new THREE.Mesh(new THREE.PlaneGeometry(LONG * 2, HALF * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: 0.95 })); base.position.y = 0.006;
     const lumps = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 1, 1, 10), new THREE.MeshStandardMaterial({ roughness: 0.9 }), LUMPS), lines = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.004, 0.05), new THREE.MeshBasicMaterial({ color: 0xd9dee6 }), 12);
-    lumps.frustumCulled = lines.frustumCulled = false; const marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: 0.95 }), 360); marks.frustumCulled = false;
-    g.add(base, lumps, lines, marks); g.visible = false; scene.add(g); return { g, base, lumps, lines, marks };
+    const spot = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide })); spot.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(75), 3)); spot.geometry.setIndex(Array.from({ length: 24 }, (_, i) => [0, 1 + i, 1 + (i + 1) % 24]).flat()); spot.visible = false;
+    const marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: 0.95 }), 360); marks.frustumCulled = false;
+    lumps.frustumCulled = lines.frustumCulled = spot.frustumCulled = false; g.add(base, lumps, lines, marks, spot); g.visible = false; scene.add(g); return { g, base, lumps, lines, marks, spot };
   };
   const lanes = Array.from({ length: MOST }, lane), m = new THREE.Matrix4(), none = new THREE.Matrix4().makeScale(0, 0, 0), size = GRIT.lumps.cell, spot = new THREE.Vector3(), turn = new THREE.Quaternion(), grow = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color(), thane = new THREE.Color(0xe9e0c6);
   /** Which riders stand where: [their number, m to the side, m ahead]; behind each other on one road where the comparison is looked at from the side (`row`). One alone stands in the middle, so tapping from name to name flips between them in one spot. */
   const places = () => { const n = C.riders.length, row = C.set.row, gap = row ? 1.35 : n > 2 ? 2.1 : 2.6; return solo >= 0 && solo < n ? [[solo, 0, 0]] : C.riders.map((_, i) => { const at = (i - (n - 1) / 2) * gap; return row ? [i, 0, at] : [i, at, 0]; }); };
   const wide = () => { const p = places(); return Math.max(p.at(-1)[1] - p[0][1], p.at(-1)[2] - p[0][2]); };
+  /** On the road under him: how hard he could be pushed to each side right now and still catch himself. It reaches 1 m where that is FULL lb, and hardly out from under him where a small push would already throw him. */
+  const FULL = 130, can = []; function reach(q, r, on) {
+    const bio = r.body.sim.bio; q.spot.visible = on && !!bio.spare; if (!q.spot.visible) return; bio.spare(can); const at = q.spot.geometry.attributes.position, way = Math.atan2(r.body.s.z - (q.z ?? 0), r.body.s.x - (q.x ?? 0)); q.x = r.body.s.x; q.z = r.body.s.z; if (Math.abs(way) < 1.2) q.way = way; // the way he goes
+    for (let i = 0; i < 24; i++) { const k = Math.floor(i / 3), f = (i % 3) / 3, a = Math.PI * i / 12 + (q.way ?? 0), d = 0.06 + 0.94 * Math.min(1, (can[k] + (can[(k + 1) % 8] - can[k]) * f) * SHOVE / FULL); at.setXYZ(i + 1, d * Math.cos(a), 0, d * Math.sin(a)); }
+    at.needsUpdate = true; q.spot.position.y = 0.012; q.spot.material.color.set(colorOf(C.riders.indexOf(r))[0]);
+  }
   function road(tilt) {
     const at = C.active ? places() : []; lanes.forEach((q, n) => {
-      const p = at[n]; q.g.visible = !!p && !(n && C.set.row); if (!p) return; const r = C.riders[p[0]], x0 = r.body.s.x, z0 = r.body.s.z, look = LOOK[C.set.road]; q.g.position.set(0, 0, p[1]); q.g.rotation.z = tilt; q.base.material.color.setHex(look[0]); q.lumps.material.color.setHex(look[1]);
+      const p = at[n]; q.g.visible = !!p && !(n && C.set.row); if (!p) return; const r = C.riders[p[0]], x0 = r.body.s.x, z0 = r.body.s.z, look = LOOK[C.set.road]; q.g.position.set(0, 0, p[1]); q.g.rotation.z = tilt; q.base.material.color.setHex(look[0]); q.lumps.material.color.setHex(look[1]); reach(q, r, C.watch() === 'left');
       let k = 0; if (C.set.road !== 'good') for (let i = Math.floor((x0 - 4) / size); i * size < x0 + LONG && k < LUMPS; i++) for (let j = Math.floor((z0 - HALF + 0.1) / size); j * size < z0 + HALF - 0.1 && k < LUMPS; j++) {
         const o = lumpAt(i, j); if (!o) continue; const w = Math.max(0.02, o.wide), h = o.high * 2; m.makeScale(w, h, w).setPosition(o.x - x0, 0.006 + h / 2, o.z - z0); q.lumps.setMatrixAt(k++, m); }
       q.lumps.count = k; q.lumps.instanceMatrix.needsUpdate = true;
@@ -57,7 +64,7 @@ export function createCompareUi({ THREE, scene, camera, C, el, again, pause, vie
   const one = (k, v) => (v === null || !Number.isFinite(v) ? '\u2013' : `${v.toFixed(1).replace('-', '\u2212')}${MEASURES[k].unit}`), many = (n) => (n >= 2 ? `${n.toFixed(1)} times as much` : `${Math.round((n - 1) * 100)} % more`);
   /** Who has most and least of what is looked at, in a sentence. */
   function sentence(rows, k) {
-    const v = rows.map((r) => r[k]); if (v.some((x) => x === null || !Number.isFinite(x)) || v.length < 2) return ''; const hi = v.indexOf(Math.max(...v)), lo = v.indexOf(Math.min(...v)), name = (i) => C.set.sides[i].name, what = MEASURES[k].name; if (C.t < 2 && k !== 'chaos') return 'Wait a moment for the numbers'; if (v[hi] - v[lo] < MEASURES[k].feel) return `${what}: no difference you would notice`;
+    const v = rows.map((r) => r[k]); if (v.some((x) => x === null || !Number.isFinite(x)) || v.length < 2) return ''; const hi = v.indexOf(Math.max(...v)), lo = v.indexOf(Math.min(...v)), name = (i) => C.set.sides[i].name, what = MEASURES[k].name; if (C.t < (k === 'left' ? 0.5 : 2) && k !== 'chaos') return 'Wait a moment for the numbers'; if (v[hi] - v[lo] < MEASURES[k].feel) return `${what}: no difference you would notice`;
     return k === 'legs' ? `${what}: ${name(hi)} most, ${name(lo)} least` : `${what}: ${name(hi)} ${v[lo] >= MEASURES[k].feel ? `${many(v[hi] / v[lo])} ${v[hi] >= 2 * v[lo] ? 'as' : 'than'} ${name(lo)}` : `most, ${name(lo)} hardly at all`}`;
   }
   let cells = null;
