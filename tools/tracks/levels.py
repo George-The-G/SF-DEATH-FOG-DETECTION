@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import sys
 import tomllib
 from pathlib import Path
 
@@ -130,8 +131,9 @@ def descent_faults(poly: list) -> list[str]:
     return out
 
 
-def route_diagnostics(poly: list[list[float]]) -> dict:
-    """Measure gravity-first metrics (same physics formula as tests_js/game/levels.test.mjs): length, drop, climb, pushed_m."""
+def route_diagnostics(poly: list[list[float]], slow=None) -> dict:
+    """Measure gravity-first metrics (same physics formula as tests_js/game/levels.test.mjs): length, drop, climb, pushed_m.
+    slow(x, z): how much more than good pavement the ground there slows a rider, m/s2 (surface.py); without it, all of it is good pavement."""
     G_ACC, ROLL, DRAG_TUCK, PUSH_V, TOP_V = 9.81, 0.06, 0.0018, 4.0, 25.0
     v2 = PUSH_V * PUSH_V
     pushed_m = total_len = climb_m = max_grade = 0.0
@@ -148,8 +150,9 @@ def route_diagnostics(poly: list[list[float]]) -> dict:
             max_grade = max(max_grade, abs(dy) / L)
         n = max(1, math.ceil(L))
         d = L / n
+        roll = ROLL + (slow((x0 + x1) / 2, (z0 + z1) / 2) if slow else 0.0)
         for _ in range(n):
-            v2 = min(TOP_V * TOP_V, v2 - 2.0 * (G_ACC * (dy / n) + (ROLL + DRAG_TUCK * v2) * d))
+            v2 = min(TOP_V * TOP_V, v2 - 2.0 * (G_ACC * (dy / n) + (roll + DRAG_TUCK * v2) * d))
             if v2 <= 0.0:
                 v2 = 0.0
                 pushed_m += d
@@ -322,6 +325,11 @@ def save_spots(tid: str, spec: dict, tracks_dir: Path = TRACKS_DIR, to_scene=Non
     runs, without = all_runs(spec, doc["routes"], to_scene or scene_of(meta))
     write_runs(doc, runs)
     (d / "routes.json").write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8", newline="\n")
+    if (d / "surface.json").exists():
+        if str(REPO_ROOT) not in sys.path:
+            sys.path.append(str(REPO_ROOT))
+        from tools.tracks.surface import count_pushing  # needs the map packages
+        count_pushing(d)
     p = spec_path(tid, tracks_dir)
     p.parent.mkdir(exist_ok=True)
     p.write_text(spec_text(spec), encoding="utf-8", newline="\n")

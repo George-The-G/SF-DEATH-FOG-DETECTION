@@ -1,5 +1,6 @@
 """tools/tracks/surface.py: where a road is dirt or bad pavement, from the map's tags and from someone who knows it."""
 import json
+import re
 import unittest
 
 try:
@@ -39,6 +40,26 @@ def test_what_somebody_knows_may_lie_beside_the_runs():
     assert [(round(a, -1), round(b, -1), k) for a, b, k in got] == [(0, 300, "dirt"), (900, 1000, "dirt")]
 
 
+def test_a_run_goes_before_a_street_that_is_nearer():
+    run = [np.array([[0.0, 3.0], [1000.0, 3.0]])]  # the street lies on the places, the run 3 m beside them
+    for streets, at in (([np.array([[0.0, 0.0], [1000.0, 0.0]])], 3.0), ([], 3.0)):
+        ((p, _),) = surface.said([{"kind": "bad", "from": "0,300", "to": "0,600"}], run, streets, scene)
+        assert set(p[:, 1]) == {at}
+
+
+def test_dirt_counts_where_a_rider_has_to_push(tmp_path, monkeypatch):
+    feel = re.findall(r"grip: [\d.]+, drag: ([\d.]+)", (surface.ROOT / "site/v3/game/world/pave.js").read_text(encoding="utf-8"))
+    assert [float(v) for v in feel] == [0, surface.DRAG["bad"], surface.DRAG["dirt"]], "the same as in the game"
+    poly = [[float(x), 100 - 0.015 * x, 0.0] for x in range(0, 1001, 10)]  # it rolls on pavement, not on dirt
+    (tmp_path / "routes.json").write_text(json.dumps({"routes": [{"id": "r", "pushed_m": 0, "poly": poly}], "runs": [{"id": "q", "of": "r", "a": 500, "b": 1000, "pushed_m": 9}]}))
+    (tmp_path / "meta.json").write_text(json.dumps({"routes": [{"id": "r", "pushed_m": 0}]}))
+    (tmp_path / "surface.json").write_text(json.dumps({"v": 1, "streets": {"0": [[0, 500, "dirt"]]}}))
+    surface.count_pushing(tmp_path, ROAD)
+    doc = json.loads((tmp_path / "routes.json").read_text())
+    assert 300 < doc["routes"][0]["pushed_m"] < 520 and doc["runs"][0]["pushed_m"] == 0
+    assert json.loads((tmp_path / "meta.json").read_text())["routes"][0]["pushed_m"] == doc["routes"][0]["pushed_m"]
+
+
 def test_good_roads_get_nothing_and_wrong_facts_are_refused():
     assert surface.of_map(ROAD, {"elements": way({}, (0, 1), (1000, 1))}, scene) == {}
     assert surface.surfaces(ROAD, RUN, [], {}, scene) == {}
@@ -63,7 +84,7 @@ def test_what_the_map_said_is_kept_where_its_data_is_missing(tmp_path, monkeypat
     level, lidar = tmp_path / "road", tmp_path / "raw" / "road_lidar"
     level.mkdir()
     lidar.mkdir(parents=True)
-    for name, d in (("meta", {"id": "road"}), ("roads", {}), ("routes", {"routes": [{"poly": [[0, 0, 0], [1000, 0, 0]]}]})):
+    for name, d in (("meta", {"id": "road"}), ("roads", {}), ("routes", {"routes": [{"id": "road", "poly": [[0, 0, 0], [1000, 0, 0]]}]})):
         (level / f"{name}.json").write_text(json.dumps(d))
     monkeypatch.setattr(surface, "level_streets", lambda lv: ROAD)
     monkeypatch.setattr(surface, "scene_of", lambda meta: scene)

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Callable
@@ -23,7 +24,7 @@ from scipy.spatial import cKDTree
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "game")]
 from roadgraph import RIDE_HIGHWAYS, UNPAVED_SURFACES  # noqa: E402
-from tools.tracks.levels import read_spec, scene_of  # noqa: E402
+from tools.tracks.levels import cut, distances, read_spec, route_diagnostics, scene_of  # noqa: E402
 from tools.tracks.near import level_streets  # noqa: E402
 
 KINDS = ("good", "bad", "dirt")
@@ -31,6 +32,7 @@ BAD_SMOOTHNESS = {"bad", "very_bad", "horrible", "very_horrible", "impassable"}
 STEP_M = 0.5
 ON_M = 30.0  # how near a run or street a place someone gives must be
 WAY_M = 10.0  # how near a street the map's way must be to be that street
+DRAG = {"bad": 0.004, "dirt": 0.018}  # rolling resistance on top of the pavement's: FEEL in site/v3/game/world/pave.js
 SHORT_M = 15.0  # a shorter stretch in the map is not worth a change
 
 
@@ -65,7 +67,7 @@ def from_map(osm: dict, to_scene) -> tuple[np.ndarray, np.ndarray]:
     return np.concatenate(pts), np.concatenate(kinds)
 
 
-def said(rows: list[dict], lines: list[np.ndarray], to_scene) -> list[tuple[np.ndarray, int]]:
+def said(rows: list[dict], runs: list[np.ndarray], streets: list[np.ndarray], to_scene) -> list[tuple[np.ndarray, int]]:
     """What level.toml says, as (points of the run or street between the two places, kind)."""
     out = []
     for r in rows:
@@ -73,12 +75,13 @@ def said(rows: list[dict], lines: list[np.ndarray], to_scene) -> list[tuple[np.n
             raise ValueError(f"[[surface]] kind = {r.get('kind')!r}: it is one of {', '.join(KINDS)}")
         ends = [np.array(to_scene(*map(float, r[k].split(",")))) for k in ("from", "to")]
         best = None
-        for run in lines:
-            q = along(run)[1]
-            d = [np.hypot(*(q - e).T) for e in ends]
-            far = max(float(d[0].min()), float(d[1].min()))
-            if far <= ON_M and (best is None or far < best[0]):
-                best = far, q[slice(*sorted((int(d[0].argmin()), int(d[1].argmin()) + 1)))]
+        for lines in (runs, streets):  # a street only where no run has both places
+            for line in lines if best is None else ():
+                q = along(line)[1]
+                d = [np.hypot(*(q - e).T) for e in ends]
+                far = max(float(d[0].min()), float(d[1].min()))
+                if far <= ON_M and (best is None or far < best[0]):
+                    best = far, q[slice(*sorted((int(d[0].argmin()), int(d[1].argmin()) + 1)))]
         if best is None or len(best[1]) < 2:
             raise ValueError(f"[[surface]] {r['kind']} from {r['from']} to {r['to']} is not on a run or a street of this level")
         out.append((best[1], KINDS.index(r["kind"])))
@@ -115,8 +118,7 @@ def of_map(streets: list[dict], osm: dict, to_scene) -> dict[str, list]:
 
 def surfaces(streets: list[dict], runs: list[np.ndarray], rows: list[dict], mapped: dict[str, list], to_scene) -> dict[str, list]:
     """The same with what people say on top of what the map has."""
-    lines = [*runs, *(np.asarray(s["pts"], float)[:, :2] for s in streets if "node" not in s)]  # runs first: of two as near, a run counts
-    facts = [(cKDTree(p), k) for p, k in said(rows, lines, to_scene)]
+    facts = [(cKDTree(p), k) for p, k in said(rows, runs, [np.asarray(s["pts"], float)[:, :2] for s in streets if "node" not in s], to_scene)]
     out = {}
     for n, s in enumerate(streets):
         if "node" in s:
@@ -130,6 +132,45 @@ def surfaces(streets: list[dict], runs: list[np.ndarray], rows: list[dict], mapp
         if kind.any():
             out[str(n)] = spans(t, kind)
     return out
+
+
+def slow_places(streets: list[dict], found: dict[str, list]) -> Callable[[float, float], float]:
+    """(x, z) -> how much more than good pavement the ground there slows a rider, m/s2."""
+    pts, slow = [np.empty((0, 2))], [np.empty(0)]
+    for n, l in found.items():
+        t, q = along(np.asarray(streets[int(n)]["pts"], float)[:, :2], 2.0)
+        for a, b, k in l:
+            on = (t >= a) & (t <= b)
+            pts.append(q[on])
+            slow.append(np.full(int(on.sum()), 9.81 * DRAG[k]))
+    at, much = np.concatenate(pts), np.concatenate(slow)
+    if not len(at):
+        return lambda x, z: 0.0
+    tree = cKDTree(at)
+
+    def there(x: float, z: float) -> float:
+        d, i = tree.query((x, z))
+        return float(much[i]) if d <= WAY_M else 0.0
+    return there
+
+
+def count_pushing(level: Path, streets: list[dict] | None = None) -> None:
+    """Count again how far a rider has to push on each road and run of a level, now with its dirt and bad pavement: they stop him sooner than the good pavement the build counts with."""
+    path, file = level / "routes.json", level / "surface.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    found = json.loads(file.read_text(encoding="utf-8"))["streets"] if file.exists() else {}
+    slow = slow_places(level_streets(level) if streets is None else streets, found) if found else None
+    roads = {r["id"]: r for r in doc["routes"]}
+    for r in [*doc["routes"], *doc.get("runs", [])]:
+        if "pushed_m" in r:
+            poly = r["poly"] if "poly" in r else cut(roads[r["of"]]["poly"], r["a"], r["b"], distances(roads[r["of"]]["poly"]))
+            r["pushed_m"] = route_diagnostics(poly, slow)["pushed_m"]
+    path.write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8", newline="\n")
+    meta = json.loads((level / "meta.json").read_text(encoding="utf-8"))
+    for r in meta.get("routes", []):
+        if r["id"] in roads and "pushed_m" in r:
+            r["pushed_m"] = roads[r["id"]]["pushed_m"]
+    (level / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8", newline="\n")
 
 
 def add_surface(level: Path, lidar_dir: Path | None = None, *, log: Callable[[str], None] = print) -> dict:
@@ -156,6 +197,7 @@ def add_surface(level: Path, lidar_dir: Path | None = None, *, log: Callable[[st
         old.write_text(json.dumps({"v": 1, "streets": found, **({"map": mapped} if mapped else {})}, separators=(",", ":")), encoding="utf-8")
         head["surface"] = "surface.json"
     (level / "roads.json").write_text(json.dumps(head, separators=(",", ":")), encoding="utf-8")
+    count_pushing(level, streets)
     total = {k: sum(b - a for l in found.values() for a, b, q in l if q == k) for k in KINDS[1:]}
     log(f"surface: {total['dirt']:.0f} m of dirt, {total['bad']:.0f} m of bad pavement")
     return found

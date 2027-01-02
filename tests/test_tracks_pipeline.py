@@ -324,4 +324,6 @@ def test_a_road_somebody_knows_is_built_although_the_map_calls_it_unpaved() -> N
     tags = lambda o: {e["id"]: e["tags"].get("surface") for e in o["elements"] if e["type"] == "way"}  # noqa: E731
     assert tags(known_roads(osm, [{"kind": "good", "from": "37.2005,-122.0001", "to": "37.2025,-122.0"}])) == {20: None, 21: "gravel", 22: "dirt"}
     assert tags(osm)[20] == "unpaved", "the map itself stays: surface.py reads it"
+    pieces = {"elements": [*nodes, *(way(30 + k, [k, k + 1], surface="unpaved") for k in range(3)), way(40, [1, 7], surface="unpaved")]}
+    assert tags(known_roads(pieces, [{"from": "37.2003,-122.0", "to": "37.2027,-122.0"}])) == {30: None, 31: None, 32: None, 40: "unpaved"}, "the piece between them too, and no side road"
     assert known_roads(osm, []) is osm and tags(known_roads(osm, [{"from": "37.3,-122.0", "to": "37.3,-122.0"}])) == tags(osm)

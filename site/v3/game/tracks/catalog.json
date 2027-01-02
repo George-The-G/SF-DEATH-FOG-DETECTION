@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2027-01-02T13:38:48Z",
+ "generated_iso": "2027-01-02T14:12:05Z",
  "tracks": [
   {
    "id": "clare-d3a107",
@@ -778,7 +778,7 @@
      "length": 11412.6,
      "drop": 717.8,
      "climb_m": 60.2,
-     "pushed_m": 700.4,
+     "pushed_m": 1199.6,
      "checkpoints": [
       {
        "id": "top",
@@ -813,7 +813,7 @@
      "length": 8739.0,
      "drop": 533.8,
      "climb_m": 54.6,
-     "pushed_m": 700.4,
+     "pushed_m": 1199.6,
      "of": "hoopa-cb1d62-run",
      "from": {
       "id": "top",
