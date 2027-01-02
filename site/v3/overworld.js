@@ -634,40 +634,30 @@ const needStage = () => (stageOnce ||= import('./overworld_flyover.js').then((m)
 /** The flat view with the place of v in the middle of what one sees, and the other way round. */
 const viewUnder = (v) => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2; return { zoom: v.zoom, lon: clamp(x2lon(lon2x(v.lon, v.zoom) - dx, v.zoom), -179.9, 179.9), lat: clamp(y2lat(lat2y(v.lat, v.zoom) - dy, v.zoom), -84, 84) }; };
 const viewSeen = (s = state) => { const f = free(), dx = (f.x0 + f.x1 - canvas.clientWidth) / 2, dy = (f.y0 + f.y1 - canvas.clientHeight) / 2, z = s.zoom; return { zoom: z, lat: y2lat(lat2y(s.lat, z) + dy, z), lon: x2lon(lon2x(s.lon, z) + dx, z) }; };
-const LOADING = 'Loading the road…';
 /** Somewhere else to go to, or a hand on the map: a road that is still loading no longer opens by itself. -> the number of this visit. */
-function newVisit() { if ($('ow-coords').textContent === LOADING) $('ow-coords').textContent = PICK; return ++visit; }
+function newVisit() { return ++visit; }
 /* the road one looks at is loaded ahead, so that Skate opens it at once: held.js */
-const ahead = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-ahead') ? createAhead({ calm: () => !move.until && !drag && !pinch && (stage?.on ? stage.idle : !$('ow-coords').textContent.startsWith(LOADING)) }) : null;
+const ahead = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-ahead') ? createAhead({ calm: () => !move.until && !drag && !pinch && (!stage?.on || stage.idle) }) : null;
 const loadAhead = (t) => ahead?.want(t && t.id !== 'sf' && !t.baseUrl ? t.id : null);
-/** The map is flat again over the place one leaves, or one has chosen something else. */
-const gone = (s, mine) => new Promise((done) => { const look = () => { if (s.on && mine === visit) requestAnimationFrame(look); else done(); }; look(); });
-async function goTo(t, how) {
-  stayUp(); if (ONE && t.id === 'sf') { newVisit(); const to = viewUnder(skyOf(t)); if (stage?.on) stage.hide(); if (how === 'cut') { halt(); Object.assign(state, to); queueDraw(); } else flyTo(to); return; } // the city shows itself, on the way down to it
-  loadAhead(t);
-  /* there: the map has arrived; here: the ground is loaded */
-  const mine = newVisit(); let there = false, here = false; const ready = needStage().then((s) => mine === visit && s); showMap();
-  const arrived = new Promise((done) => { if (stage?.on && stage.id === t.id) { done(); return; } if (how === 'cut') { if (stage?.on) stage.hide(); halt(); Object.assign(state, viewOf(pointsOf(t))); queueDraw(); done(); } else fitPoints(pointsOf(t), done, BUILDS && how === 'tour' ? () => (here && stage.id === t.id ? stage.land : 0) : null); });
-  const loaded = ready.then(async (s) => { if (!s) return false; if (s.on && s.id !== t.id) { s.ahead(t); await gone(s, mine); } return mine === visit && s.load(t); }); // what one still sees is not taken away, but the files of the next place are on their way
-  arrived.then(() => { there = true; if (mine === visit) sayAt(); }); loaded.then(() => { here = true; sayAt(); });
-  const sayAt = () => { if (mine === visit && !state.level) $('ow-coords').textContent = there && !here ? LOADING : PICK; };
-  await arrived; const move = move3d.id; if (!await loaded || mine !== visit || state.tab !== 'tracks' || move !== move3d.id) return;
-  stage.choose(primaryRoute(t)); if (stage.on) { if (glides()) stage.again(); else stage.whole(true); } else { const from = performance.now(), at = move.until > from ? move.at : null; halt(); stage.enter(viewSeen(), !glides() ? 'cut' : how, at && ((ms) => viewSeen(at(from + ms)))); } show3d();
+/** A chosen road on this page. The Overworld never rests over a place's ground: tapped again, one goes on to the place's own map screen; come back to, it is the flat map. */
+function goTo(t, how) {
+  if (ONE && how === 'tour' && t.id !== 'sf') { goInto(t.id); return; }
+  stayUp(); newVisit(); if (stage?.on) stage.hide(); loadAhead(t);
+  const to = ONE && t.id === 'sf' ? viewUnder(skyOf(t)) : grouped() ? overview() : viewOf(pointsOf(t)); // the city shows itself, on the way down to it; grouped, the circles stay
+  showMap(); if (how === 'cut') { halt(); Object.assign(state, to); queueDraw(); } else flyTo(to);
 }
 const move3d = { id: 0 }; // counts what a hand does to the map: whoever takes hold of it while a road loads keeps it flat
 /** Back to the flat map, then on from there, unless a hand took hold of the map meanwhile. */
 function leave3d(then = null) { const hand = move3d.id; stage.leave(!glides(), (v) => { Object.assign(state, viewUnder(v)); show3d(); queueDraw(); if (hand === move3d.id) then?.(); }); }
 /** All roads, from above. */
 function allRoads() { stayUp(); newVisit(); flyTo(overview()); }
-function show3d() { const on = !!stage?.on && !stage.sheet; $('ow-in3d').hidden = !(on || adrift()); $('ow-again').hidden = !on; $('ow-wrap').classList.toggle('in3d', on); }
-$('ow-again').onclick = () => { if (stage?.on) stage.again(); };
+function show3d() { const on = !!stage?.on && !stage.sheet; $('ow-in3d').hidden = !(on || adrift()); $('ow-wrap').classList.toggle('in3d', on); }
 $('ow-all').onclick = allRoads;
-/** Zooming far enough in on a road tips the map over into its ground. */
+/** Zooming far enough in on a road goes on to its own map screen. */
 function intoRoad() {
-  if (state.tab !== 'tracks' || stage?.on || AREAS) return; /* grouped: no road to come upon by looking for it */ const w = canvas.clientWidth, h = canvas.clientHeight, f = free(), mid = [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]; let best = null, bd = Math.min(f.x1 - f.x0, f.y1 - f.y0) * 0.5;
+  if (!ONE || state.tab !== 'tracks' || stage?.on || AREAS) return; /* grouped: no road to come upon by looking for it */ const w = canvas.clientWidth, h = canvas.clientHeight, f = free(), mid = [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]; let best = null, bd = Math.min(f.x1 - f.x0, f.y1 - f.y0) * 0.5;
   for (const t of state.tracks) { const pts = t.id === 'sf' ? null : pointsOf(t); if (!(pts?.length > 1) || state.zoom < viewOf(pts).zoom - 0.1) continue; const d = pointToPolylineDist(...mid, pts.map(([la, lo]) => worldToScreen(la, lo, w, h))); if (d < bd) { bd = d; best = t; } }
-  if (!best) return; if (ONE) { goInto(best.id); return; } state.selectedId = best.id; loadAhead(best); renderTrackList(); const mine = newVisit(), hand = move3d.id;
-  needStage().then((s) => mine === visit && s && s.load(best)).then((ok) => { if (!ok || mine !== visit || hand !== move3d.id || state.tab !== 'tracks') return; stage.choose(primaryRoute(best)); stage.enter(viewSeen(), glides() ? 'tip' : 'cut'); show3d(); });
+  if (best) goInto(best.id);
 }
 
 // @sec: the list
@@ -1152,7 +1142,7 @@ const dropOf = (m) => (drop ||= m.createDrop({ nav: LIFT, wrap: $('ow-wrap'), st
   } } : null }));
 /** Down to a road, which builds itself out of the flat map on the way. */
 function plunge(t, pose, sky) {
-  const dive = stage.dive(hourAt(t), pose, sky); if (dive) dive.back = (done) => { done(); /* the ground lies over its page */ dive.up('flat'); if (stage.on) leave3d(() => flyTo(viewUnder(skyOf(t)))); }; return dive;
+  const dive = stage.dive(hourAt(t), pose, sky); if (dive) dive.back = (done) => { done(); /* the ground lies over its page */ dive.up('flat'); if (stage.on) leave3d(() => flyTo(grouped() ? overview() : viewUnder(skyOf(t)))); }; return dive;
 }
 /** Down to a place whose page is still loading, from the flat map: it moves on slowly towards it, and once the page is there it opens over that. As stage.dive(). */
 function descend(t) {
@@ -1199,7 +1189,7 @@ let perch = null; // the place one has just come up from
 /** The way down to a place begins where one is, if one sees the place from there; else the map flies over it first. Its ground loads meanwhile and the map moves on towards it, so that nothing stands still.
     -> true: down from the flat map; false: its ground shows already, or it can't be shown. */
 async function near(id, ground = true) { // ground: false where the place itself is there already
-  if (stage?.on && stage.id === id) return false; const t = state.tracks.find((q) => q.id === id); if (!t) return false; if (stage?.on) await new Promise((ok) => leave3d(ok));
+  if (stage?.on && stage.id === id && !stage.leaving) return false; const t = state.tracks.find((q) => q.id === id); if (!t) return false; if (stage?.on) await new Promise((ok) => leave3d(ok));
   if (state.selectedId !== id) { heading = true; selectTrack(id, { frameMap: false }); heading = false; } const mine = newVisit(), v = viewOf(pointsOf(t)), at = viewSeen(v);
   const w = canvas.clientWidth, h = canvas.clientHeight, f = free(), [x, y] = worldToScreen(at.lat, at.lon, w, h), seen = x > f.x0 && x < f.x1 && y > f.y0 && y < f.y1 && state.zoom > v.zoom - 3 && state.zoom < v.zoom + 3;
   halt(); if (!seen) await new Promise((ok) => { const to = viewUnder({ ...at, zoom: at.zoom - 1 }); flyTo(to, 0, ok); const id = move.id, look = () => { if (move.id !== id) ok(); else if (move.until) requestAnimationFrame(look); }; look(); }); // a hand on the map ends the flight, not the way down
