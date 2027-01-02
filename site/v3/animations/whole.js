@@ -4,7 +4,7 @@
      spread()   how every part has to speed up for that while his shoes stay on the deck
      think()    what the road then has to push with, what his shoes can take of it, and from the feet up what each joint has to do
    No push on him from outside, except gravity and the wind. What he gets that a person doesn't: he knows a second ahead what today's rider does, ankles and hips bend further than in a fall, his parts go through each other (WHOLE: ahead, hip, ankle, thin). What a person has and he doesn't: he can't steer the board back under himself.
-   Result: of 1,200 made-up slides he fell in 543, today's rider in none (tools/play/whole.mjs). He follows a pose that often has its weight where real feet can't hold it. He would need a training of his own, in which he steers. */
+   Result: of 1,200 made-up slides he was lost in 554, today's rider in none (tools/play/whole.mjs; a shoe 16 cm off its place counts, even if he still stands: without that 483). He follows a pose that has its weight more than 10 cm past the edge of what his shoes can hold 30 % of the time. He would need a training of his own, in which he steers. */
 import { J } from '../game/render/rig.js';
 import { createTumble, quat, BODY, SIZE, SPOTS, PARTS, PELVIS, CHEST, HEAD, UPPER, FORE, THIGH, SHIN, FOOT, HIP, KNEE, ANKLE, HEELS, GLOVES } from '../game/skater/tumble.js';
 import { limb } from '../game/skater/reflex.js';
@@ -140,12 +140,12 @@ export function createWhole(rider, { strength = 1 } = {}) {
   const moved = [[0, 0], [0, 0]]; // m each shoe has crept along and across the deck from where it is drawn
   const queue = []; let wind = [0, 0, 0]; W.queue = queue; W.moved = moved;
   const drag = (v) => { const f = -Math.hypot(...v) * WHOLE.air; return v.map((x) => x * f); }; // N, on his chest
-  /** How the deck and the drawn pose move at r, from the ticks on both sides of it, and where the push from the road has to go through the deck for that: at0. lands: how far that is from where his shoes can push. */
+  /** How the deck and the drawn pose move at r, from the ticks on both sides of it, and where the push from the road has to go through the deck for that: at0. lands: how far that is from where his shoes can push comfortably (WHOLE.stand), past: from where they can push at all. */
   function plan(k) {
     const r = queue[k], w = Math.min(3, k, queue.length - 1 - k), a = queue[k - w], b = queue[k + w], T = w * TICK; const known = r.w && r.wide >= w; r.wide = w;
     if (known); else if (w) { r.v = plus(b.o, a.o, -1).map((x) => x / 2 / T); r.goalV = plus(b.mid, a.mid, -1).map((x) => x / 2 / T); r.goalA = [0, 1, 2].map((i) => clamp((b.mid[i] + a.mid[i] - 2 * r.mid[i]) / T / T, -12, 12)); } else { r.v ??= [0, 0, 0]; r.goalV ??= [0, 0, 0]; r.goalA ??= [0, 0, 0]; }
     const n = r.up, need = plus(plus(r.goalA, [0, G, 0]), drag(r.goalV), -1 / kg), hi = Math.max(0.3, dot(plus(r.mid, r.feet[0].toe, -1), n)), N = Math.max(4, dot(need, n)); r.w = Math.sqrt(N / hi); r.hi = hi; r.at0 = plus(r.mid, need, -hi / N);
-    shoes = r.feet; const toes = r.feet.map((f) => unit(less(plus(f.toe, f.at, -1), n))), g = press(r.at0, r.feet.map((f, s) => plus(plus(plus(f.toe, toes[s], -0.16), r.fore, moved[s][0]), r.right, moved[s][1])), toes, n, ...WHOLE.stand); r.lands = less(plus(g.got, r.at0, -1), n); const under = r.feet.map((f, s) => plus(plus(plus(f.toe, toes[s], -0.16 + (WHOLE.sole[1] + (f.lift > 0.04 ? 0.16 : WHOLE.sole[0])) / 2), r.fore, moved[s][0]), r.right, moved[s][1])); r.mid0 = less(plus(under[0].map((x, m) => (x + under[1][m]) / 2), r.at0, -1), n);
+    shoes = r.feet; const toes = r.feet.map((f) => unit(less(plus(f.toe, f.at, -1), n))), soles = r.feet.map((f, s) => plus(plus(plus(f.toe, toes[s], -0.16), r.fore, moved[s][0]), r.right, moved[s][1])), g = press(r.at0, soles, toes, n, ...WHOLE.stand); r.lands = less(plus(g.got, r.at0, -1), n); r.past = less(plus(press(r.at0, soles, toes, n).got, r.at0, -1), n); const under = r.feet.map((f, s) => plus(plus(plus(f.toe, toes[s], -0.16 + (WHOLE.sole[1] + (f.lift > 0.04 ? 0.16 : WHOLE.sole[0])) / 2), r.fore, moved[s][0]), r.right, moved[s][1])); r.mid0 = less(plus(under[0].map((x, m) => (x + under[1][m]) / 2), r.at0, -1), n);
   }
   /** A hand of a god, only to measure how much he lacks: help[0] Nm at most that hold his hips and chest to the pose, help[1] N at most that hold the middle of his weight. */
   function helped() {
@@ -166,7 +166,7 @@ export function createWhole(rider, { strength = 1 } = {}) {
 
     const turn = (x, y) => (x - y + 9.42477796) % 6.28318531 - 3.14159265, yawing = turn(b.psi, r.psi) / TICK, roll = (b.lean - r.lean) / TICK; r.turns = r.fore.map((x, i) => x * roll - r.n0[i] * yawing);
     [deck.x, deck.y, deck.z] = r.o; deck.yaw = r.psi; for (let i = 0; i < 3; i++) { deck.v[i] = (b.o[i] - r.o[i]) / TICK; deck.turns[i] = r.turns[i]; deck.n[i] = r.up[i]; goal[i] = r.mid[i]; goalV[i] = r.goalV[i]; goalA[i] = r.goalA[i]; }
-    shoes = r.feet; if (W.t === 0) { pose(r, false, r.ahead); body.place(q, ...plus(r.hips, r.ahead), ...r.goalV); } pose(r, true); W.lands = r.lands;
+    shoes = r.feet; if (W.t === 0) { pose(r, false, r.ahead); body.place(q, ...plus(r.hips, r.ahead), ...r.goalV); } pose(r, true); W.lands = r.lands; W.past = r.past;
     W.t++; const [g0, g1] = planes; for (const g of planes) { g.x = deck.x; g.y = deck.y; g.z = deck.z; } [g0.nx, g0.ny, g0.nz] = r.n0; [g1.nx, g1.ny, g1.nz] = r.up; g1.x += r.up[0] * WHOLE.deck; g1.y += r.up[1] * WHOLE.deck; g1.z += r.up[2] * WHOLE.deck; [g1.vx, g1.vy, g1.vz] = plus(deck.v, cross(deck.turns, r.up), WHOLE.deck);
     const c = body.middle([0, 0, 0]); wind = drag([V[CHEST * 3], V[CHEST * 3 + 1], V[CHEST * 3 + 2]]); think(r); body.knock(CHEST, ...wind.map((x) => x * TICK)); if (WHOLE.help[0] || WHOLE.help[1]) helped(); body.step(TICK);
     // is he still on it?

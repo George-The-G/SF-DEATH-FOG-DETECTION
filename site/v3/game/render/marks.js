@@ -5,6 +5,10 @@
      marks.cut(row, own)               forget what came after
      marks.save(row) / load(kept, own) the whole road, put aside and brought back
    hold: '' wheels draw lines as they are drawn, 'own' the player's don't, 'all' nobody's do. */
+/** How strong a line is, 0 to 1, from how thick a film of urethane lies there (m). FILM: what hides about two thirds of the road [ASSUMED]. Fainter than FAINT isn't drawn. */
+export const FILM = 0.9e-6, FAINT = 0.04, darkOf = (film) => 0.9 * (1 - Math.exp(-film / FILM));
+/** How wide a wheel's line is: all of its contact when it slides a little, only the short length of it when it slides square. */
+export const sweeps = (wide, long, slid) => wide * Math.abs(Math.cos(slid)) + long * Math.abs(Math.sin(slid));
 export const OWN = 1; // whose: the player's own. 0: nobody in particular; else the id of somebody online
 const EVER = Number.MAX_VALUE, NEVER = Infinity; // EVER: a moment after all others; NEVER: made then, a quad is never seen
 

@@ -42,7 +42,7 @@ test('steering: the thumb reaches every side, and slow motion does not change a 
   const ride = (pace) => xs(go({ ride: 'carves', pace, sides: [{ name: 'A' }] }, 3))[0]; assert.ok(Math.abs(ride(1) - ride(0.5)) < 0.15);
 });
 test('the full skeleton rides beside today\'s body: that one rides as it does alone, and where it loses the skeleton it lies on the road', () => {
-  const alone = go({ id: 'x', name: '', ride: 'slide', lb: 180, shape: 'none', mph: 25, hold: 1000, way: 1, sides: [{ name: 'a' }], once: 4.3 }, 4.2), C = go('wholefall', 4.2), [a, b] = C.riders; for (const q of [a, b]) assert.equal(q.body.s.x, alone.riders[0].body.s.x);
+  const alone = go({ id: 'x', name: '', ride: 'slide', lb: 180, shape: 'none', mph: 28, up: -40, hold: 1000, way: 1, sides: [{ name: 'a' }], once: 4.3 }, 4.2), C = go('wholefall', 4.2), [a, b] = C.riders; for (const q of [a, b]) assert.equal(q.body.s.x, alone.riders[0].body.s.x);
   assert.ok(!a.whole && b.whole.down > 0); assert.ok(b.whole.now.j[1] < 0.35, `hips ${b.whole.now.j[1]} m over the road`);
   for (const q of [a, b]) C.draw(q, 1, 0, {}); assert.ok(!a.pose.fallen && b.pose.fallen === b.whole.now, 'and it is drawn');
   const R = go('whole', 3.3).riders[1]; assert.equal(R.whole.down, 0); assert.ok(R.whole.now.j[1] > 0.5 && R.whole.now.j.every(Number.isFinite));

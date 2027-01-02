@@ -20,13 +20,15 @@ import * as deck_ride from '../game/skater/deck_ride.js';
 import * as ride2 from '../game/skater/ride2.js';
 import * as rider from '../game/skater/rider.js';
 import * as pose from '../game/render/pose.js';
+import * as wheel_wear from '../game/skater/wheel_wear.js';
+import { darkOf, sweeps, FAINT } from '../game/render/marks.js';
 import { street } from './street.js';
 import { COMPARISONS } from './comparisons.js';
 import { wholeRider } from './whole.js';
 import { SHOWS } from './shows.js';
 import { carried } from './chaos.js';
 
-const TICK = 1 / 60, DEG = 180 / Math.PI, MPH = 2.23694, FT = 3.281, TABLES = { slide_sense, board_sim, biomech, arms, deck_ride, ride2, rider, pose };
+const TICK = 1 / 60, DEG = 180 / Math.PI, MPH = 2.23694, FT = 3.281, TABLES = { slide_sense, board_sim, biomech, arms, deck_ride, ride2, rider, pose, wheel_wear };
 export const MOST = 4, SECONDS = 20;
 export const SHAPES = { none: 'No kick', single: 'Single kick', double: 'Double kick' };
 export const ROADS = { good: ['Good pavement', 0.02], bad: ['Bad pavement', 0.034], dirt: ['Dirt', 0.062] }; // name, how steep: about what keeps his speed
@@ -39,8 +41,8 @@ export const RIDES = {
 export const MEASURES = {
   lean: { name: 'Board leans', unit: '\u00b0', least: 5, feel: 0.5 }, turn: { name: 'Tightest turn', unit: ' ft', feel: 2 }, rise: { name: 'Rises and sinks', unit: ' cm', least: 4, feel: 0.5 }, shake: { name: 'Shakes', unit: '\u00b0/s', least: 15, feel: 1 },
   left: { name: 'Sudden shove he can take on his weakest side', unit: ' lb', least: 40, feel: 2 }, chaos: { name: 'Chaos, on average', unit: '\u00b0', least: 3, feel: 0.2 }, tips: { name: 'A shove tips him by', unit: '\u00b0', least: 10, feel: 1 }, slide: { name: 'Slides at', unit: '\u00b0', least: 15, feel: 3 }, tilt: { name: 'Shoulders tilt', unit: '\u00b0', least: 15, feel: 2 }, legs: { name: 'Legs as the wheels grip, + tense, \u2212 loose', unit: ' %', least: 15, feel: 10 },
-  apart: { name: 'Weight away from where today\'s body has it', unit: ' cm', least: 20, feel: 2 }, brake: { name: 'His last slide slowed him by', unit: ' mph a second', feel: 0.6 }, warm: { name: 'Wheels warmer by', unit: ' \u00b0F', least: 40, feel: 10 }, room: { name: 'Least room under the deck', unit: ' mm', least: 40, feel: 3 }, ahead: { name: 'Ahead of the first', unit: ' ft', feel: 2 } };
-const GRAPHED = ['lean', 'left', 'tips', 'chaos', 'apart', 'rise', 'shake', 'slide', 'tilt', 'legs', 'warm', 'room'];
+  apart: { name: 'Weight away from where today\'s body has it', unit: ' cm', least: 20, feel: 2 }, brake: { name: 'His last slide slowed him by', unit: ' mph a second', feel: 0.6 }, warm: { name: 'Wheels warmer by', unit: ' \u00b0F', least: 40, feel: 10 }, hook: { name: 'Hooks into the turn with, of his weight', unit: ' %', feel: 3 }, mark: { name: 'Darkest line on the road', unit: ' %', least: 30, feel: 3 }, room: { name: 'Least room under the deck', unit: ' mm', least: 40, feel: 3 }, ahead: { name: 'Ahead of the first', unit: ' ft', feel: 2 } };
+const GRAPHED = ['lean', 'left', 'tips', 'chaos', 'apart', 'rise', 'shake', 'slide', 'tilt', 'legs', 'warm', 'mark', 'room'];
 
 // @sec: settings by name
 const ALL = settings().filter((s) => !s.key.startsWith('gear.') && !s.soon), GROUPS = { deck: 'Deck', truck: 'Trucks', bushing: 'Bushings', stack: 'Bushings', wheels: 'Wheels', weights: 'Weight under the deck', measure: 'Inside the trucks', weight: 'Rider' }, WAYS = { front: 'front', rear: 'rear', bs: 'boardside', rs: 'roadside' };
@@ -110,7 +112,7 @@ export function createCompare({ before = null, alone = false } = {}) {
   function mount(side) {
     const api = side.old ? C.before : now, board = C.boardOf(side), body = tuned(side.tune, () => { const b = api.createBody(C.wrap ? C.wrap(street(set.road, C.grade)) : street(set.road, C.grade)); b.setPreset(null, board); return b; }), kit = wearOf({ ...gearOf({}), board: DRAWN_AS[board.build.shape] }).kit; kit.built = builtOf(board.build, board.lb); // drawn on his own board, as he is in the game
     body.place(0, 0, 0, C.mph() / MPH); body.s.stance = 1; // on the board he then rides
-    const th = newThumb(); th.stance = 1; th.size(390, 844, 590, 1); return { side, api, body, th, kit, pose: {}, on: false, logs: Object.fromEntries([...GRAPHED, 'bend'].map((k) => [k, []])), mph: C.mph(), out: 0, grip: 0, brake: 0, came: 0, is: {} };
+    const th = newThumb(); th.stance = 1; th.size(390, 844, 590, 1); return { side, api, body, th, kit, pose: {}, on: false, logs: Object.fromEntries([...GRAPHED, 'bend'].map((k) => [k, []])), mph: C.mph(), out: 0, grip: 0, brake: 0, came: 0, hook: 0, now: 0, back: 99, trail: [], laid: null, is: {} };
   }
   /** The same ride for one side alone, a tick further with every call: whole.js looks ahead with it. */
   const scout = (side) => { const S = createCompare({ before: C.before, alone: true }); S.wrap = C.wrap; S.load({ ...set, pace: 1, sides: [{ ...side, whole: undefined }] }); S.set.home = set.home; S.still = true; S.reset(); return () => { S.step(TICK + 1e-7); const q = S.riders[0]; q.grade = S.grade; return q; }; };
@@ -140,16 +142,26 @@ export function createCompare({ before = null, alone = false } = {}) {
     });
     const x0 = C.riders[0].body.s.x; each((q) => { q.is.ahead = Math.round((q.body.s.x - x0) * FT * 10) / 10 + 0; });
   }
+  /* the lines his wheels leave, as render/entities.js draws them: [x, z, along, half, how strong, which way]. Gives back the strongest just laid */
+  function lay(q, bs) {
+    const s = q.body.s, R = s.rolls; if (!R || s.air > 0.05) { q.laid = null; return q.dark = 0; } const c = Math.cos(bs.psi), n = Math.sin(bs.psi), at = R.at.map(([a, b]) => [s.x + c * a - n * b, s.z + n * a + c * b]), was = q.laid;
+    if (!was) { q.laid = { at, shed: [...R.shed] }; return q.dark = 0; } const gap = Math.hypot(at[0][0] - was.at[0][0], at[0][1] - was.at[0][1]); if (gap < 0.25) return q.dark ?? 0;
+    q.dark = 0; for (let w = 0; w < 4; w++) { const [x, z] = at[w], [u, v] = was.at[w], far = Math.hypot(x - u, z - v), wide = sweeps(R.wide[w], R.long[w], bs.slide), a = darkOf(Math.max(0, R.shed[w] - was.shed[w]) / (Math.max(0.05, far) * wide)); q.dark = Math.max(q.dark, a); if (a > FAINT) q.trail.push([(x + u) / 2, (z + v) / 2, far, wide, a, Math.atan2(z - v, x - u)]); }
+    while (q.trail.length && (q.trail.length > 360 || q.trail[0][0] < s.x - 10)) q.trail.shift(); q.laid = { at, shed: [...R.shed] }; return q.dark;
+  }
   function note(q) {
     const bs = q.body.sim.s, bio = q.body.sim.bio, r = bio.s, L = q.logs, up = 100 * (r.hCom - (bio.flex?.z ?? 0)), across = Math.abs(bs.slide); // cm, his middle over the road
     if (across > 0.26) { if (!q.out++) q.came = bs.speed; } else { if (q.out > 12) q.brake = Math.max(0, q.came - bs.speed) * MPH / (q.out * TICK); if (q.out > 12 && bs.speed > 3) q.grip = r.tenseLegs * 100; q.out = 0; } // how tense his legs are at the moment the wheels hold again
+    /* the pull as the wheels take hold, from the moment the board comes back until a third of a second after */
+    if (across > 0.5) { q.back = 0; q.now = 0; } else if (q.back < 20 && across < 0.35) { q.back++; q.now = Math.max(q.now, Math.abs(bs.latA) / 9.81); q.hook = 100 * q.now; }
+    L.mark.push(lay(q, bs) * 100);
     q.mean = (q.mean ?? bs.r) + (bs.r - (q.mean ?? bs.r)) * 0.12; q.tall = (q.tall ?? up) + (up - (q.tall ?? up)) * 0.01; const quick = (bs.r - q.mean) * DEG;
     if (bio.spare) { const o = bio.spare(left); let least = o[0]; for (let i = 1; i < 8; i++) least = Math.min(least, o[i]); L.left.push(least * SHOVE); } // from the side he is weakest on
     L.lean.push((bs.phiF + bs.phiR) / 2 * DEG); L.tips.push((r.thetaLat - (q.from ?? r.thetaLat)) * DEG); if (q.side.chaos) { const l = q.side.chaos, f = Math.min(l.length - 1, C.t * 10), a = Math.floor(f); L.chaos.push(l[a] + (l[Math.min(l.length - 1, a + 1)] - l[a]) * (f - a)); } L.apart.push(q.whole?.off ?? 0); L.rise.push(up - q.tall); L.shake.push(quick); L.slide.push(bs.slide * DEG); L.tilt.push(tiltOf(q.pose)); L.legs.push(r.tenseLegs * 100); L.warm.push(Math.max(bs.tFL, bs.tFR, bs.tRL, bs.tRR) * 1.8); const ride = q.body.sim.hw.ride; if (ride?.room && ride.spring) L.room.push(Math.max(0, 1000 * (ride.room((bs.phiF + bs.phiR) / 2) - ride.spring.over * bio.flex.z))); L.bend.push(Math.abs(q.mean) / Math.max(1, bs.speed)); if (L.lean.length > 240) for (const k in L) L[k].shift();
     if (C.t > 0.7) { q.sum = (q.sum || 0) + quick * quick; q.n = (q.n || 0) + 1; } q.mph = bs.speed * MPH;
   }
   /** The numbers of a rider now, by MEASURES. A turn wider than 100 ft is no turn: null. */
-  C.numbers = (q) => { const L = q.logs, late = L.rise.slice(-160), bend = biggest(L.bend); return { lean: biggest(L.lean), apart: set.sides.some((s) => s.whole) ? biggest(L.apart) : null, left: L.left.length ? L.left.reduce((a, v) => a + v, 0) / L.left.length : null, tips: RIDES[set.ride].shove ? biggest(L.tips) : null, chaos: RIDES[set.ride].once && q.side.chaos ? q.side.chaos.reduce((a, v) => a + v, 0) / q.side.chaos.length : null, turn: bend > 1 / 30 ? FT / bend : null, rise: late.length ? Math.max(...late) - Math.min(...late) : 0, shake: Math.sqrt((q.sum || 0) / (q.n || 1)), slide: biggest(L.slide), tilt: biggest(L.tilt), legs: q.grip, brake: q.brake, warm: biggest(L.warm), room: L.room.length ? Math.min(...L.room) : null, ahead: q.is.ahead ?? 0 }; };
+  C.numbers = (q) => { const L = q.logs, late = L.rise.slice(-160), bend = biggest(L.bend); return { lean: biggest(L.lean), apart: set.sides.some((s) => s.whole) ? biggest(L.apart) : null, left: L.left.length ? L.left.reduce((a, v) => a + v, 0) / L.left.length : null, tips: RIDES[set.ride].shove ? biggest(L.tips) : null, chaos: RIDES[set.ride].once && q.side.chaos ? q.side.chaos.reduce((a, v) => a + v, 0) / q.side.chaos.length : null, turn: bend > 1 / 30 ? FT / bend : null, rise: late.length ? Math.max(...late) - Math.min(...late) : 0, shake: Math.sqrt((q.sum || 0) / (q.n || 1)), slide: biggest(L.slide), tilt: biggest(L.tilt), legs: q.grip, brake: q.brake, hook: q.hook, mark: biggest(L.mark), warm: biggest(L.warm), room: L.room.length ? Math.min(...L.room) : null, ahead: q.is.ahead ?? 0 }; };
   C.step = (dt) => { if (!C.riders.length) C.reset(); if (set.ride !== 'steer') dt *= Number(set.pace); owed += Math.min(0.1, Math.max(0, dt)); while (owed >= TICK - 1e-9) { owed -= TICK; tick(); } if (RIDES[set.ride].once && C.t >= ((set.ride === set.home && set.once) || RIDES[set.ride].once) && !C.still) { const logs = C.riders.map((q) => q.logs.chaos); C.reset(); C.riders.forEach((q, n) => { q.logs.chaos = logs[n]; }); } if (set.ride === 'steer' && Math.min(...C.riders.map((q) => q.mph)) < 2) C.reset(); };
   /** One rider as render/entities.js draws him, at the place the page gives him. */
   C.draw = (q, id, z, colors, x = 0) => { const s = q.body.s, own = q.pose.ownBody, style = q.pose.ownStyle; Object.assign(q.pose, s); q.pose.ownBody = own; q.pose.ownStyle = style; if (q.pose.figure) tuned(q.side.tune, () => q.api.dress(q.pose, null)); /* his look keeps the numbers it was made with */ if (q.whole) q.pose.fallen = q.whole.now; return Object.assign(q.pose, colors, { kit: q.kit, id, x, z, y: s.y + (s.x - x) * C.grade }); };
