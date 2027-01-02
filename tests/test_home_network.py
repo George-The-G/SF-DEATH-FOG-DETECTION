@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import http.client
+import socket
 import sys
 import threading
 from functools import partial
@@ -81,3 +82,45 @@ def test_off_unless_asked_for(ask):
     go = ask(False)
     assert go(PHONE, f"http://{PHONE}") == 403 and go(PHONE, method="GET", path="/api/batch") == 403
     assert go("localhost:8149", "http://localhost:8149") == OK
+
+
+UP = ("/live/../../../data/secret.csv", "/live/../secret.csv", "/live/%2e%2e/%2e%2e/%2E%2E/data/secret.csv", "/live/..%2f..%2f../data/secret.csv", "/live/..\\..\\..\\data\\secret.csv", "/live/..%5c..%5c..%5cdata%5csecret.csv",
+      "/live_beta/../../../data/secret.csv", "/replay/x/../../../../data/secret.csv", "/../../../data/secret.csv", "/%2e%2e/%2e%2e/%2e%2e/data/secret.csv", "/live//../../../data/secret.csv", "/live/../../../data/", "/live/../../../data", "/live/link/secret.csv")
+
+
+@pytest.mark.parametrize("home", [True, False])
+def test_nothing_outside_the_site_is_read(tmp_path, home):
+    """A worktree takes the weather files from the main checkout. An address with ".." must not get from there to the rest of the disk."""
+    main, here = tmp_path / "site" / "v3", tmp_path / "_worktrees" / "wt_x" / "site" / "v3"
+    for d in (main / "live", main / "replay" / "x", main / "live_beta", here, tmp_path / "data"):
+        d.mkdir(parents=True)
+    (tmp_path / "data" / "secret.csv").write_text("SECRET")
+    (tmp_path / "site" / "secret.csv").write_text("SECRET")
+    (main / "secret.csv").write_text("SECRET")
+    (main / "live" / "status.json").write_text("{}")
+    try:
+        (main / "live" / "link").symlink_to(tmp_path / "data", target_is_directory=True)
+    except OSError:  # Windows allows it only to some
+        pass
+    made = preview._make_handler(here, quiet=True, enable_api=True, home=home)
+
+    class H(made.func):
+        fallback_dir = main
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(H, **made.keywords))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def get(path: str, method: str = "GET") -> tuple[int, bytes]:
+        with socket.create_connection(("127.0.0.1", srv.server_address[1]), timeout=20) as s:  # as it is: http.client and browsers tidy an address up
+            s.sendall(f"{method} {path} HTTP/1.0\r\nHost: localhost\r\n\r\n".encode())
+            raw = b"".join(iter(lambda: s.recv(65536), b""))
+        return int(raw.split()[1]), raw
+    try:
+        assert get("/live/status.json")[0] == 200 and get("/live/status.json?x=../..")[0] == 200
+        for path in UP:
+            for method in ("GET", "HEAD"):
+                status, raw = get(path, method)
+                assert status == 404 and b"SECRET" not in raw and b"secret.csv</a>" not in raw, (method, path, status)
+        assert get("/")[0] == (404 if home else 200), "no lists of files for others"
+    finally:
+        srv.shutdown()
+        srv.server_close()
