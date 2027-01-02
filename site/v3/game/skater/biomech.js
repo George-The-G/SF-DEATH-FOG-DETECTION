@@ -119,7 +119,7 @@ export const POWER = {
     and his chest takes the other side of it. It costs: his legs carry it, and that arm can't swing to save him.
     up, side: N one arm pulls with in line with itself and across it, strength 1 (men, bent forward, one hand: 397 and 135 to 170, Das & Wang 2004; less here, he holds an edge and no handle [ASSUMED]). turn: Nm for each rad the board is off the angle he means to hold it at [ASSUMED]. balance, edge: 0 leaves out that it holds him up, and that it rolls the board, to see what each does.
     Pulling an end up also takes load off those wheels, and the road turns the board: he does it last, when feet and trunk no longer hold him.
-    Untrained it costs him falls: of 5,000 made-up slides with a grab, half of them in switch, he loses 160 instead of 123 on a board of his own (tools/play/knocks.mjs).
+    Untrained it costs him falls: of 5,000 made-up slides with a grab, half of them in switch, he loses 148 instead of 81 on a board of his own (tools/play/knocks.mjs).
     at: where each grab has the board, as GRABS in render/pose.js: which hand (0 the leading one), m ahead of its middle and m out to his toes. arm: how the holding arm is bent, rad [ASSUMED]. */
 export const PULL = { on: 0, up: 300, side: 130, turn: 120, balance: 1, edge: 1, at: { 10: [1, -0.04, 0.125], 11: [0, 0.05, -0.125], 12: [0, 0.43, 0], 13: [1, -0.43, 0], 14: [1, -0.1, -0.125] }, arm: [0.5, 1.1, 0.25] };
 const limb = (k, hip, v) => { const a = clamp(k.wide * (hip - k.best), -1.5, 1.5), q = k.quick, u = clamp(v, 0, q[0] / q[1]); return k.most * cos(a) * (q[0] - q[1] * u) / (q[0] + q[2] * u); };
