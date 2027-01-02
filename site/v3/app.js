@@ -45,7 +45,7 @@ const shipped = (slug) => !FEAT_TOKENS.includes('-' + slug);
 const MENUS = shipped('menus'); // shorter menus, on the map (menus.js) and while skating (game/ui/menu.js); ?feat=-menus keeps the old ones.
 const ONETRIP = shipped('onetrip') && shipped('overworld') && shipped('drop') && !spared(); // between San Francisco and the Overworld without a new page (overworld_drop.js, overworld_lift.js)
 /* San Francisco builds itself up in view: the cover goes as soon as ground and houses stand, then streets, sky and fog come up (city/rise.js) */
-const RISE = featOn('rise', true) && UI2 && !BENCH;
+const RISE = shipped('rise') && UI2 && !BENCH;
 const REACH = ONETRIP && UI2 ? () => reachOf(innerWidth / innerHeight) : null; // how far out this map goes before the Overworld takes over (city/outward.js)
 const OVERWORLD = shipped('overworld'); // the Overworld (overworld.html), this map zoomed out until the roads elsewhere show: a button on the right, or zooming out past the end; ?feat=-overworld leaves it out
 const NEWPB = BETA || QP.get('classic') !== '1'; // new playback for everyone: real time by default, chevron speed button, buses on the simulation clock; ?classic=1 brings back the old 1x/4x/16x control
@@ -229,14 +229,14 @@ function cityHost() {
     get tapStreets() { return longPress(); }, // a short tap on a street chooses it as the start (city/guide.js); on the plain page that tap opens the card of the street
     newSkater: shipped('newskater'), // the skater whose slides and body are worked out by physics and rules (game/skater/) as the player; ?feat=-newskater brings today's back
     sim2: shipped('sim2'), // the realistic skater, four wheels and a body with weight (game/skater/player2.js); ?feat=-sim2 brings the one before back
-    strangers: featOn('strangers', true), // beta: the other skaters on the street move like your new skater, from a table instead of physics, and those near you wear hoodies, caps and helmets (game/render/easy.js); ?feat=-strangers shows the ones before
-    wearIcon: featOn('wearicon', true), // beta: the wheels of your own board at a glance on the street, a tap opens your boards, and wheels can be set not to wear (game/ui/wear.js); ?feat=-wearicon leaves it out
-    falls: featOn('falls', true), // beta: a fall is worked out, a body with weight that tries to save itself and can be steered (game/skater/fallen.js); ?feat=-falls brings the ones before back
+    strangers: shipped('strangers'), // the other skaters on the street move like your new skater, from a table instead of physics, and those near you wear hoodies, caps and helmets (game/render/easy.js); ?feat=-strangers shows the ones before
+    wearIcon: shipped('wearicon'), // the wheels of your own board at a glance on the street, a tap opens your boards, and wheels can be set not to wear (game/ui/wear.js); ?feat=-wearicon leaves it out
+    falls: shipped('falls'), // a fall is worked out, a body with weight that tries to save itself and can be steered (game/skater/fallen.js); ?feat=-falls brings the ones before back
     parking: BUILT.id !== 'today' && shipped('parking'), // not in the old city: the server knows no parked cars there. beta: fewer parked cars, unevenly spread and some in driveways; one runs into them, and a bus on the boost goes through them and the traffic (game/world/parking.js); ?feat=-parking shows the ones before.
     place: PLACE, ownCity: OWNCITY, // with whom one rides online (city/cities.js)
     crowds: shipped('crowds'), // groups of mixed sizes, now and then a parade, and short huddles at bus stops instead of long queues (game/npc/); ?feat=-crowds shows the ones before. Online has none of it.
     friends: FRIENDS && (LINK ? LINK.code : true), // riding online with friends (game/open/crew.js); ?feat=-friends leaves it out.
-    travel: featOn('travel', true), // beta: a crew changes to another level together (game/open/crew.js, game/net/places.js); ?feat=-travel leaves it out
+    travel: shipped('travel'), // a crew changes to another level together (game/open/crew.js, game/net/places.js); ?feat=-travel leaves it out
     tidyMenus: MENUS, // a shorter pause menu, with the settings behind one button
     graphics: { get: () => $('tm-picture')?.value ?? null, set: (v) => { const s = $('tm-picture'); if (s) { s.value = v; s.dispatchEvent(new Event('change')); } } }, // the map's own choice (menus.js), so the two cannot differ
     pads: shipped('pads'), // a controller has controls of its own, button names on screen and rumble (game/ui/pad.js); ?feat=-pads brings the plain ones back
@@ -842,7 +842,7 @@ function wideView() { // the land and clouds around the city: on beta always, on
   if (macroAsked || !FOGV || !fog.params) return; macroAsked = true;
   import('./macro.js').then((m) => { MACRO = m.createMacro({ reach: REACH, land: AROUND, soon: () => RISE && LIVE && !!terrainH, THREE, scene, camera, controls, EX, getMeta: () => meta, getFogGrid: () => fogGrid, getTerrainH: () => terrainH, fog, invalidate }); if (MACROSRC) MACRO.setSource(MACROSRC); if (SKY && SKY.light) MACRO.setLight(SKY.light); invalidate(); }).catch((e) => console.warn('macro view unavailable', e));
 }
-if (BETA) wideView();
+if (BETA || (RISE && LIVE && PROMO)) wideView(); // building up in view, the land around stands before one flies in
 if (LAB) window.__fogLab = { fog, renderer, scene, camera, get macro() { return MACRO; } }; // benchmark handle (tools/fogbench.cjs)
 const FOG_MENU = LAB ? import('./foglab.js').then((m) => m.mountFogLab({ fog, densEl: document.getElementById('fogdens'), short: SOFT })).catch((e) => console.warn('fog menu unavailable', e)) : Promise.resolve();
 if (FOGV) { // volumetric fog looks right at a lower density: slider 5 to 60 percent, starting at 33 (the sheets keep 30 to 200 at 100)
@@ -1277,7 +1277,7 @@ let side = null; function aloftSide() {
     free() { freed = asleep = true; if (renderer.forceContextLoss) renderer.forceContextLoss(); else renderer.dispose(); },
   });
 }
-if (HOST) { let n = 0, since = 0; const landed = () => { since ||= performance.now(); return !LIVE || !BETA || MACRO?.landed || performance.now() - since > 2500; }; const wait = () => { if ((window.__ready || (RISE && rib && LV && landed())) && !flight) n++; invalidate(3); if (n < 8) { requestAnimationFrame(wait); return; } offered = performance.now(); aloftSide().unseen(); HOST.ready(aloftSide()); }; requestAnimationFrame(wait); }
+if (HOST) { let n = 0, since = 0; const landed = () => { since ||= performance.now(); return !LIVE || !UIX || MACRO?.landed || performance.now() - since > 2500; }; const wait = () => { if ((window.__ready || (RISE && rib && LV && landed())) && !flight) n++; invalidate(3); if (n < 8) { requestAnimationFrame(wait); return; } offered = performance.now(); aloftSide().unseen(); HOST.ready(aloftSide()); }; requestAnimationFrame(wait); }
 const follow = (v) => { controls.enabled = false; if (v.far) { camera.near = Math.max(8, v.p[1] * .03); camera.far = Math.max(90000, v.far); } camera.position.fromArray(v.p); camera.quaternion.fromArray(v.q); camera.fov = v.fov; if (v.off) camera.setViewOffset(...v.off); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
 const STRAWS = straws();
 function frame(ts) { requestAnimationFrame(frame); if (asleep) return; try { if (drive) drive(ts, draw); else draw(ts); } catch (e) { if (!STRAWS.bad(e)) throw e; } }

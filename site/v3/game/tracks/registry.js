@@ -225,12 +225,12 @@ export function byArea(tracks) {
   return [...groups.values()].sort((a, b) => b.lat - a.lat).map((g) => ({ area: g.area, tracks: g.tracks.sort((a, b) => b.lat - a.lat) }));
 }
 
-/* Beta: the levels in two wide areas in place of their places, so that the map does not tell where a spot is. The circles are set by hand, not worked out from the roads:
+/* The levels in two wide areas in place of their places, so that the map does not tell where a spot is. The circles are set by hand, not worked out from the roads:
    a circle around the roads themselves would point at the outermost ones. A new level joins the area it is nearest to; one too far from both stands in a list of its own, with no circle. */
 export const REGIONS = [{ id: 'bay', name: 'Bay Area', lat: 37.72, lon: -121.98, km: 105, label: 'right' }, { id: 'socal', name: 'Southern California', lat: 34.5, lon: -119.15, km: 95, label: 'below' }];
 const REACH_KM = 300;
-/** Whether the page with this query groups them: beta, and not ?feat=-areas. */
-export const areasOn = (search = '') => { const q = new URLSearchParams(search); return !['0', null].includes(q.get('beta')) && !(q.get('feat') || '').split(',').includes('-areas'); };
+/** Whether the page with this query groups them: all do, but for ?feat=-areas. */
+export const areasOn = (search = '') => { return !(new URLSearchParams(search).get('feat') || '').split(',').includes('-areas'); };
 const kmFrom = (t, a) => Math.hypot(t.lat - a.lat, (t.lon - a.lon) * Math.cos(t.lat * Math.PI / 180)) * 111.2;
 export function regionOf(t) { const a = REGIONS.reduce((p, q) => (kmFrom(t, q) < kmFrom(t, p) ? q : p)); return kmFrom(t, a) <= REACH_KM ? a.id : 'elsewhere'; }
 /** The areas that have levels: [{ id, area, tracks }] and for those with a circle { lat, lon, km, label }. San Francisco first, then by name. */

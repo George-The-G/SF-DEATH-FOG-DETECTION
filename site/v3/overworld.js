@@ -56,7 +56,7 @@ const y2lat = (py, z) => {
 
 /* The tabs whose pane draws on the map itself and is told of the pointer: state.level is that pane, whichever of them it is. */
 const PANES = ['level', 'ask', 'inbox'], paned = (tab = state.tab) => PANES.includes(tab);
-/* Beta: the map shows two areas in place of the levels, and the list folds under them (byRegion() in the registry). Off with ?feat=-areas. */
+/* The map shows two areas in place of the levels, and the list folds under them (byRegion() in the registry). Off with ?feat=-areas. */
 const AREAS = areasOn(location.search), grouped = () => AREAS && state.tab === 'tracks' && !ASK;
 const PICK = AREAS ? 'Pick an area' : 'Pick a road';
 if (AREAS && !ASK) $('ow-coords').textContent = PICK;
