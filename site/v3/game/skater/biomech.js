@@ -112,7 +112,7 @@ const TRUNK = { inertia: 6, back: 5, room: 0.6 };
     1/rad: a (e^(b turn) - 1), from a stiffness of 0.13 Nm a degree at 2 degrees and 0.64 at 24 (McGill 1994, standing; further round than 24 it is drawn on from there). */
 export const POWER = {
   on: 0, tall: 1.78, share: 0.75, flex: { most: 0.113, wide: 0.738, best: -0.214, quick: [17.88, 2.018, 0.154] }, ext: { most: 0.161, wide: 0.958, best: 0.932, quick: [10.07, 1.544, 0.068] },
-  bend: [2.62, 4.0], hip: 0.77, hold: [0.62, 0.25], room: [2.9, 0.35, 0.9], side: 0.5, short: 0.6, long: 0.1, both: 0.18, spring: [1.554, 4.15],
+  bend: [2.62, 4.0], hip: 0.77, hold: [0.62, 0.25], room: [2.9, 0.35, 0.9], side: 0.5, short: 0.6, long: 0.1, both: 0.18, spring: [1.554, 4.15, 0.42],
 };
 /** A hand that holds the board pulls on it (George, 2027-01-02: tweaks). on: 0 in the game until he has practised with it: there the hand is only drawn and both arms swing for his balance as if they were free.
     On: pulling the rail up, his legs push the board down just as much harder, so the road carries no more than before. But it holds him up: with the rail by his toes in his hand he doesn't go over backward so easily, and what it pulls him to one side it rolls the board to the other. Pulled along or across, the board turns under him where his feet no longer manage,
@@ -131,7 +131,7 @@ export function hipPower(o, h, v, m, str) {
 /** What is left of the waist's push toward `to` (+1, -1), wound by `turn` rad. */
 export const waistPower = (turn, to) => { const a = clamp(turn * to / RIDER_BODY.maxWaistYaw, -1, 1); return a > 0 ? 1 - (1 - POWER.short) * a * a : 1 - POWER.long * a; };
 /** Nm a wound waist pushes back with by itself. */
-const unwinds = (turn) => { const q = POWER.spring, a = Math.min(Math.abs(turn), 1); return -Math.sign(turn) * q[0] * (exp(q[1] * a) - 1); };
+const unwinds = (turn) => { const q = POWER.spring, a = Math.min(Math.abs(turn), 1), m = Math.min(a, q[2]), e = exp(q[1] * m); return -Math.sign(turn) * q[0] * (e - 1 + q[1] * e * (a - m)); }; // measured up to q[2]; from there on it gets no stiffer [ASSUMED]: carried on to the end of his reach the curve gave 97 Nm, more than the muscles there, and he could not finish a 360
 
 /** How he stays over the board in an ordinary carve, wheels gripping [ASSUMED, tuned over all boards so that he leans into his turns]. */
 export const CARVE = {
