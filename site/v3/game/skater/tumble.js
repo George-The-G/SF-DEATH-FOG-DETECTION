@@ -62,8 +62,9 @@ export function createTumble({ mass = 75, strength = 1 } = {}) {
   const ax = new Float64Array(JOINTS * 9), am = new Float64Array(JOINTS * 6), ag = new Float64Array(JOINTS * 6), ab = new Float64Array(JOINTS * 6), al = new Float64Array(JOINTS * 6), cap = new Float64Array(JOINTS * 6), on = new Int8Array(JOINTS * 6);
   const ls = new Float64Array(SPOTS * 3), C = new Float64Array(SPOTS * 3), hit = new Float64Array(SPOTS), rub = new Float64Array(SPOTS), radius = SPOT.map((s) => s.r), of = SPOT.map((s) => s.part); SPOT.forEach((s, i) => { for (let n = 0; n < 3; n++) ls[i * 3 + n] = s.at[n] - MID[s.part][n]; });
   // contacts: [ball, plane or other ball], made anew every small step. Those with the same key keep what they pushed with
-  const MAX = 48, ck = new Int32Array(MAX), cs = new Int32Array(MAX), ct = new Int32Array(MAX), cn = new Float64Array(MAX * 9), cr = new Float64Array(MAX * 6), cm = new Float64Array(MAX * 3), cb = new Float64Array(MAX), cl = new Float64Array(MAX * 3), old = new Map(); let nc = 0;
+  const MAX = 48, ck = new Int32Array(MAX), cs = new Int32Array(MAX), ct = new Int32Array(MAX), cn = new Float64Array(MAX * 9), cr = new Float64Array(MAX * 6), cm = new Float64Array(MAX * 3), cb = new Float64Array(MAX), cv = new Float64Array(MAX * 3), cl = new Float64Array(MAX * 3), old = new Map(); let nc = 0;
   const kept = [P, Q, V, W, want, firm, jl, al, on, hit, rub, C, ck, cl], KEPT = 1 + kept.reduce((n, a) => n + a.length, 0);
+  /* a plane may also have vy, turns (rad/s about x, y, z, about its own point) and from, to: which balls it is there for. A deck has them (animations/whole.js), the road doesn't */
   const t = new Float64Array(12), planes = [{ x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0, vx: 0, vz: 0, rub: 1 }], posts = [];
 
   const spin = (i, x, y, z, k) => { const m = i * 9, w = i * 3; W[w] += k * (I[m] * x + I[m + 1] * y + I[m + 2] * z); W[w + 1] += k * (I[m + 3] * x + I[m + 4] * y + I[m + 5] * z); W[w + 2] += k * (I[m + 6] * x + I[m + 7] * y + I[m + 8] * z); };
@@ -97,7 +98,7 @@ export function createTumble({ mass = 75, strength = 1 } = {}) {
       bend(j); const x0 = t[4], y0 = t[5], z0 = t[6]; quat.mul(t, 7, t, 0, [want[j * 4], -want[j * 4 + 1], -want[j * 4 + 2], -want[j * 4 + 3]], 0); quat.log(t, 4, t, 7); const now = [x0, y0, z0], f = Math.max(0, firm[j]);
       for (let n = 0; n < 3; n++) {
         const i = j * 6 + n, q = j * 9 + n * 3, e = ease(a, ax[q], ax[q + 1], ax[q + 2]) + ease(b, ax[q], ax[q + 1], ax[q + 2]), stiff = hinge[j] && n < 2, kk = stiff ? 0 : kp[j] * f, dd = stiff ? 0 : kk * BODY.damp + BODY.own * (j === NECK ? 0.4 : 1);
-        if (stiff) { ag[i] = 0; ab[i] = now[n] * (BODY.stiff / h); cap[i] = 1e9; } else { const g = 1 / (h * (dd + h * kk)); ag[i] = g; ab[i] = t[4 + n] * h * kk * g; cap[i] = (most[j * 3 + n] * Math.min(1, f * 1.5 + 0.03) + BODY.own) * h; }
+        if (stiff) { ag[i] = 0; ab[i] = now[n] * (BODY.stiff / h); cap[i] = 1e9; } else { const g = 1 / (h * (dd + h * kk)); ag[i] = g; ab[i] = t[4 + n] * h * kk * g; cap[i] = (most[j * 3 + n] * Math.min(1, f * 1.5 + 0.03) + BODY.own) * h; if (api.drive) { ab[i] -= api.drive[j * 3 + n] * h * g; cap[i] = most[j * 3 + n] * h; } }
         am[i] = 1 / (e + ag[i]); al[i] = clamp(al[i], -cap[i], cap[i]);
         const l = i + 3, over = now[n] > hi[j * 3 + n] ? now[n] - hi[j * 3 + n] : now[n] < lo[j * 3 + n] ? now[n] - lo[j * 3 + n] : 0, was = on[l]; on[l] = stiff || !over ? 0 : over > 0 ? 1 : -1; if (on[l] !== was) al[l] = 0; if (on[l]) { am[l] = 1 / e; ab[l] = clamp(over * (0.15 / h), -6, 6); }
         const s = al[i] + (on[l] ? al[l] : 0); if (s) { spin(b, ax[q], ax[q + 1], ax[q + 2], s); spin(a, ax[q], ax[q + 1], ax[q + 2], -s); }
@@ -113,6 +114,7 @@ export function createTumble({ mass = 75, strength = 1 } = {}) {
     const px = C[s * 3] - nx * radius[s], py = C[s * 3 + 1] - ny * radius[s], pz = C[s * 3 + 2] - nz * radius[s]; cr[r] = px - P[p]; cr[r + 1] = py - P[p + 1]; cr[r + 2] = pz - P[p + 2];
     let ux, uy, uz; if (Math.abs(nx) < 0.7) { const l = 1 / Math.sqrt(1 - nx * nx); ux = (1 - nx * nx) * l; uy = -nx * ny * l; uz = -nx * nz * l; } else { const l = 1 / Math.sqrt(1 - nz * nz); ux = -nz * nx * l; uy = -nz * ny * l; uz = (1 - nz * nz) * l; }
     cn[q] = nx; cn[q + 1] = ny; cn[q + 2] = nz; cn[q + 3] = ux; cn[q + 4] = uy; cn[q + 5] = uz; cn[q + 6] = ny * uz - nz * uy; cn[q + 7] = nz * ux - nx * uz; cn[q + 8] = nx * uy - ny * ux;
+    const g = o < 0 && o > -100 ? planes[-1 - o] : null; if (g) { const u = c * 3; cv[u] = g.vx; cv[u + 1] = g.vy || 0; cv[u + 2] = g.vz; if (g.turns) { const [wx, wy, wz] = g.turns, x = px - g.x, y = py - g.y, z = pz - g.z; cv[u] += wy * z - wz * y; cv[u + 1] += wz * x - wx * z; cv[u + 2] += wx * y - wy * x; } } // how fast what he touches goes there
     let b = -1; if (o >= 0) { b = of[o]; cr[r + 3] = px - P[b * 3]; cr[r + 4] = py - P[b * 3 + 1]; cr[r + 5] = pz - P[b * 3 + 2]; }
     for (let n = 0; n < 3; n++) { const x = cn[q + n * 3], y = cn[q + n * 3 + 1], z = cn[q + n * 3 + 2]; cm[c * 3 + n] = 1 / (alongEase(i, cr[r], cr[r + 1], cr[r + 2], x, y, z) + (b >= 0 ? alongEase(b, cr[r + 3], cr[r + 4], cr[r + 5], x, y, z) : 0)); }
     cb[c] = deep > 0 ? deep / h : Math.max(-1.6, (deep + BODY.soft) * (0.12 / h)) * (deep < -BODY.soft ? 1 : 0); // still a gap: it may close it and no more
@@ -121,9 +123,9 @@ export function createTumble({ mass = 75, strength = 1 } = {}) {
   function touches(h) {
     old.clear(); for (let c = 0; c < nc; c++) old.set(ck[c], [cl[c * 3], cl[c * 3 + 1], cl[c * 3 + 2]]); nc = 0;
     for (let s = 0; s < SPOTS; s++) { const i = of[s], k = s * 3; quat.turn(C, k, Q, i * 4, ls[k], ls[k + 1], ls[k + 2]); C[k] += P[i * 3]; C[k + 1] += P[i * 3 + 1]; C[k + 2] += P[i * 3 + 2]; }
-    for (let p = 0; p < planes.length; p++) { const g = planes[p]; for (let s = 0; s < SPOTS; s++) { const k = s * 3, d = (C[k] - g.x) * g.nx + (C[k + 1] - g.y) * g.ny + (C[k + 2] - g.z) * g.nz - radius[s]; if (d < 0.02 && d > -0.6) touch(s, -1 - p, g.nx, g.ny, g.nz, d, h, p * 100 + s); } }
+    for (let p = 0; p < planes.length; p++) { const g = planes[p]; for (let s = g.from || 0; s < (g.to || SPOTS); s++) { const k = s * 3, d = (C[k] - g.x) * g.nx + (C[k + 1] - g.y) * g.ny + (C[k + 2] - g.z) * g.nz - radius[s]; if (d < 0.02 && d > -0.6) touch(s, -1 - p, g.nx, g.ny, g.nz, d, h, p * 100 + s); } }
     for (let p = 0; p < posts.length; p++) { const g = posts[p]; for (let s = 0; s < SPOTS; s++) { const k = s * 3, x = C[k] - g.x, z = C[k + 2] - g.z, l = Math.sqrt(x * x + z * z) || 1e-6, d = l - g.r - radius[s]; if (d < 0.02 && C[k + 1] < g.top) touch(s, -100, x / l, 0, z / l, d, h, 10000 + p * 100 + s); } }
-    for (let p = 0; p < PAIRS.length; p++) { const [a, b] = PAIRS[p], x = C[a * 3] - C[b * 3], y = C[a * 3 + 1] - C[b * 3 + 1], z = C[a * 3 + 2] - C[b * 3 + 2], l = Math.sqrt(x * x + y * y + z * z) || 1e-6, d = l - radius[a] - radius[b]; if (d < 0.01) touch(a, b, x / l, y / l, z / l, d, h, 20000 + p); }
+    if (!api.thin) for (let p = 0; p < PAIRS.length; p++) { const [a, b] = PAIRS[p], x = C[a * 3] - C[b * 3], y = C[a * 3 + 1] - C[b * 3 + 1], z = C[a * 3 + 2] - C[b * 3 + 2], l = Math.sqrt(x * x + y * y + z * z) || 1e-6, d = l - radius[a] - radius[b]; if (d < 0.01) touch(a, b, x / l, y / l, z / l, d, h, 20000 + p); }
   }
   function solve() {
     for (let j = 0; j < JOINTS; j++) {
@@ -138,16 +140,17 @@ export function createTumble({ mass = 75, strength = 1 } = {}) {
     }
     for (let c = 0; c < nc; c++) {
       const s = cs[c], o = ct[c], i = of[s], b = o >= 0 ? of[o] : -1, q = c * 9, r = c * 6, p = i * 3, g = o < 0 && o > -100 ? planes[-1 - o] : null, rx = cr[r], ry = cr[r + 1], rz = cr[r + 2];
-      let vx = V[p] + W[p + 1] * rz - W[p + 2] * ry, vy = V[p + 1] + W[p + 2] * rx - W[p] * rz, vz = V[p + 2] + W[p] * ry - W[p + 1] * rx; if (b >= 0) { const e = b * 3, sx = cr[r + 3], sy = cr[r + 4], sz = cr[r + 5]; vx -= V[e] + W[e + 1] * sz - W[e + 2] * sy; vy -= V[e + 1] + W[e + 2] * sx - W[e] * sz; vz -= V[e + 2] + W[e] * sy - W[e + 1] * sx; } else if (g) { vx -= g.vx; vz -= g.vz; }
+      let vx = V[p] + W[p + 1] * rz - W[p + 2] * ry, vy = V[p + 1] + W[p + 2] * rx - W[p] * rz, vz = V[p + 2] + W[p] * ry - W[p + 1] * rx; if (b >= 0) { const e = b * 3, sx = cr[r + 3], sy = cr[r + 4], sz = cr[r + 5]; vx -= V[e] + W[e + 1] * sz - W[e + 2] * sy; vy -= V[e + 1] + W[e + 2] * sx - W[e] * sz; vz -= V[e + 2] + W[e] * sy - W[e + 1] * sx; } else if (g) { vx -= cv[c * 3]; vy -= cv[c * 3 + 1]; vz -= cv[c * 3 + 2]; }
       const l0 = cl[c * 3], l1 = Math.max(0, l0 - cm[c * 3] * (vx * cn[q] + vy * cn[q + 1] + vz * cn[q + 2] + cb[c])), d = l1 - l0; cl[c * 3] = l1; if (d) { push(i, rx, ry, rz, cn[q], cn[q + 1], cn[q + 2], d); if (b >= 0) push(b, cr[r + 3], cr[r + 4], cr[r + 5], cn[q], cn[q + 1], cn[q + 2], -d); }
       if (b >= 0) continue; // parts of him slide past each other
-      vx = V[p] + W[p + 1] * rz - W[p + 2] * ry - (g ? g.vx : 0); vy = V[p + 1] + W[p + 2] * rx - W[p] * rz; vz = V[p + 2] + W[p] * ry - W[p + 1] * rx - (g ? g.vz : 0); const u0 = cl[c * 3 + 1], w0 = cl[c * 3 + 2]; let u1 = u0 - cm[c * 3 + 1] * (vx * cn[q + 3] + vy * cn[q + 4] + vz * cn[q + 5]), w1 = w0 - cm[c * 3 + 2] * (vx * cn[q + 6] + vy * cn[q + 7] + vz * cn[q + 8]);
+      vx = V[p] + W[p + 1] * rz - W[p + 2] * ry - (g ? cv[c * 3] : 0); vy = V[p + 1] + W[p + 2] * rx - W[p] * rz - (g ? cv[c * 3 + 1] : 0); vz = V[p + 2] + W[p] * ry - W[p + 1] * rx - (g ? cv[c * 3 + 2] : 0); const u0 = cl[c * 3 + 1], w0 = cl[c * 3 + 2]; let u1 = u0 - cm[c * 3 + 1] * (vx * cn[q + 3] + vy * cn[q + 4] + vz * cn[q + 5]), w1 = w0 - cm[c * 3 + 2] * (vx * cn[q + 6] + vy * cn[q + 7] + vz * cn[q + 8]);
       const f = SPOT[s].rub * (g ? g.rub : 0.7) * l1, l = Math.sqrt(u1 * u1 + w1 * w1); if (l > f) { u1 *= f / l; w1 *= f / l; } cl[c * 3 + 1] = u1; cl[c * 3 + 2] = w1; push(i, rx, ry, rz, cn[q + 3], cn[q + 4], cn[q + 5], u1 - u0); push(i, rx, ry, rz, cn[q + 6], cn[q + 7], cn[q + 8], w1 - w0);
     }
   }
 
   const api = {
-    P, Q, V, W, want, firm, hit, rub, spots: C, planes, posts, mass: kg * PART.reduce((n, p) => n + p[0], 0), JOINT,
+    /** Nm each joint pushes with besides (JOINTS x 3, about the axes of the part it hangs from), or null. Set anew every tick, not saved. */ drive: null, /** true: parts of him go through each other. */ thin: false, push: al, most, stops: on, touching: () => Array.from({ length: nc }, (_, c) => [cs[c], ct[c]]),
+    P, Q, V, W, im, il, want, firm, hit, rub, spots: C, planes, posts, mass: kg * PART.reduce((n, p) => n + p[0], 0), JOINT,
     /** Put him down: q every part's turn (PARTS x 4), hips at x, y, z, all of him going vx, vy, vz and turning wx, wy, wz about his middle. */
     place(turns, x, y, z, vx = 0, vy = 0, vz = 0, wx = 0, wy = 0, wz = 0) {
       Q.set(turns); V.fill(0); W.fill(0); jl.fill(0); al.fill(0); on.fill(0); nc = 0; old.clear(); hit.fill(0); rub.fill(0); ck.fill(0); cl.fill(0); firm.fill(1); want.fill(0); for (let j = 0; j < JOINTS; j++) want[j * 4] = 1; // nothing of an earlier fall: save() holds all of it
@@ -166,9 +169,11 @@ export function createTumble({ mass = 75, strength = 1 } = {}) {
       for (let n = 0; n < BODY.steps; n++) {
         inertia(); for (let i = 0; i < PARTS; i++) V[i * 3 + 1] -= G * h; joints(h); touches(h); for (let r = 0; r < BODY.rounds; r++) solve();
         for (let c = 0; c < nc; c++) { const s = cs[c]; if (ct[c] >= 0) continue; hit[s] += cl[c * 3] / dt; rub[s] += Math.sqrt(cl[c * 3 + 1] * cl[c * 3 + 1] + cl[c * 3 + 2] * cl[c * 3 + 2]) / dt; }
+        for (const g of planes) if (g.turns) { const [wx, wy, wz] = g.turns, { nx, ny, nz } = g; g.x += g.vx * h; g.y += (g.vy || 0) * h; g.z += g.vz * h; g.nx += (wy * nz - wz * ny) * h; g.ny += (wz * nx - wx * nz) * h; g.nz += (wx * ny - wy * nx) * h; } // it goes on while he does
         for (let i = 0; i < PARTS; i++) { const k = i * 3, q = i * 4; P[k] += V[k] * h; P[k + 1] += V[k + 1] * h; P[k + 2] += V[k + 2] * h; let x = W[k], y = W[k + 1], z = W[k + 2]; const l = x * x + y * y + z * z; if (l > 1600) { const f = 40 / Math.sqrt(l); W[k] = x *= f; W[k + 1] = y *= f; W[k + 2] = z *= f; } x *= h / 2; y *= h / 2; z *= h / 2; const w = Q[q], a = Q[q + 1], b = Q[q + 2], c = Q[q + 3]; let e = w - x * a - y * b - z * c, f = a + x * w + y * c - z * b, g = b + y * w + z * a - x * c, d = c + z * w + x * b - y * a; const s = 1 / Math.sqrt(e * e + f * f + g * g + d * d); Q[q] = e * s; Q[q + 1] = f * s; Q[q + 2] = g * s; Q[q + 3] = d * s; }
       }
     },
+    lo, hi,
     /** How joint j is bent, rad about x, y, z. */
     bent(o, j) { bend(j); o[0] = t[4]; o[1] = t[5]; o[2] = t[6]; return o; },
     /** A point of a part (from the hips, standing) in the world. */
