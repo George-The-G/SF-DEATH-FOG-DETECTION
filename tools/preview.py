@@ -146,9 +146,9 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
         if not self.enable_api or path not in ("/api/delete-track", "/api/batch", "/api/online", "/api/level"):
             self._send_json(404, {"ok": False, "error": "Not found"})
             return
-        # any website could otherwise post here while the preview runs: JSON makes the browser ask first, and the page must be a local one
-        host = urlsplit(self.headers.get("Origin") or "http://localhost").hostname
-        if host not in LOCAL or not self._from_here() or "application/json" not in (self.headers.get("Content-Type") or ""):
+        # any website, and any other program's page on this computer, could otherwise post here while the preview runs: JSON makes the browser ask first, and the page must be this server's own. A browser always says where a post comes from
+        origin = self.headers.get("Origin")
+        if not self._from_here() or (origin is not None and origin != f"http://{self.headers.get('Host')}") or "application/json" not in (self.headers.get("Content-Type") or ""):
             self._send_json(403, {"ok": False, "error": "Only from this computer's own page"})
             return
         try:

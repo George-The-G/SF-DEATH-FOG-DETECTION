@@ -32,7 +32,7 @@ def write(root: Path, tid: str, name: str, ground: bytes = b"x" * 1000) -> None:
 
 
 @pytest.fixture
-def here(tmp_path: Path) -> Path:
+def here(tmp_path: Path, monkeypatch) -> Path:
     """A checkout whose origin is a folder, with one level on beta."""
     far, root = tmp_path / "far.git", tmp_path / "here"
     git(tmp_path, "init", "-q", "--bare", str(far))
@@ -46,6 +46,8 @@ def here(tmp_path: Path) -> Path:
     git(root, "remote", "add", "origin", str(far))
     git(root, "push", "-q", "origin", f"HEAD:refs/heads/{to_beta.SIDE_BRANCH}")
     to_beta._states.clear()
+    (tmp_path / "private_names.txt").write_text("# made up\nZorblat Quux\nWüllner\n", encoding="utf-8")
+    monkeypatch.setattr(to_beta, "private_file", lambda: tmp_path / "private_names.txt")
     return root
 
 
@@ -58,7 +60,7 @@ class Hub:
     def __call__(self, *a: str, root: Path) -> str:
         self.asked.append(a)
         if a[:2] == ("pr", "list"):
-            return json.dumps([{"url": u} for u in self.open])
+            return json.dumps([{"url": "https://github.com/stranger/pull/9", "isCrossRepository": True}, *({"url": u, "isCrossRepository": False} for u in self.open)])
         if a[:2] == ("pr", "create"):
             self.open.append("https://github.com/x/y/pull/1")
             return self.open[-1]
@@ -106,6 +108,83 @@ def test_what_is_not_sent(here: Path) -> None:
     (here / AT / "new-hill" / "ride.mp4").unlink()
     (here / AT / "new-hill" / "roads.json").write_text(json.dumps({"streets": ["New Hill Road"]}))
     assert "nickname" in no("new-hill")
+
+
+@pytest.mark.parametrize("name", ["räd ride.mp4", "it's ü.csv", "a b.mov", "big ü.bin"])
+def test_odd_letters_do_not_hide_a_file(here: Path, name: str) -> None:
+    write(here, "new-hill", "New Hill")
+    (here / AT / "new-hill" / name).write_bytes(b"x" * (to_beta.MAX_FILE_MB * 1024 * 1024 + 1 if name.startswith("big") else 9))
+    with pytest.raises(to_beta.NotSent, match="don't belong"):
+        to_beta.look("new-hill", here)
+
+
+def test_a_path_with_a_quote_is_read_as_it_is(here: Path) -> None:
+    """Windows has no such file name, so the tree is made by hand."""
+    blob = newest.git("hash-object", "-w", "--stdin", root=here, data=b"x")
+    tree = newest.git("mktree", "-z", root=here, data=f'100644 blob {blob}\ta"b\tü.csv\0'.encode())
+    top = newest.git("mktree", "-z", root=here, data=f"040000 tree {tree}\tsite\0".encode())
+    assert list(to_beta._files(here, top, "site")) == ['site/a"b\tü.csv']
+
+
+def test_files_of_a_new_kind_and_all_about_his_sources_are_shown(here: Path) -> None:
+    write(here, "new-hill", "New Hill")
+    d = here / AT / "new-hill"
+    for f in ("IMG_2034.jpg", "racebox-ride.json", "terrain_p7.bin"):
+        (d / f).write_text("{}")
+    write(here, "old-hill", "Old Hill")
+    (here / AT / "old-hill" / "terrain_p0.bin").write_text("x")
+    git(here, "add", f"{AT}/old-hill")
+    git(here, "commit", "-qm", "ground")
+    git(here, "push", "-q", "origin", f"HEAD:refs/heads/{to_beta.SIDE_BRANCH}")
+    (d / "source" / "sources.json").write_text(json.dumps({"sources": [{"id": "a", "kind": "video", "name": "Ride", "filmed_by": "Somebody", "local": "GX01.mp4", "note": "from the gate"}, {"id": "b", "kind": "laser", "name": "Scan"}]}))
+    seen = to_beta.look("new-hill", here)
+    assert seen["extra"] == ["IMG_2034.jpg", "racebox-ride.json", "source/sources.json"]
+    assert seen["sources"] == ["Ride (made by: Somebody; file name: GX01.mp4; note: from the gate)"]
+
+
+@pytest.mark.parametrize("text", ["with zorblat quux", "ZORBLAT-QUUX", "zorblatquux", "W\\u00fcllner", "wüllner's"])
+def test_a_private_name_stops_it(here: Path, text: str) -> None:
+    write(here, "new-hill", "New Hill")
+    (here / AT / "new-hill" / "lamps.json").write_text(f'{{"a": "{text}"}}', encoding="utf-8")
+    with pytest.raises(to_beta.NotSent, match="private list.*lamps.json") as e:
+        to_beta.look("new-hill", here)
+    assert "orblat" not in str(e.value).lower()
+
+
+def test_a_private_name_in_the_address_or_the_list_of_levels_stops_it(here: Path) -> None:
+    write(here, "zorblat-quux-1", "New Hill")
+    with pytest.raises(to_beta.NotSent, match="address"):
+        to_beta.look("zorblat-quux-1", here)
+    write(here, "new-hill", "New Hill")
+    cat = here / AT / "catalog.json"
+    rows = json.loads(cat.read_text())
+    rows["tracks"][-1]["by"] = "Zorblat Quux"
+    cat.write_text(json.dumps(rows))
+    with pytest.raises(to_beta.NotSent, match="list of levels"):
+        to_beta.look("new-hill", here)
+
+
+@pytest.mark.parametrize("text", [None, "", "# only a remark\n"])
+def test_without_the_private_list_nothing_is_sent(here: Path, text: str | None) -> None:
+    write(here, "new-hill", "New Hill")
+    p = to_beta.private_file()
+    p.unlink()
+    if text is not None:
+        p.write_text(text)
+    with pytest.raises(to_beta.NotSent, match="missing"):
+        to_beta.look("new-hill", here)
+
+
+def test_names_of_strangers_call_nobody(here: Path) -> None:
+    write(here, "new-hill", "@some`body fixes #12")
+    hub = Hub()
+    to_beta.send("new-hill", to_beta.look("new-hill", here)["tree"], here, hub)
+    create = next(a for a in hub.asked if a[:2] == ("pr", "create"))
+    assert create[create.index("--title") + 1] == "Ready for review: level somebody fixes 12"
+    body = create[create.index("--body") + 1]
+    assert body.count("`@somebody fixes #12`") == body.count("@somebody") > 1
+    git(here, "fetch", "-q", "origin", "level/new-hill")
+    assert "@" not in git(here, "log", "-1", "--format=%B", "FETCH_HEAD")
 
 
 def test_what_changed_since_he_looked_is_not_sent(here: Path) -> None:
