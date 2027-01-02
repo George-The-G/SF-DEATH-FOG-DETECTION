@@ -2,15 +2,20 @@
 import json
 import shutil
 import sys
+import unittest
 from pathlib import Path
 
-import pytest
+try:
+    import numpy  # noqa: F401
+    import pyproj  # noqa: F401
+    import pytest
+except ImportError as e:  # the release check has plain Python: no pytest, no map packages
+    raise unittest.SkipTest(f"needs pytest and the map packages: {e}") from e
+if not shutil.which("node"):
+    raise unittest.SkipTest("needs node")
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools" / "tracks"), str(ROOT / "tools" / "game"), str(ROOT)]
-pytest.importorskip("pyproj")
-if not shutil.which("node"):
-    pytest.skip("needs node", allow_module_level=True)
 
 import city  # noqa: E402
 
