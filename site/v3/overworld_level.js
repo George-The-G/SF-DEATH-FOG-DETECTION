@@ -1,6 +1,6 @@
 /* One level, managed: its road with the checkpoints on it, the runs these give, and everything the generator is fed. Part of the Overworld page, loaded only where that page comes
    from `python tools/preview.py --serve` on one's own computer; tools/tracks/level_api.py does the work there. A change of a name, a checkpoint or a source is kept at once.
-   So is another top or bottom on a street that the level has (tools/tracks/ends.py). Where it has none, and for another way between them, the level has to be built (the list at the end of the pane, tools/tracks/batch.py).
+   So is another top or bottom on a street that the level has (tools/tracks/ends.py). Where it has none, and for another way between them, the level has to be built (the bar over the pane, overworld_builds.js).
    The road is shown as the level itself in 3D (overworld_ground.js), or on the flat map, which also shows what lies beyond the level. */
 import { analyzeElevationProfile } from './game/tracks/registry.js';
 import { away, height } from './game/core/units.js';
@@ -47,10 +47,10 @@ export function movedWays(ways, i, to, line) {
   return out.filter((w, k) => k === i || k === 0 || k === out.length - 1 || (i === 0 ? onLine(line, w).s > q.s : onLine(line, w).s < q.s));
 }
 
-/** go = { ground(route id, shown, failed) -> createGround(), id, pane, post(url, body), showBatch(list), fitPoints(points), queueDraw(), worldToScreen(lat, lon, w, h), reload() the list of levels, leave(), play(route id) -> address }.
+/** go = { ground(route id, shown, failed) -> createGround(), id, pane, post(url, body), builds() the bar about builds (overworld_builds.js), fitPoints(points), queueDraw(), worldToScreen(lat, lon, w, h), reload() the list of levels, leave(), play(route id) -> address }.
     The page draws with draw(), and tells it of the pointer: hit() -> what is under it, move(), drop() at the end of a drag, tap() on the map. */
 export function createLevelTool(go) {
-  const { id, pane, post, queueDraw } = go, batch = document.getElementById('batch'), batchHome = batch.parentElement, el = document.createElement('div'); pane.replaceChildren(el, batch);
+  const { id, pane, post, queueDraw } = go, el = document.createElement('div'); pane.replaceChildren(el);
   let L = null, around = { built: [], more: [] }, cur = '', from1 = null, adding = '', next = null, opened = '', said = '', bad = false, busy = false, typing = false, asked = 0, ground = null, flat = false, drawn = ''; // ground: the level in 3D; flat: the flat map was chosen; drawn: the lines it shows; around: the roads of the map about it; cur: the road of the level that is shown; from1: the top of a route that is being added; next: a road that is not built yet { ways: [[lat, lon]], line, say, keep, add: the name of one more route }; opened: the source that is unfolded
   const $ = (q) => el.querySelector(q), mine = (r) => (r.route || L.roads[0].id) === L.road.id, on = () => (L.road.id === L.roads[0].id ? {} : { route: L.road.id }), spots = () => L.checkpoint.filter(mine).map((r) => ({ ...r, ...onLine(L.line, point(r.at)) })).sort((a, b) => a.s - b.s);
   const say = (text, isBad = false) => { said = text; bad = isBad; tellState(); };
@@ -72,7 +72,7 @@ export function createLevelTool(go) {
   /* do something there, then show the level as it is now, also when it was refused */
   async function act(body, done = '') {
     if (busy) return false; busy = true; typing = false; tellState(); let ok = true, text = done, out = null;
-    try { const o = out = await post('/api/level', { id, ...body }); if (o.say && !o.build) text = o.say; if (o.road) cur = o.road; if (o.jobs) go.showBatch({ ...o }); } catch (e) { ok = false; text = e.message; }
+    try { const o = out = await post('/api/level', { id, ...body }); if (o.say && !o.build) text = o.say; if (o.road) cur = o.road; if (o.jobs) go.builds?.()?.take(o); } catch (e) { ok = false; text = e.message; }
     try { await load(); } catch (e) { ok = false; text = e.message; } finally { busy = false; }
     show(); say(text, !ok); return ok && (out || true);
   }
@@ -151,7 +151,8 @@ export function createLevelTool(go) {
       ${L.unnamed?.length ? `<p class="ow-status bad">Give a nickname before this goes to beta. Players must not see: ${esc(L.unnamed.join(', '))}</p>` : ''}
       ${road()}${runs()}${L.city ? '' : `${fresh()}${placed()}${sources()}
       <section><h2>Level</h2><label class="ow-check"><input type="checkbox" data-online${L.online ? ' checked' : ''}><span><b>Online play</b><small>For everyone, once this is on beta</small></span></label>
-      <div class="lv-acts">${L.published ? '' : '<button type="button" class="ow-btn danger" data-do="delete">Delete the level</button>'}</div></section>`}<div class="lv-state"></div>`; typing = false; tellState();
+      <p class="lv-note">Happy with this level as it is now? This shows what would be sent for review, and where, before anything goes out.</p>
+      <div class="lv-acts"><button type="button" class="ow-btn" data-do="beta">Ready for beta</button>${L.published ? '' : '<button type="button" class="ow-btn danger" data-do="delete">Delete the level</button>'}</div></section>`}<div class="lv-state"></div>`; typing = false; tellState();
     pane.scrollTop = top; if (had) $(`[data-do="${had}"]`)?.focus({ preventScroll: true }); paint();
   }
 
@@ -214,7 +215,7 @@ export function createLevelTool(go) {
   const api = {
     id,
     async open() { try { await load(); show(); startGround(); paint(); go.fitPoints(L.line.map((p) => [p[0], p[1]])); fetch(`/api/level-roads?id=${encodeURIComponent(id)}`, { cache: 'no-store' }).then((r) => r.json()).then((o) => { if (o.ok) { around = o; paint(); } }).catch(() => {}); } catch (e) { el.innerHTML = `<div class="lv-head"><button type="button" class="ow-chip" data-do="leave">All roads</button></div><p class="ow-status bad">${esc(e.message)}</p>`; } queueDraw(); },
-    close() { ground?.close(); ground = null; batchHome.append(batch); pane.replaceChildren(); L = null; },
+    close() { ground?.close(); ground = null; pane.replaceChildren(); L = null; },
     draw(ctx, w, h, pin) {
       if (!L) return; const path = (line, color, wide, dash = []) => { ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = wide; ctx.lineJoin = 'round'; ctx.setLineDash(dash); ctx.beginPath(); line.forEach((p, i) => { const q = go.worldToScreen(p[0], p[1], w, h); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); }); ctx.stroke(); ctx.restore(); };
       const seen = (line) => line.some((p) => { const [x, y] = go.worldToScreen(p[0], p[1], w, h); return x > -200 && x < w + 200 && y > -200 && y < h + 200; });
