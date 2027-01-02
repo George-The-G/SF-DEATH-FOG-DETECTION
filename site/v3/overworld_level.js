@@ -26,6 +26,13 @@ export function along(line, s) {
   let i = 1; while (i < line.length - 1 && line[i][3] < s) i++;
   const [p, q] = [line[i - 1], line[i]], t = Math.min(1, Math.max(0, (s - p[3]) / ((q[3] - p[3]) || 1))); return [0, 1, 2].map((k) => p[k] + (q[k] - p[k]) * t);
 }
+/// A picture of the heights along a road, with its checkpoints and the heights at both ends. line: [[lat, lon, height, metres down it], ..]; marks: [{ id, name, s, color: another than that of a checkpoint }]
+export function heightsPicture(line, marks = [], high = height, long = km) {
+  const far = line.at(-1)[3], hs = line.map((p) => p[2]), lo = Math.min(...hs), hi = Math.max(...hs), x = (s) => (s / far * 1000).toFixed(1), y = (h) => (112 - (h - lo) / Math.max(1, hi - lo) * 96).toFixed(1), d = line.map((p, i) => `${i ? 'L' : 'M'}${x(p[3])},${y(p[2])}`).join('');
+  const mark = (q) => { const h = along(line, q.s)[2]; return `<g data-spot="stop:${esc(q.id)}" class="lv-mark"><rect x="${x(q.s) - 14}" y="0" width="28" height="120" fill="transparent"/><path d="M${x(q.s)},${y(h)}V120" stroke="${q.color || STOP}" stroke-width="2" vector-effect="non-scaling-stroke"/><title>${esc(q.name)}</title></g>`; };
+  return `<svg class="lv-profile" viewBox="0 0 1000 120" preserveAspectRatio="none" role="img" aria-label="Heights along the road, from ${high(hs[0])} to ${high(hs.at(-1))}"><path d="${d}L1000,120L0,120Z" fill="rgba(255,255,255,.08)"/><path d="${d}" fill="none" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${marks.map(mark).join('')}</svg>
+    <p class="lv-scale"><span>${high(hs[0])} high</span><span>${long(far)}</span><span>${high(hs.at(-1))} high</span></p>`;
+}
 /// The road nearest to a place on the map: { at, name, off }, off = metres from it. lines: [[name, [[lat, lon], ..]], ..]
 export function nearRoad(lines, at) {
   let best = { at, name: '', off: Infinity };
@@ -70,11 +77,7 @@ export function createLevelTool(go) {
       <p class="lv-note">${adding ? (adding === 'road' ? (from1 ? `Now tap where it ends, further down. It begins on ${esc(from1.name || 'a road without a name')}.` : 'Tap any white road on the map where the new route begins, at its top.') : adding === 'via' ? 'Tap the map where the road should pass.' : 'Tap the road on the map, or the picture above. Cars will be parked there.') : 'At a checkpoint one can drop in, end a ride, or take a parked car back up. Drag one along the road to move it. Drag the top or the bottom to make the road longer or shorter.'}</p>
       ${next ? longer() : ''}</section>`;
   }
-  function profile() {
-    const P = L.line, far = P.at(-1)[3], hs = P.map((p) => p[2]), lo = Math.min(...hs), hi = Math.max(...hs), x = (s) => (s / far * 1000).toFixed(1), y = (h) => (112 - (h - lo) / Math.max(1, hi - lo) * 96).toFixed(1), d = P.map((p, i) => `${i ? 'L' : 'M'}${x(p[3])},${y(p[2])}`).join('');
-    const mark = (q) => { const h = along(P, q.s)[2]; return `<g data-spot="stop:${esc(q.id)}" class="lv-mark"><rect x="${x(q.s) - 14}" y="0" width="28" height="120" fill="transparent"/><path d="M${x(q.s)},${y(h)}V120" stroke="${STOP}" stroke-width="2" vector-effect="non-scaling-stroke"/><title>${esc(q.name)}</title></g>`; };
-    return `<svg class="lv-profile" viewBox="0 0 1000 120" preserveAspectRatio="none" role="img" aria-label="Heights along the road, from ${height(hs[0])} to ${height(hs.at(-1))}"><path d="${d}L1000,120L0,120Z" fill="rgba(255,255,255,.08)"/><path d="${d}" fill="none" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${spots().map(mark).join('')}</svg>`;
-  }
+  const profile = () => heightsPicture(L.line, spots());
   /* a road that was drawn on the map but is not built */
   const longer = () => `<div class="lv-next"><b>${next.add ? `New route: ${esc(next.add)}` : 'Another road, not built yet'}</b><p>${esc(next.say)}</p>${next.moved ? `<label class="ow-check"><input type="checkbox" data-keep${next.keep ? ' checked' : ''}><span><b>Keep today's run</b><small>Its top and bottom become checkpoints, and best scores stay</small></span></label>` : ''}
       <div class="lv-acts"><button type="button" class="ow-btn primary" data-do="build">Build this road</button><button type="button" class="ow-btn ghost" data-do="forget">Leave it as it was</button></div></div>`;
