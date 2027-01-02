@@ -99,6 +99,10 @@ Rough road, wheels, trucks, bushings, deck and weights in one ride (2026-12-30),
 
 `deck.flex`, own boards, since 2026-12-31: mm that 200 lb in the middle press the deck down. The softest deck of the bench (plain maple, seven plies) gives about 2 mm under his feet, so a carving deck of thin bamboo and glass could not be set at all. From 0 to 45 mm, mean of three boards: a slow turn 2.43 to 2.07 m, one begun at 18 mph 10.3 to 9.2 m, shimmy on bad pavement 9.4 to 12.3 degrees per second, wobble 78 to 75 mph (double kick 60 to 55). On the double kick at 13 mph his middle rises 0.8 cm in linked carves on a stiff deck, 4.2 on one of 40 mm. How far real decks give, how firm riders hold their knees on them and how much they play along are guesses.
 
+### Warm wheels and new skin
+
+`skater/warm_wheels.js`, own boards, since 2026-12-31. `fadePct` (six slides in a row on the same wheels) shows it: the last two slow him less than the first two by 7 % on the usual wheels, 11 % at 55 % rebound, 5 % at 90 %, 14 % with new skin; more on soft and narrow wheels and under heavy riders (16 % at 350 lb). A wheel of low rebound grips more while it is cold and slides like a lively one once it is warm. Three minutes of linked full carves at 29 mph warm the front wheels by 40 to 55 C, gentle ones by 8 to 17; rolling straight hardly warms them. The front wheels warm more than the rear ones: he steers with them. Skin: 0.03 to 0.05 g more in the first slides, all gone after four. Nothing was measured on a wheel: MEASURE.md of the gear lab, number 14, would settle the warmth, and one new wheel slid until it stops shining the skin.
+
 ### Speed wobble
 
 Until 2026-12-30 firm ankles (`CALM` in `board_sim.js`) hid what gear does here. On own boards they now firm up less, but sooner, while the board rolls, so the settings riders name show, the way they say it: a steep rear truck, sharper edges, livelier bushings, a front foot further back and more weight wobble sooner; a steeper front truck and round lips later. On the double kick, mph at which a nudge begins to grow: as it comes 60, both trucks 8 degrees flatter or steeper 70 or 50, only the rear one 73 or 48, front foot 0 or 4 in back 63 or 55, rider 140, 200, 260 lb 68, 60, 58.
@@ -125,7 +129,7 @@ Until 2026-12-30 firm ankles (`CALM` in `board_sim.js`) hid what gear does here.
 | Bushing rebound 35 to 85 % | +19 % | +17 % | +0.0 mph | +0.0 mph |
 
 - By board (no kick, single, double) at 22 mph: hanger -20, -17, -12 %; wheel size +16, +13, +15 %; core -17, -11, -8 %; bushing rebound +10, +16, +23 %. At 18 and 27 mph the same way and about as much. Hardness is no rule: harder shimmies less without a kick (-13 %) and more on the double kick (+17 %).
-- Edge radius is new and strong: 1 to 10 mm slows a slide 26 % less, halves the shimmy (16 to 7 deg/s) and is steadier at speed (wobble from 88 mph, then 100). That lips act like this is a rule of the game, not a measurement; most of the change is between 1 and 5 mm.
+- Lip and edge radius stay under what a rider would notice (since 2026-12-31). Until then a hand-set table let 1 mm slow a slide 26 % more than 10 mm; whole wheels solved with each lip don't show that (`tools/gear-lab/lips_lab.mjs`). Ready-made boards still use the table until the next body training.
 - Width by itself, core size and core width stay under what a rider would notice. What is felt of a wide wheel is its contact patch and where its core sits.
 - A bigger wheel still shimmies more, unlike what riders say: its side force builds up over a longer way (`relaxLen`), and with that held the difference is gone.
 

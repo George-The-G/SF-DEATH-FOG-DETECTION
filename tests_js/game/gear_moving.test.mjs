@@ -16,7 +16,7 @@ test('the shape of an effect', () => {
 });
 
 test('even steps leave what people use, and what is only drawn, as they are marked', () => {
-  const s = settings({ fine: 7 }).find((q) => q.key === 'wheels.dia').ways[0].at; assert.equal(s.filter((q) => q.usual).length, 7); assert.ok(!settings().some((q) => q.soon)); assert.ok(settings({ all: true }).some((q) => q.key === 'wheels.skin' && q.soon));
+  const s = settings({ fine: 7 }).find((q) => q.key === 'wheels.dia').ways[0].at; assert.equal(s.filter((q) => q.usual).length, 7); assert.ok(!settings().some((q) => q.soon)); assert.ok(settings().some((q) => q.key === 'wheels.skin')); // since the wheels warm and wear, nothing on the board page waits for the ride
 });
 
 test('in the detailed models a bump swings the board by what its trucks and its track make of it', () => {

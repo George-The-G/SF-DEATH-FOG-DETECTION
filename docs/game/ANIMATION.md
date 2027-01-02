@@ -162,6 +162,15 @@ nod: { time: 1.2, keys: [[0, 'stand'], [0.4, 'breathe'], [1.2, 'stand']] },
 
 Beyond 45 m from the camera a skater is eleven boxes in one draw call instead of about 1,500 to 1,900 triangles. Its body is worked out every 2nd, 3rd or 6th frame and only moved along in between. 96 are drawn fully and 320 more simply.
 
+## Everybody else on the street
+
+Since January 2027 for everyone (`strangers`, off with `?feat=-strangers`) the skaters of `npc/` move like the player's new one, without his physics or the search in `pose.js`, which costs about 0.35 ms a skater. `render/easy.js` looks their pose up instead:
+
+- `node tools/npc/bake_poses.mjs` rides the player's own skater with a random thumb and writes `render/easy_data.js`: joints for 5 heights x 5 leans x 7 angles of the board, and one push. **Run it again when the player's skater looks different**, or the street keeps the old look. It prints how far the table is off in rides it has not seen (5.8 cm a joint on 2026-12-31, mostly the hands).
+- In play height, lean and angle go through springs, the eight nearest poses are mixed, and the limbs get their length back. Each skater has small differences of his own. Ollies, falls and everything on foot stay with `rig.js`; he goes over in 0.22 s.
+- Within 30 m up to 10 of them also wear a kit (`dressStranger`): hoodies, T-shirts, helmets, caps. Never real cloth.
+- Drawing only, so rides, replays and online are untouched. A player can turn it off under Settings, "Other skaters". Test: `tests_js/game/easy.test.mjs`.
+
 ## Joint limits
 
 Elbows and knees fold one way, and shoulders, hips and waist turn only so far. George saw the first tuck bend its elbows backward, so this is now checked everywhere. `strain(joints, stance)` in `human.js` names every limit a body passes and by how many degrees. Use it on any new pose.
@@ -178,6 +187,15 @@ Elbows and knees fold one way, and shoulders, hips and waist turn only so far. G
 3. The last 0.6 s: up through one knee, back onto the board.
 
 Before that, `wobble` shows as swaying hips and waving arms.
+
+Since January 2027 for everyone (`falls`, off with `?feat=-falls`) a fall of the player is worked out instead, and nothing of it is drawn beforehand (`skater/fallen.js`). When he falls is decided where it was before, in `skater/rider.js`.
+
+- `skater/tumble.js` is his body: 13 parts with weight, 12 joints with limits, muscles of human strength, contacts with the road, a wall and a car's push. `skater/reflex.js` says every tick where each joint should go: hands and knees under him, run it out while a foot is down, arms behind him and chin in on his back. A small network on top (`skater/fall_net.js`, `skater/fall_weights.js`) was trained on made-up falls and scored by damage alone.
+- One honest help: up to 70 Nm that keep him upright while a foot is on the ground.
+- `skater/harm.js` adds up damage by part of the body and force. At 100 he is out cold, goes limp and lies there 2.5 s before he gets up.
+- The player steers with the usual controls. A second finger (L on keys), pressed after he fell, lets him go limp.
+- His 17 joints travel at the end of `figure` (`FALL_AT` in `skater/player.js`), so clips, rewind and friends show the same fall. The state is at the end of the body's `save()`, only while he is down. A run says that it was ridden this way (`skater: 3`), and the server repeats it so.
+- Try it: the playground `falls` (docs/PLAYGROUNDS.md). Score and training: `spikes/playgrounds/falls/score.mjs`, `train.mjs`.
 
 ## Changing it
 

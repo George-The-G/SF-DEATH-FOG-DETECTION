@@ -220,7 +220,7 @@ html, body {
 .ow-status { margin-top: 8px; font-size: 12px; padding: 7px 9px; border: 1px solid var(--ui-line); background: rgba(94, 242, 255, .08); }
 .ow-status.bad { border-color: var(--ui-bad); color: var(--ui-bad); background: rgba(255, 157, 138, .08); }
 .ow-cli { margin-top: 8px; font-size: 12px; }
-.ow-cli summary { cursor: pointer; color: var(--ui-soft); }
+.ow-cli summary { display: flex; align-items: center; min-height: var(--ui-tap); list-style: none; cursor: pointer; color: var(--ui-soft); } .ow-cli summary::-webkit-details-marker { display: none; }
 .ow-cli pre {
   margin: 6px 0 0;
   padding: 8px;
@@ -297,7 +297,7 @@ html, body {
 #ow-credit a { color: var(--ui-soft); text-shadow: var(--ui-halo); }
 #ow-zoom { gap: 0; }
 #ow-zoom .ow-pill { width: var(--ui-tap); height: var(--ui-tap); font-size: 28px; font-weight: 400; }
-:is(#ow-wrap) :is(button, a, input, select):focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 2px; }
+:is(#ow-wrap) :is(button, a, input, select):focus-visible { outline: 4px solid var(--ui-at); outline-offset: 2px; }
 .ow-search input:focus-visible { outline: 0 !important; }
 
 /* One level, managed (overworld_level.js) */
@@ -327,12 +327,13 @@ html, body {
 .lv-dot.end { background: #f2c230; }
 .lv-dot.stop { background: #fff; }
 .lv-acts { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 10px 0; }
+.df-full > * { flex: 1 1 auto !important; } /* no line with a single leftover: game/ui/rows.js */
 .lv-note { margin: 8px 0; color: var(--ui-soft); font-size: var(--ui-t1); }
 .lv-next { margin-top: 12px; padding-left: 12px; border-left: 2px solid #ff9d8a; }
 .lv-next p { margin: 4px 0 8px; }
 .lv-src > li { display: block; }
 .lv-fold { display: block; width: 100%; min-height: var(--ui-tap); padding: 9px 0; border: 0; background: none; color: var(--ui-ink); font: 600 var(--ui-t2)/1.3 var(--ui-font); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
-.lv-fold small { display: block; font-weight: 500; }
+.lv-fold small { display: block; font-weight: 500; } .lv-fold[aria-expanded] { position: relative; padding-right: 64px; } .lv-fold[aria-expanded]::after { position: absolute; right: 0; top: 8px; }
 .lv-more { padding: 0 0 14px; font-size: var(--ui-t1); }
 .lv-more p { margin: 6px 0; color: var(--ui-soft); }
 .lv-more a { color: var(--ui-ink); margin-right: 14px; }
@@ -349,6 +350,9 @@ html, body {
 
 .ow-area { margin: 14px 0 0; padding-bottom: 4px; border-bottom: 1px solid var(--ui-hush); color: var(--ui-soft); font-size: var(--ui-t1); font-weight: 600; }
 .ow-area:first-child { margin-top: 4px; }
+.ow-fold { appearance: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 4px 0; border: 0; border-bottom: 1px solid var(--ui-hush); background: none; color: var(--ui-ink); font: 600 var(--ui-t3) var(--ui-font); text-align: left; cursor: pointer; }
+.ow-fold b { display: block; font-size: var(--ui-t4); font-weight: 600; }
+.ow-fold small { display: block; color: var(--ui-soft); font-size: var(--ui-t1); font-weight: 500; }
 /* The line between the map and the list: overworld.js, setSplit() */
 #ow-grip { position: absolute; z-index: 2; touch-action: none; outline-offset: -4px; }
 #ow-grip::after { content: ""; position: absolute; border-radius: 2px; background: var(--ui-line); transition: background .15s; }
@@ -370,7 +374,7 @@ html, body {
   .sized #ow-panel { width: var(--ow-size); }
   .peek #ow-peek { padding: 12px 24px 12px var(--ui-edge); }
   .sized:not(.peek) .ow-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); column-gap: 28px; align-items: start; }
-  .sized:not(.peek) .ow-area { grid-column: 1 / -1; }
+  .sized:not(.peek) .ow-area, .sized:not(.peek) .ow-fold { grid-column: 1 / -1; }
   .sized:not(.peek) .ow-card { border-top: 0; border-bottom: 1px solid var(--ui-hush); }
 }
 
@@ -397,11 +401,32 @@ html, body {
 /* on the way down into the street: only the ground is left */
 #ow-wrap:is(.dropping, .rising) > *, #ow-wrap:is(.dropping, .rising)::before { transition: opacity .5s; }
 #ow-wrap.dropping > :not(#ow-ground, .ow-stay), #ow-wrap.dropping::before { opacity: 0; pointer-events: none; }
+/* between the high map and a place the flat map is a sheet over the ground, which overworld_flyover.js makes thinner or thicker */
+#ow-wrap.dropping.sheet > #ow-map { opacity: 1; transition: none; }
+#ow-wrap.unseen.dropping > *, #ow-wrap.unseen.dropping::before { transition: none; } /* it opens over a place: nothing of it was seen yet */
+html.see, html.see body { background: none; } /* the place itself shows through the map */
 .ow-stay { position: absolute; z-index: 9; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
 .ow-stay[hidden] { display: none; }
 /* what one may set before going down stays folded: a place needs none of it */
 .ow-more summary { min-height: var(--ui-tap); display: flex; align-items: center; gap: 6px; color: var(--ui-soft); font-size: var(--ui-t2); cursor: pointer; list-style: none; }
 .ow-more summary::-webkit-details-marker { display: none; }
-.ow-more summary::after { content: "▾"; }
-.ow-more[open] summary::after { content: "▴"; }
 .ow-card-actions [data-action="explore"] { min-height: 48px; padding: 0 16px; font-size: var(--ui-t3); color: var(--ui-ink); }
+
+/* Asking for roads (overworld_ask.js), and George's list of what was asked for (overworld_inbox.js) */
+.lv a.ow-chip { color: var(--ui-ink); }
+.lv-dot.way { width: 6px; height: 6px; margin: 0 2px; background: var(--ui-soft); }
+.lv .bad { color: var(--ui-bad); }
+.lv-note .ow-chip { min-height: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--ui-ink); text-decoration: underline; text-underline-offset: 4px; }
+.lv-acts .ow-chip { min-height: var(--ui-tap); padding: 0; border: 0; background: none; font-size: var(--ui-t2); display: inline-flex; align-items: center; text-decoration: underline; text-underline-offset: 4px; }
+.lv-acts .ow-chip:disabled { opacity: .45; }
+.lv-acts .ow-btn { min-height: var(--ui-tap); }
+#pane-level .lv .ow-field input, .lv textarea { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ui-line); background: none; color: var(--ui-ink); font: inherit; font-size: 16px; padding: 6px 0; } /* under 16 px an iPhone zooms the page in when one types */
+.lv.ask .lv-rows input, .lv.ask .lv-name { font-size: 16px; }
+.ask-send { width: 100%; min-height: 48px; font-size: var(--ui-t4); }
+.asked { padding: 10px 0; border-bottom: 1px solid var(--ui-hush); }
+.asked.on { border-left: 2px solid var(--ui-ink); padding-left: 12px; }
+.asked p { margin: 2px 0 8px; font-size: var(--ui-t2); }
+.asked.gone { opacity: .6; }
+.asking #ow-in3d { display: none; }
+@media (max-width: 720px) { #ow-panel.wide { width: auto; } .asking .ow-layers { display: flex; } .asking .ow-title { min-width: 0; } }
+#ow-desk { display: flex; gap: 14px; } /* in the program for the computer only (desk.js) */

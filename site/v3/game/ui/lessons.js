@@ -2,28 +2,39 @@
    The lessons come in order, but any one can be picked under Pause, Tricks. Doing the trick counts whenever it happens, shown or not.
    LESSONS, pathOf() and createProgress() have no DOM and are tested by tests_js/game/lessons.test.mjs (lessons_real.test.mjs for the realistic skater), which rides every path as drawn. */
 import { T } from '../sim/tricks.js';
+import { padInUse } from './pad.js';
 
 const SIDE = 46; // px from the side of the screen to a push, as in thumb_ui.js
 /* at: where the path begins. 'side' = by the foot, 'above' = over the line, 'deck' = in the steering area, under the thumb if one is there.
    path: [x, y, ms] from there. On the deck 1 is a full lean across or a full crouch up; elsewhere px. The first point is the start. y is up. hold: ms the thumb then stays
    flips: mirrored for a regular rider. foot: on the side of the back foot (1) or the front one (-1), which is the left and the right one for a goofy rider. min: m/s it needs. other: when the other thumb rests on the glass, ms. tricks: ids that count, slide: the way to stand in one (s.style); without either the frame decides (see watch). times: how often until it is learned */
+/** The shelves of the Tricks page, in the order shown. Every lesson is on one (`cat`, checked by lessons.test.mjs); a new trick only has to name its shelf. short: its name in the row of shelves */
+export const CATEGORIES = [
+  { id: 'basics', short: 'Basics', name: 'Basics' },
+  { id: 'stand', short: 'Stand-up', name: 'Stand-up slides' },
+  { id: 'squat', short: 'Squat', name: 'Squat slides' },
+  { id: 'glove', short: 'Glove down', name: 'Glove-down slides' },
+  { id: 'grabs', short: 'Grabs', name: 'Grab slides' },
+  { id: 'spins', short: 'Spins', name: 'Spin slides' },
+  { id: 'flips', short: 'Flips', name: 'Ollies and flips' },
+];
 export const LESSONS = [
-  { id: 'push', name: 'Push', say: 'Swipe down by your foot', at: 'side', path: [[0, 0], [0, -190, 330]], min: 0 },
-  { id: 'steer', name: 'Carve', say: 'Left and right along the bottom', at: 'deck', path: [[0, 0], [0.75, 0, 350], [-0.75, 0, 700]], hold: 300, min: 2, times: 4 },
-  { id: 'tuck', name: 'Tuck', say: 'Forward and hold', at: 'deck', path: [[0, 0], [0, 1.1, 350]], hold: 900, min: 2 },
-  { id: 'brake', name: 'Brake', say: 'All the way back and hold', at: 'deck', path: [[0, 0], [0, -1, 250]], hold: 1100, min: 4 },
-  { id: 'ollie', name: 'Ollie', say: 'Up, above the line', at: 'above', path: [[0, 0], [0, 130, 170]], min: 2, tricks: [T.OLLIE] },
-  { id: 'kickflip', name: 'Kickflip', say: 'Up to a side, let go', at: 'above', path: [[-48, 0], [48, 96, 180]], flips: true, min: 3, tricks: [T.KICKFLIP] },
-  { id: 'heelflip', name: 'Heelflip', say: 'Up to the other side, let go', at: 'above', path: [[48, 0], [-48, 96, 180]], flips: true, min: 3, tricks: [T.HEELFLIP] },
-  { id: 'shuvit', name: 'Pop shove-it', say: 'Flat to a side, let go', at: 'above', path: [[-65, 30], [65, 30, 150]], flips: true, min: 3, tricks: [T.SHUVIT] },
-  { id: 'treflip', name: '360 flip', say: 'Flat to the other side, let go', at: 'above', path: [[65, 30], [-65, 30, 150]], flips: true, min: 3, tricks: [T.TREFLIP] },
-  { id: 'impossible', name: 'Impossible', say: 'Up and straight back down', at: 'above', path: [[-9, 0], [-9, 110, 140], [9, 110, 20], [9, 40, 80]], min: 3, tricks: [T.IMPOSSIBLE] },
-  { id: 'spin', name: 'Ollie 180', say: 'Up, then hold to a side', at: 'above', path: [[-50, 0], [-50, 115, 100], [50, 115, 180]], hold: 500, min: 3, tricks: [T.S180, T.S360] },
-  { id: 'squat', name: 'Squat slide', say: 'A quick swipe to a side, and stay', at: 'deck', path: [[0, 0], [1.2, 0, 110]], hold: 900, min: 6, slide: 1 },
-  { id: 'glove', name: 'Hand down', say: 'Forward, then a quick swipe', at: 'deck', path: [[0, 0], [0, 1, 250], [1.2, 1, 110]], hold: 900, min: 6, slide: 2 },
-  { id: 'stand', name: 'Stand-up slide', say: 'Back, then a quick swipe', at: 'deck', path: [[0, 0], [0, -0.8, 250], [1.2, -0.8, 110]], hold: 900, min: 6, slide: 0 },
-  { id: 'slide180', name: '180 slide', say: 'Low to one side, sweep over and back, then low again', at: 'deck', path: [[0, 0], [-0.8, 0.95, 350], [-0.8, 0.95, 250], [0.8, -0.7, 115], [0.8, 0.9, 150]], hold: 700, min: 7, tricks: [T.SLIDE_180] },
-  { id: 'slide360', name: '360 slide', say: 'Low to one side, wait, then sweep further, and stay back', at: 'deck', path: [[0, 0], [-0.9, 0.95, 350], [-0.9, 0.95, 350], [1.2, -0.8, 190]], hold: 1000, min: 8, tricks: [T.SLIDE_360] },
+  { id: 'push', cat: 'basics', name: 'Push', say: 'Swipe down by your foot', at: 'side', path: [[0, 0], [0, -190, 330]], min: 0 },
+  { id: 'steer', cat: 'basics', name: 'Carve', say: 'Left and right along the bottom', at: 'deck', path: [[0, 0], [0.75, 0, 350], [-0.75, 0, 700]], hold: 300, min: 2, times: 4 },
+  { id: 'tuck', cat: 'basics', name: 'Tuck', say: 'Forward and hold', at: 'deck', path: [[0, 0], [0, 1.1, 350]], hold: 900, min: 2 },
+  { id: 'brake', cat: 'basics', name: 'Brake', say: 'All the way back and hold', at: 'deck', path: [[0, 0], [0, -1, 250]], hold: 1100, min: 4 },
+  { id: 'ollie', cat: 'flips', name: 'Ollie', say: 'Up, above the line', at: 'above', path: [[0, 0], [0, 130, 170]], min: 2, tricks: [T.OLLIE] },
+  { id: 'kickflip', cat: 'flips', name: 'Kickflip', say: 'Up to a side, let go', at: 'above', path: [[-48, 0], [48, 96, 180]], flips: true, min: 3, tricks: [T.KICKFLIP] },
+  { id: 'heelflip', cat: 'flips', name: 'Heelflip', say: 'Up to the other side, let go', at: 'above', path: [[48, 0], [-48, 96, 180]], flips: true, min: 3, tricks: [T.HEELFLIP] },
+  { id: 'shuvit', cat: 'flips', name: 'Pop shove-it', say: 'Flat to a side, let go', at: 'above', path: [[-65, 30], [65, 30, 150]], flips: true, min: 3, tricks: [T.SHUVIT] },
+  { id: 'treflip', cat: 'flips', name: '360 flip', say: 'Flat to the other side, let go', at: 'above', path: [[65, 30], [-65, 30, 150]], flips: true, min: 3, tricks: [T.TREFLIP] },
+  { id: 'impossible', cat: 'flips', name: 'Impossible', say: 'Up and straight back down', at: 'above', path: [[-9, 0], [-9, 110, 140], [9, 110, 20], [9, 40, 80]], min: 3, tricks: [T.IMPOSSIBLE] },
+  { id: 'spin', cat: 'flips', name: 'Ollie 180', say: 'Up, then hold to a side', at: 'above', path: [[-50, 0], [-50, 115, 100], [50, 115, 180]], hold: 500, min: 3, tricks: [T.S180, T.S360] },
+  { id: 'squat', cat: 'squat', name: 'Squat slide', say: 'A quick swipe to a side, and stay', at: 'deck', path: [[0, 0], [1.2, 0, 110]], hold: 900, min: 6, slide: 1 },
+  { id: 'glove', cat: 'glove', name: 'Glove-down slide', say: 'Forward, then a quick swipe', at: 'deck', path: [[0, 0], [0, 1, 250], [1.2, 1, 110]], hold: 900, min: 6, slide: 2 },
+  { id: 'stand', cat: 'stand', name: 'Stand-up slide', say: 'Back, then a quick swipe', at: 'deck', path: [[0, 0], [0, -0.8, 250], [1.2, -0.8, 110]], hold: 900, min: 6, slide: 0 },
+  { id: 'slide180', cat: 'spins', name: '180 slide', say: 'Low to one side, sweep over and back, then low again', at: 'deck', path: [[0, 0], [-0.8, 0.95, 350], [-0.8, 0.95, 250], [0.8, -0.7, 115], [0.8, 0.9, 150]], hold: 700, min: 7, tricks: [T.SLIDE_180] },
+  { id: 'slide360', cat: 'spins', name: '360 slide', say: 'Low to one side, wait, then sweep further, and stay back', at: 'deck', path: [[0, 0], [-0.9, 0.95, 350], [-0.9, 0.95, 350], [1.2, -0.8, 190]], hold: 1000, min: 8, tricks: [T.SLIDE_360] },
 ];
 const ROUND = [100, 130]; // px that x 1 and y 1 are at least worth in a swirl: below a low white line a circle would be too flat, so it goes over the line
 /* the new skater (skater/player.js) slides another way: a slide goes round as far as the thumb draws, and a thumb lifted out there lets go of it, so a check ends in the middle. He has no air brake */
@@ -42,8 +53,8 @@ export function swirl(turn, { d = 1, y = 0.9, before = 300, ms = 620, x = 1, cx 
   return pts;
 }
 export const NEW_LESSONS = LESSONS.filter((q) => q.id !== 'brake').map((q) => ({ ...q, ...NEW[q.id] }));
-NEW_LESSONS.push({ id: 'check270', name: '270 check', say: 'Round like a 360, but stop before the circle closes, and stay', at: 'deck', path: swirl(265), round: ROUND, hold: 1200, min: 8, tricks: [T.CHECK_270] });
-NEW_LESSONS.splice(NEW_LESSONS.findIndex((q) => q.id === 'stand') + 1, 0, { id: 'grab', name: 'Grab the board', say: 'Rest your other thumb on the screen, then forward and a quick swipe. Still is Melon. Move it toward another name for that grab', at: 'deck', flips: true,
+NEW_LESSONS.push({ id: 'check270', cat: 'spins', name: '270 check', say: 'Round like a 360, but stop before the circle closes, and stay', at: 'deck', path: swirl(265), round: ROUND, hold: 1200, min: 8, tricks: [T.CHECK_270] });
+NEW_LESSONS.splice(NEW_LESSONS.findIndex((q) => q.id === 'stand') + 1, 0, { id: 'grab', cat: 'grabs', name: 'Grab the board', say: 'Rest your other thumb on the screen, then forward and a quick swipe. Still is Melon. Move it toward another name for that grab', at: 'deck', flips: true,
   path: [[0, 0], [0, 0.8, 300], [0, 0.8, 350], [1.1, 0.8, 110], [1.1, 0.8, 800], [0, 0, 250]], hold: 200, min: 6, other: { from: 150, to: 1600 } });
 /* each grab by itself, to pick from the list; the one lesson above is enough to go on. grab: its id. move: px the other thumb goes once he slides, x right and y up: the same for every rider */
 const GRAB = NEW_LESSONS.find((q) => q.id === 'grab'), grabs = (id, name, grab, say, move, toes = false) => ({ ...GRAB, id, name, grab, extra: true, say: `Other thumb down, then forward and a quick swipe ${toes ? 'to his toes' : 'to his heels'}. ${say}`, path: toes ? GRAB.path.map(([x, ...r]) => [-x, ...r]) : GRAB.path, side: toes ? -1 : 1, other: { ...GRAB.other, move } });
@@ -142,8 +153,8 @@ export function createLessons({ doc = document, root = doc.body, storage = null,
     did(q) { if (!q) return; onDid(q); if (shown === q) { hit = win.performance.now() + HIT; el.classList.add('hit'); } const l = p.did(q.id); if (l) onLearned(l); },
     /** Once a drawn frame. open: in the open world, where a lesson nobody asked for may show too. */
     frame(s, { open = true, quiet = false } = {}) { // quiet: count, and draw nothing
-      const deck = where(), now = win.performance.now(); if (!deck || s.afoot || s.kind && s.kind !== 'skater') { hide(); return; }
-      this.did(p.watch(s)); if (quiet) { hide(); return; }
+      const deck = where(), now = win.performance.now(); if ((!deck && !padInUse(doc)) || s.afoot || s.kind && s.kind !== 'skater') { hide(); return; }
+      this.did(p.watch(s)); if (quiet || !deck) { hide(); return; } // with a controller there is no thumb to draw the way for: it only counts
       if (now < hit) return; el.classList.remove('hit');
       let q = p.now; const picked = p.picked; if (!p.hints || !q || (!open && !picked) || s.state === 1 || s.state === 2 || s.state === 4) { hide(); return; }
       if ((s.speed || 0) < q.min - (shown === q ? 0.7 : 0)) { q = list[0]; if (!picked && p.done(q)) { hide(); return; } } // too slow for it: get going first. Someone who knows how sees the feet at the sides (thumb_ui.js)

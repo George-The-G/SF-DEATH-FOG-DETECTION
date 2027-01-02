@@ -18,6 +18,7 @@
 import { STATE } from '../core/const.js';
 import { J, BONE, DECK, TILT_LIFT } from './rig.js';
 import { sizeOf } from './carry.js';
+import { upAt } from './bent.js';
 import { tameArms, thigh, tameWaist } from './human.js';
 import { createSkeleton } from './skeleton.js';
 import { CHEST } from '../skater/biomech.js';
@@ -103,6 +104,9 @@ export function createPose(style = {}) {
   const stoop = [0, 0, 0], HURRY = 1; let hurry = 0, late = 0; /* what a hand that holds on asks of the rest of him, see body(); HURRY: how much quicker his back gets there, 1 is twice as quick */ let half = S.feet, shift = 0, stood = 0; /* p.apart, p.ahead (skater/player.js): where he stands on his board. Everything here is counted from the middle between his feet, and at the very end put where that is; shift: m it is off the board's middle toward the leading foot, 0 with him off the board; stood: the same for a foot on the board */ let free = NOFREE; /* p.free: feet that have left the board, see rider.js */ let ghost = null, seen = 0; const ghostMem = { j: new Float32Array(51) }, hold = new Float64Array(N); // the same rider a moment from now, and the pose he holds there
   const set = (i, a, u, t) => { j[i * 3] = a; j[i * 3 + 1] = u; j[i * 3 + 2] = t; };
 
+  /* the deck of an own board isn't straight and gives under his feet (bent.js). nose: 1 when its nose is ahead; sunk: m the wood is higher under both feet together than a straight one */
+  let wood = null, sag = 0, nose = 1, sunk = 0;
+
   /* Everything below is for a rider whose front foot is on the +x side and whose toes point to +t; it is turned round for the others at the end. */
   const limb = (a, m, e, L1, L2, dx, dy, dt) => { // two bones, the middle one pushed toward (dx, dy, dt)
     a *= 3; m *= 3; e *= 3; let ex = j[e] - j[a], ey = j[e + 1] - j[a + 1], et = j[e + 2] - j[a + 2], d = hyp(ex, ey, et) || 1e-6; const l = Math.min(d, (L1 + L2) * 0.998); ex /= d; ey /= d; et /= d;
@@ -114,8 +118,8 @@ export function createPose(style = {}) {
   /** Joints of the body the numbers q describe. */
   function build(q) {
     const roll = Math.sin(want.roll) * (1 - free.off), rise = TILT_LIFT * Math.abs(roll), yaw = facts.yaw; yaw[0] = q[YF]; yaw[1] = q[YF + 1]; let short = 0;
-    for (let s = 0; s < 2; s++) { const c = Math.cos(yaw[s]), n = Math.sin(yaw[s]), F = free.feet[s], w = F[5], X = ((s ? -half : half) + stood - shift) * (1 - w) + (F[0] - shift) * w, U = FOOT + F[1] * w, Z = F[2] * w, tilt = F[4] * w, lift = Math.max(0, q[LF + s]) * (1 - w), f = lift * 0.4, back = 0.13 - 0.18 * Math.cos(tilt) + 0.045 * Math.sin(tilt) + f;
-      set(J.ANKN + s, X + c * back, U - 0.045 + 0.18 * Math.sin(tilt) + 0.045 * Math.cos(tilt) + lift + rise - roll * n * back, Z + n * back); set(J.TOEN + s, X + c * 0.13, U - 0.045 + rise - roll * n * 0.13, Z + n * 0.13); } // the soles lie on the deck, and it leans over for a turn
+    for (let s = 0; s < 2; s++) { const c = Math.cos(yaw[s]), n = Math.sin(yaw[s]), F = free.feet[s], w = F[5], X = ((s ? -half : half) + stood - shift) * (1 - w) + (F[0] - shift) * w, U = FOOT + F[1] * w, Z = F[2] * w, tilt = F[4] * w, lift = Math.max(0, q[LF + s]) * (1 - w), f = lift * 0.4, on = wood ? 1 - w * clamp(Math.max(F[1], Math.abs(F[2])) / 0.1, 0, 1) : 0, up = (x) => (on ? on * upAt(wood, sag, nose * (x + shift)) : 0), back = 0.13 - 0.18 * Math.cos(tilt) + 0.045 * Math.sin(tilt) + f;
+      set(J.ANKN + s, X + c * back, U - 0.045 + 0.18 * Math.sin(tilt) + 0.045 * Math.cos(tilt) + lift + rise - roll * n * back + up(X + c * back), Z + n * back); set(J.TOEN + s, X + c * 0.13, U - 0.045 + rise - roll * n * 0.13 + up(X + c * 0.13), Z + n * 0.13); } // the soles lie on the deck, and it leans over for a turn
     const hc = Math.cos(q[PY]), hs = Math.sin(q[PY]); set(J.HIPS, q[HX], q[HU], q[HT]); set(J.HIPN, q[HX] + hs * BONE.hip, q[HU], q[HT] - hc * BONE.hip); set(J.HIPT, q[HX] - hs * BONE.hip, q[HU], q[HT] + hc * BONE.hip);
     for (let s = 0; s < 2; s++) { const y = yaw[s] + q[KF + s], H = (s ? J.HIPT : J.HIPN) * 3, A = (J.ANKN + s) * 3; let kx = Math.cos(y), ku = s ? 0.12 - 0.5 * want.flat : 0.12, kt = Math.sin(y);
       if (free.off > 0 && !free.arms && free.feet[s][5] > 0) { // a leg swung out behind takes its knee along: it points ahead under him and at the road when the leg is level. Told only "ahead", a level leg has no way left for it, and it falls out to the side
@@ -304,7 +308,7 @@ export function createPose(style = {}) {
   }
   function liftArms(o, lead, still, dt) {
     for (let s = 0; s < 2; s++) {
-      const own = lead > 0 ? s : 1 - s, loose = 1 - ease(0.05, 0.35, Math.max(want.grab[own], want.road[own])); let to = 0;
+      const own = lead > 0 ? s : 1 - s, loose = (1 - ease(0.05, 0.35, Math.max(want.grab[own], want.road[own]))) * (1 - ease(0.1, 0.5, want.flat)); let to = 0; // in a tuck his hands go to the small of his back, close over his seat, and that is no reaching under it: lifted out from there the hand shot down and forward and back again (George, 2026-12-31)
       if (loose > 0 && free.off < 0.02) for (; to < 1; to += 0.125) { lift(o, s, to); if (!crosses(o, 0, 3) && !crosses(o, 3, 9)) break; }
       to = Math.min(1, to && to + 0.4) * loose; if (still) { lifted[s] = to; liftedV[s] = 0; } else { const r = to > lifted[s] ? OUT : HOME + 11 * (1 - loose), d = lifted[s] - to, n = (liftedV[s] + r * d) * dt, q = Math.exp(-r * dt); lifted[s] = clamp(to + (d + n) * q, 0, 1); liftedV[s] = (liftedV[s] - r * n) * q; }
       if (lifted[s] < 1e-3) continue; lift(o, s, lifted[s]); for (let i = 0; i < 3; i++) { o[(J.ELBN + s) * 3 + i] = bent2[3 + i]; o[(J.HANDN + s) * 3 + i] = bent2[6 + i]; }
@@ -419,7 +423,7 @@ export function createPose(style = {}) {
 
   function body(mem, p, dt, slide) {
     const st = p.stance === -1 ? -1 : 1, lead = p.fakie ? -1 : 1, on = p.state === 2 || Math.abs(slide) > 0.2, s = Math.sin(slide), wide = Math.abs(s);
-    free = p.free || NOFREE; half = p.apart || S.feet; stood = (p.ahead || 0) * lead; shift = stood * (1 - free.off); want.walk = free.arms ? free.off : 0; want.sway = want.walk * 17 * (free.feet[0][0] - free.feet[1][0]); /* on foot the chest faces ahead, and the shoulders turn against the legs */ /* turn everything to a rider with the front foot at +x and the toes at +t: x = lead * X, z = zs * t, with zs the side the toes are on */
+    free = p.free || NOFREE; half = p.apart || S.feet; stood = (p.ahead || 0) * lead; shift = stood * (1 - free.off); wood = p.wood || null; sag = p.bent || 0; nose = lead; sunk = wood ? (upAt(wood, sag, nose * (stood + half)) + upAt(wood, sag, nose * (stood - half))) / 2 * (1 - free.off) : 0; want.walk = free.arms ? free.off : 0; want.sway = want.walk * 17 * (free.feet[0][0] - free.feet[1][0]); /* on foot the chest faces ahead, and the shoulders turn against the legs */ /* turn everything to a rider with the front foot at +x and the toes at +t: x = lead * X, z = zs * t, with zs the side the toes are on */
     const zs = -st, push = p.push ?? (p.lean || 0) * lead; // the way the wheels push the rider, + to the right of the nose
     if (stance !== st * 2 + lead) { if (stance && Math.sign(stance) === st && p.free?.arms) { // on foot nothing says which end is the nose: the same body, counted from the other side (onfoot.js)
         for (const o of [goal, x, v]) { for (const i of [HT, PY, CY, BS]) o[i] *= -1; for (let i = 0; i < 3; i++) [o[AF + i], o[AB + i]] = [o[AB + i], o[AF + i]]; [o[LF], o[LB]] = [o[LB], o[LF]]; for (const i of [YF, KF]) [o[i], o[i + 1]] = [-o[i + 1], -o[i]]; } [feet[0], feet[1]] = [-feet[1], -feet[0]];
@@ -441,7 +445,7 @@ export function createPose(style = {}) {
     want.xCop = bio ? clamp(bio.xCop + k * bio.hCom * Math.sin(along), -0.22, 0.22) : null;
     { const to = bio ? 1 - free.off : 0; want.on = !to || fresh ? to : Math.min(to, (want.on || 0) + dt / 0.3); want.sim = to; want.round = fresh ? to : want.round + clamp(to - want.round, -dt / 0.3, dt / 0.3); } // back from a push or a trick his weight comes over to the simulated one in 0.3 s, not in one frame, and so does the round back (round): switched on at once in a deep fold it threw one shoulder down
     if (want.sim) { // the middle of his weight, on the pendulum the physics leans: along the board to the front foot, up from the road, out over the toes
-      const a = Math.sin(bio.thetaLat), b = Math.sin(bio.thetaLon), t = lead * zs; want.mid[0] = bio.hCom * (b * c1 + a * s); want.mid[1] = SOLE + bio.hCom * Math.sqrt(Math.max(0.05, 1 - a * a - b * b)); want.mid[2] = bio.hCom * (a * c1 - b * s) * t;
+      const a = Math.sin(bio.thetaLat), b = Math.sin(bio.thetaLon), t = lead * zs; want.mid[0] = bio.hCom * (b * c1 + a * s); want.mid[1] = SOLE + sunk + bio.hCom * Math.sqrt(Math.max(0.05, 1 - a * a - b * b)); want.mid[2] = bio.hCom * (a * c1 - b * s) * t;
       const y = (x[PY] + x[CY]) / 2, c = Math.cos(y), n = Math.sin(y); want.swing[0] = want.sim * (bio.swingA * c + bio.swingS * t * n); want.swing[1] = want.sim * (bio.swingS * t * c - bio.swingA * n); // his trunk thrown to one side to save his balance
     } else want.swing[0] = want.swing[1] = 0;
     want.bioPelvis = bio ? bio.arms ? clamp((bio.psiPelvis + bio.hipsAt) * zs * lead - CHEST.hips, -1, 1) : clamp(bio.psiPelvis * zs * lead, -0.5, 0.5) : 0;
@@ -486,7 +490,7 @@ export function createPose(style = {}) {
     want.hand = Math.max(want.road[0], want.road[1]);
     if (bio) {
       // Direct biomechanical hip height above street from sim2's vertical COM (hCom 0.44..0.98 -> hip 0.42..0.96)
-      want.hip = clamp(DECK + bio.hCom * 0.96 - load * 0.5, 0.38, 0.98);
+      want.hip = clamp(DECK + bio.hCom * 0.96 - load * 0.5, 0.38, 0.98) + sunk;
       if (free.hip != null) want.hip += (free.hip - want.hip) * free.off;
     } else {
       const top = S.ride + 0.02 * k + (S.stand - S.ride) * Math.max(0, -low), fold = 1 - (1 - want.legs) ** 1.3, hip = top + (S.down + S.folded * (1 - k) * (1 - want.lean) - top) * fold - S.sinkIn * want.lean * want.flat * (1 - 0.8 * want.toe) - 0.07 * want.ready * (1 - deep); want.hip = clamp(hip + (S.crouch + 0.03 * want.heel + want.toe * (0.13 - 0.07 * k) - hip) * want.hand * ease(0.5, 1, deep) + 0.06 * want.shove + 0.05 * (p.light || 0) + 0.07 * want.tail - load, 0.36, 0.98); if (free.hip != null) want.hip += (free.hip - want.hip) * free.off;

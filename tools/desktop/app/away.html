@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>No connection</title>
+<style>html,body{margin:0;height:100%;background:#0b1020;color:#e9eefb;font:500 22px/1.5 system-ui,sans-serif}main{height:100%;display:grid;place-content:center;justify-items:center;gap:20px;text-align:center}h1,p{margin:0}p{color:#a9b6d3}div{display:flex;gap:16px}button{font:inherit;color:inherit;min-height:56px;padding:0 28px;border:2px solid #4a5a80;border-radius:10px;background:#1a2340}button:focus{outline:3px solid #ffb040;outline-offset:3px}</style>
+<main><h1>The game can't be reached</h1><p>Check the internet connection. It tries again by itself.</p><div><button id="again" autofocus>Try again (A)</button><button id="quit">Quit (B)</button></div></main>
+<script>
+const app = window.deathFogApp, again = () => app.play(app.channel), $ = (id) => document.getElementById(id);
+$('again').onclick = again; $('quit').onclick = app.quit; setTimeout(again, 15000);
+addEventListener('keydown', (e) => { if (e.key === 'Escape') app.quit(); });
+let was = null; setInterval(() => { const now = [0, 1].map((i) => [...navigator.getGamepads()].some((g) => g?.buttons[i]?.pressed)); if (was && now[0] && !was[0]) again(); if (was && now[1] && !was[1]) app.quit(); was = now; }, 50);
+</script>

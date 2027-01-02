@@ -1,6 +1,6 @@
 {
  "id": "tuna-canyon",
- "name": "Tuna Canyon Road (Malibu)",
+ "name": "Tuna",
  "online": true,
  "crs": "EPSG:32611",
  "x0": 349780.0,
@@ -48,7 +48,7 @@
  "routes": [
   {
    "id": "tuna-canyon-drop",
-   "name": "Tuna Canyon: One-Way Drop to PCH",
+   "name": "Tuna Lower",
    "length": 4561.1,
    "drop": 424.6,
    "climb_m": 0.2,
@@ -56,7 +56,7 @@
   },
   {
    "id": "tuna-canyon-full",
-   "name": "Tuna Canyon: Ridge to Ocean",
+   "name": "Tuna Full",
    "length": 8949.1,
    "drop": 399.3,
    "climb_m": 162.9,

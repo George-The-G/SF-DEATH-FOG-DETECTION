@@ -7,7 +7,7 @@
 import { BTN, KIND } from '../core/const.js';
 import { createEntities } from '../render/entities.js'; // its own: inside the city, F.createEntities gives the ones that stand in the street
 import { createBoard } from '../render/board.js';
-import { SHAPE_OF, pictureOf, freshBuild, facts } from '../skater/workshop.js';
+import { SHAPE_OF, pictureOf, freshBuild, facts, wornOf } from '../skater/workshop.js';
 import { PRESETS } from '../skater/hardware.js';
 import { DRAWN_AS, hardwareForGear } from './gear.js';
 import { ENTITY_SCALE } from '../render/scale.js';
@@ -55,13 +55,13 @@ const VIEWS = {
   trucks: { tall: 0.27, at: -0.05, yaw: 0.75, up: -0.32, wide: 1.1, near: true }, bushings: { tall: 0.2, at: -0.065, yaw: 1.15, up: -0.16, wide: 1.05, near: true },
 };
 /* where a setting of the workshop is seen best */
-const FROM = { length: 'long', wb: 'long', width: 'across', concave: 'bowl', contour: 'bowl', rocker: 'sag', rockAt: 'sag', rockF: 'sag', rockR: 'sag', micro: 'step', dropLen: 'above', dropAt: 'above', flush: 'side', footF: 'above', footR: 'above', heavy: 'under', behind: 'under', below: 'sag', kpo: 'side', piv: 'side', cupDepth: 'side', cupDia: 'side', cupDuro: 'side', seatDepth: 'rubber', wheelW: 'head', lipR: 'head', coreW: 'head', coreDia: 'wheel', skin: 'wheel', riser: 'side', angle: 'side', height: 'side', rake: 'side', offset: 'side', kpb: 'side', bpa: 'side', gap: 'side', tall: 'rubber', hanger: 'head', wheel: 'wheel', patch: 'head', lip: 'head', core: 'head' };
+const FROM = { length: 'long', wb: 'long', width: 'across', concave: 'bowl', contour: 'bowl', rocker: 'sag', rockAt: 'sag', rockF: 'sag', rockR: 'sag', micro: 'step', dropLen: 'above', dropAt: 'above', flush: 'side', footF: 'above', footR: 'above', heavy: 'under', behind: 'under', below: 'sag', kpo: 'side', piv: 'side', cupDepth: 'side', cupDia: 'side', cupDuro: 'side', seatDepth: 'rubber', wheelW: 'head', lipR: 'head', coreW: 'head', coreDia: 'wheel', face: 'head', disc: 'wheel', skin: 'wheel', riser: 'side', angle: 'side', height: 'side', rake: 'side', offset: 'side', kpb: 'side', bpa: 'side', gap: 'side', tall: 'rubber', hanger: 'head', wheel: 'wheel', patch: 'head', lip: 'head', core: 'head' };
 const SHAPES = [['double', 'Double kick'], ['single', 'Single kick'], ['none', 'No kick']], STEP = 0.3; // m between them, one above the other
 const FOV = 30, HOVER = 0.42, ease = (x) => x * x * (3 - 2 * x);
 
 /** The board he has on the page, as a build: his own, or the ready-made one or the sliders taken apart. */
 export function boardShown(me, real) {
-  if (real && me.garage?.riding) return me.garage.riding; const setup = me.chosen('setup'); if (real && PRESETS[setup]) return pictureOf(PRESETS[setup], SHAPE_OF[setup]);
+  if (real && me.garage?.riding) return me.garage.shown(me.garage.riding); const setup = me.chosen('setup'); if (real && PRESETS[setup]) return pictureOf(PRESETS[setup], SHAPE_OF[setup]);
   const g = Object.fromEntries(['board', 'trucks', 'rebound', 'wheels'].map((k) => [k, me.chosen(k)])); return pictureOf(hardwareForGear(g), Object.keys(DRAWN_AS).find((k) => DRAWN_AS[k] === g.board) || 'double');
 }
 
@@ -101,11 +101,11 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
       board = createBoard(THREE); board.group.rotation.order = 'YXZ'; /* it leans about its own length whichever way it points: the other way round its nose dips into the road halfway round the circle */ scene.add(board.group); const n = 32, px = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) px[i * 4 + 3] = 150 * ease(Math.max(0, 1 - Math.hypot((i % n) - 15.5, Math.floor(i / n) - 15.5) / 15.5));
       const map = new THREE.DataTexture(px, n, n, THREE.RGBAFormat); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true; shade = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false })); shade.position.y = 0.01; scene.add(shade);
     }
-    const worn = me.dressUp({}); paint.deck = worn.deck; paint.wheels = worn.kit.wheels; paint.trucks = worn.kit.trucks; const build = boardShown(me, !!F.sim2); board.stance = me.stance; board.set(build, paint); span = build.length * 0.0254;
+    const worn = me.dressUp({}); paint.deck = worn.deck; paint.grip = worn.kit.grip; paint.wheels = worn.kit.wheels; paint.trucks = worn.kit.trucks; const build = boardShown(me, !!F.sim2); board.stance = me.stance; board.set(build, paint); span = build.length * 0.0254;
     const b = api.bench, pick = !!b?.shapes, near = !!b && !!view.near; board.group.visible = !pick; shade.visible = !pick; choice(pick, dt); path = null; if (pick) return;
     const rolls = b?.key === 'lean', full = b ? (b.lean * Math.PI) / 180 : 0, to = rolls ? full : b?.part === 'trucks' && !b.key ? full * (still ? 1 : Math.sin(clock * 1.5)) : 0; tip += (to - tip) * (1 - Math.exp(-dt * 8)); board.lean(tip); // at work on a truck it leans as far as the bench says, and the axles steer
     const apart = b?.part === 'bushings' && b.key !== 'nut' && b.key !== 'tall' ? 1 : 0; open += (apart - open) * (still ? 1 : 1 - Math.exp(-dt * 5)); board.apart(b ? b.end : 'front', open); // the outer bushing comes off the kingpin, to be seen
-    const urethane = !!b && ['core', 'coreW', 'coreDia'].includes(b.key), from = Math.sin(facing + yaw) > 0 ? 1 : -1, clear = near && urethane ? 1 : near && b.part !== 'wheels' && Math.abs(Math.sin(yaw)) > 0.55 ? 1 : 0; veil += (clear - veil) * (still ? 1 : 1 - Math.exp(-dt * 6)); board.ghost(b ? b.end : 'front', from, veil > 0.01 ? veil : 0, urethane); // the wheel in front of what is worked on
+    const urethane = !!b && ['core', 'coreW', 'coreDia', 'face', 'disc'].includes(b.key), from = Math.sin(facing + yaw) > 0 ? 1 : -1, clear = near && urethane ? 1 : near && b.part !== 'wheels' && Math.abs(Math.sin(yaw)) > 0.55 ? 1 : 0; veil += (clear - veil) * (still ? 1 : 1 - Math.exp(-dt * 6)); board.ghost(b ? b.end : 'front', from, veil > 0.01 ? veil : 0, urethane); // the wheel in front of what is worked on
     const g = board.group; here.x = here.z = facing = 0; g.rotation.y = 0; if (rolls) { roll(dt, b); return; }
     g.position.set(0, lift + (still || b ? 0 : 0.012 * Math.sin(clock * 1.3)), 0); shade.position.set(0, 0.01, 0); shade.rotation.y = 0; if (!still && !b && !held) yaw += dt * 0.25;
   }
@@ -114,7 +114,7 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
   function roll(dt, b) {
     const round1 = (build) => { const { hw } = facts(build), told = b.turns?.[build === b.was ? 1 : 0], s = Math.sin((b.lean * Math.PI) / 180), f = s * hw.front.tanTheta, r = s * hw.rear.tanTheta, R = told && Number.isFinite(told) ? told : hw.wheelbaseAxle / Math.max(1e-4, f + r); return { hw, R, x: hw.lf - R * f }; }; // the middle is beside the point of the deck x ahead of its own middle
     const build = boardShown(me, !!F.sim2), { hw, R, x } = round1(build), was = round1(b.was), small = R < 5; round = (round + (still ? 0 : (dt * 1.3) / R)) % (2 * Math.PI);
-    const c = Math.cos(round), s = Math.sin(round), out = (px, pz) => [px * c - pz * s, px * s + pz * c], g = board.group, [gx, gz] = out(-x, -R), high = (0.0055 - board.flush + (hw.front.rideHeight + hw.rear.rideHeight) / 2) * Math.cos(tip) + (build.wheels.dia / 2) * 0.001;
+    const c = Math.cos(round), s = Math.sin(round), out = (px, pz) => [px * c - pz * s, px * s + pz * c], g = board.group, [gx, gz] = out(-x, -R), high = (0.0055 - board.flush + (hw.front.rideHeight + hw.rear.rideHeight) / 2) * Math.cos(tip) + wornOf(build).dia / 2 * 0.001;
     g.position.set(gx, high, gz); g.rotation.y = -round; shade.position.set(gx, 0.012, gz); shade.rotation.y = -round; const k = small ? 0.5 : 1; here.x = gx * k; here.z = gz * k; // between the board and the middle, so that both are seen and the board is not small
     view.tall = small ? 1.05 * R + 0.8 : 5; const arc = (r) => Array.from({ length: 73 }, (_, i) => { const a = round - Math.PI + (i * Math.PI) / 36; return new THREE.Vector3(Math.sin(a) * r, 0.01, -Math.cos(a) * r); });
     const axle = (lx) => { const [px, pz] = out(lx - x, -R); return [new THREE.Vector3(px, 0.04, pz), new THREE.Vector3(0, 0.04, 0)]; }, [mx, mz] = out(-x, -R / 2);

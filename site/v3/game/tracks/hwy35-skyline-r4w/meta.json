@@ -1,6 +1,6 @@
 {
  "id": "hwy35-skyline-r4w",
- "name": "HWY 35 Skyline Blvd",
+ "name": "Skyline",
  "online": true,
  "crs": "EPSG:32610",
  "x0": 554260.0,
@@ -52,7 +52,7 @@
  "routes": [
   {
    "id": "hwy35-skyline-r4w-run",
-   "name": "HWY 35 Skyline (r4wrun 172f662d)",
+   "name": "Skyline",
    "length": 2877.3,
    "drop": 155.2,
    "climb_m": 0.0,

@@ -89,7 +89,7 @@ export function createLevelTool(go) {
   const AUTO_SEE = { aerial: () => `<img class="lv-see" src="game/tracks/${id}/ground_albedo.jpg" alt="The aerial photo as the level uses it">`, map: () => `<a href="https://www.openstreetmap.org/#map=15/${L.line[0][0]}/${L.line[0][1]}" target="_blank" rel="noopener noreferrer">See the map there</a>` };
   function autoRow(s) {
     const on = opened === s.id;
-    return `<li data-source="${esc(s.id)}"><button type="button" class="lv-fold" data-do="open" aria-expanded="${on}">${esc(s.name)}<small>${s.kind === 'seen' ? 'Seen at the place' : s.bytes ? `${mb(s.bytes)} on this computer` : 'Not on this computer, fetched again when needed'}</small></button>${on ? `<div class="lv-more">${AUTO_SEE[s.kind]?.() || ''}${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Where it comes from</a>` : ''}<p>${esc(s.license || s.note || '')}</p>${s.how ? `<p>Fetch it again: <code>${esc(s.how)}</code></p>` : ''}</div>` : ''}</li>`;
+    return `<li data-source="${esc(s.id)}"><button type="button" class="lv-fold" data-do="open" aria-expanded="${on}" data-read>${esc(s.name)}<small>${s.kind === 'seen' ? 'Seen at the place' : s.bytes ? `${mb(s.bytes)} on this computer` : 'Not on this computer, fetched again when needed'}</small></button>${on ? `<div class="lv-more">${AUTO_SEE[s.kind]?.() || ''}${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Where it comes from</a>` : ''}<p>${esc(s.license || s.note || '')}</p>${s.how ? `<p>Fetch it again: <code>${esc(s.how)}</code></p>` : ''}</div>` : ''}</li>`;
   }
   const fileUrl = (s) => `/api/level-file?id=${encodeURIComponent(id)}&file=${encodeURIComponent(s.local)}`;
   function ownRow(s) {
@@ -127,6 +127,7 @@ export function createLevelTool(go) {
   function show() {
     const top = pane.scrollTop, had = document.activeElement?.closest?.('[data-do]')?.dataset.do;
     el.innerHTML = `<div class="lv-head"><button type="button" class="ow-chip" data-do="leave">All roads</button><input class="lv-name" value="${esc(L.name)}" maxlength="80" aria-label="Name of the level"><p class="ow-meta">${km(L.road.length)}, ${height(L.road.drop)} down. Players download ${mb(L.bytes.game)}. Built ${esc(String(L.built).slice(0, 10)) || 'before this list'}.</p></div>
+      ${L.unnamed?.length ? `<p class="ow-status bad">Give a nickname before this goes to beta. Players must not see: ${esc(L.unnamed.join(', '))}</p>` : ''}
       <p class="ow-status lv-say${bad ? ' bad' : ''}"${said ? '' : ' hidden'}>${esc(said)}</p>${road()}${runs()}${placed()}${sources()}
       <section><h2>Level</h2><label class="ow-check"><input type="checkbox" data-online${L.online ? ' checked' : ''}><span><b>Online play</b><small>For everyone, once this is on beta</small></span></label>
       <div class="lv-acts"><button type="button" class="ow-btn" data-do="rebuild">Build it anew</button>${L.published ? '' : '<button type="button" class="ow-btn danger" data-do="delete">Delete the level</button>'}</div></section>`;

@@ -2,11 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBody } from '../../site/v3/game/skater/player2.js';
-import { createClipView } from '../../site/v3/game/ui/clip.js';
 import { createInput } from '../../site/v3/game/ui/input.js';
 import { BTN, EV } from '../../site/v3/game/core/const.js';
 import { TRICKS } from '../../site/v3/game/sim/tricks.js';
-import { createPad, createShake, createNav, reachable, stick, touched, PADS } from '../../site/v3/game/ui/pad.js';
+import { REAL_LESSONS, createProgress } from '../../site/v3/game/ui/lessons.js';
+import { createPad, createShake, padBusy, reachable, stick, touched, PADS, padLesson } from '../../site/v3/game/ui/pad.js';
 
 const grade = -0.09, ny = 1 / Math.sqrt(1 + grade * grade);
 const world = { minute: 0, surface: (x, z, dx, dz, o) => Object.assign(o, { y: x * grade, nx: -grade * ny, ny, nz: 0, wet: 0, onRoad: true, edge: 0, node: 0 }), collide: (x, z, r, o) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };
@@ -110,27 +110,38 @@ test('Menu pauses as the first thing pressed, once, and not with the press that 
   g.hold({}); g.frame(); g.hold({ b: ['MENU'] }); input.show(true); g.frame(); g.frame(); assert.equal(paused, 1); g.hold({}); g.frame();
   g.send('keydown', { code: 'KeyW' }); g.hold({ b: ['MENU'] }); g.frame(); assert.equal(paused, 2);
 });
-test('on a page of buttons: one step a press, the left stick too, and nothing that was held when it opened', () => {
-  const g = page(); g.body.dataset.dfPad = 'on'; const nav = createNav(g.win, g.doc, { again: true }), at = (c, t = 0) => { g.hold(c); return nav.read(t); }; nav.arm();
-  assert.deepEqual(at({ b: ['A'], lx: 1 }, 5000), { move: 0, side: 0, press: false, back: false, scroll: 0 }); at({});
-  assert.ok(at({ b: ['A'] }).press && !at({ b: ['A'] }).press); at({}); assert.equal(at({ ly: 1 }).move, 1); assert.equal(at({ ly: 1 }).move, 0); assert.equal(at({ ly: -1 }).move, -1); assert.ok(at({ b: ['MENU'] }).back); at({}); assert.equal(at({ ry: 1 }).scroll, 1);
-  assert.equal(at({ lx: 1, ly: 0.7 }, 100).side, 1); assert.equal(at({ lx: 1 }, 300).side, 0); assert.equal(at({ lx: 1 }, 600).side, 1); assert.equal(at({ lx: 1 }, 650).side, 0);
-});
 test('what is in a closed fold can not be reached, the line that opens it can', () => {
   const fold = { parentElement: { closest: () => null } }, b = (tagName, closed, more) => ({ tagName, tabIndex: 0, disabled: false, parentElement: fold, closest: (q) => (q[0] === 'd' && closed ? fold : null), ...more });
   assert.ok(reachable(b('INPUT', false)) && reachable(b('SUMMARY', true))); assert.ok(!reachable(b('INPUT', true)) && !reachable(b('BUTTON', false, { disabled: true })) && !reachable(b('BUTTON', false, { tabIndex: -1 })));
 });
-/** Just enough of a page for the clip screen: every selector finds one node, and the buttons are given. */
-function clipPage() {
-  const g = page(), said = [], doc = g.doc; doc.defaultView = g.win; doc.activeElement = null;
-  const node = (name) => { const found = {}, n = { name, dataset: {}, style: {}, tagName: 'BUTTON', tabIndex: 0, hidden: false, classList: { toggle() {} }, on: {}, addEventListener: (t, f) => { n.on[t] = f; }, setAttribute() {}, appendChild() {}, append() {}, closest: () => null, querySelector: (q) => (found[q] ||= node(q)), querySelectorAll: () => [], contains: (o) => !!o && (o === n || (n.list || []).includes(o)), focus() { doc.activeElement = n; }, click() { said.push(`click ${name}`); } }; return n; };
-  let el = null; doc.createElement = () => (el = node('clip')); const on = Object.fromEntries(['toggle', 'seek', 'trim', 'camera', 'make', 'cancel', 'share', 'save', 'close'].map((k) => [k, (...a) => said.push([k, ...a].join(' '))]));
-  const view = createClipView({ doc, root: node('root'), on }); el.list = [node('Done'), node('Play'), Object.assign(node('start'), { dataset: { end: 'a' } })]; el.querySelectorAll = () => el.list; view.show({ n: 600, a: 0, b: 599 });
-  return { g, view, said, doc, press: (b) => { said.length = 0; g.hold({}); view.frame(0, false); g.hold({ b }); view.frame(0, false); return said.join(); } };
-}
-test('the clip screen: B and Menu leave it, A plays or presses, left and right go through the film or move an end', () => {
-  const c = clipPage(); c.g.body.dataset.dfPad = 'on'; assert.equal(c.press(['A']), 'toggle'); assert.equal(c.press(['B']), 'close'); assert.equal(c.press(['MENU']), 'close');
-  const [D, R] = [13, 15].map((i) => { PADS[`_${i}`] = i; return `_${i}`; }); assert.equal(c.press([R]), 'seek  60'); c.press([D]); assert.equal(c.doc.activeElement.name, 'Done'); assert.equal(c.press(['A']), 'click Done');
-  c.press([D]); c.press([D]); assert.equal(c.doc.activeElement.name, 'start'); assert.equal(c.press([R]), 'trim 15 599 15'); for (const k of [D, R]) delete PADS[k];
-  delete c.g.body.dataset.dfPad; assert.equal(c.press(['B']), '');
+test('mouse and keys are an echo while a controller is in use and just after, but not beside a stick that is stuck', () => {
+  let now = 0, gp = null; const win = { navigator: { getGamepads: () => [gp] }, performance: { now: () => now } }, pad = (x, mapping = 'standard') => ({ index: 0, connected: true, mapping, buttons: [], axes: [0, x, 0, 0] });
+  assert.ok(!padBusy(win)); gp = pad(1); assert.ok(padBusy(win)); gp = pad(0); now = 300; assert.ok(padBusy(win)); now = 500; assert.ok(!padBusy(win));
+  gp = pad(1); assert.ok(padBusy(win)); now = 9000; assert.ok(padBusy(win)); now = 12000; assert.ok(!padBusy(win)); gp = pad(.9); assert.ok(padBusy(win) && !padBusy(win, true)); gp = pad(-1, ''); now = 20000; assert.ok(!padBusy(win)); assert.ok(!padBusy({ ...win, __seat: { busy: () => false } }));
+});
+// Every lesson of the Tricks page, done on a controller the way the page says it: it has to be that move.
+test('each move the Tricks page describes for a controller is that move', () => {
+  let left = 1; // the left stick is held only where the words say so: the test does what is written
+  const slide = (more = () => ({})) => (k) => ({ rx: flick(k), lx: left && during(k, 18, 70) ? 1 : 0, ...more(k) });
+  const grab = (ry, rx) => slide((k) => ({ b: during(k, 40, 60) ? ['RB'] : [], ...(during(k, 45, 55) ? { rx, ry } : {}) }));
+  const pop = (x, y) => (k) => (during(k, 20, 20) ? { ry: 1 } : during(k, 42, 8) ? { rx: x, ry: y } : {});
+  const how = {
+    push: (k) => ({ b: during(k, 10, 3) ? ['A'] : [] }), mongo: (k) => ({ b: during(k, 10, 20) ? ['X'] : [] }),
+    steer: (k) => ({ lx: during(k, 20, 60) ? 0.75 : during(k, 80, 60) ? -0.75 : 0 }), tuck: (k) => ({ rt: k > 20 ? 1 : 0 }),
+    ollie: pop(0, -1), kickflip: pop(0.7, -0.7), heelflip: pop(-0.7, -0.7), shuvit: pop(1, 0), treflip: pop(-1, 0),
+    impossible: (k) => (during(k, 20, 20) || during(k, 50, 8) ? { ry: 1 } : during(k, 42, 6) ? { ry: -1 } : {}),
+    spin: (k) => (during(k, 20, 20) ? { ry: 1 } : during(k, 42, 8) ? { ry: -1 } : { lx: during(k, 45, 55) ? 1 : 0 }),
+    squat: slide((k) => ({ rt: during(k, 5, 90) ? 0.3 : 0 })), glove: slide((k) => ({ rt: during(k, 5, 90) ? 1 : 0 })), stand: slide((k) => ({ lt: during(k, 5, 90) ? 1 : 0 })),
+    grab: grab(0, 0), melon: grab(0, 0), nose: grab(-1, 0), tail: grab(1, 0), stale: grab(0, 1), indy: grab(0, -1),
+    slide180: (k) => ({ rx: during(k, 20, 46) ? 1 : 0 }), slide360: (k) => ({ rx: during(k, 20, 100) ? 1 : 0 }),
+  };
+  assert.deepEqual(Object.keys(how).sort(), REAL_LESSONS.map((q) => q.id).sort());
+  const missed = [];
+  for (const q of REAL_LESSONS) {
+    assert.ok(padLesson(q.id, 1), q.id);
+    const b = createBody(world, 'skater'), p = createPad(), prog = createProgress(null, REAL_LESSONS), did = new Set(); b.place(0, 0, 0, q.id === 'push' || q.id === 'mongo' ? 3 : 13); p.reset(gamepad()); b.s.stance = 1; if (q.extra) prog.pick(q.id); left = /hold the left stick to that side/.test(padLesson(q.id, 1)) ? 1 : 0;
+    for (let k = 0; k < 300; k++) { const s = b.s; Object.assign(p.s, { speed: s.speed, air: s.state === 1, sliding: s.state === 2, afoot: !!s.afoot, stance: s.stance, fakie: s.fakie }); b.step(p.read(gamepad(how[q.id](k))), {}, (t, x) => { const l = prog.event(t, x); if (l) did.add(l.id); }); const l = prog.watch(b.s); if (l) did.add(l.id); }
+    if (!did.has(q.id)) missed.push(`${q.id}: got ${[...did].join(',') || 'nothing'}`);
+  }
+  assert.deepEqual(missed, []);
 });

@@ -36,7 +36,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
     else if (what === 'cars') onCars(m);
     else if (what === 'run') onResult(m);
     else if (what === 'match' || what === 'match_now' || what === 'match_no' || what === 'match_none') onMatch(what, m);
-    else if (what === 'party' || what === 'party_ask' || what === 'regroup') onParty(what, m);
+    else if (what === 'party' || what === 'party_ask' || what === 'regroup' || what === 'travel') onParty(what, m);
   } });
 
   function build() {
@@ -73,7 +73,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
       if (!r.sent && log.ticks < MAX_RUN_TICKS) { inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn; inp.intent = F.sim2 ? input.intent || null : null; log.push(cleanInput(inp)); } step(input); check(g.tick);
       if (!r.sent && g.mode.done && g.mode.result) {
         r.sent = true; const o = g.mode.result; if (o.failed || o.unchecked) return; let inputs = packInputs(log.runs, log.minds); const long = inputs.length > MAX_INPUTS || log.ticks >= MAX_RUN_TICKS; if (long) inputs = new Uint8Array(0);
-        net.sendRun({ tick: from, mode: mode.meta.id, route: route ? route.id : '', stance: r.stance, skater: F.sim2 ? 2 : F.createPlayerBody ? 1 : 0, preset: r.preset, own: r.own, minds: log.minds.length > 0, score: o.score || 0, timeMs: o.timeMs || 0, hash: g.mode.hash(), long, whole: !long && !r.broken && !net.late }, inputs);
+        net.sendRun({ tick: from, mode: mode.meta.id, route: route ? route.id : '', stance: r.stance, skater: F.falls ? 3 : F.sim2 ? 2 : F.createPlayerBody ? 1 : 0, preset: r.preset, own: r.own, minds: log.minds.length > 0, score: o.score || 0, timeMs: o.timeMs || 0, hash: g.mode.hash(), long, whole: !long && !r.broken && !net.late }, inputs);
       }
     };
   }

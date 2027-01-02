@@ -2,15 +2,14 @@
 [track]
 online = true
 id = "montevina-road"
-name = "Montevina Road"
+name = "Big Vine"
 has_ocean = false
 
 [[route]]
 id = "montevina-road-road2"
-name = "Montevina Road"
+name = "Big Vine"
 color = "#5ef2ff"
-start_label = "Upper Montevina"
-end_label = "El Corto"
+start_label = "Upper Big Vine"
 waypoints = [
   "37.21353,-122.02384",
   "37.20588,-122.01370",
@@ -28,7 +27,7 @@ at = "37.20810,-122.01560"
 
 [[checkpoint]]
 id = "first-bottom"
-name = "Lower Montevina"
+name = "Lower Big Vine"
 at = "37.20310,-122.00285"
 
 [[run]]

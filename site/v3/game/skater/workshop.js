@@ -5,10 +5,12 @@
      facts(build, lb)                what came of it: axle to axle, heights, the turn for a lean
    Two of a truck's lengths, `kpb` and `bpa`, are read as heights here. Riot's truck database (https://riot-mfg.com/riot-truck-database/) measures its numbers of that name along other lines, so a truck from there can't be typed in for these; nobody has measured ride heights (tools/gear-lab/TRUCK.md). The trucks are plain reverse kingpin ones, on one pivot: the turn follows from the lean by tan(steer) = sin(lean) tan(angle), and from nothing else.
    A build made here is an ordinary HardwareSpec to everything else, tools included. */
-import { clamp, sin, cos, tan, PI } from '../core/dmath.js';
-import { mountBoard, truckSteer, PRESETS, BUSHING_D } from './hardware.js';
+import { pow, clamp, sin, cos, tan, PI } from '../core/dmath.js';
+import { mountBoard, truckSteer, PRESETS, BUSHING_D, gives, GIVES } from './hardware.js';
 import { usualLine } from './deck_line.js';
 import { deckShape, twistOf } from './deck_ride.js';
+import { sectionOf, profileOf, kindOf, deepest } from './wheel_wear.js';
+import { STRIPS } from './lip_load.js';
 
 export const EIGHTH = 3.175; // mm, an eighth of an inch: risers
 const IN = 0.0254, MM = 0.001, LB = 0.45359237;
@@ -50,16 +52,23 @@ export const BUSHING = [
   pick('washer', 'Washer', [['small_flat', 'Small flat'], ['large_flat', 'Large flat'], ['cup', 'Cup'], ['large_cup', 'Large cup']], 'The metal plate at its end. A cup holds the edge of the bushing in'),
   late(2, num('cupH', 'Cup height', 1, 8, 0.5, 'mm', 'How far the washer\'s wall reaches over the bushing'), cupped), late(2, num('wall', 'Cup wall angle', 0, 45, 1, '°', 'How far the wall leans out: 0 stands straight up'), cupped),
 ];
+/** Cores to start from (mm): [id, name, size, width, surface, middle]. The big ones have the sizes a maker prints for race and freeride wheels (tools/gear-lab/core_shapes.mjs); forms are drawn from what such cores look like. On top of each at least LEAST_RING of urethane. */
+export const CORES = [['small', 'Small', 34, 28, 'flat', 'closed'], ['square', 'Freestyle', 37, 37, 'flat', 'closed'], ['race', 'Race', 46, 44, 'valley', 'closed'], ['wide', 'Wide race', 53, 46, 'valley', 'closed'], ['open', 'Big spoked', 57, 37, 'flat', 'spokes8']], LEAST_RING = 8, SPOKES_FROM = 38;
 export const WHEELS = [
   num('dia', 'Diameter', 58, 85, 0.5, 'mm', 'How tall the wheel is'), num('patch', 'Contact patch', 28, 75, 1, 'mm', 'How wide the part is that touches the road'), num('duro', 'Hardness', 72, 92, 1, 'A', 'Of the urethane. A higher number is harder'),
   late(1, num('width', 'Width', 30, 75, 1, 'mm', 'The whole wheel, lip to lip')), pick('lip', 'Lips', [['square', 'Square'], ['thin_square', 'Thin square'], ['beveled', 'Beveled'], ['round', 'Round']], 'The edge of the running surface, from sharp to rounded off'), late(1, num('lipR', 'Edge radius', 0, 12, 0.5, 'mm', 'How round the edge is: 0 is sharp')), num('core', 'Set', -100, 100, 5, 'set', 'Where the core sits. Offset is nearer the inner lip, inset nearer the outer one'), num('reb', 'Rebound', 40, 95, 1, '%', 'How much of a squeeze the urethane gives back'),
-  late(1, num('coreDia', 'Core size', 28, 50, 1, 'mm', 'Across the core, where the urethane begins')), late(1, num('coreW', 'Core width', 18, 45, 1, 'mm', 'How much of the wheel\'s width stands on the core')), soon(pick('skin', 'Surface', [['stone', 'Stone ground'], ['mold', 'Mold release']], 'Cut to size, or with the skin of the mold still on')),
+  late(1, num('coreDia', 'Core size', 28, 58, 1, 'mm', 'Across the core, where the urethane begins')), late(1, num('coreW', 'Core width', 18, 48, 1, 'mm', 'How much of the wheel\'s width stands on the core')), late(9, pick('face', 'Core surface', [['flat', 'Flat'], ['valley', 'Valley'], ['grooves', 'Grooves']], 'Where the urethane is bonded on: even, hollow in the middle, or with three grooves')), late(9, pick('disc', 'Core middle', [['closed', 'Closed'], ['spokes8', '8 spokes'], ['spokes5', '5 spokes'], ['spokes3', '3 spokes']], 'What stands between the bearing and the outside of the core'), (w) => w.coreDia >= SPOKES_FROM), late(5, pick('skin', 'Surface', [['stone', 'Stone ground'], ['mold', 'Mold release']], 'Cut to size, or with the shiny skin of the mold still on. It goes in the first slides and comes back with new wheels')),
 ];
+/** What the rides have done to the wheels, wheel by wheel (front left, front right, rear left, rear right): build.worn = [{ in, out, flat, skin, grit }], mm gone at the inner and the outer edge, how deep the flat is, how much of the mold's skin is off, and how coarse the roads have sanded it (0 smooth, 1 pitted). `sets`: which of all the sets of wheels its owner ever had, so that a ride on the last set can't wear down the new one, nor one board's another's. Nobody sets these by hand (open/garage.js). */
+export const FLAT_KEYS = ['flat2', 'at2', 'flat3', 'at3', 'flat4', 'at4', 'flat5', 'at5'];
+export const WORN = [late(6, num('in', 'Gone at the inner edge', 0, 32, 0.1, 'mm')), late(6, num('out', 'Gone at the outer edge', 0, 32, 0.1, 'mm')), late(6, num('flat', 'Flat spot', 0, 6, 0.1, 'mm')), late(6, num('skin', 'Skin gone', 0, 1, 0.01, '')), late(6, num('grit', 'How coarse the road left it', 0, 1, 0.01, '')), ...Array.from({ length: STRIPS }, (_, i) => late(7, num(`s${i}`, `Gone off strip ${i + 1}`, 0, 32, 0.1, 'mm'))), ...FLAT_KEYS.map((k) => late(8, k[0] === 'f' ? num(k, `Flat spot ${k[4]}`, 0, 6, 0.1, 'mm') : num(k, `Where flat spot ${k[2]} is, from the first`, -180, 180, 1, '°')))], SETS = late(6, num('sets', 'Set of wheels', 1, 999999, 1, ''));
+export const STRIP_KEYS = Array.from({ length: STRIPS }, (_, i) => `s${i}`);
+export const newWheels = () => Array.from({ length: 4 }, () => ({ in: 0, out: 0, flat: 0, skin: 0, grit: 0, ...Object.fromEntries([...STRIP_KEYS, ...FLAT_KEYS].map((k) => [k, 0])) }));
 /** Weights bolted under the deck, up to MOST_WEIGHTS: build.weights = [{ lb, behind, below }], as tools/gear-lab/mass.mjs reads them. Packed as MOST_WEIGHTS places, each empty one 0, 0, 0. */
 export const WEIGHT = [late(3, num('lb', 'How heavy', 0.25, 6, 0.25, ' lb', 'This one weight alone')), late(3, num('behind', 'Behind the front truck', -10, 40, 0.25, 'in', 'From the front truck\'s closest bolts back to the middle of the weight. Below 0 it sits ahead of them')), late(3, num('below', 'Below the deck', 1, 70, 1, 'mm', 'From the underside of the deck to the middle of the weight. The dashed line is the one the deck leans about: riders like to hang the weight under it'))], MOST_WEIGHTS = 4;
 const SIDES = ['bs', 'rs'], ENDS = ['front', 'rear'], TRUE = [...TRUCK.filter((f) => f.key !== 'height'), ...MEASURES, ...STACK];
 /** Every number of a build: [the part's path, field]; and those the ride knows, in the order they are packed. */
-const FIELDS = [...DECK.map((f) => [[], f]), ...ENDS.flatMap((e) => [...TRUE.map((f) => [[e], f]), ...SIDES.flatMap((b) => BUSHING.map((f) => [[e, b], f]))]), ...WHEELS.map((f) => [['wheels'], f])], HUNG = Array.from({ length: MOST_WEIGHTS }, (_, i) => WEIGHT.map((f) => [['weights', i], f])).flat(), ALL = [...FIELDS, ...HUNG], ROUNDS = [0, ...new Set(ALL.map(([, f]) => f.late || 0).filter(Boolean))].sort((x, y) => x - y).map((n) => ALL.filter(([, f]) => !f.soon && (f.late || 0) === n)), RIDDEN = ROUNDS.flat();
+const FIELDS = [...DECK.map((f) => [[], f]), ...ENDS.flatMap((e) => [...TRUE.map((f) => [[e], f]), ...SIDES.flatMap((b) => BUSHING.map((f) => [[e, b], f]))]), ...WHEELS.map((f) => [['wheels'], f]), [[], SETS], ...newWheels().flatMap((_, i) => WORN.map((f) => [['worn', i], f]))], HUNG = Array.from({ length: MOST_WEIGHTS }, (_, i) => WEIGHT.map((f) => [['weights', i], f])).flat(), ALL = [...FIELDS, ...HUNG], ROUNDS = [0, ...new Set(ALL.map(([, f]) => f.late || 0).filter(Boolean))].sort((x, y) => x - y).map((n) => ALL.filter(([, f]) => !f.soon && (f.late || 0) === n)), RIDDEN = ROUNDS.flat();
 /** How many numbers a board is, and how many it was before each round of `late` ones: all of these load. */
 export const PACKED = RIDDEN.length, KEPT = ROUNDS.map((_, i) => ROUNDS.slice(0, i + 1).flat().length);
 const at = (o, path) => path.reduce((q, k) => (q && typeof q === 'object' ? q[k] : undefined), o);
@@ -84,7 +93,7 @@ export function buildOf(spec, shape) {
   const side = (b) => ({ duro: b.duroA, shape: b.shape, dia: (b.diameter ?? BUSHING_D) / MM, reb: r2(b.rebound * 100), washer: b.washer, cupH: 4, wall: 12 });
   const truck = (t) => ({ angle: t.angleDeg + (t.wedgeDeg || 0), rake: r2(t.rake / MM), hanger: r2(t.hangerWidth / MM), riser: round((t.riser || 0) / MM / EIGHTH, 1), offset: r2(t.axleOffset / MM), kpb: r2(t.kpToBp / MM), bpa: r2(t.bpToPa / MM + (t.riser || 0) / MM - EIGHTH * round((t.riser || 0) / MM / EIGHTH, 1)), gap: r2(t.distBetweenBushings / MM), seat: t.seat, kpo: r2((t.innerBoltToKp ?? 0.026) / MM), seatDepth: 2, ...cupOf(r2(t.kpToBp / MM)), cupDuro: 90, ...ballOf(r2(t.kpToBp / MM)), nut: round(t.preload / 0.02, 1), tall: t.bushingHeight, bs: { ...side(t.bs), high: HIGH[t.bushingHeight] }, rs: { ...side(t.rs), high: HIGH[t.bushingHeight] } });
   const w = spec.wheels, d = spec.deck;
-  return { name: '', shape, length: round(d.length / IN, 0.25), width: round(d.widthMid / IN, 0.125), wb: r2(d.wheelbaseInner / IN), micro: r2((d.dropHeight || 0) / MM), flush: 0, flex: 0, concave: r2((d.concaveDepth ?? 0.012) / MM), contour: 'radial', rocker: 0, ...usualLine(r2(d.wheelbaseInner / IN)), footF: 2, footR: 1, stiff: round(clamp((d.torsionStiff - 400) / 15, 0, 100), 5), front: truck(spec.front), rear: truck(spec.rear), wheels: { dia: r2(w.diameter / MM), patch: r2(w.contactPatch / MM), duro: w.duroA, lip: w.lipProfile, core: w.coreOffsetPct, reb: r2(w.rebound * 100), ...lipped({ patch: w.contactPatch / MM, lip: w.lipProfile }), coreDia: 34, coreW: 28, skin: 'stone' }, weights: [] };
+  return { name: '', shape, length: round(d.length / IN, 0.25), width: round(d.widthMid / IN, 0.125), wb: r2(d.wheelbaseInner / IN), micro: r2((d.dropHeight || 0) / MM), flush: 0, flex: 0, concave: r2((d.concaveDepth ?? 0.012) / MM), contour: 'radial', rocker: 0, ...usualLine(r2(d.wheelbaseInner / IN)), footF: 2, footR: 1, stiff: round(clamp((d.torsionStiff - 400) / 15, 0, 100), 5), front: truck(spec.front), rear: truck(spec.rear), wheels: { dia: r2(w.diameter / MM), patch: r2(w.contactPatch / MM), duro: w.duroA, lip: w.lipProfile, core: w.coreOffsetPct, reb: r2(w.rebound * 100), ...lipped({ patch: w.contactPatch / MM, lip: w.lipProfile }), coreDia: 34, coreW: 28, face: 'flat', disc: 'closed', skin: 'stone' }, sets: 1, worn: newWheels(), weights: [] };
 }
 /* the board one starts from, by its shape, and how firmly its bushings hold the rider it was set up for (165 lb on the first two): the measure for every other weight (bushingsFor) */
 const RAW = { double: buildOf(PRESETS.cruiser, 'double'), single: buildOf(PRESETS.freeride, 'single'), none: buildOf(PRESETS.ryan_zm1, 'none') }; for (const k in RAW) RAW[k].front.kpo = RAW[k].rear.kpo = 26; // as every board from here had it
@@ -132,6 +141,10 @@ export const plateOf = (lb) => (lb * LB) / (7850 * 0.1 * 0.08) / MM;
 /** The three fields of a weight as far as this deck and the plate itself let it go. */
 export function weightFields(b, w) { const { nose, tail } = beyond(b); return WEIGHT.map((f) => (f.key === 'behind' ? { ...f, min: Math.ceil((2 - nose / 25.4) * 4) / 4, max: Math.floor((b.wb + tail / 25.4 - 2) * 4) / 4 } : f.key === 'below' ? { ...f, min: Math.ceil(plateOf(w.lb) / 2) } : f)); }
 /** The weights where they really sit: one that a shorter deck has no room for moves in to its end, and goes back when there is room again. */
+/** The biggest core a wheel has room for (mm): LEAST_RING of urethane on top, 1 mm of wheel to each side. */
+export const coreRoom = (w) => ({ coreDia: Math.min(WHEELS.find((f) => f.key === 'coreDia').max, Math.floor(w.dia - 2 * LEAST_RING)), coreW: Math.min(WHEELS.find((f) => f.key === 'coreW').max, Math.floor(Math.max(w.width, w.patch) - 2)) });
+/** WHEELS with the core's sliders ending where this wheel does. One saved with a bigger core keeps it: cleanBuild never changes a core, or his worn wheels would count as other ones. */
+export function wheelFields(w) { const room = coreRoom(w); return WHEELS.map((f) => (f.key in room ? { ...f, max: Math.max(f.min, room[f.key], w[f.key]) } : f)); }
 export const weightsOf = (b) => b.weights.map((w) => Object.fromEntries(weightFields(b, w).map((f) => [f.key, fit(f, w[f.key], f.min)])));
 
 // @sec: where he stands
@@ -165,20 +178,28 @@ export function unpack(a) {
 }
 
 /** A board of his own and his weight as plain numbers, [lb or 0, 1 with a board, the board]: what a ride keeps and what a run is handed in with. Either may be missing; null: neither. */
-export const packOwn = (mine) => (mine && (mine.build || mine.lb) ? [mine.lb || 0, mine.build ? 1 : 0, ...(mine.build ? pack(cleanBuild(mine.build)) : new Array(PACKED).fill(0))].map((v) => v || 0) : null); // || 0: no -0, which JSON does not keep
+/* The second number: 0 no board, 1 a board, 2 a board whose wheels don't wear (open/garage.js `fresh`), so that whoever replays the ride leaves them new too. */
+export const packOwn = (mine) => (mine && (mine.build || mine.lb) ? [mine.lb || 0, mine.build ? (mine.fresh ? 2 : 1) : 0, ...(mine.build ? pack(cleanBuild(mine.build)) : new Array(PACKED).fill(0))].map((v) => v || 0) : null); // || 0: no -0, which JSON does not keep
+const WEARS = new Set(RIDDEN.flatMap(([path], i) => (path[0] === 'worn' ? [i + 2] : []))), SET_AT = 2 + RIDDEN.findIndex(([, f]) => f === SETS);
+/** Two of packOwn's: are they the same board under the same rider, however worn the wheels? And which set of wheels one has. */
+export const sameBut = (a, b) => a.length === b.length && a.every((v, i) => v === b[i] || WEARS.has(i)), setIn = (a) => a[SET_AT] ?? 1;
 /** Is this what packOwn makes of a board and a weight the workshop allows? For numbers from somebody else (server/relay/check.mjs). There is no heaviest rider. Only today's length: an older one comes from an older page, whose ride is another one, and it is told to reload. Old saved rides come in through player2.load. */
 export function soundOwn(a) {
-  if (!Array.isArray(a) || a.length !== PACKED + 2 || !a.every(Number.isFinite) || (a[0] !== 0 && a[0] < LIGHTEST) || (a[1] !== 0 && a[1] !== 1)) return false;
-  const b = packOwn({ lb: a[0], build: a[1] ? unpack(a.slice(2)) : null }); return !!b && b.every((v, i) => v === a[i]);
+  if (!Array.isArray(a) || a.length !== PACKED + 2 || !a.every(Number.isFinite) || (a[0] !== 0 && a[0] < LIGHTEST) || ![0, 1, 2].includes(a[1])) return false;
+  const b = packOwn({ lb: a[0], build: a[1] ? unpack(a.slice(2)) : null, fresh: a[1] === 2 }); return !!b && b.every((v, i) => v === a[i]);
 }
 
 /** What a wheel's shape does, for hardware.js. centerOut: from the hanger's end to the middle of the wheel (m), half the core and what the core sits off the wheel's middle.
-    flex: how much the ring between core and road gives sideways, times the usual: a deeper one more, one that is wide at both ends less (a block sheared, over the mean of core and wheel width). deep: how deep that ring is, times the usual.
-    The usual wheel of its size has the core below and is as wide as its contact and lips make it, so a wheel left alone rides as before [ASSUMED, not measured]. */
+    flex, down: how much the wheel gives sideways and straight down, times the usual: a deep ring of urethane more, a wide core less, a valley or spokes a little more. deep: how deep that ring is, times the usual.
+    Fitted to wheels solved in 3D (tools/gear-lab/tables/core_sizes.json, within 3 % on average and 11 % at worst; tests_js/game/cores.test.mjs). Where the core sits moves both by 5 % at most and is left out. What a wheel wider or narrower than usual does by itself is [ASSUMED].
+    The usual wheel of its size has the core below and is as wide as its contact and lips make it, so a wheel left alone rides as before. */
+/* a form's share more give, down and sideways, on a 46 mm core, and how fast that grows with the core's size */
+export const FORM = { flat: [0, 0, 0], valley: [0.053, 0.038, 2], grooves: [0.015, 0.007, 2], closed: [0, 0, 0], spokes8: [0.08, 0.078, 3.5], spokes5: [0.085, 0.092, 3.5], spokes3: [0.094, 0.118, 3.5] };
+const formed = (w, k) => [w.face, w.coreDia >= SPOKES_FROM ? w.disc : 'closed'].reduce((n, f) => n * (1 + (FORM[f] ?? FORM.flat)[k] * pow(w.coreDia / 46, (FORM[f] ?? FORM.flat)[2])), 1);
 const CORE = { coreDia: 34, coreW: 28 };
 export function wheelShape(w) {
-  const wide = Math.max(w.width, w.patch), usual = lipped(w).width, ring = (core) => Math.max(5, (w.dia - core) / 2), deep = ring(w.coreDia) / ring(CORE.coreDia), core = Math.min(w.coreW, wide - 2), vol = (d, c, l) => { const inner = Math.min(d - 10, c); return (d * d - inner * inner) * l; };
-  return { centerOut: (core + w.core / 100 * (wide - core)) / 2 * MM, deep, flex: deep * (usual + CORE.coreW) / (wide + core), lipR: w.lipR, heavy: vol(w.dia, w.coreDia, wide) / vol(w.dia, CORE.coreDia, usual) };
+  const wide = Math.max(w.width, w.patch), usual = lipped(w).width, ring = (core) => Math.max(5, (w.dia - core) / 2), deep = ring(w.coreDia) / ring(CORE.coreDia), core = Math.min(w.coreW, wide - 2), r = ring(w.coreDia), r0 = ring(CORE.coreDia), vol = (d, c, l) => { const inner = Math.min(d - 10, c); return (d * d - inner * inner) * l; };
+  return { centerOut: (core + w.core / 100 * (wide - core)) / 2 * MM, deep, ring: r * MM, flex: gives(GIVES.side, r, core) / gives(GIVES.side, r0, CORE.coreW) * (usual + CORE.coreW) / (wide + CORE.coreW) * formed(w, 1), down: gives(GIVES.down, r, core) / gives(GIVES.down, r0, CORE.coreW) * formed(w, 0), lipR: w.lipR, heavy: vol(w.dia, w.coreDia, wide) / vol(w.dia, CORE.coreDia, usual) };
 }
 /** The board as hardware.js mounts it. Weights of the parts come from their size, fitted to the ready-made ones. */
 export function specOf(b, lb = STOCK_LB) {
@@ -189,12 +210,18 @@ export function specOf(b, lb = STOCK_LB) {
     id: 'own', name: b.name || 'My board', riderMass: lb * LB, gripMass: STOCK_LB * LB,
     deck: { length: b.length * IN, widthFront: wide, widthMid: wide, widthRear: wide, wheelbaseInner: b.wb * IN, mountBias: 0, dropHeight: -(ride.high[0] + ride.high[1]) / 2, ride, mass: 0.00581 * b.length * b.width, torsionStiff: twistOf(b), concaveDepth: b.concave * MM, kickTail: b.shape === 'none' ? 0 : 0.13 },
     front: truck(b.front), rear: truck(b.rear),
-    wheels: { name: '', diameter: d, contactPatch: w.patch * MM, duroA: w.duro, coreOffsetPct: w.core, lipProfile: w.lip, rebound: w.reb / 100, massEach: 0.045 + 575 * 0.785 * d * d * w.patch * MM * heavy, ...shape, urethane: null },
+    wheels: { name: '', diameter: d, contactPatch: w.patch * MM, duroA: w.duro, coreOffsetPct: w.core, lipProfile: w.lip, rebound: w.reb / 100, massEach: 0.045 + 575 * 0.785 * d * d * w.patch * MM * heavy, ...shape, urethane: null, skin: w.skin === 'mold', section: sectionOf(w), worn: b.worn.map((q) => [q.in * MM, q.out * MM, q.flat * MM, q.skin, q.grit, ...STRIP_KEYS.map((k) => q[k] * MM), ...FLAT_KEYS.map((k) => q[k] * (k[0] === 'f' ? MM : PI / 180))]) },
     bearings: { crrBase: 0.0011, spacerAlignment: 1.0 }, feet,
   };
 }
 
 // @sec: what came of it
+/** How worn a board's wheels are, mm: { kind: of the one that is worn most (kindOf in wheel_wear.js), dia, wide: the four on average, gone: [4] of the radius, flat: [4], the deepest, flats: [4] of all of them, [mm, place in degrees], left: urethane over the core, grit: how coarse their surface is, 0 to 1, worn: is there anything to tell }. */
+export const flatsIn = (q) => [[q.flat, 0], [q.flat2, q.at2], [q.flat3, q.at3], [q.flat4, q.at4], [q.flat5, q.at5]].filter(([f]) => f > 0.05);
+export function wornOf(b) {
+  const S = sectionOf(b.wheels), P = b.worn.map((q) => profileOf(S, Math.min(q.in * MM, deepest(S)), Math.min(q.out * MM, deepest(S)), STRIP_KEYS.map((k) => q[k] * MM))), most = P.reduce((a, p) => (p.gone > a.gone ? p : a)), mean = (f) => P.reduce((n, p) => n + f(p), 0) / 4 / MM;
+  return { kind: kindOf(S, most), dia: 2 * mean((p) => p.radius), wide: mean((p) => p.wide), gone: P.map((p) => p.gone / MM), flat: b.worn.map((q) => Math.max(...flatsIn(q).map((f) => f[0]), 0)), flats: b.worn.map(flatsIn), left: mean((p) => p.ring), grit: b.worn.reduce((n, q) => n + q.grit, 0) / 4, worn: P.some((p) => p.gone > 0.05 * MM) || b.worn.some((q) => flatsIn(q).length > 0) };
+}
 /** Radius (m) a mounted board rolls round with its deck leaning by phi (rad): both axles point at one middle. */
 export function turnRadius(hw, phi) {
   const f = truckSteer(hw.front, phi), r = truckSteer(hw.rear, phi), t = tan(f.delta) + tan(r.delta); return t > 1e-6 ? hw.wheelbaseAxle / t : Infinity;

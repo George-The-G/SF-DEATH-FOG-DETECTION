@@ -135,7 +135,7 @@ const FRAG = `
     vec4 cp = projectionMatrix * viewMatrix * vec4(ro + rd * a, 1.); gl_FragDepth = clamp(cp.z / cp.w * .5 + .5, 0., 1.); // depth of the nearest point of the layer, so terrain and buildings in front hide it
   }`;
 
-export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFogGrid, getTerrainH, fog, invalidate, reach = null }) {
+export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFogGrid, getTerrainH, fog, invalidate, reach = null, soon = null, land = null }) { // land: a promise of data/terrain_wide.bin, where the page has asked for it already
   const st = { src: null, base: '', srcGen: 0, idx: null, idxAt: 0, fetching: false, wide: null, wideBuild: false, wideMesh: null, apron: null, slab: null, on: false, edgeBackup: null, tMs: 0, lim: null, near: 8, light: null, prevDist: -1, settleTimer: null };
   const texCache = new Map(); // file -> { tex, bmp, used } | 'loading' | 'failed'
   const sample = new THREE.Vector3();
@@ -153,8 +153,8 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
   async function loadWide() {
     if (st.wide || st.wideBuild) return; st.wideBuild = true;
     try {
-      const r = await fetch('data/terrain_wide.bin'); if (!r.ok) throw new Error('http ' + r.status);
-      st.wide = parseWide(await r.arrayBuffer()); buildWide(); buildSlab(); invalidate && invalidate();
+      let file = await land?.catch(() => null); if (!file) { const r = await fetch('data/terrain_wide.bin'); if (!r.ok) throw new Error('http ' + r.status); file = await r.arrayBuffer(); }
+      st.wide = parseWide(file); buildWide(); buildSlab(); invalidate && invalidate();
     } catch (e) { console.warn('macro: wide terrain failed', e); st.wideBuild = false; st.failed = true; }
   }
   const lo = new THREE.Color().setRGB(.060, .068, .088), hi = new THREE.Color('#5f7563'), sea = new THREE.Color('#10263f'); // low land as in the city's map (mapGround in game/render/city.js); it was the blue of water
@@ -194,7 +194,7 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
     const rect = [0, -(T.nj - 1) * T.step, (T.ni - 1) * T.step, 0], A = apronRings(rect, APRON_M, APRON_STEP_M, APRON_ROWS), nv = A.pts.length;
     const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), shore = new Float32Array(nv), idx = new Uint32Array(A.n * (A.rings - 1) * 6), c = new THREE.Color();
     A.pts.forEach((p, i) => {
-      const k = p.t * p.t * (3 - 2 * p.t), e = T.at(p.ex, p.ez) / EX, h = e + (wideAt(W, st.height, meta, p.x, p.z) - e) * k, s = Math.max(-6, Math.min(6, e));
+      const k = p.t * p.t * (3 - 2 * p.t), e = T.at(p.ex, p.ez) / EX, h = e + (wideAt(W, st.height, meta, p.x, p.z) - e) * k, s = e < .6 ? -6 : Math.min(6, e); /* open water, not a shore: from far off it had a pale line of surf along the map's edge */
       pos.set([p.x, (h - p.drop) * EX, p.z], i * 3); shore[i] = s + (wideAt(W, st.shore, meta, p.x, p.z) - s) * k; tone(shore[i] < .6 ? 0 : Math.max(h, .6), c).toArray(col, i * 3);
     });
     let k = 0;
@@ -283,7 +283,7 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
 
   function setLight(L) { // the same sun and ambient terms as the voxel fog (fog2.js setLight)
     if (!L) return; st.light = L;
-    nightW.value = scene.userData.gameLight ? scene.userData.gameLight.night : lightFor(L.sunEl, 0, 0).night; // as the city's own water
+    nightW.value = scene.userData.gameLight ? scene.userData.gameLight.night : lightFor(L.sunEl, 0, 0).night; scene.userData.waterNight = nightW.value; // as the city's own water, and for the map's ground (app.js)
     const P = fog.params, lin = (a) => a.map((x) => Math.pow(Math.max(x, 0), 2.2)), hor = lin(L.hor), zen = lin(L.zen), fl = [.22, .28, .42].map((x) => x * P.night);
     U.uAmb.value.set(...hor.map((h, i) => Math.max(h * .65 + zen[i] * .35, fl[i]) * 1.3));
     U.uSun.value.set(...L.sunDir); U.uSunCol.value.set(...L.sunCol); U.uSunI.value = (Math.max(L.sunDir[1], 0) > 0 ? 1.1 : 0) * P.sun;
@@ -306,7 +306,7 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
 
   /* called every frame before the fog pass; dist = camera to target */
   function update(dist) {
-    const one = !!fog.oneSky, want = !!(fog.params && fog.params.macro) && (!!st.src || one); // one: fog2.js draws the wide clouds itself (skydeck.js); this module then gives the terrain and the camera range
+    const one = !!fog.oneSky, want = !!(fog.params && fog.params.macro) && (!!st.src || one || !!soon?.()); // soon: the page still builds itself up and the live clouds are on their way, so the land may lie there already; one: fog2.js draws the wide clouds itself (skydeck.js); this module then gives the terrain and the camera range
     if (!want) {
       if (st.on) {
         st.on = false; clearSettle(); st.prevDist = -1; U.uMoving.value = 0;
@@ -368,6 +368,10 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
   return {
     update, setLight,
     /* the macro folder index (macro/index.json) of the live output, or null */
+    /// Does the land around lie there (or will it never)?
+    get landed() { return !!st.wideMesh || !!st.failed; },
+    /// The city's ground was laid anew: the strip that joins it to the wide land is made again.
+    relay() { if (st.apron) { scene.remove(st.apron); st.apron.geometry.dispose(); st.apron.material.dispose(); st.apron = null; } },
     setSource(url) { st.srcGen++; st.src = url || null; st.base = url ? url.replace(/[^/]*$/, '') : ''; st.idx = null; st.idxAt = 0; for (const v of texCache.values()) disposeEntry(v); texCache.clear(); },
     setTime(ms) { st.tMs = ms; },
     get active() { return st.on; },

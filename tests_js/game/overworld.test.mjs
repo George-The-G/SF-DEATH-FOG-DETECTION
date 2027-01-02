@@ -207,3 +207,12 @@ test('the list goes by area, from north to south', async () => {
   assert.equal(all.flatMap((g) => g.tracks).length, tracks.length + 2); assert.equal(where('sf'), 'San Francisco and Peninsula'); assert.ok(all.slice(0, -1).every((g, i) => !i || Math.max(...g.tracks.map((t) => t.lat)) < Math.min(...all[i - 1].tracks.map((t) => t.lat)) + 0.5), 'north to south'); assert.equal(all.at(-1).area, 'Elsewhere');
   assert.equal(where('hwy35-skyline-r4w'), 'San Francisco and Peninsula'); assert.equal(where('jamison-creek'), 'Santa Cruz Mountains'); assert.equal(where('mt-hamilton'), 'South Bay'); assert.equal(where('old-san-marcos'), 'Santa Barbara'); assert.equal(where('tuna-canyon'), 'Los Angeles');
 });
+
+test('the levels stand in two areas, and no circle is centred on a road', async () => {
+  const { areasOn, byRegion, REGIONS, SF_ENTRY } = await import('../../site/v3/game/tracks/registry.js'), { readFileSync } = await import('node:fs'), { tracks } = JSON.parse(readFileSync(new URL('../../site/v3/game/tracks/catalog.json', import.meta.url)));
+  const all = byRegion([...tracks, SF_ENTRY, { id: 'far', lat: 46.5, lon: 10.4 }]), of = (id) => all.find((g) => g.tracks.some((t) => t.id === id)).id;
+  assert.equal(all.flatMap((g) => g.tracks).length, tracks.length + 2); assert.equal(all[0].tracks[0].id, 'sf', 'San Francisco leads the Bay Area');
+  assert.equal(of('sf'), 'bay'); assert.equal(of('cowtown-024520'), 'bay'); assert.equal(of('old-san-marcos'), 'socal'); assert.equal(of('tuna-canyon'), 'socal'); assert.equal(of('far'), 'elsewhere'); assert.equal(all.at(-1).km, undefined, 'no circle out there');
+  for (const t of tracks) for (const r of REGIONS) assert.ok(Math.hypot(t.lat - r.lat, (t.lon - r.lon) * Math.cos(t.lat * Math.PI / 180)) * 111 > 5, `${t.id} is at the middle of ${r.id}`);
+  assert.ok(areasOn('?beta=1')); assert.ok(areasOn('')); assert.ok(!areasOn('?feat=-areas')); assert.ok(!areasOn('?beta=1&feat=-areas'));
+});

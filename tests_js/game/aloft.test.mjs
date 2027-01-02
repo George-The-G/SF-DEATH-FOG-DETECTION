@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { onOutward, reachOf } from '../../site/v3/city/outward.js';
-import { onTap } from '../../site/v3/city/above.js';
+import { onTap, reachAt } from '../../site/v3/city/above.js';
 import { setUnits } from '../../site/v3/game/core/units.js';
 setUnits('metric'); // the words expected here are in metres
 
@@ -31,9 +31,9 @@ test('only pulling further out at the limit leads to the Overworld', () => {
   for (let i = 0; i < 20; i++) wheel(120); assert.equal(n, 0); far = true; for (let i = 0; i < 20; i++) wheel(-120); assert.equal(n, 0); for (let i = 0; i < 20; i++) wheel(120); assert.ok(n > 0);
   undo?.(); n = 0; for (let i = 0; i < 20; i++) wheel(120); assert.equal(n, 0);
 });
-test('where no page is left two notches or a small pinch lead out, with the fingers still down, and sliding does not', () => {
+test('where no page is left one notch more or a small pinch lead out, with the fingers still down, and sliding does not', () => {
   const c = new EventTarget(); let far = false, n = 0; const undo = onOutward(c, () => far, () => n++, () => true), ev = (type, o) => c.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), o)), two = (gap) => { for (const pointerId of [1, 2]) ev('pointermove', { pointerId, clientX: 0, clientY: pointerId === 1 ? 0 : gap }); };
-  ev('wheel', { deltaY: 100 }); far = true; ev('wheel', { deltaY: 99.99999 }); assert.equal(n, 0); ev('wheel', { deltaY: 99.99999 }); assert.equal(n, 1); ev('wheel', { deltaY: 100 }); ev('wheel', { deltaY: -100 }); ev('wheel', { deltaY: 100 }); assert.equal(n, 1); // back in between begins anew
+  ev('wheel', { deltaY: 100 }); far = true; ev('wheel', { deltaY: 50 }); assert.equal(n, 0); ev('wheel', { deltaY: 50 }); assert.equal(n, 1); ev('wheel', { deltaY: 99.99999 }); assert.equal(n, 2); ev('wheel', { deltaY: 50 }); ev('wheel', { deltaY: -50 }); ev('wheel', { deltaY: 50 }); assert.equal(n, 2); // back in between begins anew
   n = 0; far = false; for (const pointerId of [1, 2]) ev('pointerdown', { pointerId, pointerType: 'touch', clientX: 0, clientY: pointerId === 1 ? 0 : 300 });
   two(200); assert.equal(n, 0); far = true; two(200); two(185); assert.equal(n, 0); two(170); assert.equal(n, 1); two(100); assert.equal(n, 1); undo();
   n = 0; const stop = onOutward(c, () => true, () => n++, () => true), put = (type, a, b) => { for (const [pointerId, clientY] of [[1, a], [2, b]]) ev(type, { pointerId, pointerType: 'touch', clientX: 0, clientY }); };
@@ -53,3 +53,4 @@ test('a run that is picked fills the picture: up and down a tall one, across a w
 test('the run chosen on the Overworld holds until the map is moved: sliding or coming closer, not turning', { skip }, () => {
   const at = { x: 10, z: 20, d: 4000 }; assert.ok(M.unmoved(at, { x: 10, z: 20, d: 4000 }) && M.unmoved(at, { x: 12, z: 21, d: 3990 })); assert.ok(!M.unmoved(at, { x: 60, z: 20, d: 4000 })); assert.ok(!M.unmoved(at, { x: 10, z: 20, d: 3000 }));
 });
+test('from far away a tap on a road with skaters on it means the road', () => { assert.ok(reachAt(300) >= 24, 'a finger near a skater close by means the skater'); assert.ok(reachAt(4000) < 24, 'less than what a road takes'); });

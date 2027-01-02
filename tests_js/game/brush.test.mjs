@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { makeRoom, readBrush } from '../../site/v3/game/render/brush.js';
-import { nearBarrier } from '../../site/v3/game/render/barriers.js';
+import { nearBarrier } from '../../site/v3/game/world/solids.js';
 import { endZones } from '../../site/v3/game/world/endzone.js';
 import { createWorld, loadWorld } from '../../site/v3/game/world/index.js';
 

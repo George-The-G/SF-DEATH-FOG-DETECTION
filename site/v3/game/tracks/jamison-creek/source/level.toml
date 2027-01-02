@@ -2,12 +2,12 @@
 [track]
 online = true
 id = "jamison-creek"
-name = "Jamison Creek Road"
+name = "Jaws"
 has_ocean = false
 
 [[route]]
 id = "jamison-creek-run"
-name = "Jamison Creek Road"
+name = "Jaws"
 color = "#5ef2ff"
 waypoints = [
   "37.14245,-122.18651",

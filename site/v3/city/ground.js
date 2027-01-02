@@ -46,12 +46,12 @@ function bedStreets(y, ni, nj, g) {
 /** What is drawn of it: { geometry, step, ni, nj }, with the vertical stretch `ex` in the points. Point (i, j) is at x = i * step, z = -j * step.
     With the street graph (world/roads.js parseRoads) the ground follows the hills and gives way only under the streets themselves. */
 export function groundGeometry(THREE, { terrain, at }, ex, graph = null) {
-  const ni = Math.floor((terrain.nx - 1) * terrain.cell / STEP) + 1, nj = Math.floor((terrain.nz - 1) * terrain.cell / STEP) + 1, r = REACH;
+  const ni = Math.floor((terrain.nx - 1) * terrain.cell / STEP) + 1, nj = Math.floor((terrain.nz - 1) * terrain.cell / STEP) + 1, r = REACH, W = (terrain.nx - 1) * terrain.cell, H = (terrain.nz - 1) * terrain.cell; // beyond the edge there is no ground: at() says 0 there, which would lay the edge into the sea
   const pos = new Float32Array(ni * nj * 3), idx = new Uint32Array((ni - 1) * (nj - 1) * 6);
   const y = new Float32Array(ni * nj);
   for (let i = 0, k = 0; i < ni; i++) for (let j = 0; j < nj; j++, k++) {
     const x = i * STEP, z = -j * STEP, a = at(x, z);
-    y[k] = a < SEA ? Math.min(a, 0) : (graph ? a : Math.min(a, at(x - r, z), at(x + r, z), at(x, z - r), at(x, z + r))) - SINK;
+    y[k] = a < SEA ? Math.min(a, 0) : (graph ? a : Math.min(a, at(Math.max(x - r, 0), z), at(Math.min(x + r, W), z), at(x, Math.max(z - r, -H)), at(x, Math.min(z + r, 0)))) - SINK;
   }
   if (graph) bedStreets(y, ni, nj, graph);
   for (let i = 0, k = 0; i < ni; i++) for (let j = 0; j < nj; j++, k++) { pos[k * 3] = i * STEP; pos[k * 3 + 1] = y[k] * ex; pos[k * 3 + 2] = -j * STEP; }

@@ -5,8 +5,8 @@ import { lumpAt, GRIT } from '../game/skater/grit.js';
 const LOOK = { bad: [0x3a3f46, 0x6d747e], dirt: [0x5b4a38, 0x8a7355], good: [0x343a42, 0x343a42] }, LUMPS = 700, LONG = 9, HALF = 1;
 /** By side: the color of its name and line, his board and his clothes. The old one is always the pale one. */
 const COLORS = [['#ff9d4d', 0xffe0b8, 0xff8232], ['#5ef2ff', 0xdff8ff, 0x35c7b8], ['#c9a2ff', 0xeadcff, 0x8a5cd6], ['#8be28b', 0xdcf7dc, 0x3f9a4d]], PALE = ['#c3ccd9', 0xe8ecf2, 0x8e99a8];
-/** el: the page's element maker. again(): start all riders anew. pause(): stop or go on, gives back whether it runs. views: { name, use }, places for the camera. */
-export function createCompareUi({ THREE, scene, camera, C, el, again, pause, views }) {
+/** el: the page's element maker. again(): start all riders anew. pause(): stop or go on, gives back whether it runs. views: { name, use }, places for the camera. from(): look from where this comparison is seen best. */
+export function createCompareUi({ THREE, scene, camera, C, el, again, pause, views, from = () => {} }) {
   let solo = -1, side = 0, full = false, was = null; const colorOf = (i) => { const s = C.set.sides[i]; return s?.old ? PALE : COLORS[C.set.sides.slice(0, i).filter((q) => !q.old).length] ?? PALE; };
   // @sec: the road. The riders stay where they are and their own strip of road goes by under each
   const lane = () => {
@@ -15,12 +15,12 @@ export function createCompareUi({ THREE, scene, camera, C, el, again, pause, vie
     lumps.frustumCulled = lines.frustumCulled = false; g.add(base, lumps, lines); g.visible = false; scene.add(g); return { g, base, lumps, lines };
   };
   const lanes = Array.from({ length: MOST }, lane), m = new THREE.Matrix4(), none = new THREE.Matrix4().makeScale(0, 0, 0), size = GRIT.lumps.cell;
-  /** Which riders stand where: [their number, m to the side]. One alone stands in the middle, so tapping from name to name flips between them in one spot. */
-  const places = () => { const n = C.riders.length, gap = n > 2 ? 2.1 : 2.6; return solo >= 0 && solo < n ? [[solo, 0]] : C.riders.map((_, i) => [i, (i - (n - 1) / 2) * gap]); };
-  const wide = () => { const p = places(); return p.at(-1)[1] - p[0][1]; };
+  /** Which riders stand where: [their number, m to the side, m ahead]; behind each other on one road where the comparison is looked at from the side (`row`). One alone stands in the middle, so tapping from name to name flips between them in one spot. */
+  const places = () => { const n = C.riders.length, row = C.set.row, gap = row ? 1.35 : n > 2 ? 2.1 : 2.6; return solo >= 0 && solo < n ? [[solo, 0, 0]] : C.riders.map((_, i) => { const at = (i - (n - 1) / 2) * gap; return row ? [i, 0, at] : [i, at, 0]; }); };
+  const wide = () => { const p = places(); return Math.max(p.at(-1)[1] - p[0][1], p.at(-1)[2] - p[0][2]); };
   function road(tilt) {
     const at = C.active ? places() : []; lanes.forEach((q, n) => {
-      const p = at[n]; q.g.visible = !!p; if (!p) return; const r = C.riders[p[0]], x0 = r.body.s.x, z0 = r.body.s.z, look = LOOK[C.set.road]; q.g.position.set(0, 0, p[1]); q.g.rotation.z = tilt; q.base.material.color.setHex(look[0]); q.lumps.material.color.setHex(look[1]);
+      const p = at[n]; q.g.visible = !!p && !(n && C.set.row); if (!p) return; const r = C.riders[p[0]], x0 = r.body.s.x, z0 = r.body.s.z, look = LOOK[C.set.road]; q.g.position.set(0, 0, p[1]); q.g.rotation.z = tilt; q.base.material.color.setHex(look[0]); q.lumps.material.color.setHex(look[1]);
       let k = 0; if (C.set.road !== 'good') for (let i = Math.floor((x0 - 4) / size); i * size < x0 + LONG && k < LUMPS; i++) for (let j = Math.floor((z0 - HALF + 0.1) / size); j * size < z0 + HALF - 0.1 && k < LUMPS; j++) {
         const o = lumpAt(i, j); if (!o) continue; const w = Math.max(0.02, o.wide), h = o.high * 2; m.makeScale(w, h, w).setPosition(o.x - x0, 0.006 + h / 2, o.z - z0); q.lumps.setMatrixAt(k++, m); }
       q.lumps.count = k; q.lumps.instanceMatrix.needsUpdate = true;
@@ -38,7 +38,7 @@ export function createCompareUi({ THREE, scene, camera, C, el, again, pause, vie
   pad.addEventListener('pointermove', (e) => { if (e.pointerId === finger) C.move(...at(e)); });
   for (const end of ['pointerup', 'pointercancel']) pad.addEventListener(end, (e) => { if (e.pointerId === finger) { finger = null; C.up(); } });
   const middle = () => { box.style.left = innerWidth > 960 && !document.getElementById('left').classList.contains('hide') ? 'calc(50% + 155px)' : ''; }; addEventListener('resize', middle); document.getElementById('togL').addEventListener('click', () => setTimeout(middle));
-  let redraw = () => {}; const load = (id) => { C.load(id); solo = -1; side = 0; again(); show(); redraw(); };
+  let redraw = () => {}; const load = (id) => { const was = C.set?.view; C.load(id); solo = -1; side = 0; again(); show(); redraw(); if (was || C.set.view) from(); };
   /** One side on beta's code, off and on. */
   function old() { const i = C.set.sides.findIndex((s) => s.old); if (i >= 0) C.set.sides.splice(i, 1); else C.set.sides.push({ name: 'Old', old: true, set: {} }); solo = -1; side = Math.min(side, C.set.sides.length - 1); again(); show(); redraw(); }
   function show() {

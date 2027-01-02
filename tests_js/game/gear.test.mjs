@@ -96,3 +96,9 @@ test('trying a realistic board leaves his own as it was: only the drawing shows 
 });
 
 test('online every number of the ride is the same for all: none is left from before', () => { assert.deepEqual(Object.keys(rideOf(FRESH)).filter((k) => !(k in TOGETHER)), []); });
+
+test('grip tape: black unless chosen, and a chosen colour is drawn and seen by others', () => {
+  assert.equal(wearOf(gearOf(null)).kit.grip, 0x20242c); // what every board had before
+  assert.notEqual(wearOf(gearOf({ gripColor: 'red' })).kit.grip, 0x20242c);
+  assert.deepEqual(cleanLook({ gripColor: 'red' }), { gripColor: 'red' }); assert.deepEqual(cleanLook({ gripColor: 'black' }), {}); assert.deepEqual(cleanLook({ gripColor: 'plaid' }), {});
+});

@@ -20,7 +20,7 @@ The beta is where new work lands first. It changes often and some of it is rough
 |---|---|
 | [**How the fog is made**](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/story/) | A scroll through the pipeline on a 3-D model of the city: ground, wind, satellite, fog, wet streets, and the limits of each. |
 | [**Fog pipeline atlas**](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/pipeline.html) | The technical version, stage by stage. |
-| [**Overworld**](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/overworld.html) | The map zoomed out to the roads beyond San Francisco that you can skate. |
+| [**Overworld**](https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/overworld.html?beta=1) (beta) | The map zoomed out to the roads beyond San Francisco that you can skate. |
 | [**Animation studio**](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/animations.html) | How the skater's body moves, pose by pose. |
 
 ![First step of the "How the fog is made" page](docs/img/readme/fog-story.jpg)
@@ -39,9 +39,9 @@ The beta is where new work lands first. It changes often and some of it is rough
 
 * **San Francisco built from the public laser survey:** buildings, freeways, real street widths, about 295,000 trees, power lines and Muni wires.
 * **One map.** The weather map and the game are the same 3-D place. You zoom from the whole Bay down to your board.
-* **Roads beyond the city.** A level generator turns real roads into levels, with measured slopes and the scenery beside them. The Overworld holds roads such as Mount Hamilton, Tuna Canyon, Old San Marcos and Jamison Creek.
+* **Roads beyond the city.** A level generator turns real roads into levels, with measured slopes and the scenery beside them. The Overworld groups them by area, with roads such as Ham, Tuna, SMR and Jaws.
 
-![The Overworld, with the roads that can be skated](docs/img/readme/overworld.jpg)
+![The Overworld, with the skating runs grouped by area](docs/img/readme/overworld.jpg)
 
 ### Skating
 

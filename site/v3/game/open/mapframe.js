@@ -1,11 +1,13 @@
 /* What stands around the map of a level (aloft.js): the same row at the top, switches at the right and weather at the bottom that San Francisco's map has (../../app.js, ../../ui/bare.css), in the same places, so that there is one map screen for
-   every place. The runs of the level are listed at the top as the city's are; the Map switch opens weather, hour and what is on the road. Looks: "the map of a level" in ../../city/city.css. Owns DOM only.
+   every place. The runs of the level are listed at the top as the city's are; the View switch opens weather, hour and what is on the road. Looks: "the map of a level" in ../../city/city.css. Owns DOM only.
      const f = createMapFrame({ name, runs, go }); f.show(on); f.tick() about twice a second.
    runs: [{ id, name, stats, color, group }], in the order of the list.
    go = { pick(i) (-1: all of the level), fly(on), world(), skaters() -> are they shown, skaters(v), now() -> ms at the level, weather() -> promise of what readWeather() gives, or null,
-     rows() -> [{ kind, title, sel, cards: [{ id, name }] }] of the Map panel, choose(kind, id) }. */
+     rows() -> [{ kind, title, sel, cards: [{ id, name }] }] of the View panel, choose(kind, id) }. */
 import { ICON_LAYERS, ICON_PLAY, ICON_SKATER, ICON_WORLD } from '../../icons.js';
 import { long, height, mphNum, speedUnit, fromF, rain } from '../core/units.js';
+import { keepRows } from '../ui/rows.js';
+import { deskButtons } from '../../desk.js';
 
 const API = 'https://api.open-meteo.com/v1/forecast', AGAIN = 15 * 60e3; // the weather is asked for again after so long (ms)
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], fin = Number.isFinite;
@@ -46,9 +48,10 @@ export function createMapFrame({ doc = document, name, runs, go }) {
   const root = doc.createElement('div'); root.className = 'lv-map'; root.hidden = true;
   root.innerHTML = `<header class="lv-top"><button type="button" class="lv-run" aria-haspopup="listbox" aria-expanded="false"><span><b></b><small></small></span><i aria-hidden="true">▾</i></button><button type="button" class="lv-fly" hidden aria-label="Fly along the run">${ICON_PLAY}<span>Fly</span></button></header>
     <div class="lv-list" role="listbox" aria-label="Choose a run" hidden></div>
-    <div class="lv-rail"><button type="button" data-a="skaters" aria-label="Skaters and traffic on the level">${ICON_SKATER}<span>Skaters</span></button><button type="button" data-a="world" aria-label="Zoom out to the Overworld: roads in other places">${ICON_WORLD}<span>World</span></button><button type="button" data-a="map" aria-expanded="false" aria-label="Map settings: weather, time of day, traffic">${ICON_LAYERS}<span>Map</span></button></div>
+    <div class="lv-rail"><button type="button" data-a="skaters" aria-label="Skaters and traffic on the level">${ICON_SKATER}<span>Skaters</span></button><button type="button" data-a="world" aria-label="Zoom out to the Overworld: roads in other places">${ICON_WORLD}<span>World</span></button><button type="button" data-a="map" aria-expanded="false" aria-label="View: weather, time of day, traffic">${ICON_LAYERS}<span>View</span></button></div>
     <footer class="lv-dock"><section class="lv-set" aria-label="Map settings" hidden></section><div class="lv-line"><div class="lv-wx"></div><button type="button" class="lv-clock" aria-label="Time of day"><b></b><small></small></button></div></footer>`;
   const $ = (q) => root.querySelector(q), run = $('.lv-run'), fly = $('.lv-fly'), list = $('.lv-list'), set = $('.lv-set'), dock = $('.lv-dock'), [skaters, , map] = root.querySelectorAll('.lv-rail button'), wx = $('.lv-wx'), clock = $('.lv-clock');
+  const offRows = keepRows(set);
   let sel = -1, flying = false, told = '', zone; // zone: where the level is, as the weather service says it; until then the reader's own
   const open = (what, on) => { what.hidden = !on; (what === list ? run : map).setAttribute('aria-expanded', String(on)); root.classList.toggle(what === list ? 'listing' : 'setting', on); doc.body.classList.toggle(what === list ? 'lv-listing' : 'lv-setting', on); measure(); };
   const shut = () => { if (!list.hidden) open(list, false); if (!set.hidden) open(set, false); };
@@ -61,7 +64,7 @@ export function createMapFrame({ doc = document, name, runs, go }) {
     const row = (i, title, stats, color) => `<button type="button" class="lv-row${i === sel ? ' on' : ''}" role="option" aria-selected="${i === sel}" data-i="${i}"><i style="${color ? `background:${esc(color)}` : ''}"></i><b>${esc(title)}</b><small>${esc(stats)}</small></button>`; let group = '';
     list.innerHTML = row(-1, name, 'All of it') + runs.map((r, i) => (r.group && r.group !== group ? `<h2>${esc(group = r.group)}</h2>` : '') + row(i, r.name, r.stats, r.color)).join('');
   }
-  function settings() { set.innerHTML = `<button type="button" class="lv-grab" aria-label="Close"></button>${go.rows().map((s) => `<h2>${esc(s.title)}</h2><div class="lv-seg">${s.cards.map((c) => `<button type="button" data-k="${esc(s.kind)}" data-id="${esc(c.id)}" aria-pressed="${c.id === s.sel}">${esc(c.name)}</button>`).join('')}</div>`).join('')}`; }
+  function settings() { set.innerHTML = `<button type="button" class="lv-grab" aria-label="Close"></button>${go.rows().map((s) => `<h2>${esc(s.title)}</h2><div class="lv-seg">${s.cards.map((c) => `<button type="button" data-k="${esc(s.kind)}" data-id="${esc(c.id)}" aria-pressed="${c.id === s.sel}">${esc(c.name)}</button>`).join('')}</div>`).join('')}`; const own = deskButtons(); if (own.length) { const d = doc.createElement('div'); d.className = 'lv-seg'; d.append(...own); set.append(d); } /* in the program for the computer only */ }
   function pick(i, tell = true) { sel = i; flying = false; head(); shut(); if (tell) go.pick(i); }
 
   run.onclick = () => { if (list.hidden) { rows(); open(set, false); } open(list, list.hidden); };
@@ -85,6 +88,6 @@ export function createMapFrame({ doc = document, name, runs, go }) {
     show(on) {
       if (on === !root.hidden) return; if (on) { doc.body.append(root); root.hidden = false; head(); switches(); told = ''; tick(); weather(); measure(); addEventListener('resize', measure); doc.addEventListener('pointerdown', away); } else { shut(); root.hidden = true; for (const p of ['--top-h', '--cl-dock']) doc.body.style.removeProperty(p); removeEventListener('resize', measure); doc.removeEventListener('pointerdown', away); }
     },
-    dispose() { this.show(false); root.remove(); },
+    dispose() { this.show(false); offRows(); root.remove(); },
   };
 }

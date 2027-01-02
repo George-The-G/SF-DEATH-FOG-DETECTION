@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createSeats, layoutOf, shelf, aloneFor, furnish, cellar, KEYS } from '../site/v3/party_seats.js';
+import { createSeats, layoutOf, layoutName, nextLayout, shelf, aloneFor, furnish, cellar, KEYS } from '../site/v3/party_seats.js';
 import { qrOf } from '../site/v3/party_qr.js';
 
 const box = (o = {}) => { const m = new Map(Object.entries(o)); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; }, m }; };
@@ -18,6 +18,9 @@ test('the shape of the screen', () => {
   assert.deepEqual([1, 2, 3, 4].map((n) => layoutOf('side', n)), [{ cols: 1, rows: 1 }, { cols: 2, rows: 1 }, { cols: 3, rows: 1 }, { cols: 4, rows: 1 }]);
   assert.deepEqual([1, 2, 3, 4].map((n) => layoutOf('grid', n)), [{ cols: 1, rows: 1 }, { cols: 1, rows: 2 }, { cols: 2, rows: 2 }, { cols: 2, rows: 2 }]);
 });
+test('the layouts by name, and round again', () => {
+  assert.deepEqual([2, 3, 4].map((n) => layoutName('grid', n)), ['Top and bottom', '2\u00a0×\u00a02', '2\u00a0×\u00a02']); assert.equal(layoutName('side', 2), 'Side by side'); assert.equal(nextLayout('grid'), 'side'); assert.equal(nextLayout('side'), 'grid');
+});
 test('settings of one\'s own: the usual ones shine through and are never written', () => {
   const real = box({ 'df3.perf': 'x', 'deathfog.me': '{"look":{"jacket":"teal"}}', 'deathfog.trail': 'old', 'deathfog.name': 'George' }), one = shelf(real, 'party1.', aloneFor(1)), two = shelf(real, 'party2.', aloneFor(2));
   furnish(one, 1, 'teal'); furnish(two, 2, 'teal');
@@ -30,7 +33,7 @@ test('the QR code is the one another program makes', () => { // tests_js/party_q
   for (const { text, mask, rows } of JSON.parse(readFileSync(new URL('./party_qr.json', import.meta.url)))) assert.deepEqual(qrOf(text, mask).map((r) => r.map((d) => (d ? '1' : '0')).join('')), rows, `${text.length} letters, mask ${mask}`);
   assert.throws(() => qrOf('x'.repeat(300)));
 });
-test('the game asks for its seat before any script of its own', () => { const html = readFileSync(new URL('../site/v3/index.html', import.meta.url), 'utf8'); assert.ok(html.indexOf('__party') > 0 && html.indexOf('__party') < html.indexOf('type="module"')); });
+test('the game asks for its seat before any script of its own', () => { for (const f of ['index.html', 'game.html']) { const html = readFileSync(new URL(`../site/v3/${f}`, import.meta.url), 'utf8'); assert.ok(html.indexOf('__party') > 0 && html.indexOf('__party') < html.indexOf('type="module"'), f); } });
 test('a new party begins with the usual settings, and the others keep their skater', () => {
   const real = box({ 'deathfog.me': '{"look":{"jacket":"rose"}}', 'party1.deathfog.me': '{"look":{"jacket":"teal"}}', 'party1.x': '1', 'party2.deathfog.me': 'mine', 'party2.x': '1' }), one = shelf(real, 'party1.', aloneFor(1)), two = shelf(real, 'party2.', aloneFor(2));
   furnish(one, 1, 'rose'); assert.equal(JSON.parse(one.getItem('deathfog.me')).look.jacket, 'teal'); furnish(one, 1, 'rose', true); furnish(two, 2, 'rose', true);

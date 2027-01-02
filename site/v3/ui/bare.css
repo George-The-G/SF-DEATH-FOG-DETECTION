@@ -6,7 +6,7 @@ body.ui2 {
   --r-s: var(--ui-round); --r-c: var(--ui-round); --r-p: var(--ui-round); --sans: var(--ui-font); --mono: var(--ui-font); --m: var(--ui-edge); --g: var(--ui-gap);
   font: 500 var(--ui-t2)/1.25 var(--ui-font); font-variant-numeric: tabular-nums;
 }
-body.ui2 :is(button, select, input[type="range"], a):focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 2px; box-shadow: 0 0 0 5px rgba(var(--ui-deep), .7); }
+body.ui2 :is(button, select, input[type="range"], a):focus-visible { outline: 4px solid var(--ui-at); outline-offset: 2px; box-shadow: 0 0 0 5px rgba(var(--ui-deep), .7); }
 body.ui2 svg { stroke-width: 1.5; }
 
 /* @sec: the two shaded bands that lettering stands on */

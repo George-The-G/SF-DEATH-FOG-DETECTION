@@ -3,9 +3,10 @@
 .cl-bar > button { min-height: var(--ui-tap); padding: 0; border: 0; background: none; text-align: left; white-space: nowrap; font-size: var(--ui-t2); }
 .cl-bar .cl-drop { flex: none; }
 .cl-drop b { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 16px 0 11px; border-radius: var(--ui-round); background: var(--ui-ink); color: rgb(var(--ui-deep)); font-size: var(--ui-t4); font-weight: 600; text-shadow: none; box-shadow: 0 1px 12px rgba(var(--ui-deep), .55); } /* the one solid button on the map: the main thing to do */
+.cl-drop b span { max-width: calc(100vw - 190px); overflow: hidden; text-overflow: ellipsis; }
 .cl-drop b svg { flex: none; width: 24px; height: 24px; }
 .cl-drop:active b { opacity: .8; }
-.cl-drop small { display: block; width: 0; overflow: visible; /* runs on under All modes */ margin-top: 5px; font-size: var(--ui-t2); line-height: 18px; color: var(--ui-soft); }
+.cl-drop small { display: block; --w: min(100vw - 100px, 420px); width: var(--w); margin: 5px calc(-1 * var(--w)) 0 0; /* runs on under the button beside it */ overflow: hidden; text-overflow: ellipsis; font-size: var(--ui-t2); line-height: 18px; color: var(--ui-soft); }
 .cl-bar .cl-all { flex: none; align-self: flex-start; min-height: 48px; font-size: var(--ui-t3); line-height: 24px; }
 .cl-bar .cl-x { display: none; } /* the Skaters switch on the right turns street life off */
 .cl-card { position: fixed; z-index: 62; left: 0; right: 0; bottom: 0; max-width: 620px; margin: 0 auto; padding: 8px var(--ui-edge) calc(18px + var(--sab)); background: var(--ui-panel); }
@@ -22,6 +23,10 @@
 .cl-pin::before { content: ""; position: absolute; inset: -9px -8px; } /* a full-size target around small lettering */
 .cl-pin .n:not(:empty) { margin-left: 5px; } /* +2: how many more are here */
 body:has(#rpop:not([hidden])) :is(.cl-pins, .cl-bar, #rail) { visibility: hidden; } /* the list of runs is open over them */
+.cl-pin.on { border-bottom-width: 4px; font-size: var(--ui-t4); }
+.cl-ring { position: absolute; left: -11px; top: -7px; width: 22px; height: 14px; box-sizing: border-box; border: 3px solid var(--ui-ink); border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(var(--ui-deep), .8), inset 0 0 0 1.5px rgba(var(--ui-deep), .8); } /* where Start skating leads */
+.cl-ring[hidden] { display: none; }
+body.cl-asks :is(.cl-bar, .lv-rail, .lv-dock, #rail, #dock) { visibility: hidden !important; } /* a question at the bottom has the place to itself */
 .cl-you { font-size: var(--ui-t4); }
 .cl-mate b { display: inline-block; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; font-weight: 600; } /* a friend online; the arrow when they are off the picture */
 .cl-mate em { display: none; margin-left: 5px; font-size: .75em; font-style: normal; color: var(--c); }

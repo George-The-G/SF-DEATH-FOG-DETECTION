@@ -38,6 +38,8 @@ export function createPast(seconds = PAST.seconds) {
       const r = Math.max(first, Math.min(next - 1, Math.round(row))); if (!states.length || states[0].whole) return r;
       let best = states[0].row; for (const q of states) if (Math.abs(q.row - r) < Math.abs(best - r)) best = q.row; return best;
     },
+    /// With others: the tick of the city at which a row (one that snap() gave) was ridden.
+    when(row) { return states.find((q) => q.row === row)?.tick; },
     /// You at a row, with a fraction for the time between two ticks: the fields of SELF and figure on out.
     body(row, out) {
       const p = Math.max(first, Math.min(next - 1, row)), i = Math.floor(p), f = p - i, a = at(i), b = i + 1 < next ? at(i + 1) : -1; readSelf(me, a * W, b < 0 ? -1 : b * W, f, out);

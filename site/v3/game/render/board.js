@@ -1,14 +1,16 @@
 /* A board to look at from near, by itself: the skater page's Board tab (open/studio.js). Made from a build of skater/workshop.js, so every measure is where the ride has it: the same lines as the side
    view in open/bench.js, given their width. In the street a board is a few boxes (kit.js); this one is made only while it is on show.
-     b = createBoard(THREE); b.set(build, { deck, wheels, trucks }) as often as you like, it is made again only when something changed; b.lean(rad) tips the deck over and the axles steer as they would
+     b = createBoard(THREE); b.set(build, { deck, grip, wheels, trucks }) as often as you like, it is made again only when something changed; b.lean(rad) tips the deck over and the axles steer as they would
    b.measure(key, end, side) is where that measure of the workshop sits, as lines and places for words; b.apart(end, 0..1) takes the outer bushing off the kingpin; b.ghost(end, z, 0..1) makes one wheel see-through;
    b.hit(ray) is the part a ray meets, { part, end }.
    b.group: nose to +x, up +y, metres, 0 at the middle of the deck. b.end(e): how far ahead the axle of the 'front' or 'rear' truck is. Drawing only. */
 import { truckPoints } from '../skater/truck_points.js';
 import { deckLine } from '../skater/deck_line.js';
-import { EIGHTH, beyond, facts, flatTo, footIn, lineOf, plateOf, weightsOf } from '../skater/workshop.js';
+import { sectionOf, cutOf, profileOf } from '../skater/wheel_wear.js';
+import { sandedMap, sandedUv, TILE } from './sanded.js';
+import { STRIP_KEYS, flatsIn, EIGHTH, beyond, facts, flatTo, footIn, lineOf, plateOf, weightsOf } from '../skater/workshop.js';
 
-const MM = 0.001, BOLTS = [0, 54], GRIP = 0x20242c, STEEL = 0xb9c0c9, DARK = 0x15181e, CORE = 0x2b3038;
+const MM = 0.001, BOLTS = [0, 54], GRIP = 0x20242c, STEEL = 0xb9c0c9, DARK = 0x15181e, CORE = 0x2b3038, SPOKE = 0x4a525e;
 /* a ring of rubber: how wide it is at the end by the hanger, in the middle and at the washer */
 const RUBBER = { cone: [1, 0.82, 0.62], barrel: [1, 1, 1], fatcone: [1, 1, 0.8], chubby: [1, 1.08, 1], eliminator: [1, 1, 0.8] };
 
@@ -16,7 +18,7 @@ const RUBBER = { cone: [1, 0.82, 0.62], barrel: [1, 1, 1], fatcone: [1, 1, 0.8],
 const endAt = (far, x) => (x > 0 ? far.nose : far.tail);
 function kicked(shape, far, x) { if (shape === 'none' || (shape === 'single' && x > 0)) return 0; const [L, flat] = endAt(far, x), span = Math.max(20, L - flat), u = Math.max(0, Math.abs(x) - flat) / span; return (0.4 * span + 15) * u * u * (1.6 - 0.6 * u); }
 
-/** How far out the core sits in its wheel, from the middle (mm). It stays at the end of the hanger, so an inset wheel reaches in over that. */
+/** How far out the core sits in its wheel, from the middle (mm). It stays at the end of the hanger, so an inset wheel reaches in over that; the track (hardware.js) already says where that puts the wheel's middle. */
 const setOf = (w) => { const wide = Math.max(w.width, w.patch); return (-w.core / 100) * Math.max(0, (wide - Math.min(w.coreW, wide - 2)) / 2 - 1); };
 /** How high the wood stands across the deck, over its middle: v from -1 to 1. */
 const across = { radial: (v) => v * v, tub: (v) => Math.max(0, (Math.abs(v) - 0.45) / 0.55) ** 1.6, w: (v) => Math.max(0, (Math.abs(v) - 0.4) / 0.6) ** 1.6 + 0.3 * Math.exp(-((v / 0.16) ** 2)) - 0.3 };
@@ -27,6 +29,7 @@ export function createBoard(THREE) {
   const group = new THREE.Group(), T = THREE, X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0); group.name = 'board';
   const paints = new Map(); // materials outlive a rebuild: with the last one gone its shader goes too, and every step of a slider would build it again
   let stance = 1, key = '', loose = {}, made = [], trucks = [], ends = {}, geo = {}, whole = null, off = [], veil = {}, tag = null; const V = (p) => new T.Vector3(p[0] * MM, p[1] * MM, p[2] * MM);
+  let grain = null; // the picture of a sanded surface, made once and shared by all the wheels
   const drop = () => { for (const o of made) o.dispose(); made = []; trucks = []; off = []; veil = {}; geo = {}; group.clear(); };
   const keep = (o) => { made.push(o); return o; };
 
@@ -49,15 +52,29 @@ export function createBoard(THREE) {
   /* the middle of a weight, in mm of the deck's own frame */
   const hung = (w) => { const { b, inner, far, line } = whole, x = inner - w.behind * 25.4; return { x, y: kicked(b.shape, far, x) + line.at(x) - 5.5 - w.below }; };
 
+  /* a wheel's core: the ring the urethane is bonded to with its valley or grooves, the hub round the bearings, and what stands between them. bare: how far out the ring is at its inner and outer end; clad: is there urethane left on it */
+  const FACE = { valley: [[-0.75, 0], [-0.35, 3], [0.35, 3], [0.75, 0]], grooves: [[-0.75, 0], [-0.55, 2], [-0.4, 0], [-0.2, 0], [0, 2], [0.2, 0], [0.4, 0], [0.55, 2], [0.75, 0]] }; // as solved: FORMS in tools/gear-lab/core_shapes.mjs
+  function coreOf(to, w, bare, core, wide, at, z, clad, m, m2, { turned, add }) {
+    const h = wide / 2, line = [[-1, 0], ...((clad && FACE[w.face]) || []), [1, 0]], hub = 14, thick = core < 19 ? 0 : 3, tube = (l) => turned(to, [...l, l[0]], at(0), [0, 0, z], m, 48);
+    const out = line.map(([u, deep]) => [bare[0] + (bare[1] - bare[0]) * (u + 1) / 2 - deep, u * h]); tube([[thick ? core - thick : 11.2, -h], ...out, [thick ? core - thick : 11.2, h]].concat(thick ? line.slice(1, -1).reverse().map(([u, deep]) => [core - thick - deep, u * h]) : [])); if (!thick) return;
+    tube([[11.2, -h], [hub, -h], [hub, h], [11.2, h]]); const n = w.disc === 'spokes3' ? 3 : w.disc === 'spokes5' ? 5 : 8, open = w.disc !== 'closed', far = core - thick - 1.2, long = far - hub + 1; if (!open) tube([[hub - 0.5, -4], [far, -4], [far, 4], [hub - 0.5, 4]]);
+    for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n, r = hub - 0.5 + long / 2, o = add(to, new T.BoxGeometry(long * MM, (open ? 9 : 3) * MM, (open ? Math.min(14, wide - 6) : wide - 6) * MM), m2), p = at(0); o.position.set((p[0] + r * Math.cos(a)) * MM, (p[1] + r * Math.sin(a)) * MM, p[2] * MM); o.rotation.z = a; }
+  }
+
   function make(b, c) {
     drop(); const { hw } = facts(b), kept = (k, how) => { if (!paints.has(k)) paints.set(k, how()); return paints.get(k); }, mat = (hex, shine = 12) => kept(`${hex} ${shine}`, () => new T.MeshPhongMaterial({ color: hex, shininess: shine, specular: shine > 20 ? 0x777777 : 0x1c1c1c, emissive: hex, emissiveIntensity: 0.3 }));
+    /* urethane as a road has sanded it: coarse 0 to 1. The bumps are only in how the light falls, which costs next to nothing */
+    const sanded = (hex, coarse) => { const n = Math.round(coarse * 10) / 10; return kept(`${hex} sanded ${n}`, () => { const c = new T.Color(hex), dim = 1 - 0.35 * n * (0.3 * c.r + 0.59 * c.g + 0.11 * c.b); c.multiplyScalar(dim); /* on a light wheel bright light would wash the pits out */ const m = new T.MeshPhongMaterial({ color: c, shininess: 30 - 24 * n, specular: n > 0.5 ? 0x2a2a2a : 0x4a4a4a, emissive: c, emissiveIntensity: 0.3 - 0.16 * n }); m.map = m.bumpMap = grain ||= sandedMap(T); m.bumpScale = 0.6 + 5 * n; return m; }); };
     const metal = mat(c.trucks, 50), steel = mat(STEEL, 70), dark = mat(DARK);
     const add = (to, geo, m) => { const o = new T.Mesh(keep(geo), m); o.userData = tag; to.add(o); return o; };
     const block = (to, x, y, z, w, h, d, m) => add(to, new T.BoxGeometry(w * MM, h * MM, d * MM), m).position.set(x * MM, y * MM, z * MM);
     /* a rod between two points in mm; r1 at the first one */
     const rod = (to, p, q, r1, r2, m, sides = 18) => { const a = new T.Vector3(...p).multiplyScalar(MM), d = new T.Vector3(...q).multiplyScalar(MM).sub(a), l = d.length(); if (l < 1e-5) return; const o = add(to, new T.CylinderGeometry(r2 * MM, r1 * MM, l, sides), m); o.position.copy(a).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(Y, d.normalize()); };
     /* something turned on a lathe: [radius, height] in mm, standing on p and pointing along d */
-    const turned = (to, line, p, d, m, sides = 28) => { const o = add(to, new T.LatheGeometry(line.map(([r, h]) => new T.Vector2(r * MM, h * MM)), sides), m); o.position.set(p[0] * MM, p[1] * MM, p[2] * MM); o.quaternion.setFromUnitVectors(Y, new T.Vector3(...d).normalize()); };
+    const turned = (to, line, p, d, m, sides = 28) => { const o = add(to, new T.LatheGeometry(line.map(([r, h]) => new T.Vector2(r * MM, h * MM)), sides), m); o.position.set(p[0] * MM, p[1] * MM, p[2] * MM); o.quaternion.setFromUnitVectors(Y, new T.Vector3(...d).normalize()); return o; };
+
+    /* burn a flat into a wheel that was turned: whatever stands out past `level` (mm from the axle) on the side `way` of it (rad) is gone. Fine steps round it, or a small one falls between two */
+    const burn = (g, level, way) => { const p = g.attributes.position, x = Math.cos(way), z = Math.sin(way); for (let i = 0; i < p.count; i++) { const out = p.getX(i) * x + p.getZ(i) * z - level * MM; if (out > 0) p.setXYZ(i, p.getX(i) - out * x, p.getY(i), p.getZ(i) - out * z); } g.computeVertexNormals(); };
 
     /* nothing of a truck but its bolts comes up through its baseplate, however it was set: what would is cut off level with the plate's top, at a height of y mm */
     const under = (group, end, y) => group.traverse((o) => {
@@ -72,7 +89,7 @@ export function createBoard(THREE) {
     const inner = bolt('front'), line = deckLine(lineOf(b)), seat = b.flush - 5.5; tag = { part: 'deck' }; whole = { W, b, bolt, hw, inner, far, line };
     /* how far a baseplate, and the riser over it, reach out along the deck */
     const reach = (e) => { const at = truckPoints(b[e]), C = b[e].cupDia / 2; return Math.max(67, at.to(7 + b[e].cupDepth, (C + 4) * 0.75, at.mouth)[0] + 5, b[e].riser ? at.tip[0] + 13 : 0); }, pads = [[-bolt('rear') - reach('rear') - 1, -bolt('rear') + 15], [bolt('front') - 15, bolt('front') + reach('front') + 1]];
-    const wood1 = (low, high, inset, m) => add(group, deckShape(b, W, far, line, low, high, inset, pads, seat), m); wood1(-5.5, 5.5, 0, mat(c.deck)); wood1(-1.8, 1.4, -0.25, mat(new T.Color(c.deck).multiplyScalar(0.62).getHex())); /* the plies */ wood1(5.6, 6.6, 3, mat(GRIP, 2));
+    const wood1 = (low, high, inset, m) => add(group, deckShape(b, W, far, line, low, high, inset, pads, seat), m); wood1(-5.5, 5.5, 0, mat(c.deck)); wood1(-1.8, 1.4, -0.25, mat(new T.Color(c.deck).multiplyScalar(0.62).getHex())); /* the plies */ wood1(5.6, 6.6, 3, mat(c.grip ?? GRIP, 2));
     tag = { part: 'deck', weight: true }; for (const w of weightsOf(b)) {
       const { x, y } = hung(w), thick = plateOf(w.lb); block(group, x, y, 0, 100, thick, 80, mat(0x8d949b, 40)); for (const n of [-36, 36]) for (const z of [-26, 26]) { rod(group, [x + n, y + w.below, z], [x + n, y - thick / 2 - 2, z], 3, 3, steel, 10); rod(group, [x + n, y - thick / 2, z], [x + n, y - thick / 2 - 3.5, z], 6, 5, steel, 6); }
     }
@@ -80,7 +97,7 @@ export function createBoard(THREE) {
       const t = b[e], pad = t.riser * EIGHTH, m = hw[e], dir = e === 'front' ? 1 : -1, x0 = dir * bolt(e), a = (t.angle * Math.PI) / 180, s = Math.sin(a), k = Math.cos(a), P = (x, y, z = 0) => [x0 + dir * x, b.flush - 5.5 - y, z], tall = Math.max(t.bs.high, t.rs.high);
       const at = truckPoints(t), { hub, axle, tip: cup } = at, along = (n) => P(hub[0] + n * s, hub[1] + n * k), kp = [dir * s, -k, 0], nose = (n) => P(...at.to(n, 0, at.mouth)); // nose: along the pivot line, from the mouth of the cup
       ends[e] = dir * 1000 * (e === 'front' ? hw.lf : hw.lr) * MM;
-      geo[e] = { P, at, nose, hub, along, kp, axle, cup, a, s, k, pad, t, tall, dir, x0, zc: (m.trackWidth * 1000) / 2 - Math.max(0, setOf(b.wheels)), R: b.wheels.dia / 2 };
+      geo[e] = { P, at, nose, hub, along, kp, axle, cup, a, s, k, pad, t, tall, dir, x0, zc: (m.trackWidth * 1000) / 2, R: b.wheels.dia / 2 };
       // what is screwed to the deck: riser, plate, the seat of the kingpin, the cup of the pivot
       tag = { part: 'deck', end: e }; if (pad > 0) { const far = Math.max(67, at.tip[0] + 12); block(group, ...P((far - 13) / 2, pad / 2), far + 14, pad, 56, dark); } tag = { part: 'trucks', end: e };
       const C = t.cupDia / 2, rubber1 = (duro, soft, hard1) => new T.Color().setHSL(0.13 - 0.13 * Math.min(1, Math.max(0, (duro - soft) / (hard1 - soft))), 0.85, 0.5).getHex(), body = mat(new T.Color(c.trucks).multiplyScalar(0.8).getHex(), 50);
@@ -112,13 +129,15 @@ export function createBoard(THREE) {
       const eye = new T.Path(); eye.absarc(0, 0, 15.4, 0, 2 * Math.PI, true); yoke.holes.push(eye); if (top - 5 > -16) { yoke.holes.length = 0; }
       const web = slab(inner, yoke, Math.max(8, t.gap + 1), 1.4, metal), u = new T.Vector3(dir * k, s, 0), n1 = new T.Vector3(...kp); web.position.set(mid[0] * MM, mid[1] * MM, 0); web.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3().crossVectors(u, n1), u, n1));
       rod(inner, P(...at.to(17, 0)), nose(1), 9, r1, metal); rod(inner, nose(0), nose(t.cupDepth - 1), r1, r1 * 0.8, metal);
-      const w = b.wheels, R = w.dia / 2, lip = Math.max(0.6, Math.min(w.lipR, R * 0.3)), wide = Math.max(w.width, w.patch), side1 = Math.max(0.5, (wide - w.patch) / 2), zc = geo[e].zc, core = Math.min(w.coreDia / 2, R - 8), coreW = Math.min(w.coreW, wide - 2), set1 = setOf(w), end = zc + set1 + coreW / 2; rod(inner, [A[0], A[1], -end - 5], [A[0], A[1], end + 5], 4, 4, steel);
+      const w = b.wheels, R = w.dia / 2, wide = Math.max(w.width, w.patch), cut = sectionOf(w), zc = geo[e].zc, core = Math.min(w.coreDia / 2, R - 5), coreW = Math.min(w.coreW, wide - 2), set1 = setOf(w), end = half + coreW; /* the axle is as long wherever the core sits in the wheel */ rod(inner, [A[0], A[1], -end - 5], [A[0], A[1], end + 5], 4, 4, steel);
       tag = { part: 'wheels', end: e }; for (const z of [-1, 1]) {
         const see = (m, part = '') => { const c = kept(`${e}${z} ${m.uuid}`, () => m.clone()); (veil[`${e}${z}${part}`] ||= []).push(c); return c; };
-        const o = [A[0], A[1], z * zc], h = wide / 2, flat1 = h - side1, hubs = z * set1, bar = [[core, -h + 5], [R * 0.72, -h + 1], [R - lip, -h], [R - lip * 0.3, -h + side1 * 0.4], [R, -flat1], [R, flat1], [R - lip * 0.3, h - side1 * 0.4], [R - lip, h], [R * 0.72, h - 1], [core, h - 5]];
+        const o = [A[0], A[1], z * zc], hubs = z * set1, worn = b.worn[(e === 'rear' ? 2 : 0) + (z > 0 ? 1 : 0)], gone = [Math.min(worn.in, 32) * MM, Math.min(worn.out, 32) * MM, STRIP_KEYS.map((k) => worn[k] * MM)], bar = cutOf(cut, ...gone), P = profileOf(cut, ...gone), rc = cut.rc / MM, bare = [bar.road[0][0], bar.road.at(-1)[0]].map((r) => Math.min(core + 0.3, r > rc + 0.05 ? r - 0.25 : r + 0.05)), low = P.radius / MM, flats = flatsIn(worn); // bar: what the rides have left of it. bare: how far out the core is seen at its inner and outer end, just under the urethane until that is gone
         /* the core, wherever it is set: open to both sides of it */
-        turned(inner, bar, o, [0, 0, z], see(mat(c.wheels, 30)), 40); const cz = z * zc + hubs, at1 = (n) => [A[0], A[1], cz + z * n]; turned(inner, [[core * 0.74, -coreW / 2], [core + 0.3, -coreW / 2], [core + 0.3, coreW / 2], [core * 0.74, coreW / 2]], at1(0), [0, 0, z], see(mat(CORE), 'c'), 28);
-        rod(inner, at1(-coreW / 2 + 2), at1(coreW / 2 - 2), core * 0.76, core * 0.76, see(steel, 'c'), 24); rod(inner, at1(coreW / 2 - 2), at1(coreW / 2 + 4), 6.5, 6.5, steel, 6);
+        if (P.core < 0.98) {
+          const sides = flats.length ? 120 : 48, parts = worn.grit > 0.02 ? [[bar.inner], [bar.road, 1], [bar.outer]].filter(([l]) => l.length) : [[[...bar.inner, ...bar.road, ...bar.outer]]]; // what the road touches is a surface of its own: the walls keep the smooth skin of the mold
+          for (const [line, road] of parts) { const wheel = turned(inner, line, o, [0, 0, z], see(road ? sanded(c.wheels, worn.grit) : mat(c.wheels, 30)), sides); for (const [f, place] of flats) burn(wheel.geometry, low - f, -z + place * Math.PI / 180); /* turned up and to the front, where it is seen */ if (road) sandedUv(wheel.geometry, line, sides, TILE(worn.grit)); }
+        } const cz = z * zc + hubs, at1 = (n) => [A[0], A[1], cz + z * n]; coreOf(inner, w, bare, core, coreW, at1, z, P.core < 0.98, see(mat(CORE), 'c'), see(mat(SPOKE), 'c'), { turned, add }); rod(inner, at1(-coreW / 2 + 2), at1(coreW / 2 - 2), 11.2, 11.2, see(steel, 'c'), 24); /* the bearings */ rod(inner, at1(coreW / 2 - 2), at1(coreW / 2 + 4), 6.5, 6.5, steel, 6);
       }
       under(group, e, b.flush - 5.7 - pad);
     }
@@ -169,8 +188,8 @@ export function createBoard(THREE) {
       case 'wheel': return one(P(axle[0], axle[1] - R, zc + b.wheels.patch / 2 + 6), P(axle[0], axle[1] + R, zc + b.wheels.patch / 2 + 6));
       case 'lipR': case 'lip': return one(P(axle[0], axle[1] + R + 4, zc + wide / 2 - Math.max(1, w.lipR)), P(axle[0], axle[1] + R + 4, zc + wide / 2)); // the edge alone
       case 'wheelW': return one(P(axle[0], axle[1] + R + 4, zc - wide / 2), P(axle[0], axle[1] + R + 4, zc + wide / 2));
-      case 'core': case 'coreW': { const cw = Math.min(w.coreW, wide - 2), m = zc + setOf(w), q = (z) => P(axle[0], axle[1] - Math.min(w.coreDia / 2, R - 8) - 3, z); return { ...one(q(m - cw / 2), q(m + cw / 2)), dashes: [[P(axle[0], axle[1] - R - 3, zc - wide / 2), P(axle[0], axle[1] - R - 3, zc + wide / 2)]] }; }
-      case 'coreDia': { const c = Math.min(w.coreDia / 2, R - 8), z = zc + wide / 2 + 4; return one(P(axle[0], axle[1] - c, z), P(axle[0], axle[1] + c, z)); }
+      case 'core': case 'coreW': case 'face': case 'disc': { const cw = Math.min(w.coreW, wide - 2), m = zc + setOf(w), q = (z) => P(axle[0], axle[1] - Math.min(w.coreDia / 2, R - 5) - 3, z); return { ...one(q(m - cw / 2), q(m + cw / 2)), dashes: [[P(axle[0], axle[1] - R - 3, zc - wide / 2), P(axle[0], axle[1] - R - 3, zc + wide / 2)]] }; }
+      case 'coreDia': { const c = Math.min(w.coreDia / 2, R - 5), z = zc + wide / 2 + 4; return one(P(axle[0], axle[1] - c, z), P(axle[0], axle[1] + c, z)); }
       case 'patch': return one(P(axle[0], axle[1] + R + 4, zc - b.wheels.patch / 2), P(axle[0], axle[1] + R + 4, zc + b.wheels.patch / 2));
       default: return null;
     }
@@ -192,6 +211,6 @@ export function createBoard(THREE) {
     end: (e) => ends[e] || 0,
     /// The wheels stay level while the deck goes over by phi: each hanger turns about its own line until its axle is level again, and that is what steers it (tan steer = sin lean x tan angle).
     lean(phi) { group.rotation.x = phi; for (const t of trucks) t.turn.quaternion.setFromAxisAngle(t.axis, -Math.atan(Math.tan(phi) / t.cos)); },
-    dispose() { drop(); for (const m of paints.values()) m.dispose(); paints.clear(); },
+    dispose() { drop(); for (const m of paints.values()) m.dispose(); paints.clear(); grain?.dispose(); grain = null; },
   };
 }

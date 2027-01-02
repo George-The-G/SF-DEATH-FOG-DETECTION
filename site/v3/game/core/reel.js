@@ -73,9 +73,9 @@ export function openRide(clip, all = false) {
   if (!clip || !clip.parts || clip.me) return clip; const { parts } = clip, n = clip.raw || clip.n, w = clip.keys.me.length, wide = parts[0].wide, even = wide && parts.every((p) => p.wide === wide);
   const o = { ...clip, me: new Float32Array(n * w), figure: even ? new Float32Array(n * wide) : null, tick: new Int32Array(n), cut: new Uint8Array(n), slow: [] }; let at = 0;
   for (const p of parts) { openTable(p.me, o.me, at * w); if (even) openTable(p.figure, o.figure, at * wide); o.tick.set(p.tick, at); o.cut.set(p.cut, at); openAround(p.slow, o.slow); at += p.n; }
-  if (!clip.back) return o; const order = all ? everyTry(clip) : clip.best.map(([a, b]) => ({ a, b })), pick = order.reduce((k, q) => k + q.b - q.a, 0) || 1, me = o.me, figure = o.figure, tick = o.tick, cut = o.cut, fast = all ? new Uint8Array(pick) : null, tries = all ? new Uint16Array(pick) : null;
-  const m = { ...o, n: pick, me: new Float32Array(pick * w), figure: even ? new Float32Array(pick * wide) : null, tick: new Int32Array(pick), cut: new Uint8Array(pick), fast, tries, all }; let k = 0;
-  const put = (r, how) => { m.me.set(me.subarray(r * w, r * w + w), k * w); if (even) m.figure.set(figure.subarray(r * wide, r * wide + wide), k * wide); m.tick[k] = tick[r]; m.cut[k] = how; k++; };
+  if (!clip.back) return o; const order = all ? everyTry(clip) : clip.best.map(([a, b]) => ({ a, b })), pick = order.reduce((k, q) => k + q.b - q.a, 0) || 1, me = o.me, figure = o.figure, tick = o.tick, cut = o.cut, fast = all ? new Uint8Array(pick) : null, tries = all ? new Uint16Array(pick) : null, raws = all ? new Int32Array(pick) : null; // raws: which row of the recording it is, for what is undone on the way back
+  const m = { ...o, n: pick, me: new Float32Array(pick * w), figure: even ? new Float32Array(pick * wide) : null, tick: new Int32Array(pick), cut: new Uint8Array(pick), fast, tries, raws, all }; let k = 0;
+  const put = (r, how) => { m.me.set(me.subarray(r * w, r * w + w), k * w); if (even) m.figure.set(figure.subarray(r * wide, r * wide + wide), k * wide); m.tick[k] = tick[r]; m.cut[k] = how; if (raws) raws[k] = r; k++; };
   for (const q of order) { if (q.rows) for (const r of q.rows) { fast[k] = 1; tries[k] = q.of; put(r, 0); } else for (let r = q.a; r < q.b; r++) { if (all) tries[k] = q.of; put(r, k && cut[r] === 1 ? 1 : 0); } } // where he rode on from the very moment he went back to, there is no cut
   const [a, b] = clip.cuts?.[all ? 'all' : 'best'] || (all ? [0, pick - 1] : [clip.a, clip.b]); m.a = Math.min(a, pick - 1); m.b = Math.min(b, pick - 1); return m;
 }
@@ -90,6 +90,6 @@ function everyTry({ raw, back }) {
 }
 /// The same clip as it is stored: without the rows that are in `parts` already. The stretch chosen in each of its two cuts stays with it.
 export function closeRide(clip) {
-  if (!clip.parts) return clip; const { me, figure, tick, cut, slow, fast, tries, all, ...rest } = clip; if (!rest.back || !me) return rest;
+  if (!clip.parts) return clip; const { me, figure, tick, cut, slow, fast, tries, raws, all, ...rest } = clip; if (!rest.back || !me) return rest;
   rest.cuts = { ...rest.cuts, [all ? 'all' : 'best']: [clip.a, clip.b] }; rest.n = rest.best.reduce((k, [a, b]) => k + b - a, 0); [rest.a, rest.b] = rest.cuts.best || [0, rest.n - 1]; return rest;
 }

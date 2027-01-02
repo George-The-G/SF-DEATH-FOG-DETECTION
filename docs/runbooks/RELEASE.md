@@ -90,6 +90,8 @@ The undone work is still on the side branch, but git counts it as already merged
 
 ## Only the old renderer, the old clouds or the old city back
 
+The parts of the release of 1 January 2027 come off the same way: `-rise`, `-strangers`, `-wearicon`, `-falls`, `-travel`, and `-areas` (for everyone: `areasOn` in `site/v3/game/tracks/registry.js`). Split screen stays on beta (`split`).
+
 The parts of the 31 December release come off for one visit with `?feat=-onetrip`, `-cloth`, `-spots` or `-nightsky`; for everyone, turn that word's `shipped(...)` in `site/v3/app.js` and `on(...)` in `site/v3/game/main.js` (and `ONE` in `site/v3/overworld.js` for `onetrip`) to `false`. The overcast sky from before: `live: 'column-glide'` in `site/v3/clouds/registry.js`.
 
 One word each, and a release: `FOR_ALL = false` in `site/v3/gpu/map.js` (the renderer before WebGPU, for everyone but beta); `live: 'widths'` in `DEFAULT` of `site/v3/city/cities.js` (the city from before 30 December); `live: 'classic'` in `DEFAULT` of `site/v3/clouds/registry.js`, `live: 'today'` in `DEFAULT` of `site/v3/city/cities.js`. The rest of the update stays.

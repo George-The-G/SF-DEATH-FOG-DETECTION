@@ -5,6 +5,7 @@ import * as W from '../../site/v3/game/skater/workshop.js';
 import { mountBoard, PRESETS } from '../../site/v3/game/skater/hardware.js';
 import { createBody } from '../../site/v3/game/skater/player2.js';
 import { sagOf, holdOf, twistOf, springOf, TAKEN } from '../../site/v3/game/skater/deck_ride.js';
+import { USED } from '../../site/v3/game/skater/warm_wheels.js';
 import { partsOf, whole } from '../../tools/gear-lab/mass.mjs';
 import { stance } from '../../tools/gear-lab/stance.mjs';
 
@@ -80,8 +81,24 @@ test('flex: it settles where the spring says, sinks deeper in a turn, lifts him 
   const swing = (flex) => { let low = 9, high = 0, most = 0; ride(made('double', { flex }), 5.5, 0.05, (k) => (Math.floor(k / 66) % 2 ? -0.75 : 0.75), 528, (p, k) => { if (k < 132) return; const h = p.sim.bio.s.hCom - p.sim.bio.flex.z; low = Math.min(low, h); high = Math.max(high, h); most = Math.max(most, p.sim.bio.flex.z); }); return [high - low, most]; };
   const soft = swing(40), stiff = swing(0); assert.ok(soft[0] > stiff[0] + 0.015, `${soft} ${stiff}`); assert.ok(soft[1] > 1.1 * (200 * LB * G) / k); assert.equal(stiff[1], 0);
 });
+test('camber: on a flexy deck he comes up further out of a carve, less with rocker; a stiff deck and the spring do not care', () => {
+  const rise = (o) => { let low = 9, high = 0; ride(made('single', o), 5.5, 0.05, (k) => (Math.floor(k / 66) % 2 ? -0.75 : 0.75), 528, (p, k) => { const q = p.sim.s, f = 5.5 / Math.max(1, q.speed); q.vx *= f; q.vz *= f; /* all at one speed: quick weaves pump some of them faster */ if (k < 132) return; const h = p.sim.bio.s.hCom - p.sim.bio.flex.z; low = Math.min(low, h); high = Math.max(high, h); }); return high - low; };
+  const flat = rise({ flex: 35 }), arched = rise({ flex: 35, rocker: -12 }), hangs = rise({ flex: 35, rocker: 10 }); assert.ok(arched > 1.3 * flat && hangs < 0.75 * flat, `${arched} ${flat} ${hangs}`); near(rise({ rocker: -12 }), rise({}), 0.004, 'stiff');
+  const spring = (rocker) => mountBoard(W.specOf(made('single', { flex: 35, rocker }), 200)).ride.spring; assert.equal(spring(-12).k, spring(0).k); assert.equal(spring(0).arch, 0); assert.ok(spring(-12).arch > 0 && spring(10).arch < 0);
+  const beam = springOf({ flex: 40, wb: 26 }, 0, 0.04); near(beam.arch, 200 * LB * G, 1e-6, '200 lb in the middle press 40 mm of camber flat on a deck of 40 mm flex');
+});
+test('bottom: a low soft deck under a heavy rider touches the road between the trucks; camber, or a stiffer deck, keeps it off', () => {
+  const low = (o, lb = 270) => { const b = made('none', { flex: 60, flush: 8, micro: 8, footF: 4, footR: 4, ...o }), p = createBody(hill(-0.05)); let on = 0, most = 0, deep = 0; p.setPreset(null, { build: b, lb }); p.place(0, 0, 0, 5.5);
+    for (let k = 0; k < 528; k++) { const s = p.sim.s, f = 5.5 / Math.max(1, s.speed); s.vx *= f; s.vz *= f; p.step({ steer: Math.floor(k / 65) % 2 ? -114 : 114, thr: 0, btn: 0 }, {}, () => {}); if (k < 130) continue; const { ride } = p.sim.hw, N = ride.road; if (N > 0) on++; most = Math.max(most, N); deep = Math.max(deep, ride.spring.over * p.sim.bio.flex.z - ride.room(0.5 * (s.phiF + s.phiR))); }
+    return [on, most / (lb * LB * G), deep]; };
+  const hangs = low({ rocker: 10 }), arched = low({ rocker: -12 }); assert.ok(hangs[0] > 20 && hangs[1] < 1 && hangs[2] < 0.006, `${hangs}`); assert.equal(arched[0], 0); assert.equal(low({ rocker: 10, flex: 30 })[0], 0); assert.equal(low({ rocker: 10 }, 160)[0], 0);
+  const room = (o) => mounted(made('none', o)).ride.room; near(room({ rocker: -12 })(0) - room({})(0), 0.012, 0.002, 'camber is that much more room'); assert.ok(room({})(0.3) < room({})(0) && room({})(0.02) === room({})(0), 'a lean takes some, the concave gives a little back');
+  /* the spring and the road against a beam on two trucks held up in the middle */
+  const q = springOf({ flex: 40, wb: 26 }, 0.2), z = 0.05, R = q.stop * (q.over * z - 0.03), F = q.k * z + q.over * R; near(F * q.over / q.k - R * (0.04 / (200 * LB * G)), 0.03, 1e-9, 'the middle stands on the road');
+});
+
 test('flex: a ride kept in the middle of a turn goes on to the last digit, one kept before decks could flex still loads', () => {
   const b = made('double', { flex: 45 }), steer = (k) => Math.sin(k / 20), go = (p, from, to) => { for (let k = from; k < to; k++) p.step({ steer: Math.round(100 * steer(k)), thr: 0, btn: 0 }, {}, () => {}); }, start = () => { const p = createBody(hill(-0.05)); p.setPreset(null, { build: b, lb: 180 }); p.place(0, 0, 0, 6); return p; };
   const one = start(); go(one, 0, 90); const kept = one.save(); go(one, 90, 200); const on = createBody(hill(-0.05)); on.load(kept); go(on, 90, 200); assert.equal(on.hash(), one.hash());
-  const old = kept.slice(0, kept.length - 2 - (W.PACKED - W.KEPT[3])), two = createBody(hill(-0.05)); two.load(old); assert.equal(two.sim.bio.flex.z, 0); go(two, 0, 30); assert.ok(Number.isFinite(two.s.x));
+  const old = kept.slice(0, kept.length - 2 - USED - 3 - (W.PACKED - W.KEPT[3])), two = createBody(hill(-0.05)); two.load(old); assert.equal(two.sim.bio.flex.z, 0); go(two, 0, 30); assert.ok(Number.isFinite(two.s.x));
 });

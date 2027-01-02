@@ -68,10 +68,17 @@ test('the bench\'s word, as the ride now has it: harder wheels and livelier uret
 test('ready-made and built boards follow one rule: the same wheel rides the same on both', () => {
   const p = PRESETS.freeride, build = freshBuild('single'), own = specOf(build, 180);
   assert.deepEqual(compileWheel(own.wheels, own.bearings), compileWheel({ ...own.wheels }, own.bearings));
-  const same = { diameter: 0.072, contactPatch: 0.044, duroA: 82, rebound: 0.6, lipProfile: 'round', massEach: 0.17 };
-  assert.deepEqual(mountBoard({ ...p, wheels: { ...p.wheels, ...same } }).wheel, mountBoard({ ...own, wheels: { ...own.wheels, ...same }, bearings: p.bearings }).wheel);
+  const same = { diameter: 0.072, contactPatch: 0.044, duroA: 82, rebound: 0.6, lipProfile: 'beveled', lipR: 5, massEach: 0.17 };
+  const { layers, skin, left, ...built } = mountBoard({ ...own, wheels: { ...own.wheels, ...same }, bearings: p.bearings }).wheel; assert.ok(layers && left); assert.equal(skin, false); // how it warms and wears is a workshop board's alone (warm_wheels.js, wheel_wear.js)
+  assert.deepEqual(mountBoard({ ...p, wheels: { ...p.wheels, ...same } }).wheel, built);
   assert.notDeepEqual(mountBoard(PRESETS.ryan_zm1).wheel, withShare(0, () => mountBoard(PRESETS.ryan_zm1).wheel), 'the race board\'s lively 76A wheels follow the bench too');
   const sent = packOwn({ lb: 180, build }); assert.deepEqual(mountBoard(specOf(unpack(sent.slice(2)), sent[0])).wheel, mountBoard(own).wheel, 'a board handed to the online server as numbers mounts the same wheel there');
+});
+
+test('lips on his own board differ as little as the gear bench finds, on a ready-made one as the body learned them', () => {
+  const p = PRESETS.freeride, own = specOf(freshBuild('single'), 180), LIPS = { square: 1.5, thin_square: 2.5, beveled: 5, round: 9 }, on = (base) => Object.fromEntries(Object.entries(LIPS).map(([lipProfile, lipR]) => [lipProfile, mountBoard({ ...base, wheels: { ...base.wheels, lipProfile, lipR } }).wheel])), mine = on(own), sold = on(p);
+  for (const lip in LIPS) for (const k of ['muPeak', 'muSlideBase', 'alphaPeakRad']) assert.ok(Math.abs(mine[lip][k] / mine.beveled[k] - 1) < 0.05, `${lip} ${k}: ${mine[lip][k] / mine.beveled[k]}`);
+  assert.ok(mine.thin_square.muPeak > mine.square.muPeak, 'a thin lip holds more than a thick one of the same edge'); assert.ok(sold.square.muPeak > 1.15 * sold.round.muPeak);
 });
 
 test('a wheel that brings its own numbers keeps them', () => {

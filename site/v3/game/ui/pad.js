@@ -47,6 +47,23 @@ export function stick(x = 0, y = 0) {
 /** What on it is being used, a bit for each button and stick axis: 0 for nothing. */
 export function touched(gp) { let m = 0; if (!gp) return m; (gp.buttons || []).slice(0, 20).forEach((b, i) => { if (pressed(b) || value(b) > 0.2) m |= 1 << i; }); for (let i = 0; i < 4; i++) if (Math.abs(gp.axes?.[i] || 0) > 0.35) m |= 1 << (20 + i); return m; }
 
+/* Steam and some drivers turn a controller into a mouse and keys as well: each press comes twice, and a stick drags the pointer about. While a controller is in use, and just after, what the mouse and the keys say is its echo */
+const ECHO = 400, STUCK = 10000, hands = new WeakMap(); // ms after the last touch; ms after which a stick that never moves is a worn one, and no hand
+/** Is a controller in use on this page now, or was it a moment ago? One view of several (../../party.js) asks the whole screen. presses: its buttons only, not its sticks. */
+export function padBusy(win = window, presses = false) {
+  if (win.__seat?.busy) return win.__seat.busy(); let h = hands.get(win); if (!h) hands.set(win, h = { sticks: '', since: 0, last: -1e9, press: -1e9 });
+  let down = false, sticks = ''; try { for (const g of win.navigator.getGamepads?.() || []) { if (!g || g.connected === false || g.mapping !== 'standard') continue; const m = touched(g); if (m & 0xfffff) down = true; if (m >> 20) sticks += `${g.index}:${g.axes.map((v) => v.toFixed(2))} `; } } catch { /* no controllers here */ }
+  const now = win.performance.now(); if (sticks !== h.sticks) { h.sticks = sticks; h.since = now; } if (down) h.press = now; if (down || (sticks && now - h.since < STUCK)) h.last = now; return now - (presses ? h.press : h.last) < ECHO;
+}
+/** Keeps that echo from the page. Once for each window, before any other listener. On the split screen's own page somebody may be at the keys while another moves a stick, so only presses count there. */
+export function noEcho(win = window) {
+  if (win.__noEcho) return; win.__noEcho = true; let down = false;
+  const drop = (e) => { e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault(); };
+  const key = (e) => { if (e.isTrusted && !/^F\d+$/.test(e.code) && padBusy(win, !!win.__party)) drop(e); };
+  const mouse = (e) => { if (!e.isTrusted || (e.pointerType && e.pointerType !== 'mouse')) return; if (e.type === 'click') { if (down && e.detail) drop(e); return; } const echo = padBusy(win); if (e.type === 'pointerdown') down = echo; if (echo) drop(e); };
+  win.addEventListener('keydown', key, true); for (const t of ['pointerdown', 'mousedown', 'pointermove', 'mousemove', 'click', 'dblclick', 'auxclick', 'contextmenu', 'wheel']) win.addEventListener(t, mouse, { capture: true, passive: false });
+}
+
 /** Reads a controller once a tick. s, once a frame: { speed, air, sliding, afoot, stance, fakie }. */
 export function createPad() {
   const s = { speed: 0, air: false, sliding: false, afoot: false, stance: 1, fakie: false }, queue = [];
@@ -165,27 +182,6 @@ export const padHere = (doc) => doc.body?.dataset.dfPad !== undefined, padInUse 
 /** The controllers that count, each at its own place, null for the others. Only the standard mapping says which button is which: on another one a trigger at rest can look like a stick pushed over. The page without these controls takes them all, as before. */
 export function padsOf(win, doc) { try { return [...(win.navigator.getGamepads?.() || [])].map((g) => (g && (!padHere(doc) || (g.connected !== false && g.mapping === 'standard')) ? g : null)); } catch { return []; } }
 
-/** A controller on a page of buttons, once a frame: { move, side, press, back, scroll }. move: 1 to the next, -1 to the one before. side: 1 right, -1 left, for sliders and tabs; with `again` it repeats while it is held. */
-const NAV = { down: 1, up: 2, right: 4, left: 8, press: 16, back: 32 }, AGAIN = [400, 110]; // ms until it repeats, and between repeats
-export function createNav(win, doc, { again = false } = {}) {
-  let prev = 63, since = Infinity;
-  const mask = (list) => {
-    let m = 0; for (const g of list) {
-      if (!g) continue; const b = (i) => pressed(g.buttons[i]), [x, y] = padHere(doc) ? [g.axes[0] || 0, g.axes[1] || 0] : [0, 0], up = Math.abs(y) >= Math.abs(x);
-      if (b(13) || (up && y > 0.6)) m |= NAV.down; if (b(12) || (up && y < -0.6)) m |= NAV.up; if (b(15) || (!up && x > 0.6)) m |= NAV.right; if (b(14) || (!up && x < -0.6)) m |= NAV.left; if (b(PADS.A)) m |= NAV.press; if (b(PADS.B) || b(PADS.MENU)) m |= NAV.back;
-    } return m;
-  };
-  return {
-    /** The page has just opened: what is held means nothing until it is let go. */
-    arm() { prev = 63; since = Infinity; },
-    read(t = 0) {
-      const list = padsOf(win, doc), m = mask(list), now = m & ~prev, ways = NAV.right | NAV.left; let go = now & ways; prev = m;
-      if (go) since = t + AGAIN[0]; else if (again && m & ways && t >= since) { go = m & ways; since = t + AGAIN[1]; }
-      const way = (v, a, b) => (v & a ? 1 : v & b ? -1 : 0); let scroll = 0; if (padInUse(doc)) for (const g of list) if (g && Math.abs(g.axes[3] || 0) > 0.2) scroll = g.axes[3];
-      return { move: way(now, NAV.down, NAV.up), side: way(go, NAV.right, NAV.left), press: !!(now & NAV.press), back: !!(now & NAV.back), scroll };
-    },
-  };
-}
 /** Can the player get to it? Not to what is hidden, nor to what is in a closed fold, except the line that opens it. */
 export const reachable = (b) => { if (b.disabled || b.tabIndex < 0 || b.closest('[hidden]')) return false; const fold = b.closest('details:not([open])'); return !fold || (b.tagName === 'SUMMARY' && b.parentElement === fold && !fold.parentElement?.closest('details:not([open])')); };
 /** How to play with it: for Help. */
@@ -202,4 +198,16 @@ export const PAD_MORE = [
   ['Walk, skate', 'B, once you are slow enough'], ['Join in, get in', 'Y'], ['Reset', 'View'], ['Pause', 'Menu'],
 ];
 export const PAD_DRIVING = { Gas: 'Right trigger', 'Brake, reverse': 'Left trigger', Steer: 'Left stick', Drift: 'RB or A', Boost: 'LB', Doors: 'X', Horn: 'Left stick in', Stuck: 'View', 'Get out': 'B' };
+/** How to do each lesson of the Tricks page (lessons.js) with it, by the lesson's id: pad.test.mjs rides every one and it has to count. */
+const GRABBING = (how) => `Flick into a slide, then hold the left stick to that side. Hold RB ${how}`;
+const PAD_LESSON = {
+  push: 'A. A tap is a small push, hold it for a big one', mongo: 'X pushes with the front foot', steer: 'Left stick to one side, then the other', tuck: 'Hold the right trigger', brake: 'Hold the left trigger',
+  ollie: 'Right stick down, then flick it up', spin: 'Ollie, then hold the left stick to a side in the air',
+  squat: 'Squeeze the right trigger a little, flick the right stick to a side, then hold the left stick to that side', glove: 'Hold the right trigger all the way, flick into a slide, then hold the left stick to that side', stand: 'Hold the left trigger, flick into a slide, then hold the left stick to that side',
+  grab: GRABBING('and move the right stick toward a grab'), melon: GRABBING('and leave the right stick in the middle'), tail: GRABBING('and pull the right stick down'), stale: GRABBING('and push the right stick right. Only on your heels'),
+  nose: GRABBING('and push the right stick up'), indy: GRABBING('and push the right stick left'),
+  slide180: 'Push the right stick to a side and keep it there for about a second', slide360: 'Keep the right stick pushed on into the slide, longer than for a 180, with more speed', check270: '',
+};
+const FLIP_OF = { kickflip: 'Kickflip', heelflip: 'Heelflip', shuvit: 'Pop shove-it', treflip: '360 flip', impossible: 'Impossible' };
+export const padLesson = (id, stance = 1) => (FLIP_OF[id] ? padHelp(stance).find((r) => r[0] === FLIP_OF[id])[1] : PAD_LESSON[id] || '');
 export const padHelp = (stance = 1) => [...PAD_HELP.filter((r) => PAD.led || r[0] !== 'Slide angle'), ...PAD_FLIPS.map(([n, a, b]) => [n, `Right stick down, then flick it ${stance < 0 ? b : a}`]), ...PAD_MORE];

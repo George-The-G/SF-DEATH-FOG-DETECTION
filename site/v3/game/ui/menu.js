@@ -2,8 +2,12 @@
 import { GOAL_MODE, goals, earned, recordGoals, nextRank, betterRank } from './goals.js';
 import { FLIPS } from './thumb.js';
 import { MENU_ICONS } from '../../icons.js';
-import { padHelp, padInUse, padsOf, PAD_DRIVING } from './pad.js';
+import { padHelp, padInUse, padLesson, PAD_DRIVING } from './pad.js';
+import { padNav } from '../../ui/padnav.js';
+import { deskActs } from '../../desk.js';
+import { keepRows } from './rows.js';
 import { isMetric, setUnits, unitsName } from '../core/units.js';
+import { CATEGORIES } from './lessons.js';
 const DEFAULT_MODES = [{ id: 'run', name: 'Downhill run', blurb: 'Beat the clock to the bottom. Tricks score.' }, { id: 'freeskate', name: 'Free skate', blurb: 'No clock. Learn the hill.' }];
 const DEFAULT_ROUTES = [{ id: 'potrero', name: 'Potrero Hill', blurb: '20th & Kansas to 15th & Rhode Island' }];
 const CONTROLS = [
@@ -36,7 +40,7 @@ const BASICS = [
   ['Walk', 'The Walk button, once you are slow enough'], ['Stuck', 'Tap the message at the top, or Pause, then Reset'],
 ];
 const SPOT = ['Practise one spot', 'Go back in time to where it begins and tap Save spot. The flag beside the arrow then takes you back there at once'];
-const BACK_IN_TIME = ['Go back in time', 'The arrow beside Pause. Drag along your way to a moment, then Skate from here, and touch the screen to ride on'];
+const BACK_IN_TIME = ['Go back in time', 'The arrow beside Pause. Slide the bar to a moment, then Skate from here, and touch the screen to ride on. Drag the road to look around, pinch to zoom'];
 /* the realistic skater (skater/player2.js): the thumb keeps turning him all through a slide */
 const IN_A_SLIDE = [
   ['Turn the slide', 'In a slide, thumb further out turns the board further, back closes it. Small moves near where the thumb rests do little'],
@@ -77,12 +81,12 @@ export function recordBest(storage, key, { score, timeMs, rank, failed, rewinds 
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, onHold = null, audio = null, input = null, newSkater = false, real = false, rewind = false, spots = false, tidy = false, onPractise = null, onRespawn = null, camera = null, engine = null, graphics = null, fps = null, onSkater = null, canSkater = () => true } = {}) { // onHold: stop the game, to look at a result
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, onHold = null, audio = null, input = null, newSkater = false, real = false, rewind = false, spots = false, tidy = false, onPractise = null, onRespawn = null, camera = null, engine = null, graphics = null, fps = null, people = null, onSkater = null, level = () => null, canSkater = () => true, teleport = null } = {}) { // onHold: stop the game, to look at a result. teleport: { label() -> what the button to a friend says, '' for none, go(back) }
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
   const ordered = modes.filter((m) => !m.hidden).sort((a, b) => (a.order || 0) - (b.order || 0));
-  let screen = '', modeId = ordered[0]?.id, routeId = routes[0]?.id, raf = 0, prev = 0;
+  let screen = '', modeId = ordered[0]?.id, routeId = routes[0]?.id;
   let storage = null; try { storage = win.localStorage; } catch { /* blocked */ }
 
   const routesFor = () => { const mode = modes.find((m) => m.id === modeId); if (mode?.needsRoute === false) return []; return mode?.routes ? routes.filter((r) => mode.routes.includes(r.id)) : routes; };
@@ -118,16 +122,15 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const flipRow = (q) => { const i = stance() < 0 ? 1 : 0; return [q.name, `<span class="df-swipe"><svg viewBox="0 0 24 24" aria-hidden="true"><g${i ? ' transform="matrix(-1 0 0 1 24 0)"' : ''}><path d="${q.path}" marker-start="url(#df-dot)" marker-end="url(#df-tip)"/></g></svg>Above the line, swipe ${q.say[i]}, and let go</span>`]; };
   const MARKS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="df-dot" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="3" markerHeight="3"><circle cx="3" cy="3" r="3" fill="currentColor"/></marker><marker id="df-tip" viewBox="0 0 8 8" refX="5" refY="4" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="currentColor" stroke="none"/></marker></defs></svg>';
   const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows((newSkater ? newThumb : TOUCH_CONTROLS[input.scheme()]).flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...(newSkater ? NEW_KEYS : CONTROLS), ...(rewind ? [['Go back in time', 'Z', 'D-pad left', 'Beside Pause'], ...(spots ? [['Save spot, while choosing', 'C', 'Y', 'Save spot'], ['Back to spot', 'C', 'D-pad right', 'The flag']] : [])] : [])].map((r) => (tidy && r[3] === '↻' ? [...r.slice(0, 3), 'In Pause'] : r))));
-  const controlsTable = () => '<details class="df-help"><summary>How to play</summary>' + MARKS + '<table>' + controlRows() + '</table></details>';
+  const controlsTable = () => '<details class="df-help" data-read><summary>How to play</summary>' + MARKS + '<table>' + controlRows() + '</table></details>';
 
   const focusables = () => [...el.querySelectorAll(tidy ? 'button, summary, a[href], input[type=range], [data-name]' : 'button, summary, a[href], [data-slide], [data-name]')];
+  const offRows = keepRows(el);
   const open = (name, html, focus) => {
     keepName(); screen = name; el.dataset.screen = name; el.innerHTML = `<div class="df-panel">${html}</div>`; el.hidden = false;
     el.querySelector(focus || '.primary')?.focus({ preventScroll: true });
-    listen();
   };
-  const listen = () => { if (!raf && win.requestAnimationFrame) { prev = padMask(); raf = win.requestAnimationFrame(poll); } };
-  const hide = () => { keepName(); el.hidden = true; screen = ''; if (raf) win.cancelAnimationFrame(raf); raf = 0; };
+  const hide = () => { keepName(); el.hidden = true; screen = ''; };
 
   const title = (focus) => {
     const list = routesFor(); if (list.length && !list.some((r) => r.id === routeId)) routeId = list[0].id;
@@ -146,15 +149,15 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     open('panel', (p.logo ? '<h1 class="df-logo">Death Fog</h1>' : `<h2 class="df-head">${esc(p.head)}</h2>`) + (p.tag ? `<p class="df-tag">${esc(p.tag)}</p>` : '') +
       (p.sections || []).map((s) => `${s.title ? `<h2>${esc(s.title)}</h2>` : ''}${s.slide ? slideRow(s) : `<div class="df-cards${s.tight ? ' tight' : ''}">${cards(s.cards, s.sel, `pick="${esc(s.kind)}" data-id`)}</div>`}`).join('') +
       (p.wheels ? '' : settings(p)) + `<div class="${p.wheels ? 'df-acts' : 'df-foot'}">${(p.buttons || []).map((b) => `${b.id === 'quit' && p.wheels && tidy ? onlineBtn() + nameBtn() : ''}<button type="button" class="df-btn${b.primary ? ' primary' : ''}" data-custom="${esc(b.id)}">${icon(b.icon)}<span>${esc(b.label)}</span></button>`).join('')}</div>` +
-      (p.wheels ? settings(p) : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
+      (p.wheels ? settings(p) + deskRow() : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
   };
   /* what can be set, under the buttons while paused. Nothing on the pause screen sticks to the bottom: it used to cover the sliders on a phone */
   const switches = (hints = true, net = true) => `<div class="df-row">${soundBtn()}${musicBtn()}${hints ? hintsBtn() : ''}${touchBtn()}${net ? onlineBtn() : ''}${unitsBtn()}</div>${onSkater ? '' : nameField()}`; // the skater page has the name
-  /* graphics = { get() -> 'auto' | 'sharp' | 'saver' | 'custom' or null, set(v) }: the map's own choice. fps = { on(), set(v) }. engine = { get() -> 'new' | 'old', set(v) }: gpu/index.js */
+  /* graphics = { get() -> 'auto' | 'sharp' | 'saver' | 'custom' or null, set(v) }: the map's own choice. fps = { on(), set(v) }. people = { on(), set(v) }: the other skaters lifelike or plain (render/easy.js). engine = { get() -> 'new' | 'old', set(v) }: gpu/index.js */
   const PICTURE = { auto: 'Automatic', sharp: 'Sharpest', saver: 'Save battery', custom: 'Custom' };
   const performanceRow = () => {
     const q = graphics?.get(), row = (q ? `<button type="button" class="df-btn" data-a="picture">Picture: ${PICTURE[q]}</button>` : '') +
-      (fps ? `<button type="button" class="df-btn" data-a="fps" aria-pressed="${fps.on()}">Frame rate: ${fps.on() ? 'on' : 'off'}</button>` : '');
+      (fps ? `<button type="button" class="df-btn" data-a="fps" aria-pressed="${fps.on()}">Frame rate: ${fps.on() ? 'on' : 'off'}</button>` : '') + (people ? `<button type="button" class="df-btn" data-a="people">Other skaters: ${people.on() ? 'lifelike' : 'simple'}</button>` : '');
     const how = engine ? `<button type="button" class="df-btn" data-a="engine">Graphics: ${engine.get() === 'new' ? 'New (WebGPU)' : 'Classic'}</button>` : ''; // tapped: the other one, and the page starts again
     return (row || how) && `<div class="df-row">${row}${how}</div>`;
   };
@@ -171,6 +174,8 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const cameraRows = () => (camera ? `<div class="df-tune df-cam">${followBtn()}${CAMERA.map(([k, name, lo, hi, say]) => slider(`cam-${k}`, name, lo, hi, -100, 100, 5, camera.get()[k], say)).join('')}${camera.feel ? SPEED.map(([k, name, say]) => slider(`cam-feel-${k}`, name, 'Off', 'Max', 0, 150, 5, camera.feel.get()[k], say)).join('') : ''}<button type="button" class="df-btn ghost" data-a="cam-reset">Reset camera</button></div>` : '');
   /* tidy (beta): Settings and How to play, side by side; everything that is set stands behind the first. How the fog is made is left to the map's About */
   const settings = (p) => (tidy ? (p.wheels || p.settings ? `<div class="df-row"><button type="button" class="df-btn ghost" data-a="settings"${p.wheels ? ' data-wheels' : ''}>${icon('settings')}<span>Settings</span></button>${camBtn()}${p.settings ? howBtn() : ''}</div>` : '') : (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `${switches()}${storyLink}${controlsTable()}` : ''));
+  const desk = deskActs(win), deskRow = () => (desk.length ? `<div class="df-row">${desk.map((d) => btn(d.id, d.icon, d.label)).join('')}</div>` : ''); // under both Pause menus, in the program for the computer only
+  const PAD_FIRST = '.df-panel :is(button, input):not(.primary)'; // B is the way back for a controller, so it begins at the first setting
   let leaveSub = null, restate = false; // restate: the units changed on a screen of its own, so the one put aside is out of date
   /* the title and the pause screen say lengths and drops: written again. false for any other screen */
   const redraw = (name, focus) => { if (name !== 'title' && name !== 'pause') return false; if (name === 'title') title(`[data-a="${focus}"]`); else { pauseScreen(); el.querySelector(`[data-a="${focus}"]`)?.focus({ preventScroll: true }); } return true; };
@@ -184,7 +189,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       el.querySelector(`[data-a="${from}"]`)?.focus({ preventScroll: true });
       refreshOnline(); // the screen is put back as it was, and the connection may have moved since
     };
-    open(name, `${html}<div class="df-foot"><button type="button" class="df-btn primary" data-a="back">${name === 'name' ? 'Done' : 'Back'}</button></div>`, focus);
+    open(name, `${html}<div class="df-foot"><button type="button" class="df-btn primary" data-a="back">${name === 'name' ? 'Done' : 'Back'}</button></div>`, focus || (padNav(win).on ? PAD_FIRST : undefined));
   };
   /* the name on a screen of its own. done(): what comes after, when it was not opened from the pause screen */
   const openName = (done = null) => { openSub('name', 'name', `<h2 class="df-head">Your name</h2>${nameField(false)}<p class="df-tag">Other players see it over your head.</p>`, '[data-name]'); if (!done) return; leaveSub = () => { keepName(); done(); };
@@ -194,7 +199,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const openSettings = (paused) => openSub('settings', 'settings', `<h2 class="df-head">Settings</h2>${performanceRow()}${camera?.feel ? '' : cameraRows()}${paused ? `<div class="df-tune">${wheelRow()}</div>` : ''}<div class="df-row">${hintsBtn()}</div>${rumbleBtn()}${switches(false, !paused)}${paused && onRideFile ? '<div class="df-row"><button type="button" class="df-btn ghost" data-a="ride-file">Share ride file for a problem report</button></div>' : ''}`); // paused, Online is on the pause screen itself
   /* one thumb: the basics, and on to Tricks for the rest; any other controls: their table */
   const openHow = () => {
-    if (padInUse(doc)) { openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${kindOf() === 'skater' ? rows([...padHelp(stance()), ...(rewind ? [['Go back in time', 'D-pad left. Then a stick or the D-pad, and A'], ...(spots ? [['Save spot', 'Y, while you choose'], ['Back to spot', 'D-pad right']] : [])] : [])]) : rows(DRIVING.filter((r) => !r[4] || r[4] === kindOf()).map((r) => [r[0], PAD_DRIVING[r[0]]]))}</table></div>`); return; }
+    if (padInUse(doc)) { openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${kindOf() === 'skater' ? rows([...padHelp(stance()), ['Buttons on the screen, while you ride', 'D-pad up, then A'], ...(rewind ? [['Go back in time', 'D-pad left. Then the left stick or the D-pad, and A. The right stick looks around, the triggers zoom, X shows the whole path'], ...(spots ? [['Save spot', 'Y, while you choose'], ['Back to spot', 'D-pad right']] : [])] : [])]) : rows(DRIVING.filter((r) => !r[4] || r[4] === kindOf()).map((r) => [r[0], PAD_DRIVING[r[0]]]))}</table></div>`); return; }
     const short = newSkater && teaches(), tricksToo = short && !!el.querySelector('[data-a="tricks"], [data-custom="tricks"]');
     openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${short ? rows([...BASICS, ...(real ? IN_A_SLIDE : []), ...(rewind ? [BACK_IN_TIME, ...(spots ? [SPOT] : [])] : [])]) : kindOf() !== 'skater' ? rows(DRIVING.filter((r) => !r[4] || (r[4] === kindOf() && !(input?.schemes?.() && input.scheme() !== 'thumb'))).map((r) => (input?.schemes?.() ? [r[0], input.scheme() === 'thumb' ? r[1] : DRIVING_STICK[r[0]] || r[1]] : [r[0], r[2], r[3]]))) : controlRows()}</table></div>` +
       (short ? '<p class="df-tag">Flips, spins and slides are taught one at a time under Tricks, where you can practise each.</p>' : '') +
@@ -203,14 +208,21 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const rumbleBtn = () => (typeof input?.rumble?.() === 'boolean' ? `<div class="df-row"><button type="button" class="df-btn" data-a="rumble" aria-pressed="${input.rumble()}">Controller rumble: ${input.rumble() ? 'on' : 'off'}</button></div>` : '');
   const unitsBtn = () => `<button type="button" class="df-btn" data-a="units">Units: ${unitsName()}</button>`;
   const hintsBtn = () => (lessons ? `<button type="button" class="df-btn" data-a="hints" aria-pressed="${lessons.hints}">Hints: ${lessons.hints ? 'on' : 'off'}</button>` : '');
-  /* the lessons, in order. Only where they can be drawn: riding with one thumb */
-  const teaches = () => !!lessons && kindOf() === 'skater' && !!input?.schemes?.() && input.scheme() === 'thumb';
-  const tricks = (back, sel) => {
-    const p = lessons.progress, list = p.list, now = p.byId(sel) || p.now || list[0], own = list.filter((q) => !q.extra), n = own.filter(p.done).length;
-    panel({ head: 'Tricks', tag: `★ ${n} of ${own.length} learned. Practise one anywhere as you ride.`,
+  /* the lessons, in order. Where they can be drawn, riding with one thumb; and with a controller in hand, to read */
+  const teaches = () => !!lessons && kindOf() === 'skater' && (padInUse(doc) || (!!input?.schemes?.() && input.scheme() === 'thumb'));
+  /* a shelf at a time (CATEGORIES in lessons.js): a row of shelves, and the lessons on the one picked. Opens on the shelf of the lesson that is next */
+  /* with a controller (pad) a lesson says its sticks and buttons, in place of the thumb's way */
+  const tricks = (back, sel, focus) => {
+    const pad = padInUse(doc), p = lessons.progress, list = p.list, now = p.byId(sel) || p.now || list[0];
+    const on = (id) => list.filter((q) => q.cat === id), shelves = CATEGORIES.filter((c) => on(c.id).length), shelf = shelves.find((c) => c.id === now.cat);
+    const learned = (all) => `${all.filter(p.done).length} of ${all.length}`; // every card counts, each grab too: the shelves add up to the total
+    const card = (q) => ({ id: q.id, name: `${p.done(q) ? '★' : '☆'} ${q.name}`, blurb: pad ? padLesson(q.id, stance()) : q.say, note: p.done(q) || !p.count(q) ? '' : `${p.count(q)} of ${p.need(q)}` });
+    panel({ head: 'Tricks', tag: `★ ${learned(list)} learned. Practise one anywhere as you ride.${pad ? ' D-pad up reaches Reset and Done.' : ''}`,
       buttons: [{ id: 'go', label: `Practise: ${now.name}`, primary: true }, { id: 'back', label: 'Back' }], onBack: back,
-      sections: [{ kind: 'lesson', sel: now.id, cards: list.map((q) => ({ id: q.id, name: `${p.done(q) ? '★' : '☆'} ${q.name}`, blurb: q.say, note: p.done(q) || !p.count(q) ? '' : `${p.count(q)} of ${p.need(q)}` })) }],
-      onPick: (_, id) => tricks(back, id), onButton: (id) => { if (id === 'back') { back(); return; } lessons.practise(now.id); hide(); onResume(); onPractise?.(now); } }, sel ? `[data-id="${sel}"]` : '.primary');
+      sections: [{ kind: 'shelf', sel: shelf.id, tight: true, cards: shelves.map((c) => ({ id: c.id, name: c.short, note: learned(on(c.id)) })) },
+        { title: shelf.name, kind: 'lesson', sel: now.id, cards: on(shelf.id).map(card) }],
+      onPick: (kind, id) => { if (kind === 'lesson') { tricks(back, id, `[data-pick="lesson"][data-id="${id}"]`); return; } const first = on(id).find((q) => !p.done(q)) || on(id)[0]; tricks(back, first.id, `[data-pick="shelf"][data-id="${id}"]`); },
+      onButton: (id) => { if (id === 'back') { back(); return; } lessons.practise(now.id); hide(); onResume(); onPractise?.(now); } }, focus || '.primary');
   };
   const btn = (a, ic, word, more = '') => `<button type="button" class="df-btn${more}" data-a="${a}">${icon(ic)}<span>${esc(word)}</span></button>`;
   const rideBtn = () => (clips && clips.count() ? btn('clips', 'clips', 'Clips') : '') + (onSaveRide && kindOf() === 'skater' ? btn('ride', 'save', 'Save') : ''); // only a ride on the board is kept (core/reel.js)
@@ -223,8 +235,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const kindOf = () => modes.find((x) => x.id === modeId)?.kind || 'skater';
   /* on an activity. In a vehicle the way out is to get out of it; a drive up a level begins at the top instead of again */
   const pauseScreen = () => { const kind = kindOf(), up = modeId === 'drive_up' || modeId === 'ride_along';
-    open('pause', `<h2 class="df-head">Paused</h2><div class="df-acts">${btn('resume', 'resume', 'Resume', ' primary')}${onRespawn && modeId !== 'ride_along' ? btn('respawn', 'reset', kind === 'skater' ? 'Reset' : `Reset ${kind}`) : ''}` +
-    `${up ? btn('restart', 'top', 'To the top') : btn('restart', 'again', 'Restart')}${teaches() ? btn('tricks', 'tricks', 'Tricks') : ''}${onSkater && kind === 'skater' && canSkater() ? btn('me', 'skater', 'Skater') : ''}${rideBtn()}${tidy ? onlineBtn() + nameBtn() : ''}${quitLabel ? btn('quit', 'out', quitLabel) : ''}</div>${settings({ wheels: true, settings: true })}`); };
+    const screenWords = globalThis.__seat?.screen(); // several on one screen (party.js): the layout, as in the street's Pause (open/street.js)
+    open('pause', `<h2 class="df-head">Paused</h2><div class="df-acts">${btn('resume', 'resume', 'Resume', ' primary')}${screenWords ? btn('screen', 'screen', screenWords) : ''}${level() ? btn('level', 'online', 'Change level') : ''}${onRespawn && modeId !== 'ride_along' ? btn('respawn', 'reset', kind === 'skater' ? 'Reset' : `Reset ${kind}`) : ''}` +
+    `${teleport?.label() ? btn('teleport', 'teleport', teleport.label()) : ''}${up ? btn('restart', 'top', 'To the top') : btn('restart', 'again', 'Restart')}${teaches() ? btn('tricks', 'tricks', 'Tricks') : ''}${onSkater && kind === 'skater' && canSkater() ? btn('me', 'skater', 'Skater') : ''}${rideBtn()}${tidy ? onlineBtn() + nameBtn() : ''}${quitLabel ? btn('quit', 'out', quitLabel) : ''}</div>${settings({ wheels: true, settings: true })}${deskRow()}`); };
   const finish = (r = {}) => { const best = recordBest(storage, bestKey(routeId), r); open('finish', sheet(r, best) +
       `<div class="df-foot"><button type="button" class="df-btn primary" data-a="restart">${esc(againLabel)}</button>${rideBtn()}<button type="button" class="df-btn" data-a="quit">${esc(quitLabel || 'Back to the street')}</button></div>`); };
   const rewound = (r) => (r.rewinds === 1 ? '1 rewind' : `${r.rewinds} rewinds`);
@@ -268,6 +281,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     back: () => leaveSub?.(),
     restart: () => { hide(); onRestart(); },
     quit: () => { if (onQuit() !== false) title(); },
+    ...Object.fromEntries(desk.map((d) => [d.id, d.go])),
   };
   el.addEventListener('change', (e) => { if (e.target.dataset?.name !== undefined) keepName(); });
   el.addEventListener('change', (e) => { const k = e.target.dataset?.tune; if (k && !k.startsWith('cam-')) (k === 'steer' ? steering : wheels).set(e.target.value / 100); });
@@ -285,8 +299,12 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'touch') { const all = Object.keys(input.schemes()); input.setScheme(all[(all.indexOf(input.scheme()) + 1) % all.length]); b.textContent = `Controls: ${input.schemes()[input.scheme()]}`; const table = el.querySelector('.df-help tbody'); if (table) table.innerHTML = controlRows(); return; }
     if (b.dataset.a === 'music') { audio.setMusicMuted(!audio.musicMuted()); b.textContent = `Music: ${audio.musicMuted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.musicMuted())); return; }
     if (b.dataset.a === 'me') { onSkater(pauseScreen); return; }
+    if (b.dataset.a === 'level') { level()?.(() => pauseScreen()); return; }
+    if (b.dataset.a === 'teleport') { teleport.go(() => redraw('pause', 'teleport')); return; }
+    if (b.dataset.a === 'screen') { globalThis.__seat.turn(); redraw('pause', 'screen'); return; }
     if (b.dataset.a === 'engine') { b.textContent = 'Starting again'; engine.set(engine.get() === 'new' ? 'old' : 'new'); return; }
     if (b.dataset.a === 'picture') { const all = ['auto', 'sharp', 'saver']; graphics.set(all[(all.indexOf(graphics.get()) + 1) % all.length]); b.textContent = `Picture: ${PICTURE[graphics.get()]}`; return; }
+    if (b.dataset.a === 'people') { people.set(!people.on()); b.textContent = `Other skaters: ${people.on() ? 'lifelike' : 'simple'}`; return; }
     if (b.dataset.a === 'fps') { fps.set(!fps.on()); b.textContent = `Frame rate: ${fps.on() ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(fps.on())); return; }
     if (b.dataset.a === 'cam-follow') { const on = !camera.follow.get(); camera.follow.set(on); b.textContent = `New camera preview: ${on ? 'on' : 'off'}`; b.setAttribute('aria-pressed', on); el.querySelector('[data-timing]').hidden = !on; return; }
     if (b.dataset.a === 'cam-reset') { camera.reset(); camera.feel?.reset(); for (const i of el.querySelectorAll('[data-tune^="cam-"]')) { const k = i.dataset.tune.slice(4); i.value = Math.round((k.startsWith('feel-') ? camera.feel.get()[k.slice(5)] : camera.get()[k]) * 100); } return; }
@@ -301,7 +319,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'camera') { openCamera(); return; }
     if (b.dataset.a === 'how-tricks') { leaveSub(); el.querySelector('[data-a="tricks"], [data-custom="tricks"]').click(); return; } // as its own button would, so that Back there is the pause screen
     if (b.dataset.a === 'ride-file') { onRideFile().then((said) => { b.textContent = said; }); return; }
-    if (b.dataset.a === 'clips' || b.dataset.a === 'ride') { const again = el.innerHTML, was = screen, back = () => { if (was === 'pause') pauseScreen(); else { screen = was; el.dataset.screen = was; el.innerHTML = again; el.hidden = false; el.querySelector('.primary')?.focus({ preventScroll: true }); listen(); } }; if (b.dataset.a === 'clips') clips.show(back); else onSaveRide(back).then((said) => { relabel(b, said); }); return; } // the finish panel is put back as it was: making it again would count the run twice
+    if (b.dataset.a === 'clips' || b.dataset.a === 'ride') { const again = el.innerHTML, was = screen, back = () => { if (was === 'pause') pauseScreen(); else { screen = was; el.dataset.screen = was; el.innerHTML = again; el.hidden = false; el.querySelector('.primary')?.focus({ preventScroll: true }); } }; if (b.dataset.a === 'clips') clips.show(back); else onSaveRide(back).then((said) => { relabel(b, said); }); return; } // the finish panel is put back as it was: making it again would count the run twice
     if (b.dataset.a === 'mute') { audio.setMuted(!audio.muted()); b.textContent = `Sound: ${audio.muted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.muted())); return; }
     acts[b.dataset.a]?.();
   });
@@ -319,33 +337,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   };
   win.addEventListener('keydown', key);
 
-  /* Gamepad in menus: stick or d-pad moves, A presses, B or Start resumes. Edges only. */
-  function padMask() {
-    let m = 0;
-    try {
-      for (const g of padsOf(win, doc)) {
-        if (!g) continue;
-        const b = (i) => !!g.buttons[i]?.pressed;
-        if (b(13) || b(15) || g.axes[1] > 0.6 || g.axes[0] > 0.6) m |= 1;
-        if (b(12) || b(14) || g.axes[1] < -0.6 || g.axes[0] < -0.6) m |= 2;
-        if (b(0)) m |= 4;
-        if (b(15) || g.axes[0] > 0.6) m |= 16;
-        if (b(14) || g.axes[0] < -0.6) m |= 32;
-        if (b(1) || b(9)) m |= 8;
-      }
-    } catch { /* no gamepad API */ }
-    return m;
-  }
-  function poll() {
-    const m = padMask(), down = m & ~prev; prev = m;
-    raf = win.requestAnimationFrame(poll);
-    const bar = (tidy || doc.activeElement?.dataset.slide) && doc.activeElement?.type === 'range' ? doc.activeElement : null, turn = bar ? (down & 16 ? 1 : down & 32 ? -1 : 0) : 0; // left and right move a slider, up and down leave it
-    if (turn) { bar.value = +bar.value + turn * 5; bar.dispatchEvent(new win.Event(bar.dataset.slide || bar.dataset.tune.startsWith('cam-') ? 'input' : 'change', { bubbles: true })); }
-    else { if (down & 1) step(1); if (down & 2) step(-1); }
-    if (padInUse(doc)) { let v = 0; for (const g of padsOf(win, doc)) if (g && Math.abs(g.axes[3] || 0) > 0.2) v = g.axes[3]; if (v) el.scrollTop += v * 14; } // the right stick reads on in a long page
-    if (down & 4) doc.activeElement?.closest?.('.df-menu') && doc.activeElement.click();
-    if (down & 8 && (screen === 'settings' || screen === 'camera' || screen === 'how' || screen === 'name')) acts.back(); else if (down & 8 && (screen === 'pause' || screen === 'result')) acts.resume(); else if (down & 8 && screen === 'panel') custom?.onBack?.();
-  }
+  /* a controller goes from section to section (../../ui/padnav.js); B is the way back */
+  const back = () => { if (screen === 'settings' || screen === 'camera' || screen === 'how' || screen === 'name') acts.back(); else if (screen === 'pause' || screen === 'result') acts.resume(); else if (screen === 'finish') acts.quit(); else if (screen === 'panel') custom?.onBack?.(); };
+  const offPad = padNav(win).layer({ el, z: 20, back, zones: ['.df-acts', '.df-foot', '.df-row', '.df-tune', '.df-cards', '.df-slide', '.df-help', '.df-nick'] });
 
   return {
     showTitle: () => title(), showPause: pauseScreen, showFinish: finish, showPanel: panel, hide,
@@ -370,6 +364,6 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     /// What going again is called on the finish panel.
     setAgain(label) { againLabel = label; },
     get screen() { return screen; },
-    destroy() { hide(); endPassing(); done.remove(); win.removeEventListener('keydown', key); el.remove(); },
+    destroy() { hide(); offPad(); offRows(); endPassing(); done.remove(); win.removeEventListener('keydown', key); el.remove(); },
   };
 }

@@ -25,8 +25,10 @@ dd { margin: 0; font-weight: 600; text-align: right; }
 <main></main>
 <script type="module">
 import { rows } from './scores.js';
+import { onUnits } from './game/core/units.js';
 const el = (tag, text, ...kids) => { const e = document.createElement(tag); if (text) e.textContent = text; e.append(...kids); return e; };
-document.querySelector('main').append(...rows().map((t) => el('section', '', el('h2', t.title), el('dl', '', ...t.rows.map(([a, b]) => el('div', '', el('dt', a), el('dd', b)))))));
+const draw = () => document.querySelector('main').replaceChildren(...rows().map((t) => el('section', '', el('h2', t.title), el('dl', '', ...t.rows.map(([a, b]) => el('div', '', el('dt', a), el('dd', b)))))));
+draw(); onUnits(draw); // changed in another tab
 </script>
 </body>
 </html>

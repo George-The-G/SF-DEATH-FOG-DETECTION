@@ -163,3 +163,19 @@ body.comparing #left .row .val{width:auto;min-width:52px}
   .tabs{flex-wrap:wrap}
   #cmpTools>select{grid-column:span 6}
 }
+/* the Wheels tab */
+#wheels{position:fixed;inset:0;z-index:60;background:#1b222b;color:var(--ink)}
+#wheels[hidden]{display:none}
+#wheels canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#wheels header{position:absolute;top:0;left:0;right:0;height:52px;display:flex;align-items:center;gap:12px;padding:0 12px;background:var(--panel)}
+#wheels header b{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+#wheels .panel{position:absolute;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--panel)}
+#wheels .top{display:flex;gap:12px;align-items:center;min-height:128px}
+#wheels .cut{flex:0 0 220px}#wheels .cut small{display:block;font-size:11px;opacity:.75;text-align:center}#wheels .cut svg{width:100%;display:block}
+#wheels .told p{margin:0 0 4px;font:500 13px/1.35 var(--font)}
+#wheels .now{margin:6px 0 0;font:600 13px/1.35 var(--font);min-height:36px}
+#wheels .set{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#wheels .set .btn{min-height:40px}
+#wheels label{display:flex;align-items:center;gap:6px;font:600 12px/1 var(--font);color:var(--soft)}
+#wheels select{min-height:40px;background:var(--panel-solid);border:1px solid var(--line);border-radius:7px;color:var(--ink);font:600 13px/1 var(--font);padding:0 6px}
+@media (max-width:700px){#wheels .set{flex-wrap:nowrap;overflow-x:auto}#wheels .set .btn{flex:0 0 auto}#wheels .cut{flex-basis:148px}#wheels .top{height:142px;overflow-y:auto;align-items:flex-start}#wheels .picks{display:grid;grid-template-columns:1fr 1fr;overflow:visible}#wheels .picks label{min-width:0}#wheels .picks select{flex:1;min-width:0}}
