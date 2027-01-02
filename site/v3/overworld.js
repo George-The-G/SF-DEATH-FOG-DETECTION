@@ -32,7 +32,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /* Background maps: The National Map of the US Geological Survey, which may be used freely and needs no key. It covers the United States; elsewhere the grid shows. Dark is its relief in the night blue of the city map with its water on top. */
 const USGS = (name) => (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/${name}/MapServer/tile/${z}/${y}/${x}`;
-const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], topo: [USGS('USGSTopo')], roads: [USGS('USGSTopo')] }, MAX_TILE_Z = 16;
+const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], roads: [USGS('USGSTopo')] }, MAX_TILE_Z = 16;
 /* Building roads needs a build server: the one of tools/preview.py on this computer, or a deployed one. Without it "New road" is left out. "Manage" is on this computer only. */
 const BETA = !['0', null].includes(new URLSearchParams(location.search).get('beta')), SIM2 = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-sim2'), SF_PAGE = buildPlayUrl(null, { beta: BETA, sim2: SIM2 }); // the city this page came from
 const OUTLOOK = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-outlook'), store = (() => { try { return localStorage; } catch { return null; } })();
@@ -74,6 +74,7 @@ const state = {
   userNamed: false,
   start: null,
   end: null,
+  found: null, // { at, name }: what the search found, in the tools only
   routeCoords: null,
   profile: null,
   inUsgs: false,
@@ -124,6 +125,7 @@ function darkTile([relief, water]) {
 function roadTile([map]) {
   if (!map) return null; const out = document.createElement('canvas'), g = out.getContext('2d'); out.width = out.height = TILE; g.drawImage(map, 0, 0, TILE, TILE);
   g.globalCompositeOperation = 'difference'; g.fillStyle = '#fff'; g.fillRect(0, 0, TILE, TILE); g.globalCompositeOperation = 'color'; g.fillStyle = '#8b98b8'; g.fillRect(0, 0, TILE, TILE); /* the colours would be those of a negative */
+  for (const how of ['multiply', 'lighter']) { g.globalCompositeOperation = how; g.drawImage(out, 0, 0); } /* the hills further back, so that the names stand out from them */
   g.globalCompositeOperation = 'screen'; g.fillStyle = '#0c1530'; g.fillRect(0, 0, TILE, TILE); return out;
 }
 
@@ -155,9 +157,11 @@ function getTile(layer, z, x, y, ask = true) {
   return entry;
 }
 
+/** The level of the tiles for a zoom. Those with names are never drawn smaller than they are, or nobody could read them. */
+const tileZoom = (zoom) => (state.layer === 'roads' ? Math.floor(zoom) : Math.round(zoom));
 /** Ask for the tiles of a view before it shows, `coarser` levels below its own. -> them */
 function askTiles(v, coarser = 0) { const all = [];
-  const z = clamp(Math.round(v.zoom) - coarser, 2, MAX_TILE_Z), px = TILE * 2 ** (v.zoom - z), cx = lon2x(v.lon, v.zoom), cy = lat2y(v.lat, v.zoom), w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+  const z = clamp(tileZoom(v.zoom) - coarser, 2, MAX_TILE_Z), px = TILE * 2 ** (v.zoom - z), cx = lon2x(v.lon, v.zoom), cy = lat2y(v.lat, v.zoom), w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
   for (let y = Math.floor((cy - h / 2) / px); y <= Math.floor((cy + h / 2) / px); y++) for (let x = Math.floor((cx - w / 2) / px); x <= Math.floor((cx + w / 2) / px); x++) all.push(getTile(state.layer, z, x, y)); return all;
 }
 const tilesHere = (v, coarser) => Promise.all(askTiles(v, coarser).map((t) => t?.coming));
@@ -218,14 +222,14 @@ function free() {
   return phone() ? { x0: 0, x1: w - 30, y0: top + 34, y1: Math.max(top + 94, p.top - 36) } : { x0: Math.min(w - 120, p.right), x1: w - 30, y0: 100, y1: h - 20 };
 }
 /** The view that shows all the points, clear of the desktop left panel or mobile bottom sheet. */
-function viewOf(points) {
+function viewOf(points, near = 12.5) { // near: the zoom for a single point
   if (!points || !points.length) return null;
   const lats = points.map((p) => p[0]), lons = points.map((p) => p[1]);
   const la0 = Math.min(...lats), la1 = Math.max(...lats), lo0 = Math.min(...lons), lo1 = Math.max(...lons);
   const f = free(), w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight, m = phone() ? 20 : 44;
   const availW = Math.max(120, f.x1 - f.x0 - 2 * m), availH = Math.max(100, f.y1 - f.y0 - 2 * m);
 
-  let bestZ = 12.5;
+  let bestZ = near;
   if (la1 - la0 > 1e-4 || lo1 - lo0 > 1e-4) {
     for (let z = 15; z >= 4; z -= 0.25) {
       const dx = Math.abs(lon2x(lo1, z) - lon2x(lo0, z));
@@ -371,7 +375,7 @@ function drawMap() {
   ctx.fillStyle = '#090f1e';
   ctx.fillRect(0, 0, w, h);
 
-  const tz = clamp(Math.round(state.zoom), 2, MAX_TILE_Z);
+  const tz = clamp(tileZoom(state.zoom), 2, MAX_TILE_Z);
   const scale = Math.pow(2, state.zoom - tz);
   const tilePx = TILE * scale;
   const cx = lon2x(state.lon, state.zoom), cy = lat2y(state.lat, state.zoom);
@@ -468,6 +472,7 @@ function drawMap() {
     ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = `rgba(0, 0, 0, ${stage.flat})`; ctx.fillRect(0, 0, w, h); ctx.restore(); pins = []; if (!stage.sheet) drawPlaces(w, h); stage.draw(); return;
   }
 
+  if (state.found) drawPin(...worldToScreen(...state.found.at, w, h), '#ffffff', state.found.name, 6);
   if (paned()) state.level?.draw(ctx, w, h, drawPin);
   title = chosen;
   // Draw active Drop road and draggable Start/End pins
@@ -576,6 +581,12 @@ function previewUrl(t) {
 
 const canBuild = () => state.localApi || !!state.cfg.builderUrl;
 
+/** The map with the roads' names, for the two tools with which roads are looked for: the editor on this computer and the page for asking. Players are never told them, so its button is hidden until this is called. */
+function nameRoads() {
+  const b = document.querySelector('[data-layer="roads"]'); if (!b.hidden) return; // the list is read again now and then: the map somebody chose meanwhile stays
+  b.hidden = false; b.click();
+}
+
 async function loadCatalog() {
   let localCat = null, remoteCat = null, apiCat = null;
   try {
@@ -587,7 +598,7 @@ async function loadCatalog() {
     if (r.ok) { apiCat = await r.json(); state.localApi = true; }
   } catch { /* ignore */ }
   $('tab-asked').hidden = !state.localApi; $('tab-drop').hidden = !canBuild(); $('ow-tabs').hidden = !canBuild() || ASK; // one list alone needs no tabs
-  showGlide(); document.querySelector('[data-layer="topo"]').hidden = !state.localApi || ASK; if (state.localApi) askBatch(); // its map has the roads' names, which players are not told
+  showGlide(); if (state.localApi && !ASK) nameRoads(); if (state.localApi) askBatch();
   if (state.cfg.r2CatalogUrl) {
     try {
       const r = await fetch(state.cfg.r2CatalogUrl, { cache: 'no-store' });
@@ -745,7 +756,7 @@ async function openLevel(id) {
 const toolHooks = () => ({ pane: $('pane-level'), post, fitPoints, queueDraw, worldToScreen, showMap, tracks: () => state.tracks, inUS: isRoughlyUS });
 async function askRoads() {
   document.title = 'Ask for a road to skate'; document.querySelector('.ow-title h1').textContent = 'Ask for a road'; $('ow-coords').textContent = 'Mark it on the map'; $('ow-wrap').classList.add('asking'); $('ow-back').hidden = true;
-  const b = document.querySelector('[data-layer="dark"]'); b.dataset.layer = state.layer = 'roads'; b.textContent = 'Map'; document.querySelector('[data-layer="topo"]').hidden = true;
+  nameRoads(); document.querySelector('[data-layer="dark"]').hidden = true;
   const { createAsk } = await import('./overworld_ask.js'); state.level = createAsk(toolHooks()); setTab('ask');
   if (!await state.level.open()) { Object.assign(state, viewOf([[42, -124.4], [32.5, -114.2]])); queueDraw(); }
 }
@@ -1051,7 +1062,9 @@ $('ow-search-form').onsubmit = async (e) => {
     if (!r.ok) return;
     const [hit] = await r.json();
     if (hit) {
-      newVisit(); flyTo({ lat: Number(hit.lat), lon: Number(hit.lon), zoom: 12.5 });
+      const at = [Number(hit.lat), Number(hit.lon)], named = !document.querySelector('[data-layer="roads"]').hidden; newVisit();
+      if (named) { state.found = { at, name: hit.name || hit.display_name.split(',')[0] }; flyTo(viewOf([at], hit.class === 'highway' ? 15 : 12.5)); } // near enough to read the names of the roads
+      else flyTo({ lat: at[0], lon: at[1], zoom: 12.5 });
       $('ow-coords').textContent = hit.display_name.split(',').slice(0, 2).join(',');
     }
   } catch { /* ignore */ }
