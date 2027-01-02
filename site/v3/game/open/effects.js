@@ -56,7 +56,7 @@ export const EFFECTS = {
   'wheels.skin': 'New skin slows the first slides more, 0.35 g against 0.32, and grabs unevenly while it goes. After about four big slides it rides like stone ground.',
   'wheels.width': 'By itself too little to feel. What you feel of a wide wheel is its contact patch and where its core sits.',
   'wheels.lipR': 'By itself too little to feel. In the wheel simulation a sharp and a round edge hold and slide nearly alike.',
-  'wheels.coreDia': 'Firmer, but little to feel: 0.6 mph slower on dirt at 54 mm than at 34. Less urethane: a 72 mm wheel gets icy after about 50 big slides at 53 mm, 120 at 34 mm.',
+  'wheels.coreDia': 'Firmer, but little to feel: 0.6 mph slower on dirt at 54 mm than at 34. Less urethane: a 72 mm wheel gets icy after about 150 big slides at 53 mm, 360 at 34 mm.',
   'wheels.coreW': 'Too little to feel by itself. A wider core makes the wheel firmer, holds up its lips, and puts it a little further out.',
   'wheels.face': 'Too little to feel. A valley makes the wheel about 5 % softer.',
   'wheels.disc': 'Too little to feel. Spokes make the wheel 8 to 17 % softer, most on a big core.',

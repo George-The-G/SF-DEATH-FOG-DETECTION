@@ -138,7 +138,7 @@ test('urethane is counted once: nothing is left on the road while the board is i
 /** Runs f with the review's changes (docs/game/URETHANE.md) off but for those given: what the ride was before them. */
 const only = (o, f) => { const was = { ...THANE }; try { return f(Object.assign(THANE, { scrub: 0, fresh: 0, holds: 0 }, o)); } finally { Object.assign(THANE, was); } };
 test('a carve he grips: with scrub it leaves no line and hardly wears, a slide leaves and wears as before', () => {
-  assert.deepEqual(THANE, { scrub: 1, fresh: 1, holds: 1 }, 'on: George, 2027-01-02'); assert.ok(slidShare(0.6) < 0.06 && slidShare(1) < 0.15 && slidShare(6) === 1); let was = 0; for (let u = 0.1; u < 8; u += 0.1) { assert.ok(slidShare(u) >= was); was = slidShare(u); }
+  assert.deepEqual(THANE, { scrub: 1, fresh: 0, holds: 1 }, 'as George chose, 2027-01-02'); assert.ok(slidShare(0.6) < 0.06 && slidShare(1) < 0.15 && slidShare(6) === 1); let was = 0; for (let u = 0.1; u < 8; u += 0.1) { assert.ok(slidShare(u) >= was); was = slidShare(u); }
   const carve = () => { const b = at(made(), 11); let most = 0; for (let k = 0; k < 180; k++) { b.step({ steer: 90, thr: 0, btn: 0 }, {}, () => {}); const s = b.sim.s; most = Math.max(most, s.uFL, s.uFR, s.uRL, s.uRR); } assert.ok(most > 0.4 && most < 1, `${most}`); return b.s.rolls.shed.reduce((n, v) => n + v, 0); };
   const thrown = () => { const b = at(made()); slide(b); return b.s.rolls.shed.reduce((n, v) => n + v, 0); }, a = only({}, () => [carve(), thrown()]), b = only({ scrub: 1 }, () => [carve(), thrown()]);
   assert.ok(b[0] < 0.15 * a[0], `${b[0] / a[0]}`); assert.ok(b[1] > 0.9 * a[1] && b[1] <= a[1], `${b[1] / a[1]}`);

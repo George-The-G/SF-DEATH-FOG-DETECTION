@@ -119,5 +119,5 @@ Tests use made-up rides only. `PHYSICS_BENCH_DATA` points the tools to another f
 
 ## Files
 
-`bench.mjs` commands, `library.mjs` recordings and checks, `events.mjs` cutting a run into pieces, `rig.mjs` and `rider.mjs` the two levels, `score.mjs` tests and verdicts, `synth.mjs` made-up rides,
+`slope.mjs` how hard the wheels hold at each slide angle as the board comes back, for the wheels of own boards (docs/game/URETHANE.md), `bench.mjs` commands, `library.mjs` recordings and checks, `events.mjs` cutting a run into pieces, `rig.mjs` and `rider.mjs` the two levels, `score.mjs` tests and verdicts, `synth.mjs` made-up rides,
 `physics.mjs` loads the physics. Import of RaceBox files: `tools/calibration/racebox.mjs`. Tests: `tests_js/game/physics_bench.test.mjs`.

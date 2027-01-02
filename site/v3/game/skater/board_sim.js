@@ -141,7 +141,7 @@ export function urethaneMu(wheel, alpha, speed, normalN, refLoad, tempRiseC = 0,
   const hystMult = 1 - (wheel.hystDrop ?? 0.14) * clamp(slipMem, 0, 1);
 
   const vLow = Math.min(1, 0.45 + 0.55 * speed / 2.2);
-  const held = fade && THANE.holds, far = held ? HOLDS.slides * (1 - HOLDS.across * Math.max(0, aAbs - 0.785)) : 1;
+  const held = fade && THANE.holds, far = held ? 1 - HOLDS.across * Math.max(0, aAbs - 0.785) : 1;
   const muSlide = wheel.muSlideBase * far * loadMult * thermSlide * vLow / (1 + speed / wheel.speedHalfV);
   const muPeak = Math.max(muSlide * 1.05, wheel.muPeak * loadMult * thermPeak * hystMult);
 

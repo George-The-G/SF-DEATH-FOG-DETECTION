@@ -41,15 +41,14 @@ export const FLAT = {
   apart: 0.1,          // rad from a flat's edge from which it still settles on it
   most: 6 * MM,
 };
-/** Three changes from the review of the urethane (docs/game/URETHANE.md), for workshop boards. On since George chose the wheels that match the physics (2027-01-02, online number 23). All at 0 is the ride before that, bit for bit; the playground's Compare tab shows it beside this one.
+/** Three changes from the review of the urethane (docs/game/URETHANE.md), for workshop boards. `scrub` and `holds` are on since George chose the wheels that match the physics (2027-01-02, online number 23). All at 0 is the ride before that, bit for bit; the playground's Compare tab shows it beside this one.
     scrub: a wheel that grips only smears with the back of its contact, so a joule rubbed off there takes little urethane and draws no line. Share of it, 0 to 1
-    fresh: what sliding does to the surface is rolled out of the contact within one turn of the wheel, not after so many tenths of a second. 0 or 1
+    fresh: what sliding does to the surface is rolled out of the contact within one turn of the wheel, not after so many tenths of a second. 0 or 1. Off: riding switch he was thrown off two to three times as often with it, and the recorded slides don't ask for it. Try it again once his body has practised on these wheels
     holds: past its limit a wheel holds on as the gear bench solves it (HOLDS), instead of letting go within a few degrees at any speed. 0 or 1 */
-export const THANE = { scrub: 1, fresh: 1, holds: 1 };
+export const THANE = { scrub: 1, fresh: 0, holds: 1 };
 /** Where a wheel has lost half of what it loses between its limit and sliding: `at` times its limit's slip angle under `load` N at `v` m/s; sooner the faster, to the power `slows`, later with load, to the power 1/3.
-    across: past 45 degrees the sliding grip falls by this share for each radian further. All read off the bench's wheel (tools/gear-lab) at 3 to 25 m/s, 120 to 400 N and 73A to 88A; nobody measured it on a real wheel.
-    slides: sliding grip against the rules'. From the recorded slides of tools/physics-bench, which brake about a tenth less than the game did once the board is far across. */
-export const HOLDS = { at: 4.15, load: 233, v: 10, slows: 0.56, across: 0.33, slides: 0.9 };
+    across: past 45 degrees the sliding grip falls by this share for each radian further. All read off the bench's wheel (tools/gear-lab) at 3 to 25 m/s, 120 to 400 N and 73A to 88A; the recorded slides agree with the shape (tools/physics-bench/slope.mjs). How high the whole curve lies rests on a wheel's rebound, which for them is a guess. */
+export const HOLDS = { at: 4.15, load: 233, v: 10, slows: 0.56, across: 0.33 };
 /** That angle for a wheel under n N at v m/s, in times its limit's slip angle. */
 export const holdsTo = (n, v) => Math.max(1.3, HOLDS.at * pow(n / HOLDS.load, 1 / 3) * pow(HOLDS.v / Math.max(3, v), HOLDS.slows));
 /** How much of the contact slides at `util` times the slip angle of the limit, against a full slide [fitted to the gear bench's usual wheel, 5 to 15 m/s: 0.05 at 0.6, 0.12 at 0.95, 0.5 at 2.3, all of it from 5.8 on]. */
