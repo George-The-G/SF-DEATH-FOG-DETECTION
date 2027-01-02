@@ -1,0 +1,20 @@
+/* What opens over every map (mapview.js): the View panel on the panel of parts.css, and the list of runs under the top row. Values come from tokens.css. */
+.mv { position: fixed; z-index: 40; inset: 0; pointer-events: none; } .mv[hidden] { display: none; }
+.mv > .pt-panel { pointer-events: auto; } .mv .pt-slide.off { pointer-events: none; }
+.mv .pt-pick + .pt-row, .mv .pt-row + .pt-pick { margin-top: 2px; }
+/* a panel has the foot of a phone, or the right of a wide screen, to itself */
+body:has(:is(.mv, .df-menu):not([hidden])) :is(#rail, .lv-rail, .cl-bar, .cl-out) { visibility: hidden !important; }
+@media (max-width: 699px) and (orientation: portrait) { body:has(:is(.mv, .df-menu):not([hidden])) :is(#dock, .lv-dock, .cl-pins) { visibility: hidden !important; } body.cl-level:has(:is(.mv, .df-menu):not([hidden])) .df-credit { visibility: hidden; } }
+/* on a wide screen the weather and the time move over to the left, out from under the panel: they show what a choice does */
+@media (min-width: 700px) and (min-height: 501px) { body:has(:is(.mv, .df-menu):not([hidden])) #dock, body:has(:is(.mv, .df-menu):not([hidden])) .lv-dock { left: calc(2 * var(--ui-edge)); right: auto; width: min(720px, 100vw - 560px); margin: 0; } }
+
+.mv-run { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mv-run > i { flex: none; width: 10px; height: 10px; border-radius: var(--ui-round); } .mv-run > i:not([style]) { box-sizing: border-box; border: 1.5px dashed var(--ui-soft); border-radius: 50%; }
+.mv-run > .pt-t { flex: 1; }
+.mv-run > u { flex: none; width: 60px; height: 3px; } .mv-run > em { flex: none; width: 26px; font-size: var(--ui-t3); font-style: normal; font-weight: 600; text-align: right; }
+.mv-run.on b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+@media (hover: hover) { .mv-run:hover { background: linear-gradient(90deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, 0)); } }
+/* the list hangs from the top row, on the shade of the other panels: the city goes on below it */
+.mv-list { position: fixed; z-index: 7; top: calc(env(safe-area-inset-top, 0px) + 8px + var(--top-h, 64px)); left: 0; right: 0; box-sizing: border-box; max-height: calc(100dvh - var(--top-h, 64px) - var(--cl-dock, 120px) - 16px); overflow: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 4px max(var(--ui-edge), env(safe-area-inset-right, 0px)) 54px max(var(--ui-edge), env(safe-area-inset-left, 0px)); background: linear-gradient(rgba(var(--ui-deep), .9), rgba(var(--ui-deep), .86) calc(100% - 64px), rgba(var(--ui-deep), 0)); color: var(--ui-ink); font: 500 16px/1.3 var(--ui-font); font-variant-numeric: tabular-nums; pointer-events: auto; text-shadow: 0 1px 3px rgba(var(--ui-deep), .55); }
+.mv-list[hidden] { display: none; } .mv-list::-webkit-scrollbar { display: none; }
+@media (min-width: 700px), (orientation: landscape) { .mv-list { right: auto; width: 540px; padding-right: 106px; -webkit-mask-image: linear-gradient(90deg, #000 430px, transparent); mask-image: linear-gradient(90deg, #000 430px, transparent); } }

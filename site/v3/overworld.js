@@ -697,7 +697,7 @@ function renderTrackList() {
   box.innerHTML = '';
 
   $('ow-peek').replaceChildren();
-  if (AREAS) queueMicrotask(() => (box.querySelector('.ow-card.sel a.primary') || box.querySelector('.ow-fold[aria-expanded="true"]') || box.querySelector('.ow-fold'))?.classList.add('ow-first')); // where a controller begins
+  if (AREAS) queueMicrotask(() => (box.querySelector('.ow-card.sel .ow-card-mini') || box.querySelector('.ow-fold[aria-expanded="true"]') || box.querySelector('.ow-fold'))?.classList.add('ow-first')); // where a controller begins
   for (const g of AREAS ? byRegion(state.tracks) : byArea(state.tracks)) for (const t of g.tracks) {
     if (t === g.tracks[0]) box.appendChild(areaHead(g));
     if (AREAS && state.area !== g.id) continue;
@@ -727,26 +727,14 @@ function renderTrackList() {
     const playHref = t.id === 'sf'
       ? SF_PAGE
       : buildPlayUrl(t, { routeId: r?.id || '', beta: BETA, sim2: SIM2, outlook: OUTLOOK });
-    const ways = r && choices(t.routes, r), pick = (k, label, all, sel) => (all.length > 1 ? `<label class="ow-field"><span>${label}</span><select class="ow-route-pick" data-pick="${k}">${all.map((q) => `<option value="${esc(q.run.id)}"${q.id === sel ? ' selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : '');
-
-    card.innerHTML = `${headHtml}
-      <div class="ow-card-foot">
-        ${ONE && r ? `<details class="ow-more"${state.more ? ' open' : ''}><summary>${esc([ways ? `${ways.starts.find((q) => q.id === ways.from)?.name || 'Top'} to ${ways.ends.find((q) => q.id === ways.to)?.name || 'the end'}` : 'Weather and time', OUTLOOK && ways && outlookWords(readOutlook(store, BETA))].filter(Boolean).join(' · '))}</summary>` : ''}
-        ${ways && t.routes.filter((q) => !q.of).length > 1 ? pick('road', 'Road', t.routes.filter((q) => !q.of).map((q) => ({ id: q.id, name: placeName(q.name), run: q })), r.of || r.id) : ''}${ways ? pick('from', 'Drop in at', ways.starts, ways.from) + pick('to', 'Ride down to', ways.ends, ways.to) : ''}
-        ${r && OUTLOOK ? skyRow() : ''}${ONE && r ? '</details>' : ''}
-        <div class="ow-card-actions">
-          <a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' && !ONE ? 'Go to the city' : 'Start skating'}</a>${ONE ? '<button type="button" class="ow-btn ghost" data-action="explore">Explore</button>' : ''}
-          ${state.localApi ? `${t.id === 'sf' ? '' : `<a class="ow-btn ghost" href="${esc(buildViewUrl(t.id, r ? r.of || r.id : ''))}">View</a>`}<button type="button" class="ow-btn ghost" data-action="manage">Manage</button>` : ''}
-        </div>
-      </div>`;
+    /* A road is a row like the others, and a tap goes there. Where to start, the weather and the hour are chosen once one is there, on its map and at the top of the run. The link stays in the row unseen: it says where the way down leads (explore) */
+    const own = state.localApi ? `${t.id === 'sf' ? '' : `<a class="ow-btn ghost" href="${esc(buildViewUrl(t.id, r ? r.of || r.id : ''))}">View</a>`}<button type="button" class="ow-btn ghost" data-action="manage">Manage</button>` : '';
+    const way = `<a class="ow-btn primary"${ONE ? ' hidden' : ''} href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' ? 'Go to the city' : 'Start skating'}</a>`;
+    card.innerHTML = `${headHtml}${ONE && !own ? way : `<div class="ow-card-foot"><div class="ow-card-actions">${way}${own}</div></div>`}`;
 
     const manage = card.querySelector('[data-action="manage"]');
     if (manage) manage.onclick = () => openLevel(t.id);
-    const more = card.querySelector('.ow-more'); if (more) more.ontoggle = () => { state.more = more.open; };
-    const look = card.querySelector('[data-action="explore"]'); if (look) look.onclick = () => explore(t.id);
-    card.querySelectorAll('[data-pick]').forEach((q) => { q.onchange = () => { state.selectedRouteId[t.id] = q.value; tookRun(t); renderTrackList(); queueDraw(); $('ow-list').querySelector(`[data-pick="${q.dataset.pick}"]`)?.focus(); }; });
-    card.querySelectorAll('[data-sky]').forEach((q) => { q.onchange = () => { keepOutlook(store, { [q.dataset.sky]: q.value }, BETA); }; });
-    card.querySelector('.ow-card-mini').onclick = () => goTo(t, 'tour');
+    card.querySelector('.ow-card-mini').onclick = () => (ONE ? goInto(t.id) : goTo(t, 'tour'));
     $('ow-peek').innerHTML = `<div class="ow-card-body"><h3>${esc(t.name)}</h3><div class="ow-meta">${esc(summary)}</div></div><a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' && !ONE ? 'Go' : 'Skate'}</a>`;
     box.appendChild(card);
     requestAnimationFrame(() => { const pane = $('pane-tracks'); pane.scrollTop = Math.max(0, card.offsetTop + card.offsetHeight - pane.offsetTop - pane.clientHeight + 12); }); // its button stays in sight however long the list gets
@@ -760,8 +748,6 @@ function areaHead(g) {
   b.onclick = () => { pickArea(open ? null : g.id); $('ow-list').querySelector(`[data-area="${g.id}"]`)?.focus({ preventScroll: true }); };
   return b;
 }
-/** The weather and the hour one drops into, the same choice as at the top of a road (game/open/outlook.js). */
-const skyRow = () => { const v = readOutlook(store, BETA), one = (k, label, list) => `<label class="ow-field"><span>${label}</span><select class="ow-route-pick" data-sky="${k}">${list.map((q) => `<option value="${q.id}"${q.id === v[k] ? ' selected' : ''}>${q.id === 'real' ? 'Real, as it is now' : q.name}</option>`).join('')}</select></label>`; return `<div class="ow-sky">${one('weather', 'Weather', weathersOf(BETA))}${one('time', 'Time of day', TIMES)}</div>`; };
 const tookRun = (t) => { if (stage?.on && stage.id === t.id) stage.choose(primaryRoute(t)); };
 
 // @sec: managing one level, on this computer only
@@ -1385,9 +1371,9 @@ function tapAt(x, y, near = 10) {
 { const own = deskButtons('ow-pill'); if (own.length) { const d = document.createElement('div'); d.id = 'ow-desk'; d.append(...own); $('ow-top').append(d); } } // in the program for the computer only (desk.js)
 /* with a controller (ui/padnav.js): the left stick moves the map, A takes what is under the mark in its middle, and the cross leads into the list */
 whenPad(window, () => Promise.resolve().then(() => {
-  const wrap = $('ow-wrap'), mid = () => { const f = free(); return [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]; }, start = () => $('ow-list').querySelector('.ow-card.sel a.primary'), hand = () => { stayUp(); if (move.until || move.zoom !== null) halt(); move3d.id++; };
+  const wrap = $('ow-wrap'), mid = () => { const f = free(); return [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]; }, start = () => $('ow-list').querySelector(ONE ? '.ow-card.sel .ow-card-mini' : '.ow-card.sel a.primary'), hand = () => { stayUp(); if (move.until || move.zoom !== null) halt(); move3d.id++; };
   padNav(window).layer({
-    el: wrap, open: () => !leaving && !wrap.classList.contains('dropping') && !wrap.classList.contains('unseen'), items: '.ow-card:not(.sel), .ow-card.sel .ow-card-mini', ordered: true, zones: ['.ow-tabs', '.ow-list', '.ow-pane', '#ow-back', '.ow-search', '.ow-layers', '#ow-in3d', '#ow-desk', '#ow-zoom'], first: AREAS ? '.ow-first' : '.ow-card.sel a.primary', lift: 26, again: start,
+    el: wrap, open: () => !leaving && !wrap.classList.contains('dropping') && !wrap.classList.contains('unseen'), items: '.ow-card:not(.sel), .ow-card.sel .ow-card-mini', ordered: true, zones: ['.ow-tabs', '.ow-list', '.ow-pane', '#ow-back', '.ow-search', '.ow-layers', '#ow-in3d', '#ow-desk', '#ow-zoom'], first: AREAS ? '.ow-first' : ONE ? '.ow-card.sel .ow-card-mini' : '.ow-card.sel a.primary', lift: 26, again: start,
     map: {
       what: 'Choose', on: () => !stage?.leaving, mid, pick: (x, y) => tapAt(x, y, 44),
       pan(x, y) { hand(); if (stage?.on) { stage.push(-x, -y); return; } const z = state.zoom; state.lon = clamp(x2lon(lon2x(state.lon, z) + x, z), -179.9, 179.9); state.lat = clamp(y2lat(lat2y(state.lat, z) + y, z), -84, 84); queueDraw(); },

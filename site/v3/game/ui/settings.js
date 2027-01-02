@@ -10,8 +10,8 @@ const TIMING = [['turnTime', 'Turn timing'], ['headTime', 'Height timing']];
 const list = (all) => all.map(([id, name]) => ({ id, name }));
 
 /** What there is, each left out where there is none: audio, input, lessons, camera (above), steering = { get(), set(v), range }, graphics = { get() -> 'auto' | 'sharp' | 'saver' | 'custom' or null, set(v) }, fps and people = { on(), set(v) },
-    engine = { get() -> 'new' | 'old', set(v) }: the page starts again; bench(): the speed test; rideFile() -> a promise of what to say; thumb(): is the steering area in use. */
-export function createSettings({ audio = null, input = null, lessons = null, camera = null, steering = null, graphics = null, fps = null, people = null, engine = null, bench = null, rideFile = null, thumb = () => false } = {}) {
+    engine = { get() -> 'new' | 'old', set(v) }: the page starts again; bench(): the speed test; rideFile() -> a promise of what to say; thumb(): is the steering area in use; rides(): can the camera be seen behind the page. */
+export function createSettings({ audio = null, input = null, lessons = null, camera = null, steering = null, graphics = null, fps = null, people = null, engine = null, bench = null, rideFile = null, rides = () => true, thumb = () => false } = {}) {
   const range = (id, label, sub, lo, hi, min, max, step, v) => ({ t: 'slide', id, label, sub, lo, hi, min, max, step, value: Math.round(v * 100) });
   const schemes = () => input?.schemes?.() || {};
   const pages = {
@@ -25,7 +25,7 @@ export function createSettings({ audio = null, input = null, lessons = null, cam
       { t: 'pick', id: 'units', label: 'Units', sel: isMetric() ? 'metric' : 'imperial', of: list([['imperial', 'Miles'], ['metric', 'Kilometers']]) },
       rideFile && { t: 'row', id: 'ride-file', label: 'Share ride file', sub: 'For a problem report' },
     ],
-    camera: () => (!camera ? [] : [
+    camera: () => (!camera || !rides() ? [] : [
       ...VIEW.map(([k, name, lo, hi]) => range(`cam-${k}`, name, '', lo, hi, -100, 100, 5, camera.get()[k])),
       ...(camera.feel ? [{ t: 'head', label: 'With speed' }, ...SPEED.map(([k, name, sub]) => range(`feel-${k}`, name, sub, 'Off', 'Max', 0, 150, 5, camera.feel.get()[k]))] : []),
       camera.follow && { t: 'switch', id: 'follow', label: 'New camera preview', sub: 'Goes by the skater, not by the road', on: camera.follow.get() },

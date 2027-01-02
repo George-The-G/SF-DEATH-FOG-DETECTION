@@ -58,17 +58,6 @@ body.ui2 .take { top: calc(var(--top-h, 64px) + var(--sat) + 14px); right: var(-
 
 /* @sec: the list of runs */
 body.ui2 #rpop { top: calc(var(--sat) + 8px + var(--top-h, 64px)); left: 0; right: 0; max-height: calc(100dvh - var(--top-h, 64px) - var(--cl-dock, 120px) - 16px); padding: 4px var(--ui-edge) 10px; border: 0; border-radius: 0; background: var(--ui-panel); backdrop-filter: none; -webkit-backdrop-filter: none; }
-body.ui2 .rzone { padding: 12px 0 2px; font-size: var(--ui-t2); letter-spacing: 0; text-transform: none; color: var(--ui-soft); }
-body.ui2 .ritem { grid-template-columns: 10px minmax(0, 1fr) 60px 26px; column-gap: 12px; min-height: 52px; padding: 6px 0; border-radius: 0; }
-body.ui2 .ritem .ck { display: none; }
-body.ui2 .ritem .rn { font-size: var(--ui-t3); font-weight: 600; }
-body.ui2 .ritem .rm { font-size: var(--ui-t2); font-weight: 400; color: var(--ui-soft); }
-body.ui2 .ritem :is(.mp, .wn) { grid-row: 1 / span 2; align-self: center; }
-body.ui2 .ritem .mp { grid-column: 3; height: 3px; }
-body.ui2 .ritem .wn { grid-column: 4; text-align: right; font-size: var(--ui-t3); font-weight: 600; }
-body.ui2 .ritem:is(:hover, .on) { background: none; }
-body.ui2 .ritem.on .rn { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
-@media (hover: hover) { body.ui2 .ritem:hover { background: var(--ui-hush); } }
 
 /* @sec: bottom bar: weather, wetness key and about; then play, speed, time and clock */
 body.ui2 #dock { left: max(var(--ui-edge), var(--sal)); right: max(var(--ui-edge), var(--sar)); bottom: max(8px, var(--sab)); width: auto; max-width: none; margin: 0; padding: 0; gap: 8px; text-shadow: var(--ui-halo); }

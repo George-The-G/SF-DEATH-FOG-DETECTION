@@ -16,6 +16,7 @@ import { watchRest } from './city/rest.js';
 import { spared } from './held.js';
 import { takeLink, keepCrew, readCrew } from './game/net/invite.js';
 import { keepWanted } from './game/net/switch.js';
+import { runRows } from './ui/mapview.js';
 import { createTrail, backWords } from './city/trail.js';
 import { listWithEnds } from './game/world/ends.js';
 import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS, ICON_WORLD, MENU_ICONS } from './icons.js';
@@ -240,7 +241,7 @@ function cityHost() {
     friends: FRIENDS && (LINK ? LINK.code : true), // riding online with friends (game/open/crew.js); ?feat=-friends leaves it out.
     travel: shipped('travel'), // a crew changes to another level together (game/open/crew.js, game/net/places.js); ?feat=-travel leaves it out
     tidyMenus: MENUS, // a shorter pause menu, with the settings behind one button
-    graphics: { get: () => $('tm-picture')?.value ?? null, set: (v) => { const s = $('tm-picture'); if (s) { s.value = v; s.dispatchEvent(new Event('change')); } } }, // the map's own choice (menus.js), so the two cannot differ
+    graphics: { get: () => MAPMENU?.picture.get() ?? null, set: (v) => MAPMENU?.picture.set(v) }, bench: speedTest, // the map's own choice (menus.js), so the two cannot differ
     pads: shipped('pads'), // a controller has controls of its own, button names on screen and rumble (game/ui/pad.js); ?feat=-pads brings the plain ones back
     cloth: shipped('cloth'), // the clothes of your skater and of friends are real cloth that flaps in the wind and at speed (game/render/garments.js); ?feat=-cloth brings the stiff ones back. storm=1 lets a storm blow in the streets, to look at it
     rewind: shipped('rewind') && (Number(QP.get('rewind')) || true), // back in time in the middle of a ride (game/open/rewind.js); ?feat=-rewind takes the button away, ?rewind=30 keeps 30 seconds instead of 20
@@ -280,7 +281,7 @@ function cityView() {
 }
 function streetLife() { // the Skaters button: what moves in the city, shown or hidden. Before the city is awake the choice waits for it
   if (CL && CL.holds) return Promise.resolve(CL);
-  const v = lifePref(!lifePref()); if (CL) CL.setOn(v); $('lifebtn').classList.toggle('on', v); return cityView();
+  const v = lifePref(!lifePref()); if (CL) CL.setOn(v); $('lifebtn')?.classList.toggle('on', v); return cityView();
 }
 /* The switches on the right (ui/bare.css): fog (foglab.js adds it), skaters, layers (ui2Build adds it). They stand on the bottom bar, whatever its height. */
 const rail = document.createElement('div'); rail.id = 'rail';
@@ -294,7 +295,7 @@ if (UI2) {
 /* two controllers or more on one computer: a view for each (party.html). Not for phones, and not in one of those views */
 const SPLIT = featOn('split', true) && !isTouch && !window.__seat ? () => { top.location.href = new URL('party.html', location.href).href; } : null;
 whenPad(window, () => import('./padmenus.js').then((m) => m.cityPad({ camera, controls, canvas, led: () => !!led || asleep, city: () => CL, flying: () => !!fly, endFly, closePicker, closeSheet: () => setSheet(false), invalidate })).catch((e) => console.warn('no controller on the map', e)));
-if (UI2 && QP.get('street') !== '0') {
+if (UI2 && !MENUS && QP.get('street') !== '0') { // with the shorter menus it is a switch on the View panel (menus.js)
   const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATER}<span>Skaters</span>`; b.setAttribute('aria-label', 'Skaters, buses and traffic in the city'); b.onclick = streetLife; rail.appendChild(b);
 }
 const EARLY = { hand: 300, long: 12000, out: .7, more: 1.04, in: .5 }; // the Overworld is loaded ahead: ms nobody has touched anything, after a sign of going out and, on a computer with memory, without one; how far out counts as one, as a share of the way and of where the map opened; nearer than `in` it is let go of
@@ -303,7 +304,7 @@ if (OVERWORLD && UI2) {
   const url = `overworld.html?${BETA ? 'beta=1&' : ''}${shipped('sim2') ? '' : 'feat=-sim2&'}from=sf`; let lift = null; const liftOf = () => import('./overworld_lift.js').then((m) => (lift ||= m.createLift({ game: aloftSide(), url })));
   const go = () => { if (HOST) { HOST.leave(); return; } if (ONETRIP) { liftOf().then((l) => l.open()).catch(() => { location.href = url; }); return; } location.href = url; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
   const b = document.createElement('button'); b.id = 'worldbtn'; b.type = 'button'; b.innerHTML = `${ICON_WORLD}<span>World</span>`; b.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); b.onclick = go; rail.appendChild(b);
-  if (SPLIT) { const s = document.createElement('button'); s.id = 'splitbtn'; s.type = 'button'; s.innerHTML = `${MENU_ICONS.split}<span>Split</span>`; s.setAttribute('aria-label', 'Split screen: 2 to 4 players on this computer, a controller each'); s.onclick = SPLIT; rail.appendChild(s); }
+  if (SPLIT && !MENUS) { const s = document.createElement('button'); s.id = 'splitbtn'; s.type = 'button'; s.innerHTML = `${MENU_ICONS.split}<span>Split</span>`; s.setAttribute('aria-label', 'Split screen: 2 to 4 players on this computer, a controller each'); s.onclick = SPLIT; rail.appendChild(s); }
   onOutward(canvas, () => !led && !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, go, () => ONETRIP && (!HOST || !!HOST.soft));
   if (REACH) { const fit = () => { controls.maxDistance = REACH(); }; fit(); addEventListener('resize', fit); }
   /* The Overworld gets ready under this map, unseen, so that the way up begins at once: when one has begun to zoom out or points at World, and on a computer with memory after a long rest too. Never under a busy hand, as it holds a picture up for a moment. Coming closer lets go of it, and so does the street. */
@@ -626,28 +627,17 @@ function buildRoutes(rj) {
     m.visible = false; scene.add(m); beacons.push(m);
     const el = document.createElement('div'); el.className = 'lbl'; el.style.display = 'none'; $('labels').appendChild(el); labelEls.push({ el, p: new THREE.Vector3(), on: false });
   }
-  // picker: grouped by zone, colour swatch per route
-  const list = $('rlist'); list.innerHTML = '';
-  { const b = document.createElement('button'); b.type = 'button'; b.className = 'ritem on'; b.dataset.city = '1'; b.setAttribute('role', 'option');
-    b.innerHTML = '<span class="sw city"></span><span class="rn">Whole city</span><span class="rm">' + (UI2 ? 'All streets' : 'No route selected') + '</span><span class="ck">&#10003;</span>'; list.appendChild(b); }
-  for (const z of rj.zones) {
-    const rs = ROUTES.map((r, i) => [r, i]).filter(([r]) => r.def.zone === z.id);
-    if (!rs.length) continue;
-    const h = document.createElement('div'); h.className = 'rzone'; h.textContent = z.name; list.appendChild(h);
-    for (const [r, i] of rs) {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'ritem'; b.dataset.i = i; b.setAttribute('role', 'option');
-      b.innerHTML = `<span class="sw" style="background:${r.def.color}"></span><span class="rn"></span><span class="rm"></span><span class="ck">&#10003;</span>${UI2 ? '<span class="mp"></span><span class="wn"></span>' : ''}`;
-      b.querySelector('.rn').textContent = shortName(r.def, rj.zones); b.querySelector('.rm').textContent = routeStats(r);
-      list.appendChild(b);
-    }
-  }
+  // the list of runs, as on every level's map (ui/mapview.js): all of the city, then each run under its part of it
+  $('rpop').classList.add('mv-list');
+  $('rlist').innerHTML = runRows([{ i: -1, name: 'Whole city', stats: 'All streets' }, ...rj.zones.flatMap((z) => ROUTES.map((r, i) => ({ r, i })).filter(({ r }) => r.def.zone === z.id).map(({ r, i }) => ({ i, name: hillName(r.def, rj.zones), stats: routeStats(r), color: r.def.color, group: z.name, line: 'none', n: ' ' })))], -1);
   ZONES = rj.zones;
   $('rbtn').disabled = !ROUTES.length; clearRoute(false);
 }
 let ZONES = [];
+const runItems = () => $('rlist').querySelectorAll('[data-i]'), markRun = (i) => { for (const b of runItems()) { const on = +b.dataset.i === i; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); } };
 /* metric or imperial was changed (menus.js): what is written and does not redraw by itself */
 onUnits(() => {
-  for (const b of $('rlist').querySelectorAll('.ritem[data-i]')) b.querySelector('.rm').textContent = routeStats(ROUTES[+b.dataset.i]);
+  for (const b of runItems()) if (+b.dataset.i >= 0) b.querySelector('small').textContent = routeStats(ROUTES[+b.dataset.i]);
   const R = ROUTES[selRoute]; if (R) $('rstat').textContent = MENUS ? barStats(R, -1) : routeStats(R);
   if (BX) BX.units();
   applyTime(true); perfNote(); ui2Refresh(true);
@@ -662,7 +652,7 @@ function clearRoute(goCity = true) {
   beacons.forEach((b) => { b.visible = false; }); labelEls.forEach((l) => { l.on = false; l.el.style.display = 'none'; });
   $('rsw').style.background = 'transparent'; $('rsw').classList.add('city'); $('rlabel').textContent = 'Whole city'; $('rstat').textContent = UI2 ? (MENUS ? 'Pick a hill' : 'Pick a route to fly it') : 'No route selected';
   $('flyhdr').disabled = true;
-  [...$('rlist').querySelectorAll('.ritem')].forEach((b) => b.classList.toggle('on', !!b.dataset.city));
+  markRun(-1);
   flyUI(); closePicker();
   if (goCity) flyTo(CITY.pos, CITY.target, 2200);
   ui2Refresh(true);
@@ -684,7 +674,7 @@ function selectRoute(i, flyCam = true) {
     labelEls[j].p.copy(p).add(new THREE.Vector3(0, 30, 0)); labelEls[j].el.textContent = e.label; labelEls[j].on = true;
   });
   $('rsw').classList.remove('city'); $('rsw').style.background = R.def.color; $('rlabel').textContent = (MENUS ? hillName : shortName)(R.def, ZONES); $('rstat').textContent = MENUS ? barStats(R, -1) : routeStats(R); $('flyhdr').disabled = false;
-  [...$('rlist').querySelectorAll('.ritem')].forEach((b) => b.classList.toggle('on', !b.dataset.city && +b.dataset.i === i));
+  markRun(i);
   flyUI(); closePicker();
   if (flyCam) flyToRoute(R);
   ui2Refresh(true);
@@ -729,7 +719,7 @@ function initSheet() { // phone: starts closed; desktop: starts open unless the 
   if (SIDE()) lsSet(v === '0' ? '0' : '1');
 }
 deskMQ.addEventListener('change', () => { const v = lsGet(); setSheet(SIDE() ? v !== '0' : false); });
-$('rlist').addEventListener('click', (e) => { const b = e.target.closest('.ritem'); if (!b) return; if (b.dataset.city) clearRoute(true); else selectRoute(+b.dataset.i, true); });
+$('rlist').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; if (+b.dataset.i < 0) clearRoute(true); else selectRoute(+b.dataset.i, true); });
 document.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('#rpop, #rbtn')) closePicker();
   if (!SIDE() && !e.target.closest('#dock')) setSheet(false);
@@ -1223,7 +1213,7 @@ function buildPerfUI() {
     ${row('dynres', 'Lower resolution while moving', 'Sharp again when you stop')}
     ${row('aa', 'Smooth edges', 'Antialiasing; turn off to save battery')}</div><p class="bx-hint" id="pf-note"></p>${UI2 ? '<button type="button" id="pf-bench">Run benchmark</button><p class="bx-hint">Flies over a hill in recorded weather and gives you a file with how fast it was.</p>' : ''}`;
   sheet.appendChild(s);
-  if (UI2) $('pf-bench').onclick = () => import('./play/bench.js').then((m) => m.offer({ beta: BETA, now: { clouds: CLOUD.id, city: BUILT.id } })).catch((e) => { console.warn(e); toast('The benchmark did not load'); });
+  if (UI2) $('pf-bench').onclick = speedTest;
   s.addEventListener('change', (e) => {
     const k = e.target && e.target.id && e.target.id.slice(3); if (!['lod', 'dynres', 'aa'].includes(k)) return;
     PERF[k] = e.target.checked; PERF.stored[k] = e.target.checked; if (k === 'dynres') PERF.auto = false; perfSave(PERF.stored); applyPerf(); perfNote();
@@ -1250,9 +1240,12 @@ function pictureChosen() {
   if (lod === undefined && dynres === undefined && aa === undefined) return 'auto';
   return lod === false && dynres === false && aa === true ? 'sharp' : lod === true && dynres === true && aa === false ? 'saver' : 'custom';
 }
+const speedTest = () => import('./play/bench.js').then((m) => m.offer({ beta: BETA, now: { clouds: CLOUD.id, city: BUILT.id } })).catch((e) => { console.warn(e); toast('The speed test did not load'); });
+let MAPMENU = null;
 async function tidyMenus() { // shorter menus, once the settings they are made of are built
   if (!MENUS || !BX) return;
-  try { await FOG_MENU; await (await import('./menus.js')).tidy({ setSheet, picture: setPicture, chosen: pictureChosen(), oneFog: SOFT, engine, split: SPLIT }); } catch (e) { console.warn('short menus unavailable', e); }
+  const street = UI2 && QP.get('street') !== '0';
+  try { await FOG_MENU; MAPMENU = await (await import('./menus.js')).tidy({ setSheet, setPicture, chosen: pictureChosen, oneFog: SOFT, engine, split: SPLIT, camera, drawn: () => invalidate(3), life: street ? { on: () => lifePref(), set: (v) => { if (v !== lifePref()) streetLife(); } } : null, game: street ? () => cityView().then((c) => c?.game() ?? null) : null }); } catch (e) { console.warn('short menus unavailable', e); }
 }
 /* every kind of input and every download can change what is on screen: draw a few frames after each (render-on-demand) */
 if (PERFON) {
@@ -1627,9 +1620,9 @@ function ui2List(force) { // route list rows: mini profile and current mean wetn
   const now = performance.now();
   if (!force && now - listT < 200) { if (!listTO) listTO = setTimeout(() => { listTO = 0; ui2List(true); }, 210); return; }
   listT = now; ensureWet();
-  for (const b of $('rlist').querySelectorAll('.ritem[data-i]')) {
-    const s = routeStat(ROUTES[+b.dataset.i]), wn = b.querySelector('.wn');
-    b.querySelector('.mp').style.background = profGradient(s.prof);
+  for (const b of runItems()) {
+    if (+b.dataset.i < 0) continue; const s = routeStat(ROUTES[+b.dataset.i]), wn = b.querySelector('em');
+    b.querySelector('u').style.background = profGradient(s.prof);
     wn.textContent = s.avg < 0 ? '' : Math.round(s.avg);
   }
 }

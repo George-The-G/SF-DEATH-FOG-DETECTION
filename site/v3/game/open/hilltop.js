@@ -6,7 +6,7 @@ import { FULL } from '../npc/crowd.js';
 
 const KEY = 'deathfog.hilltop';
 export const FIRST = Object.freeze({ traffic: 0, crowd: 'medium', company: 'none' }); // until something is chosen: an empty road, and less than half of the people there used to be
-export const CROWDS = [['none', 'None', 'Just you'], ['light', 'Light', 'A few, now and then'], ['medium', 'Medium', 'A group every few turns'], ['large', 'Large', 'Somebody round most turns'], ['event', 'Skate event', 'Everyone came']];
+export const CROWDS = [['none', 'None', 'Just you'], ['light', 'Light', 'A few, now and then'], ['medium', 'Medium', 'A group every few turns'], ['large', 'Large', 'Somebody round most turns'], ['event', 'Event', 'Everyone came']];
 
 /* the streets of the city are full until one wants them quieter */
 export const CITY_CROWDS = CROWDS.map((c) => (c[0] === 'event' ? ['event', 'Full', 'As many as the city has'] : c[0] === 'light' ? ['light', 'Light', 'A few on the street'] : c[0] === 'medium' ? ['medium', 'Medium', 'Some on every street'] : c[0] === 'large' ? ['large', 'Large', 'Groups at many corners'] : c));

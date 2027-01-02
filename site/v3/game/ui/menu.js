@@ -80,16 +80,16 @@ export function recordBest(storage, key, { score, timeMs, rank, failed, rewinds 
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-/** What the menus show and do. onHold: stop the game, to look at a result. skaterPage: there is one, and the name is set there. settings: what createSettings (settings.js) takes on top of audio, input, lessons, camera and steering.
+/** What the menus show and do. onHold: stop the game, to look at a result. skaterPage: there is one, and the name is set there. rides(): is there a ride behind the panel, to see the camera's settings in. The rest: settings.js.
     root: where a result's line goes, over the game; over: where the panels go, when root is out of sight while the map is up. */
-export function createMenu({ doc = document, root = doc.body, over = root, modes = [], routes = [], onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, onHold = null, audio = null, input = null, newSkater = false, real = false, rewind = false, spots = false, onPractise = null, camera = null, engine = null, graphics = null, fps = null, people = null, bench = null } = {}) {
+export function createMenu({ doc = document, root = doc.body, over = root, modes = [], routes = [], onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, onHold = null, audio = null, input = null, newSkater = false, real = false, rewind = false, spots = false, onPractise = null, camera = null, engine = null, graphics = null, fps = null, people = null, bench = null, rides = () => true } = {}) {
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   over.appendChild(el);
   let screen = '', modeId = [...modes].filter((m) => !m.hidden).sort((a, b) => (a.order || 0) - (b.order || 0))[0]?.id, routeId = routes[0]?.id;
   let storage = null; try { storage = win.localStorage; } catch { /* blocked */ }
   const kindOf = () => modes.find((x) => x.id === modeId)?.kind || 'skater';
-  const settings = createSettings({ audio, input, lessons, camera, steering, graphics, fps, people, engine, bench, rideFile: onRideFile, thumb: () => kindOf() === 'skater' && !!input?.schemes?.() && input.scheme() === 'thumb' });
+  const settings = createSettings({ audio, input, lessons, camera, steering, graphics, fps, people, engine, bench, rides, rideFile: onRideFile, thumb: () => kindOf() === 'skater' && !!input?.schemes?.() && input.scheme() === 'thumb' });
 
   // @sec: the panel
   /* a panel never covers the world (../../ui/parts.css): its heading and the one way out above, what scrolls, and the one solid button below */

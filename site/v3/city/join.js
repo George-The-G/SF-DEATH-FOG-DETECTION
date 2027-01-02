@@ -63,6 +63,8 @@ export async function createCityView(host, { show = true } = {}) {
     /// Once the page has drawn the picture: the blur of speed goes over it.
     over() { if (life && life.state === 'street') life.app?.smear(); else if (life?.blur) { life.blur = false; life.app?.early(); } },
     get state() { return life ? life.state : 'above'; }, get app() { return life && life.app; },
+    /// The game behind the map, as soon as it is loaded: its Settings open over the map too (../menus.js).
+    game: () => (life ? life.game() : Promise.resolve(null)),
     /// Camera height over the ground (m).
     get height() { return one.height; },
     /// Is there anything to draw though the camera stands still? since = ms since the last picture. From high up things creep, so ten pictures a second will do.
@@ -131,7 +133,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   function ensureApp() {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
-      F: { ...F, cloth: !!host.cloth, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { place: host.place || '', online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, slices: !!host.slices, spots: host.spots, rewind: host.rewind || false, fastCam: !!host.fastCam, pads: !!host.pads, split: host.split || null, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends, travel: !!host.travel, sim2: !!host.sim2, wearIcon: !!host.wearIcon }, others,
+      F: { ...F, cloth: !!host.cloth, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { over: document.body, bench: host.bench, place: host.place || '', online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, slices: !!host.slices, spots: host.spots, rewind: host.rewind || false, fastCam: !!host.fastCam, pads: !!host.pads, split: host.split || null, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends, travel: !!host.travel, sim2: !!host.sim2, wearIcon: !!host.wearIcon }, others,
       sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, graphics: host.graphics, sharp: (k) => { life.sharp = k; host.invalidate(4); },
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
@@ -201,7 +203,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
     try { while (state === 'above' && A.found !== 0) { keen ||= camera.position.distanceTo(controls.target) < NEAR_BY; if (host.flying()) rest.touch(); if (!on() || document.hidden || !rest.for(keen ? QUIET : LONG_QUIET)) { await nap(250); continue; } A.step(); for (let n = 0; n < 40 && (A.found < 0 || A.left); n++) { host.invalidate(1); await nap(25); } } if (state === 'above') { life.blur = true; host.invalidate(1); } } finally { A.end(); rest.dispose(); }
   }
   const life = {
-    city, above, levels, guide, join, back, leave, dropIn, sharp: 0 /* pixels for one of the page while a clip is made into a video */,
+    city, above, levels, guide, join, back, leave, dropIn, game: ensureApp, sharp: 0 /* pixels for one of the page while a clip is made into a video */,
     /// Where the player is, for city/trail.js: also while still on the way down. null on the map.
     get where() { const s = state === 'street' && app.body ? app.body.s : state === 'going' && landing ? landing.body : null; return s ? { x: s.x, z: s.z, h: s.h, speed: s.speed, mode: app && app.choice ? app.choice.modeId : '', goal: app ? app.goal : '' } : null; }, get app() { return app; }, get state() { return state; },
     show(v) { above.setVisible(v); guide.show(v); },

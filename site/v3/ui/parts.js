@@ -4,8 +4,8 @@
      onParts(root, { set(id, v), act(id, el), slide(id, v) }) -> stop(): what was changed. set: a switch, a choice or a slider let go; slide: while it moves; act: a row was pressed */
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-/** In how many columns n short choices stand, so that no line holds a single one: 8 -> 4, 7 -> 4, 5 -> 3, 3 -> 3. long: words that need more room. */
-export const columnsOf = (n, long = false) => { if (long) return n % 2 ? (n === 3 ? 3 : 2) : 2; for (const k of [4, 3]) if (n <= k || n % k !== 1) return Math.min(n, n === 6 || n === 5 ? 3 : k); return 3; };
+/** In how many columns n short choices stand, so that no line holds a single one: 8 -> 4, 7 -> 4, 5 -> 3, 3 -> 3, and all on one line where the words are short enough (letters: of all of them together). long: words that need more room. */
+export const columnsOf = (n, long = false, letters = Infinity) => { if (!long && letters * 8 + (n - 1) * 26 <= 330) return n; if (long) return n % 2 ? (n === 3 ? 3 : 2) : 2; for (const k of [4, 3]) if (n <= k || n % k !== 1) return Math.min(n, n === 6 || n === 5 ? 3 : k); return 3; };
 
 const text = (label, sub) => `<span class="pt-t"><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>`;
 /** A line that leads somewhere or does something: a word, and at the right how it stands now. */
@@ -13,7 +13,7 @@ export const row = ({ id, icon = '', label, sub = '', value = '', attrs = `data-
 /** On or off. */
 export const toggle = ({ id, icon = '', label, sub = '', on, attrs = `data-part="${esc(id)}"` }) => `<button type="button" class="pt-row pt-switch" role="switch" aria-checked="${!!on}" ${attrs}>${icon ? `<i class="pt-i">${icon}</i>` : ''}${text(label, sub)}<u aria-hidden="true"></u></button>`;
 /** One of a few. of: [{ id, name, off: cannot be had now }] */
-export const pick = ({ id, label = '', sub = '', sel, of, long = false, attrs = (q) => `data-part="${esc(id)}" data-v="${esc(q.id)}"` }) => `<div class="pt-pick${of.length < 4 && label && !long ? ' line' : ''}" role="group" aria-label="${esc(label)}">${label ? text(label, sub) : ''}<div class="pt-of" style="--n:${columnsOf(of.length, long)}">${of.map((q) => `<button type="button" ${attrs(q)} aria-pressed="${q.id === sel}"${q.off ? ' disabled' : ''}>${esc(q.name)}</button>`).join('')}</div></div>`;
+export const pick = ({ id, label = '', sub = '', sel, of, long = false, attrs = (q) => `data-part="${esc(id)}" data-v="${esc(q.id)}"` }) => `<div class="pt-pick${of.length < 4 && label && !long ? ' line' : ''}" role="group" aria-label="${esc(label)}">${label ? text(label, sub) : ''}<div class="pt-of" style="--n:${columnsOf(of.length, long, of.reduce((a, q) => a + q.name.length, 0))}">${of.map((q) => `<button type="button" ${attrs(q)} aria-pressed="${q.id === sel}"${q.off ? ' disabled' : ''}>${esc(q.name)}</button>`).join('')}</div></div>`;
 /** More or less of something. words: what it stands at, at the right of its name; lo and hi: what its ends are. */
 export const slide = ({ id, label, sub = '', lo = '', hi = '', min = 0, max = 100, step = 1, value, words = '', off = false, say = label, attrs = `data-part="${esc(id)}"` }) => `<label class="pt-slide${off ? ' off' : ''}">${text(label, sub)}<output>${esc(words)}</output><span class="pt-line">${lo ? `<small>${esc(lo)}</small>` : ''}<input type="range" ${attrs} min="${min}" max="${max}" step="${step}" value="${value}" style="--at:${share(value, min, max)}" aria-label="${esc(say)}"${words ? ` aria-valuetext="${esc(words)}"` : ''}>${hi ? `<small>${esc(hi)}</small>` : ''}</span></label>`;
 export const share = (v, min, max) => ((v - min) / ((max - min) || 1)).toFixed(4);

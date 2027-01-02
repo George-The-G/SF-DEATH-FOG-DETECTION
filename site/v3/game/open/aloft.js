@@ -14,6 +14,7 @@ import { createGuide, groundUnder, unmoved } from '../../city/guide.js';
 import { onOutward } from '../../city/outward.js';
 import { spotRoute } from '../../city/levels.js';
 import { createFlyover, FLY, smooth as swing } from '../../city/flyover.js';
+import { VIEW_ZONES } from '../../ui/mapview.js';
 import { createMapFrame, runsOf } from './mapframe.js';
 import { choices } from '../world/runs.js';
 import { ICON_WORLD } from '../../icons.js';
@@ -90,8 +91,9 @@ export function createAloft({ canvas, camera, scene, renderer, world, routes, bo
   const host = { THREE, camera, controls, heightAt, selected: () => sel, select() {}, invalidate() {} };
   const out = document.createElement('button'); out.type = 'button'; out.className = 'cl-out'; out.innerHTML = `${ICON_WORLD}<span>World</span>`; out.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); out.onclick = () => go.leave(); out.hidden = true;
   const wide = () => innerWidth / innerHeight, whole = () => viewOfRun(roads.reduce((a, b) => (b.length > a.length ? b : a)), wide(), fov(), heightAt);
-  const frame1 = go.frame ? createMapFrame({ name: go.frame.name, runs, go: { ...go.frame, world: () => go.leave(), fly: (on) => (on ? startFly() : endFly()),
-    pick(i) { sel = i; first = null; stopFly(); const v = i < 0 ? whole() : viewOfRun(runs[i].route, wide(), fov(), heightAt); look.fly(v.p, v.t, 1600); guide?.choose(null); }, skaters(v) { if (v !== undefined) crowd = v; return crowd; } } }) : null;
+  const frame1 = go.frame ? createMapFrame({ name: go.frame.name, runs, go: { ...go.frame, camera, world: () => go.leave(), fly: (on) => (on ? startFly() : endFly()),
+    pick(i) { sel = i; first = null; stopFly(); const v = i < 0 ? whole() : viewOfRun(runs[i].route, wide(), fov(), heightAt); look.fly(v.p, v.t, 1600); guide?.choose(null); },
+    parts: () => go.frame.parts({ crowd }), choose(id, v) { if (id === 'crowd-on') crowd = v; else go.frame.choose(id, v); } } }) : null;
   function open() {
     city = go.city(); document.body.classList.add('cl-level'); if (!frame1) document.body.append(out);
     above = createAbove({ THREE, scene, entities: people, city, heightAt, covered, pixelRatio: () => renderer.getPixelRatio() });
@@ -101,10 +103,10 @@ export function createAloft({ canvas, camera, scene, renderer, world, routes, bo
     const key = (e) => { if (e.code !== 'Escape' || state !== 'above' || tool) return; e.preventDefault(); if (frame1?.open) frame1.shut(); else if (fly) endFly(); else if (me) back(); }; addEventListener('keydown', key); undo.push(() => removeEventListener('keydown', key));
     /* with a controller: the stick moves the map, the buttons stand around it, and a list or the View panel has it to itself */
     const nav = padNav(window), $ = (q) => document.querySelector(q), press = (q) => { const e = $(q); if (e?.getClientRects().length) e.click(); }, here = () => state === 'above' && !led && !tool;
-    undo.push(nav.layer({ el: () => document.body, open: here, z: 10, ordered: true, zones: ['.lv-top', '.cl-pins', '.lv-rail', '.cl-bar', '.lv-dock'], not: '.lv-list, .lv-set, .cl-card, .df-menu, .df-ward', first: '.cl-drop', lift: 6, room: () => innerWidth - $('.lv-dock').getBoundingClientRect().right - 24, again: () => $('.cl-drop'),
+    undo.push(nav.layer({ el: () => document.body, open: here, z: 10, ordered: true, zones: ['.lv-top', '.cl-pins', '.lv-rail', '.cl-bar', '.lv-dock'], not: '.lv-list, .mv, .cl-card, .df-menu, .df-ward', first: '.cl-drop', lift: 6, room: () => innerWidth - $('.lv-dock').getBoundingClientRect().right - 24, again: () => $('.cl-drop'),
       map: orbitPad({ camera, controls, canvas, what: 'Choose', may: () => !fly, pick: (x, y) => guide.point(x, y) }), back: () => { if (fly) endFly(); else if (me) back(); else go.leave(); }, menu: () => press('.lv-rail [data-a="map"]'),
       keys: { X: [() => $('.cl-drop span')?.textContent || 'Start skating', () => press('.cl-drop'), () => !!$('.cl-drop')?.getClientRects().length], Y: ['Runs', () => press('.lv-run'), () => runs.length > 1] } }));
-    undo.push(nav.layer({ el: () => (here() ? $('.lv-list:not([hidden]), .lv-set:not([hidden])') : null), z: 15, back: () => frame1?.shut(), zones: ['.lv-seg'], not: '.lv-grab' }));
+    undo.push(nav.layer({ el: () => (here() ? $('.lv-list:not([hidden]), .mv:not([hidden])') : null), z: 15, back: () => frame1?.shut(), zones: VIEW_ZONES }));
     undo.push(nav.layer({ el: () => (here() ? $('.cl-card:not([hidden])') : null), z: 16, back: () => press('.cl-card [data-x]'), zones: ['.cl-head', '.cl-acts'], first: '.cl-acts button' }));
   }
   const show = (on) => { on &&= !tool; frame1?.show(on); guide.show(on); out.hidden = !on; if (on) guide.update(camera.position.distanceTo(controls.target)); };

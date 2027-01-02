@@ -2,7 +2,7 @@
    There is one way down, the button, and it always says from where. Tapping a pin, a road, a skater or a friend only chooses that start (choose()); nothing opens over the map. With nothing chosen it is the run picked at the top,
    and else the middle of the map. Who comes up from the street finds "Keep skating" there until they choose something else or move the map.
    Choosing a run is the job of the app's own route picker (#rbtn): there is no second list of runs here. Every pin is a place in the open world; the film and bumper cars, parked just below a hilltop, have none of their own and are met
-   on the street. The card at the bottom is for what needs an answer: places too close together to tap, and what friends ask. "All modes" starts a mode at once; it is a shortcut for testing.
+   on the street. The card at the bottom is for what needs an answer: places too close together to tap, and what friends ask. "Modes" starts a mode at once; it is a shortcut for testing.
    A level outside San Francisco has the same (level, from game/open/aloft.js): its checkpoints and parked cars at every height, and Back in place of the list of modes.
    Owns DOM only: nothing here is in the scene, and what a choice does is handed in. */
 import { gather } from './cluster.js';
@@ -39,8 +39,8 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
     picked() -> { index, name, route }: the run picked at the top, or null; pick(q) -> does a run of the list begin at this place? Then it is picked, or no more if it was; unpick() } or null in the city. */
 export function createGuide({ host, world, levels, places, above, conditions, land, dropIn, play, modes, goal, crew = () => null, visit = () => {}, offer = () => null, level = null }) {
   const { THREE, camera, controls } = host, v = new THREE.Vector3();
-  const bar = el('div', 'cl-bar', `<button type="button" class="cl-drop"><b>${ICON_SKATER}<span>Start skating</span></b><small></small></button><button type="button" class="cl-all">${level ? 'Back' : 'All modes'}</button><button type="button" class="cl-x" aria-label="Hide skaters and traffic">×</button>`);
-  const card = el('div', 'cl-card'), pins = el('div', 'cl-pins'), [drop, allBtn, off] = bar.children, sub = drop.lastElementChild, word = drop.querySelector('span'), ring = el('i', 'cl-ring');
+  const bar = el('div', 'cl-bar', `<button type="button" class="cl-drop"><b>${ICON_SKATER}<span>Start skating</span></b><small></small></button><button type="button" class="cl-all">${level ? 'Keep skating' : 'Modes'}</button>`);
+  const card = el('div', 'cl-card'), pins = el('div', 'cl-pins'), [drop, allBtn] = bar.children, sub = drop.lastElementChild, word = drop.querySelector('span'), ring = el('i', 'cl-ring');
   bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Street life'); document.body.append(pins, bar, card); card.hidden = true; pins.append(ring); ring.hidden = true;
   pins.addEventListener('wheel', (e) => { e.preventDefault(); host.controls?.domElement?.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false }); // a name under the mouse does not stop the zoom
   const unhook = host.controls?.domElement ? pinchOver(pins, host.controls.domElement) : () => {};
@@ -68,18 +68,17 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   /// The same without a tap: the choice has ended by itself, and a question that is open stays.
   const letGo = () => { want = null; refresh(); };
   drop.onclick = () => (aim || aimed()).go();
-  off.onclick = () => document.getElementById('lifebtn').click();
-  const list = level ? null : document.getElementById('rlist'), again = (e) => { if (e.target.closest('.ritem')) choose(null); }; list?.addEventListener('click', again); // also when it is the run that was picked already
+  const list = level ? null : document.getElementById('rlist'), again = (e) => { if (e.target.closest('[data-i]')) choose(null); }; list?.addEventListener('click', again); // also when it is the run that was picked already
   allBtn.onclick = () => {
     if (level) { level.back(); return; }
     const L = picked() || nearest(controls.target.x, controls.target.z).L; if (!L) return;
-    open('All modes', `On ${esc(L.name)}. Pick another run at the top of the screen.`, modes.filter((m) => !m.hidden).map((m) => ({ label: m.name, go: () => play(m.id, L.route) })), true);
+    open('Modes', `On ${esc(L.name)}. Pick another run at the top of the screen.`, modes.filter((m) => !m.hidden).map((m) => ({ label: m.name, go: () => play(m.id, L.route) })), true);
   };
 
   // @sec: the card
   function open(title, text, list, even = false) {
     clearTimeout(timer); acts = list; card.hidden = false; document.body.classList.add('cl-asks');
-    card.innerHTML = `<div class="cl-head"><b>${title}</b><button type="button" class="cl-x" data-x aria-label="Close">×</button></div><p class="cl-sub">${text}</p><div class="cl-acts">${list.map((a, i) => `<button type="button" data-i="${i}"${i || even ? '' : ' class="main"'}>${esc(a.label)}</button>`).join('')}</div>`;
+    card.innerHTML = `<div class="cl-head"><b>${title}</b><button type="button" class="pt-out" data-x>Cancel</button></div><p class="cl-sub">${text}</p><div class="cl-acts">${list.map((a, i) => `<button type="button" data-i="${i}"${i || even ? '' : ' class="main"'}>${esc(a.label)}</button>`).join('')}</div>`;
   }
   const close = () => { card.hidden = true; document.body.classList.remove('cl-asks'); };
   card.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if ('x' in b.dataset) { close(); return; } const a = acts[+b.dataset.i]; if (a) { close(); a.go(); } });
