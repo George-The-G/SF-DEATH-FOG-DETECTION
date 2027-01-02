@@ -97,7 +97,7 @@ export function createAsk(go) {
   }
   const row = (r, i) => (i === cur ? '' : `<li><button type="button" class="lv-fold" data-do="open" data-road="${i}">${esc(r.name || 'Road without a name')}<small>${[r.warn ? 'Needs a look' : '', r.length ? miles(r.length) : '', r.drop > 0 ? `${feet(r.drop)} drop` : '', ((n) => (n ? `${n} checkpoint${n > 1 ? 's' : ''}` : ''))(r.points.filter((p) => p.stop).length)].filter(Boolean).join(' · ') || 'Not finished'}</small></button></li>`);
   function show() {
-    const now = road(); if (now.line.length > 1 && !now.read) readHeights(now).then((h) => { if (h && road() === now) show(); });
+    const now = road(), was = now.line; if (was.length > 1 && !now.read) readHeights(now).then((h) => { if (now.line !== was) return; if (!h) Object.assign(now, { again: true, warn: true, say: [now.say, 'Its heights could not be read just now.'].filter(Boolean).join(' ') }); if (road() === now) show(); });
     const top = pane.scrollTop, a = document.activeElement, at = el.contains(a) && a.matches('input, textarea') ? [a.closest('li')?.dataset.i, a.className, a.name, a.selectionStart, 'note' in a.dataset] : null, n = good().length;
     el.innerHTML = `${lent ? `<p class="lv-note">You opened a list${list.by ? ` from ${esc(list.by)}` : ''}. Change what you like and send it on.${store(DRAFT) ? ' <button type="button" class="ow-chip" data-do="own">Back to my own list</button>' : ''}</p>` : ''}
       ${open(road())}${list.roads.length > 1 ? `<section><h2>${adding ? 'Your roads' : 'Your other roads'}</h2>${close()}<ul class="lv-rows">${list.roads.map(row).join('')}</ul></section>` : ''}
