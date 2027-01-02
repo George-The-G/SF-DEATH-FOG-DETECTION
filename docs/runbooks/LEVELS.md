@@ -37,6 +37,8 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 
 **Several roads at once.** After the first, "Add more roads": two taps a road, top and bottom, until "Done". One marked from the bottom up is turned around by itself, once. Roads within 500 m of each other, directly or through others between them, belong together (`together()`), up to 21 roads and 25 km. The page says so, and Requests suggests one level for them (`judgeAll()`). Beside a road that a level has already, it suggests that level.
 
+The open road shows its heights over its length, with the same picture as in Manage (`heightsPicture()` in `overworld_level.js`); a click in it picks that place on the road.
+
 **Street View** is a plain link that opens Google Maps at the spot ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started), no key). Nothing of it is shown, loaded or kept here, and the page says so. Keep it that way: never embed it or read anything from it.
 
 **Requests** in George's tool: paste the messages as they are, many at once, or open the files. Each road is compared with every road of every level as built, and with the other requests, within 30 m. Orange on the map is what is there already. The suggestion can be changed for each:

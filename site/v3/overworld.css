@@ -313,6 +313,9 @@ html, body {
 #pane-level h2 { margin: 0 0 6px; font-size: var(--ui-t4); font-weight: 600; }
 .lv-profile { display: block; width: 100%; height: 120px; touch-action: none; }
 .lv-mark { cursor: ew-resize; }
+.ask .lv-profile { cursor: pointer; touch-action: auto; }
+.ask .lv-mark { pointer-events: none; }
+.lv-scale { display: flex; justify-content: space-between; margin: 4px 0 10px; color: var(--ui-soft); font-size: var(--ui-t1); }
 .lv-rows, .lv-pieces { margin: 0; padding: 0; list-style: none; }
 .lv-rows > li { display: flex; align-items: center; gap: 10px; min-height: var(--ui-tap); border-bottom: 1px solid var(--ui-hush); }
 .lv-rows > li > input, .lv-rows > li > b { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
