@@ -2,7 +2,7 @@
 
 Purpose: How to build roads into levels on George's computer, manage each one (its checkpoints and sources), and put them on beta. For people and agents.
 Status: current
-Last verified: 2026-12-28
+Last verified: 2027-01-02
 
 **George's rules (2026-12-28).** One generator makes every level: no hand edits and nothing written for one road. A new kind of object must work on any road, and wires start and end where they could really be fixed. Nothing should pop in or float. Get as much of the real place as we lawfully can; Google's maps and Street View are not used, because their terms forbid taking such things from them. A video is used only as an original file with the filmer's agreement, never downloaded from YouTube. If a road needs more sources, tell George which.
 
@@ -18,12 +18,16 @@ In the folder of the checkout, with the Python that has the map packages (the `.
 C:/Users/George/source/repos/SF-DEATH-FOG-DETECTION/.venv/Scripts/python.exe tools/preview.py --serve --port 8147
 ```
 
-Open http://localhost:8147/overworld.html. "New road" and "Manage" are there only on this computer.
+Open http://localhost:8147/overworld.html?beta=1. Only on this computer it has two tabs. **Ask** is the page that everybody has (`request.html`): there is no second way to mark a road (George, 2027-01-02). **Manage** has the levels there are and builds what was asked for.
 
-1. **New road:** tap the start at the top and the finish at the bottom, then **Add to batch**. Repeat for each road.
-2. **Build all.** The page may be closed meanwhile; the window with the server must stay open. After a restart, press it again.
-3. The list says for each road "Ready", or "Failed" and why. "Try again" puts a failed road back in the list.
-4. **Online play** is a switch under **Manage**. It is on for a new level; switch it off there for a road that is to be ridden alone. What is on beta can be played online there, without a separate yes (George, 2026-12-29).
+1. **Ask:** mark the roads, then "Build it in Manage". Only this computer shows that button. A list from somebody else goes in under **Manage**, "Build an ask": paste the messages or open the files.
+2. **Build an ask:** choose for each road what it becomes (the table below), give each new level a nickname, then **Build**. One press puts them on the list and starts.
+3. **The bar over the list** (`site/v3/overworld_builds.js`) says what becomes of it, on every page of the tool and after a reload: the step, the minutes so far and how long builds here take, then how it ended. The page may be closed; the window with the server must stay open. A build that was cut off waits for "Build now".
+4. **A failure** says why and what to do, with a button for it: try again, build from maps without the laser scan, change the road in Ask, or copy it for Claude. The sentences are in `tools/tracks/failures.py`; a new kind of failure gets one there.
+5. **Ready:** look at it, ride it, then "Ready for beta" (below).
+6. **Online play** is a switch in a level's page under **Manage**. It is on for a new level; switch it off there for a road that is to be ridden alone. What is on beta can be played online there, without a separate yes (George, 2026-12-29).
+
+The bar also says when this copy of the tool is older than beta's branch, or was changed since it was started (`tools/tracks/newest.py`). It only looks, every half hour. To update: bring the checkout to `origin/claude/project-thread-3tee9c` while nothing is built, then start the server again.
 
 A build ends with a check that everything stands in the ground, on every side ([BUILD_RULES.md](../BUILD_RULES.md)). Curbs come from street photos: they need `pip install mapbox-vector-tile` and a `MAPILLARY_TOKEN`; without them a road gets marker posts and turnouts but no curbs, and the build says so.
 
@@ -37,13 +41,13 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 
 **Its roads and names** (`overworld_roads.js`, also under "Map" in the level editor) are drawn in the browser from OpenStreetMap data, so they are sharp at every size. The tiles come from [OpenFreeMap](https://openfreemap.org): no key, no account, no limit for pages that people look at (no bulk downloads); "© OpenMapTiles" and OpenStreetMap have to stay in the credit line. `overworld_roads_read.js` reads a tile, `overworld_roads_names.js` chooses where names go: on the road where it is straight enough, else beside it with a line to it, the longest and most winding roads first. In 3D the roads are pictures on the ground (`raster()`), on the flat map a sheet that moves along (`drawFlat()`), over contour lines made from the heights (`contoursOf()`, `CONTOURS` has the steps in feet). If OpenFreeMap can't be reached, the older picture shows, taken out of the USGS topographic map, until it can. Never load this file for players: it names the roads. Test: `tests_js/overworld_roads.test.mjs`.
 
-**Several roads at once.** After the first, "Add more roads": two taps a road, top and bottom, until "Done". One marked from the bottom up is turned around by itself, once. Roads within 500 m of each other, directly or through others between them, belong together (`together()`), up to 21 roads and 25 km. The page says so, and Requests suggests one level for them (`judgeAll()`). Beside a road that a level has already, it suggests that level.
+**Several roads at once.** After the first, "Add more roads": two taps a road, top and bottom, until "Done". One marked from the bottom up is turned around by itself, once. Roads within 500 m of each other, directly or through others between them, belong together (`together()`), up to 21 roads and 25 km. The page says so, and "Build an ask" suggests one level for them (`judgeAll()`). Beside a road that a level has already, it suggests that level.
 
 The open road shows its heights over its length, with the same picture as in Manage (`heightsPicture()` in `overworld_level.js`); a click in it picks that place on the road.
 
 **Street View** is a plain link that opens Google Maps at the spot ([Maps URLs](https://developers.google.com/maps/documentation/urls/get-started), no key). Nothing of it is shown, loaded or kept here, and the page says so. Keep it that way: never embed it or read anything from it.
 
-**Requests** in George's tool: paste the messages as they are, many at once, or open the files. Each road is compared with every road of every level as built, and with the other requests, within 30 m. Orange on the map is what is there already. The suggestion can be changed for each:
+**Build an ask** under Manage: paste the messages as they are, many at once, or open the files. Each road is compared with every road of every level as built, and with the other requests, within 30 m. Orange on the map is what is there already. The suggestion can be changed for each. By hand a road can also share a level with any other request or level up to 5 km away, and "Put them all in one level" does that for all new ones at once:
 
 | What it is | Suggested |
 |---|---|
@@ -55,18 +59,18 @@ The open road shows its heights over its length, with the same picture as in Man
 | Shares a stretch with another request, or is close to one (parallel streets) | Both in one level; if that one goes into a level that is there, another road in that level |
 | The other way round, in San Francisco, or outside the United States | Leave it out |
 
-"Do this for .. roads" adds checkpoints at once and puts the rest on the list; **Build all** builds it. Checkpoints that were asked for go on the road after its build, in place of those the build chooses by itself. One that does not fit is named in the list and never fails a build. Roads typed in under "New road" that still wait are not compared.
+The one button adds checkpoints at once and builds the rest. Checkpoints that were asked for go on the road after its build, in place of those the build chooses by itself. One that does not fit is named in the list and never fails a build.
 
 Of several roads in one level only the first is checked for being a descent, so look at the drop of each.
 
-Files: `site/v3/overworld_ask.js` (the page), `overworld_inbox.js` (George's list), `overworld_asked.js` (what is sent, and how alike two roads are), `put_spots()` in `tools/tracks/level_api.py`. Strangers write these lists: `read()` and `asked_for()` let through plain numbers and short plain text only. Tests: `tests_js/game/asked.test.mjs`, `tests/test_level_tool.py`.
+Files: `site/v3/overworld_ask.js` (the page), `overworld_inbox.js` (building them), `overworld_asked.js` (what is sent, and how alike two roads are), `put_spots()` in `tools/tracks/level_api.py`. Strangers write these lists: `read()` and `asked_for()` let through plain numbers and short plain text only. Tests: `tests_js/game/asked.test.mjs`, `tests/test_level_tool.py`.
 
 ## Manage a level
 
 **Manage** on the card of a level opens everything about it, with the level itself in 3D beside the list (`overworld.html?manage=<id>` opens it straight away). The bar at the foot of the list always says whether all is saved, a name waits for Save, or a road needs a build. Names, checkpoints, sources and another top or bottom on a street that is built are kept at once; only a road where the level has no street needs a build. "Flat map" shows what lies around the level.
 
 - **Checkpoints.** A new level gets up to three by itself at the end of its first build, at places where cars can really park (`tools/tracks/stops.py`); move, rename or delete them, and a later build leaves them as they are. "Add a checkpoint", then tap the road on the map or in the picture of its heights. Drag it later. At a checkpoint one can drop in, end a ride, or take a parked car up to any checkpoint above. The top and the bottom of the road are checkpoints too, so give them names. Each one with every one below it is a run with best scores of its own. Up to six fit between the top and the bottom. A pair shorter than 300 m, or one that climbs, is left out, and the page says so. On the street these show their parked cars and no marker (`found = true` in level.toml); one that you add, move or rename gets a ring and a column of light.
-- **A longer or shorter road.** Drag the top or the bottom of the road, also onto a side road. Where the level has a street, it is moved at once: nothing is built, every run keeps its id and its best scores, and a checkpoint that the road no longer passes goes. "Undo last change" takes back up to 30 changes while the tool runs. A later build makes the road as it then is. The ground beside a side road is coarser than beside the road that was built; the page says so. Where no street is built it turns orange and is another road: "Point to pass" makes it take a certain way. "Build this road" puts it on the list. "Keep today's run" turns the old top and bottom into checkpoints, and its best scores stay.
+- **A longer or shorter road.** Drag the top or the bottom of the road, also onto a side road. Where the level has a street, it is moved at once: nothing is built, every run keeps its id and its best scores, and a checkpoint that the road no longer passes goes. "Undo last change" takes back up to 30 changes while the tool runs. A later build makes the road as it then is. The ground beside a side road is coarser than beside the road that was built; the page says so. Where no street is built it turns orange and is another road: "Point to pass" makes it take a certain way. "Build this road" builds it, and the bar over the list shows how that goes. "Keep today's run" turns the old top and bottom into checkpoints, and its best scores stay.
 - **New build.** What the generator has learned since this level was built (`BETTER` in `tools/tracks/features.py`), or that a new build would change nothing. Nothing is ever built by itself.
 - **San Francisco** has Manage too: the top, the bottom and the checkpoints of its roads. All of its streets are built, so nothing there needs a build. After a change commit `source/level.toml`, `runs.js` and `ends.js` in `site/v3/game/data/`.
 - **View** opens the road in the world geometry playground, with a free camera; **Skate** rides it.
@@ -104,7 +108,9 @@ A new kind of fault found by hand gets a check in this script, so the next revie
 
 ## Put it on beta
 
-A ready level is the folder `site/v3/game/tracks/<id>/` and its entry in `site/v3/game/tracks/catalog.json`. Commit both and release as in [RELEASE.md](RELEASE.md). Every level in the list must have its folder on beta, so delete a level you do not want first (**Manage**, then **Delete the level**).
+**"Ready for beta"**, on the bar after a build and in the level's page, puts a level in line (`tools/tracks/to_beta.py`). First it says what would go, and where: the folder of the level, its entry in the list, the names in it, to the public repository. Videos, photos, recordings and laser scans never go. "Send it for review" then pushes a branch `level/<id>` and opens a pull request "Ready for review: level ..." into `claude/project-thread-3tee9c`, with the git and `gh` sign-in of this computer, and changes nothing in the checkout. It refuses real road names, a level that beta has already, and one that somebody changed on beta meanwhile. Nobody is told by it: look for open pull requests from `level/*`, review each as above, and merge. Merging puts it on beta. The bar shows how each one stands.
+
+By hand: a ready level is the folder `site/v3/game/tracks/<id>/` and its entry in `site/v3/game/tracks/catalog.json`. Commit both and release as in [RELEASE.md](RELEASE.md). Every level in the list must have its folder on beta, so delete a level you do not want first (**Manage**, then **Delete the level**).
 
 A switch of "Online play" alone changes `meta.json`, `catalog.json` and `source/level.toml`. Release those.
 
@@ -138,7 +144,7 @@ Nothing of it holds up the first picture. With data saver or a slow connection i
 
 So that the map does not tell where a spot is, the flat map shows two hand-set circles (`REGIONS` in `game/tracks/registry.js`) in place of the levels, and the list folds the levels under them with Show and Hide, without their pictures.
 Tapping a run still zooms into it. A new level joins the area it is nearest to by its `lat` and `lon`, with nothing to do; one more than 300 km from both stands in a list "Elsewhere" without a circle.
-Never work a circle out from the roads in it: its edge would point at the outermost ones. The tool's tabs (New road, Requests, a level) still draw the roads. Off: `&feat=-areas`.
+Never work a circle out from the roads in it: its edge would point at the outermost ones. The tool's pages (Ask, Build an ask, a level) still draw the roads. Off: `&feat=-areas`.
 
 ## A place builds itself (beta)
 

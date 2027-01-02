@@ -471,9 +471,12 @@ def with_road(spec: dict, name: str, ways: list[str]) -> dict:
 
 
 def new_level(tid: str, name: str, pts: list, body: dict) -> tuple[str, list[dict]]:
-    """The level.toml of a road that is not there yet, and of more roads in the same level (`more`), with the checkpoints asked for on them."""
+    """The level.toml of a road that is not there yet, and of more roads in the same level (`more`), with the checkpoints asked for on them. body["level"]: the level's own name, if it is not that of its first road."""
     text, asked = dynamic_spec(track_id=tid, name=name, waypoints=pts), []
     spec = tomllib.loads(text)
+    own = _words(body.get("level"), 80)
+    if own:
+        spec["track"]["name"] = own
     if "spots" in body:
         asked.append(asked_for(body, spec["route"][0]["waypoints"], True))
     if len(body.get("more") or []) > MOST_TOGETHER:
@@ -482,7 +485,7 @@ def new_level(tid: str, name: str, pts: list, body: dict) -> tuple[str, list[dic
         ways = [f"{la:.5f},{lo:.5f}" for la, lo in validate_waypoints(m["waypoints"])]
         spec = with_road(spec, _words(m.get("name"), 80) or "Another road", ways)
         asked.append(asked_for(m, ways, True))
-    return spec_text(spec) if body.get("more") else text, asked
+    return spec_text(spec) if body.get("more") or own else text, asked
 
 
 def without_road(spec: dict, rid: str) -> dict:
@@ -527,7 +530,7 @@ def build(tid: str, body: dict, batch, tracks_dir: Path = TRACKS_DIR) -> dict:
         change["asked"] = asked_for(body, change["waypoints"], "add" in change)
     if change and "road" in change and change["road"] not in {r["id"] for r in spec["route"]}:
         raise ValueError("This road is not there")
-    if change and "road" in change and body.get("wait") is True and any(j["id"] == tid and j["state"] in ("waiting", "building") and any(c.get("road") == change["road"] for c in j.get("changes", [])) for j in batch.view()["jobs"]):
+    if change and "road" in change and body.get("wait") is True and any(j["id"] == tid and j["state"] in ("waiting", "building") and any(c.get("road") == change["road"] for c in j.get("changes", [])) for j in batch.jobs):
         raise ValueError("Another change of this road is on the list already. Build that first, or make this one another road in the level.")
     changed(tid, [change] if change else [], tracks_dir)  # refuses what can't be done before it is on the list
     batch.add_again(tid, spec["track"]["name"], change, body["lidar"] is not False if "lidar" in body else _laser(folder(tid, tracks_dir)))
