@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCompare } from '../../site/v3/animations/compare.js';
-import { probe, carried, NAMES, PROBE } from '../../site/v3/animations/chaos.js';
-import { KNOCKS, createKnocks } from '../../site/v3/animations/knocks.js';
+import { probe, meet, likely, LIKELY, carried, NAMES, PROBE } from '../../site/v3/animations/chaos.js';
+import { KNOCKS, OFTEN, createKnocks } from '../../site/v3/animations/knocks.js';
 
 const slide = (more = {}) => { const C = createCompare({}); Object.assign(C, more); C.load({ id: 'x', name: '', ride: 'slide', lb: 180, shape: 'none', sides: [{ name: 'he' }] }); C.still = true; C.reset(); return C; };
 const go = (C, n, f) => { for (let i = 0; i < n; i++) { f?.(i); C.step(1 / 60 + 1e-7); } return C.riders[0]; };
@@ -23,4 +23,13 @@ test('every knock of the real world does something to him, and no number breaks'
   const plain = go(slide(), 110).body.sim.s.slide;
   for (const kind of Object.keys(KNOCKS).filter((k) => k !== 'thumb')) { let K; const C = slide({ wrap: (w) => (K = createKnocks(w)).world }), q = go(C, 110, (i) => { if (i === 70) K.begin(kind, C.riders[0].body, { hard: 1, way: 1, turn: 1.5 }); K.tick(C.riders[0].body, 1 / 60); }), s = q.body.sim.s.slide; assert.ok(Number.isFinite(s) && s !== plain, kind); }
   const K = createKnocks({ surface() {} }); K.begin('thumb', { sim: { s: { speed: 9 } } }, { hard: 1 }); assert.ok(Math.abs(K.thumb(1 / 60)[0]) > 20);
+});
+test('weights: every side keeps some, the other side of the road is its mirror, and they change only the sum', () => {
+  assert.ok(LIKELY.length === NAMES.length && LIKELY.every((v) => v >= 0.01)); assert.ok(Math.abs(LIKELY.reduce((a, b) => a + b) - 1) < 0.01);
+  const other = likely(-1); NAMES.forEach((n, k) => assert.equal(other[NAMES.indexOf(n.replace(/left|right/, (t) => (t === 'left' ? 'right' : 'left')))], LIKELY[k], n));
+  const q = go(slide(), 54), asks = () => q.asked, a = probe(q.body, asks, 54), b = probe(q.body, asks, 54, LIKELY); assert.deepEqual(a.each, b.each); assert.notEqual(a.chaos, b.chaos);
+});
+test('meeting the real causes leaves him and the road as they were', () => {
+  let K; const C = slide({ wrap: (w) => (K = createKnocks(w)).world }), q = go(C, 60), was = q.body.hash(), list = Object.keys(OFTEN).map((k) => [k, { hard: 0.6, way: 1, turn: 1 }, OFTEN[k]]), a = meet(q.body, () => q.asked, 60, K, list);
+  assert.equal(q.body.hash(), was); assert.deepEqual(a, meet(q.body, () => q.asked, 60, K, list)); assert.ok(a.each.every((v) => v > 0), a.each.join());
 });

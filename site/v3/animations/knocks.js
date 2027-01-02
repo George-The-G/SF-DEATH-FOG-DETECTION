@@ -2,12 +2,15 @@
    The ones of the road are real places in it, met wheel by wheel; wind and shoves act on him; the thumb slips as a thumb does. How big they are is our own judgement [ASSUMED]: what a good rider meets on a street and mostly rides away from.
      createKnocks(world)    gives a world of the same kind, with the places in it
        .begin(kind, body, { hard, way, turn })   now. hard 0..1, mild to rough; way +1 or -1, which side; turn: rad, where a shove or a gust comes from, 0 from behind, + from his left
+       .clear()             the road is as it was
        .tick(body, dt)      every tick, before the body's own
        .thumb(dt)           px the thumb is off by now */
 const mix = (a, b, k) => a + (b - a) * k;
 export const KNOCKS = {
   crack: 'A crack across the road', rough: 'Bad pavement', dust: 'Dust', sticky: 'Sticky patch', dip: 'A dip or a roller', side: 'The road tilts sideways', gust: 'A gust', thumb: 'The thumb slips', shove: 'A shove',
 };
+/** How often he meets each in 100 slides on a street. Nobody has counted: our own guess, to be set by someone who skates there [ASSUMED]. */
+export const OFTEN = { rough: 30, crack: 25, dust: 15, dip: 10, side: 8, sticky: 5, gust: 5, shove: 2 };
 const WAVES = [[2.7, 0.3, 0.45], [1.7, 1.9, 0.33], [1.1, 2.7, 0.22]].map(([l, a, h], i) => [2 * Math.PI / l * Math.cos(a), 2 * Math.PI / l * Math.sin(a), h, i * 1.7]);
 /** 0 outside, 1 inside, over `soft` m at each end; and how fast it changes. */
 function within(d, long, soft, o) { const a = Math.min(d, long - d) / soft; if (a <= 0) { o[0] = o[1] = 0; } else if (a >= 1) { o[0] = 1; o[1] = 0; } else { o[0] = a * a * (3 - 2 * a); o[1] = 6 * a * (1 - a) / soft * (d < long - d ? 1 : -1); } return o; }
@@ -30,6 +33,8 @@ export function createKnocks(under) {
   };
   const world = { ...under, surface };
   const K = { world, last: null,
+    /** Everything out of the way again, for the next try. */
+    clear() { places.length = forces.length = 0; slip = null; },
     begin(kind, body, { hard = 0.5, way = 1, turn = 0 } = {}) {
       if (!KNOCKS[kind]) throw new Error(`no knock "${kind}"`); const s = body.sim.s, v = Math.max(1, s.speed); K.last = kind;
       if (kind === 'shove') { forces.push({ for: 0.1, push: mix(25, 75, hard) / 0.1, turn }); return; } // kg m/s, over a tenth of a second
