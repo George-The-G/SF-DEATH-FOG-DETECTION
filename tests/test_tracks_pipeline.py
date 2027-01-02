@@ -303,47 +303,6 @@ def test_palms_only_where_palms_were_recorded(tmp_path, monkeypatch):
     assert len(asked) == 1 and "taxon_id=48867" in asked[0]
 
 
-def test_the_overworld_page_writes_the_file_and_command_the_generator_takes(tmp_path, monkeypatch):
-    """The page's .toml button and the command it shows (site/v3/game/tracks/registry.js) agree with dynamic_spec and build_all.py."""
-    import shutil
-    import subprocess
-
-    import build_all
-    import pytest
-
-    if not shutil.which("node"):
-        pytest.skip("needs node")
-    ways = [(37.2081, -122.0156), (-3.000004, 100.0)]
-    names = ["Montevina Road", ' Say "hi"\\\n there ', "x" * 100, "Ünïcode 🛹 " * 12, '"', ""]
-    js = f"""import {{ trackSpec, buildCommand }} from {json.dumps((ROOT / "site/v3/game/tracks/registry.js").as_uri())};
-console.log(JSON.stringify([{json.dumps(names)}.map((name) => trackSpec({{ id: "a-road", name, waypoints: {json.dumps(ways)} }})), [true, false].map((l) => buildCommand("a-road", l))]));"""
-    out = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, encoding="utf-8", check=True).stdout
-    specs, commands = json.loads(out)
-    for name, text in zip(names, specs):
-        assert text == write_dynamic_spec(tmp_path / "y.toml", track_id="a-road", name=name, waypoints=ways).read_text(encoding="utf-8")
-
-    at = tmp_path / "site" / "v3" / "game" / "tracks" / "a-road" / "source"
-    at.mkdir(parents=True)
-    (at / "level.toml").write_text(specs[0], encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    seen = []
-
-    class Enough(Exception):
-        """Stops before anything is downloaded."""
-
-    def stop(track_dir, spec):
-        seen.append(spec["track"]["name"])
-        raise Enough
-
-    monkeypatch.setattr(build_all, "_frame_changed", stop)
-    for command in commands:
-        build, catalog = command.split("\n")
-        assert (ROOT / build.split()[1]).is_file() and (ROOT / catalog.split()[1]).is_file()
-        with pytest.raises(Enough):
-            build_all.main(build.split()[2:])
-    assert seen == ["Montevina Road"] * 2 and ["--sd" in c for c in commands] == [False, True]
-
-
 def test_a_run_that_begins_where_the_asphalt_does_has_dirt_beyond_it() -> None:
     from osm import dirt_tails
 

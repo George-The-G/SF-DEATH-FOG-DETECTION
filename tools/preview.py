@@ -89,8 +89,15 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
             tracks_dir.mkdir(parents=True, exist_ok=True)
             self._send_json(200, build_catalog(tracks_dir))
             return
-        if self.enable_api and path == "/api/batch":
-            self._send_json(200, _batch().view())
+        if self.enable_api and path in ("/api/batch", "/api/tool"):
+            batch = _batch()  # puts the tools on the path
+            import newest
+            import to_beta
+
+            try:
+                self._send_json(200, {**batch.view(), "sent": to_beta.sent()} if path == "/api/batch" else {"ok": True, **newest.state()})
+            except Exception as ex:
+                self._send_json(400, {"ok": False, "error": str(ex)})
             return
         if self.enable_api and path in ("/api/level", "/api/level-roads", "/api/level-file", "/api/level-lines"):
             q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
@@ -136,12 +143,12 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
-        if not self.enable_api or path not in ("/api/build-track", "/api/delete-track", "/api/batch", "/api/online", "/api/level"):
+        if not self.enable_api or path not in ("/api/delete-track", "/api/batch", "/api/online", "/api/level"):
             self._send_json(404, {"ok": False, "error": "Not found"})
             return
-        # any website could otherwise post here while the preview runs: JSON makes the browser ask first, and the page must be a local one
-        host = urlsplit(self.headers.get("Origin") or "http://localhost").hostname
-        if host not in LOCAL or not self._from_here() or "application/json" not in (self.headers.get("Content-Type") or ""):
+        # any website, and any other program's page on this computer, could otherwise post here while the preview runs: JSON makes the browser ask first, and the page must be this server's own. A browser always says where a post comes from
+        origin = self.headers.get("Origin")
+        if not self._from_here() or (origin is not None and origin != f"http://{self.headers.get('Host')}") or "application/json" not in (self.headers.get("Content-Type") or ""):
             self._send_json(403, {"ok": False, "error": "Only from this computer's own page"})
             return
         try:
@@ -153,8 +160,9 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
             sys.path.insert(0, str(ROOT / "tools" / "tracks"))
             import city
             import level_api
-            from batch import build_level, only_builder, set_online, write_catalog
-            from catalog import dynamic_spec, slugify_track_id, validate_waypoints
+            import to_beta
+            from batch import only_builder, set_online, write_catalog
+            from catalog import slugify_track_id, validate_waypoints
 
             tracks_dir = V3_DIR / "game" / "tracks"
 
@@ -163,16 +171,20 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
                 if act == "add":
                     pts = validate_waypoints(body.get("waypoints", []))
                     name = str(body.get("name") or "").strip()[:80] or "Custom Hill"
-                    new = slugify_track_id(name, pts)
+                    level = str(body.get("level") or "").strip()[:80] or name
+                    new = slugify_track_id(level, pts)
                     spec, asked = level_api.new_level(new, name, pts, body)
-                    batch.add(new, name, spec, bool(body.get("lidar")), asked)
-                elif act in ("remove", "retry"):
-                    getattr(batch, act)(tid)
+                    batch.add(new, level, spec, bool(body.get("lidar")), asked)
+                elif act == "remove":
+                    batch.remove(tid)
+                elif act == "retry":
+                    batch.retry(tid, lidar=False if body.get("maps") is True else None)
+                    batch.start()
                 elif act == "start":
                     batch.start()
                 else:
                     raise ValueError("Unknown step")
-                self._send_json(200, batch.view())
+                self._send_json(200, {**batch.view(), "sent": to_beta.sent()})
                 return
 
             if path == "/api/level":
@@ -191,6 +203,10 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
                     out = {"ok": True, "say": level_api.put_spots(tid, level_api.asked_for(body, [], False), road_id=str(body.get("road") or ""))}
                 elif act == "folder":
                     out = level_api.open_folder(tid)
+                elif act == "beta":  # look: what would be sent. send: send just that
+                    if any(j["id"] == tid and j["state"] in ("building", "built") for j in _batch().jobs):
+                        raise ValueError("This level is not tested yet. Wait until its build is finished.")
+                    out = {"ok": True, **(to_beta.send(tid, str(body.get("tree") or "")) if body.get("step") == "send" else to_beta.look(tid))}
                 elif act == "source":
                     out = level_api.source(tid, {**body, "do": body.get("step")})
                 else:
@@ -217,14 +233,6 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
                     write_catalog()
                 self._send_json(200, {"ok": True, "deleted": tid})
                 return
-
-            pts = validate_waypoints(body.get("waypoints", []))
-            name = str(body.get("name") or "Custom Hill").strip() or "Custom Hill"
-            tid = slugify_track_id(name, pts)
-            if not (tracks_dir / tid / "meta.json").exists():
-                build_level(dynamic_spec(track_id=tid, name=name, waypoints=pts, has_ocean=bool(body.get("ocean"))), tid, lidar=bool(body.get("lidar")))
-            write_catalog()
-            self._send_json(200, {"ok": True, "status": "ready", "id": tid})
         except Exception as ex:
             self._send_json(400, {"ok": False, "error": str(ex)})
 
@@ -323,9 +331,11 @@ def main(argv: list[str]) -> int:
         serve_dir = Path(args.root).resolve()
         srv = ThreadingHTTPServer(("127.0.0.1", args.port), _make_handler(serve_dir, quiet=False, enable_api=True))
         sys.path.insert(0, str(ROOT / "tools" / "tracks"))
+        import newest
         from batch import recover
 
         recover()
+        newest.begin()
         print(f"Serving {serve_dir} at http://127.0.0.1:{args.port}/ (beta: http://127.0.0.1:{args.port}/?beta=1, overworld: http://127.0.0.1:{args.port}/overworld.html?beta=1)")
         try:
             srv.serve_forever()

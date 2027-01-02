@@ -51,6 +51,16 @@ class Refused(Exception):
     """This road does not become a level; the message says why."""
 
 
+STEPS = ("Finding the road and its heights", "Fetching plants and air photos", "Fetching the laser scan", "Working out trees and houses", "Shaping the road and the ground",
+         "Planting the trees", "Adding walls, wires, sidewalks and driveways", "Choosing places for checkpoints")  # as the page shows them, in this order; batch.py reads them from the log
+STEPS_SD = (*STEPS[:2], *STEPS[4:])
+
+
+def _say(steps: tuple[str, ...], name: str) -> None:
+    """Tell the page which step begins."""
+    print(f"[step] {steps.index(name) + 1}/{len(steps)} {name}", flush=True)
+
+
 def _end_with(pid: int) -> None:
     """Stop this build when the server that started it is gone; it would go on writing into a folder that the next server puts back."""
     def watch() -> None:
@@ -162,21 +172,27 @@ def main(argv: list[str] | None = None) -> int:
             if changed and do_build:
                 _purge_stale_outputs(track_dir, lidar_dir)
             if do_fetch:
+                _say(STEPS_SD, STEPS[0])
                 build_track(spec, out_dir=track_dir, fetch_only=True, download_dem=True, force_osm=changed)
                 if do_build:
                     build_track(spec, out_dir=track_dir, download_dem=False, use_lidar_ground=False)
                     _check_descent(track_dir)
+                _say(STEPS_SD, STEPS[1])
                 build_biome(spec_path, track_dir=track_dir, fetch_only=True, force=changed)
                 synthesize_foliage(spec_path, track_dir=track_dir, fetch_only=True, force=changed)
             if do_build:
+                _say(STEPS_SD, STEPS[4])
                 if not do_fetch:
                     build_track(spec, out_dir=track_dir, download_dem=False, use_lidar_ground=False)
                 build_biome(spec_path, track_dir=track_dir, fetch_only=False)
+                _say(STEPS_SD, STEPS[5])
                 synthesize_foliage(spec_path, track_dir=track_dir, offline=True, force=True)
                 clear(track_dir)
+                _say(STEPS_SD, STEPS[6])
                 run_steps(track_dir, lidar_dir, skipped="Built without the laser survey", log=lambda m: print(f"[{tid}] {m}", flush=True))
                 if (track_dir / "stand.bin").exists():
                     _clear_road(track_dir)
+                _say(STEPS_SD, STEPS[7])
                 if first:
                     _first_stops(tid, track_dir)
                 print(f"[{tid}] COMPLETE ({mode_tag}) in {time.time() - t0:.1f}s -> {track_dir}", flush=True)
@@ -186,11 +202,14 @@ def main(argv: list[str] | None = None) -> int:
         if changed:
             _purge_stale_outputs(track_dir, lidar_dir)
         if do_fetch:
+            _say(STEPS, STEPS[0])
             build_track(spec, out_dir=track_dir, fetch_only=True, download_dem=True, force_osm=changed)
             # Always write fresh meta.json + routes.json for the current spec before corridor_squares() runs
             build_track(spec, out_dir=track_dir, download_dem=False, use_lidar_ground=False)
             _check_descent(track_dir)
+            _say(STEPS, STEPS[1])
             build_biome(spec_path, track_dir=track_dir, fetch_only=True, force=changed)
+            _say(STEPS, STEPS[2])
             fetch_corridor_lidar(
                 track_dir,
                 lidar_dir,
@@ -207,6 +226,7 @@ def main(argv: list[str] | None = None) -> int:
             # 1. Ensure meta.json & routes.json match the current spec (without reading any stale ground.npz)
             if _frame_changed(track_dir, spec) or not (track_dir / "routes.json").exists():
                 build_track(spec, out_dir=track_dir, download_dem=False, use_lidar_ground=False)
+            _say(STEPS, STEPS[3])
             compress_track_lidar(
                 track_dir,
                 lidar_dir,
@@ -217,18 +237,22 @@ def main(argv: list[str] | None = None) -> int:
                 ground_cell=GROUND_CELL,
                 workers=args.workers,
             )
+            _say(STEPS, STEPS[4])
             # 2. Rebuild roads & terrain using the newly aligned 5 m LiDAR bare-earth ground
             build_track(spec, out_dir=track_dir, download_dem=False, use_lidar_ground=True, download_survey=do_fetch)
             # 3. Export ground_albedo.jpg & merge corridor-weighted biome summary into meta.json
             build_biome(spec_path, track_dir=track_dir, fetch_only=False)
+            _say(STEPS, STEPS[5])
             # 4. Pre-compute LTT4 parametric stand.bin via Node
             traits_file = lidar_dir / "tree_traits.bin"
             cmd = ["node", str(REPO_ROOT / "tools" / "tracks" / "build_stand.mjs"), tid, str(traits_file), str(track_dir)]
             subprocess.run(cmd, check=True)
             # 5. Take every plant off the road
             _clear_road(track_dir)
+            _say(STEPS, STEPS[6])
             # 6. What the full survey shows beside the road: ground, color, walls, brush, poles and wires
             add_roadside(track_dir, lidar_dir, download=do_fetch, log=lambda m: print(f"[{tid}] {m}", flush=True))
+            _say(STEPS, STEPS[7])
             if first:
                 _first_stops(tid, track_dir)
             print(f"[{tid}] COMPLETE ({mode_tag}) in {time.time() - t0:.1f}s -> {track_dir}", flush=True)

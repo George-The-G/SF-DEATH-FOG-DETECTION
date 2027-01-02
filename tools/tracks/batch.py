@@ -1,6 +1,6 @@
 """Builds levels one after another on this computer, and decides which of them are fit to publish.
 
-The Overworld page of `python tools/preview.py --serve` is the way to use it: "New road" adds roads to the list, "Build all" builds them.
+The Overworld page of `python tools/preview.py --serve` is the way to use it: under "Manage", "Build an ask" puts roads on this list and builds them; the bar over the page shows how that goes (site/v3/overworld_builds.js).
 Every road is built and checked by itself. One that fails is put away, the level that was there before comes back, and the next road starts.
 Once all are built, the tests of the game that ride every level run once over all of them.
 """
@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import math
 import os
 import re
 import shutil
@@ -16,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -23,6 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT / "tools" / "tracks") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "tools" / "tracks"))
 import sources  # noqa: E402
+from failures import CLAUDE, SILENT, Failed, Failure, explain  # noqa: E402
 from features import in_short  # noqa: E402
 from levels import TRACKS_DIR, descent_faults, spec_path  # noqa: E402
 
@@ -44,6 +45,12 @@ def level_faults(track_dir: Path) -> list[str]:
     return out
 
 
+def faulty(text: str) -> Failure:
+    """What to do about a built level that may not be published."""
+    told = explain(text)
+    return told if "ask" in told.acts else Failure(text, CLAUDE, ("claude",))
+
+
 def level_notes(track_dir: Path) -> str:
     """What a level is, in one line."""
     r = json.loads((track_dir / "routes.json").read_text(encoding="utf-8"))["routes"][0]
@@ -51,29 +58,6 @@ def level_notes(track_dir: Path) -> str:
     lack = in_short(track_dir)
     push = f", {r['pushed_m']:.0f} m where a rider has to push" if r.get("pushed_m", 0) >= 20 else ""
     return f"{r['length'] / 1609.344:.1f} mi, {r['drop'] * 3.28084:,.0f} ft drop{push}, {kb / 1024:.1f} MB{lack and f'; {lack}'}"
-
-
-SILENT = "did not answer, twice. Try again later."
-PLAIN = (
-    ("USGS has no aerial photo", "USGS has no aerial photo of this area. Photos may only be used where USGS has them, which is the United States."),
-    ("No public USGS 3DEP EPT dataset", "USGS has no laser scan of this road. Build it without the laser scan."),
-    ("Overpass fetch failed", f"The OpenStreetMap server {SILENT}"),
-    ("No drivable OSM roads", "There is no paved road here on OpenStreetMap."),
-    ("No connected street path", "No road on OpenStreetMap connects start and finish."),
-    ("clear_road.mjs", "A tree still stands in the road."),
-)
-
-
-def reason(log: str) -> str:
-    """Why a build failed, from what it printed."""
-    lines = [q.strip() for q in log.splitlines() if q.strip()]
-    errors = [q for q in lines if re.match(r"[\w.]*(Error|Exception|Refused)\b", q)]
-    last = errors[-1] if errors else (lines[-1] if lines else "It stopped without a word")
-    if last.split(":")[0].endswith("Refused"):
-        return last.split(":", 1)[1].strip()
-    if re.search(r"timed out|Timeout|URLError|ConnectionError|Connection(Reset|Aborted)|RemoteDisconnected|IncompleteRead|HTTP Error (429|5\d\d)", last):
-        return f"A server with map data {SILENT}"
-    return next((say for key, say in PLAIN if key in last), last[:300])
 
 
 # @sec: one level
@@ -199,13 +183,15 @@ def build_level(spec_text: str | Callable[[], str], tid: str, *, lidar: bool, fo
             for again in (True, False):
                 if run(spec, lidar, force, log) == 0:
                     break
-                why = reason(log.read_text(encoding="utf-8", errors="replace"))
-                if not again or not why.endswith(SILENT):
-                    raise RuntimeError(why)
+                told = explain(log.read_text(encoding="utf-8", errors="replace"))
+                if not again or not told.why.endswith(SILENT):
+                    raise Failed(told)
+                with open(log, "a", encoding="utf-8") as f:
+                    f.write("\n[step] 0/0 A map server did not answer. Trying once more in half a minute\n")
                 time.sleep(pause)
             faults = level_faults(track_dir)
             if faults:
-                raise RuntimeError(" ".join(faults))
+                raise Failed(faulty(" ".join(faults)))
             (track_dir / "preview.jpg").unlink(missing_ok=True)
             notes = level_notes(track_dir)
             sources.record(track_dir, raw)
@@ -275,20 +261,36 @@ def run_tests() -> list[str]:
     return out or [(done.stderr or done.stdout).strip()[-300:] or "The tests did not run"]
 
 
+STEP = re.compile(r"^\[step\] (\d+)/(\d+) (.+)$", re.M)  # what build_all.py prints at the start of each step
+
+
+def roads_of(j: dict) -> list[dict]:
+    """The roads of a new level that was asked for, to change them on the page for asking: [{name, top, bottom, ways: ["lat,lon", ..], spots: [{name, at}]}]. None for a level that is there already: that is changed under Manage."""
+    if "spec" not in j:
+        return []
+    try:
+        routes = tomllib.loads(j["spec"]).get("route", [])
+    except tomllib.TOMLDecodeError:
+        return []  # a list from before, which the page can still show
+    asked = {tuple(a["waypoints"]): a for a in j.get("asked", [])}
+    return [{"name": r["name"], "ways": r["waypoints"], **{k: a.get(k) or d for k, d in (("top", ""), ("bottom", ""), ("spots", []))}} for r in routes for a in [asked.get(tuple(r["waypoints"]), {})]]
+
+
 class Batch:
     """The list of roads to build. It is kept in a file, so it survives closing the page and the server."""
 
-    def __init__(self, path: Path | None = None, build=None, tests=run_tests, finish=write_catalog, tracks_dir: Path = TRACKS_DIR):
+    def __init__(self, path: Path | None = None, build=None, tests=run_tests, finish=write_catalog, tracks_dir: Path = TRACKS_DIR, raw: Path | None = None):
         self.path = path or REPO_ROOT / "artifacts" / "level_batch.json"
         self.build, self.tests, self.finish, self.tracks_dir = build or build_job, tests, finish, tracks_dir
         self.lock, self.thread, self.testing, self.problem = threading.RLock(), None, False, ""
+        self.raw = raw  # where the builds write what they do
         self.jobs: list[dict] = []
         if self.path.exists():
             with contextlib.suppress(ValueError):
                 self.jobs = json.loads(self.path.read_text(encoding="utf-8"))
         for j in self.jobs:
             if j["state"] == "building":
-                j["state"] = "waiting"  # the server was closed meanwhile
+                j.update(state="waiting", cut=True)  # the server was closed meanwhile
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -303,7 +305,29 @@ class Batch:
     def view(self) -> dict:
         """What the page shows."""
         with self.lock:
-            return {"ok": True, "running": self.running, "testing": self.testing, "problem": self.problem, "jobs": [dict(j) for j in self.jobs]}
+            jobs = [{**{k: v for k, v in j.items() if k not in ("spec", "asked", "changes")}, **({"roads": r} if j["state"] != "building" and (r := roads_of(j)) else {})} for j in self.jobs]
+            running, testing, problem = self.running, self.testing, self.problem
+        for j in jobs:
+            if j["state"] == "building":
+                j["step"] = self._step(j)
+        return {"ok": True, "now": time.time(), "running": running, "testing": testing, "problem": problem, "took": self.took(), "jobs": jobs}
+
+    def _log(self, tid: str) -> Path:
+        self.raw = self.raw or _raw()
+        return self.raw / f"{tid}_build.log"
+
+    def _step(self, j: dict) -> dict | None:
+        """The step a build is on: {at, of, say}, from what it has written since it began. The tests of the game are the last step."""
+        p = self._log(j["id"])
+        if not p.exists() or p.stat().st_mtime < j.get("began", 0) - 1:
+            return None
+        rows = STEP.findall(p.read_text(encoding="utf-8", errors="replace"))
+        return {"at": int(rows[-1][0]), "of": int(rows[-1][1]) + 1, "say": rows[-1][2].strip()} if rows else None
+
+    def took(self) -> list[int]:
+        """How long builds on this computer took: [shortest, longest] in minutes, or none when there was no build yet."""
+        secs = [float(m[1]) for p in self._log("x").parent.glob("*_build.log") if (m := re.search(r"COMPLETE .* in ([\d.]+)s", p.read_text(encoding="utf-8", errors="replace")))]
+        return [max(1, round(f(secs) / 60)) for f in (min, max)] if secs else []
 
     def add(self, tid: str, name: str, spec: str, lidar: bool, asked: list[dict] | None = None) -> None:
         """Put a road at the end of the list; the same road again takes the place of its earlier try. spec: its level.toml. asked: the checkpoints somebody wants on its roads (level_api.asked_for)."""
@@ -337,12 +361,13 @@ class Batch:
             self.jobs = [j for j in self.jobs if j["id"] != tid]
             self._save()
 
-    def retry(self, tid: str) -> None:
-        """Let a road that failed wait for the next build."""
+    def retry(self, tid: str, lidar: bool | None = None) -> None:
+        """Build a road that failed once more, without the laser scan if lidar is False."""
         with self.lock:
             for j in self.jobs:
                 if j["id"] == tid and j["state"] == "failed":
-                    j.update(state="waiting", say="")
+                    self._forget(j)
+                    j.update(state="waiting", say="", **({} if lidar is None else {"lidar": lidar}))
             self._save()
 
     def start(self) -> None:
@@ -356,9 +381,19 @@ class Batch:
             self.thread = threading.Thread(target=self._run, daemon=True)
             self.thread.start()
 
-    def _set(self, j: dict, state: str, say: str = "") -> None:
+    @staticmethod
+    def _forget(j: dict) -> None:
+        for k in ("do", "acts", "detail", "cut", "began", "ended"):
+            j.pop(k, None)
+
+    def _set(self, j: dict, state: str, say: str = "", told: Failure | None = None) -> None:
         with self.lock:
-            j.update(state=state, say=say)
+            if state == "building":
+                self._forget(j)
+                j["began"] = time.time()
+            elif state in ("failed", "ready"):
+                j["ended"] = time.time()
+            j.update(state=state, say=say, **(told.row() if told else {}))
             self._save()
 
     def _run(self) -> None:
@@ -381,12 +416,14 @@ class Batch:
                     self.finish()
                     self._set(j, "built", f"{say}, built in {max(1, round((time.time() - t0) / 60))} min")
                 except Exception as ex:
-                    self._set(j, "failed", str(ex) or type(ex).__name__)
+                    told = ex.told if isinstance(ex, Failed) else explain(f"{type(ex).__name__}: {ex}")
+                    self._set(j, "failed", told.why, told)
         except Exception as ex:  # the page shows it, or the list would only stop
-            self.problem = f"The batch stopped: {ex}"
+            told = explain(f"{type(ex).__name__}: {ex}")
+            self.problem = f"Building stopped. {told.why} {told.do}"
             for j in self.jobs:
                 if j["state"] == "building":
-                    self._set(j, "failed", str(ex))
+                    self._set(j, "failed", told.why, told)
 
     def _check(self) -> None:
         """Test all levels together. A new one that fails is taken out and the others are tested again."""
@@ -401,12 +438,12 @@ class Batch:
             for j in built:
                 if j["id"] in blamed:
                     put_back(self.tracks_dir / j["id"])
-                    self._set(j, "failed", f"It was built, but the game's test fails{', so the level is as it was before' if j.get('again') else ''}: {blamed[j['id']]}")
+                    self._set(j, "failed", f"It was built, but the game's own test ride on it fails.{' The level is as it was before.' if j.get('again') else ''}", Failure("", CLAUDE, ("claude",), blamed[j["id"]]))
             if blamed:
                 self.finish()
                 continue
             if bad:
-                self.problem = f"Do not publish yet. A test of all levels fails, and it does not say which level is to blame: {bad[0]}"
+                self.problem = f"Do not send anything to beta yet: a test ride over all levels fails, and it does not say which level is to blame. {CLAUDE} ({bad[0]})"
                 return
             for j in built:
                 shutil.rmtree(_kept(self.tracks_dir / j["id"]), ignore_errors=True)

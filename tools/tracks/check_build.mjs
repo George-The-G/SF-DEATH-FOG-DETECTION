@@ -11,6 +11,7 @@ import { createEdge, curbBack, post, postFoot, STEP, CURB_W } from '../../site/v
 import { createFences } from '../../site/v3/game/world/fence.js';
 import { createSigns, signObject } from '../../site/v3/game/world/signs.js';
 import { placeLamps, lampObject } from '../../site/v3/game/world/lamps.js';
+import { layCourse, restsOn } from '../../site/v3/game/world/course.js';
 import { lines, strands } from '../../site/v3/game/world/power.js';
 import { farGround, footOf } from '../../site/v3/game/render/farground.js';
 import { QUALITY } from '../../site/v3/game/render/city.js';
@@ -23,8 +24,8 @@ const OFF = 12; // m a tower's measured foot may lie above or below the game's g
 const PLINTH = 12; // m a house may reach down: more than that and its place or its measured foot is wrong
 const UNDER = 4; // m of air every wire keeps above the ground
 
-/// -> { checked: { kind: number }, wrong: [sentence] }. data: loadWorld() of the level. houses: the squares of its city.bin, or null.
-export function checkBuild(data, houses = null) {
+/// -> { checked: { kind: number }, wrong: [sentence] }. data: loadWorld() of the level. houses: the squares of its city.bin, or null. course: its course.json, or null.
+export function checkBuild(data, houses = null, course = null) {
   const world = createWorld(data), sf = {}, wrong = [], checked = {}, ground = (x, z, y = 0) => world.surface(x, z, 0, 0, sf, y).y, near = data.terrain.at;
   const seen = [...new Set(Object.values(QUALITY).map((q) => q.off))].map((off) => footOf(near, farGround(data.terrain, near, { graph: data.graph, off }))); // the ground as each picture quality draws it
   const each = (test) => { const out = new Set(); for (const f of seen) { world.foot = f; for (const w of test(f)) out.add(w); } return [...out]; }; // world.foot: what the game's own drawing goes by
@@ -65,6 +66,14 @@ export function checkBuild(data, houses = null) {
     if (data.overhead) world.overhead = plantPoles(data.overhead, world); // some hang on wooden poles
     look('lamp', placeLamps(world, data.lamps), (p) => each((f) => faults(lampObject(p, Math.min(p.y, f(p.x, p.z)) - ROOT), f)));
   }
+  if (course) {
+    let first = null; const said = new Set();
+    for (const f of seen) {
+      world.foot = f; const c = layCourse(world, course); first ||= c;
+      for (const [kind, list] of [['bale', c.bales], ['water wall', c.walls]]) list.forEach((o, i) => { const [x, y, z] = o.feet[0]; for (const w of faults(o, (u, v) => restsOn(world, u, v, y + 1))) said.add(`${kind} ${i}: ${w}`); if (world.surface(x, z, 0, 0, sf, y).onRoad && Math.abs(sf.lat) < sf.halfW - 1.3) said.add(`${kind} ${i}: it stands on the road`); });
+    }
+    checked.bale = first.bales.length; checked.waterWall = first.walls.length; wrong.push(...said);
+  }
   look('wall', data.barriers || [], (b) => each((f) => {
     const dip = dips(b, f), w = WIDTH[b.kind], out = [];
     for (let i = 1; i < b.pts.length; i++) for (const u of [0, 0.5, 1]) for (const q of [0, w]) { // between its points too
@@ -94,7 +103,7 @@ export async function housesOf(dir, read) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const dir = `${pathToFileURL(resolve(process.argv[2])).href}/`, read = async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-  const data = await loadWorld({ base: '', dataDir: dir, buildings: null, drawn: true, read }), { checked, wrong } = checkBuild(data, await housesOf(dir, read)), named = JSON.parse(readFileSync(new URL('roads.json', dir), 'utf8'));
+  const data = await loadWorld({ base: '', dataDir: dir, buildings: null, drawn: true, read }), named = JSON.parse(readFileSync(new URL('roads.json', dir), 'utf8')), { checked, wrong } = checkBuild(data, await housesOf(dir, read), named.course ? JSON.parse(readFileSync(new URL(named.course, dir), 'utf8')) : null);
   for (const k of ['edge', 'power', 'barriers', 'overhead', 'paint', 'fences', 'signs', 'lamps']) if (named[k] && !data[k]) wrong.push(`${named[k]} cannot be read`); // the game would open the level without it
   console.log(JSON.stringify(checked)); for (const w of wrong.slice(0, 40)) console.error(w); if (wrong.length) { console.error(`${wrong.length} faults`); process.exit(1); }
 }
