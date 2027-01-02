@@ -148,7 +148,7 @@ def moved(streets: Streets, route: dict, top: tuple[float, float] | None = None,
         if off > OWN_ROAD_M:
             e, s, off = streets.nearest(*at)
         if off > ON_STREET_M:
-            raise NotBuilt(f"No street is built there. The nearest one is {off:.0f} m away")
+            raise NotBuilt(f"No street is built there. The nearest one is {off / 0.3048:,.0f} ft away")
         return e, s
     t, b = put(top, (own[0], route["s0"])), put(bottom, (own[-1], route["s1"]))
     edges = streets.way(t, b, set(own))

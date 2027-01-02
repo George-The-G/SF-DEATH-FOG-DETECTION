@@ -247,7 +247,7 @@ def move(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
             return {"ok": True, "build": True, "say": f"{e}."}
         far = distances(new["poly"])[-1]
         if far < MIN_RUN_M:
-            raise ValueError(f"Only {far:.0f} m would be left. A road needs {MIN_RUN_M:.0f} m.")
+            raise ValueError(f"Only {far / 0.3048:,.0f} ft would be left. A road needs {MIN_RUN_M / 0.3048:,.0f} ft.")
         if faults := descent_faults(new["poly"]):
             raise ValueError(faults[0])
         # checkpoints that the road has passed, or that have become its top or bottom
