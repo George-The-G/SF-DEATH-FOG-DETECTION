@@ -1,0 +1,32 @@
+# Auto-generated Overworld track spec
+[track]
+online = true
+id = "clare-d3a107"
+name = "Clare"
+has_ocean = false
+
+[[route]]
+id = "clare-d3a107-run"
+name = "Clare"
+color = "#5ef2ff"
+waypoints = [
+  "37.86845,-122.21786",
+  "37.86055,-122.24204",
+]
+
+[[checkpoint]]
+id = "pull-off-at-1-0-km"
+name = "Pull off at 1.0 km"
+at = "37.869911,-122.225755"
+found = true
+
+[[checkpoint]]
+id = "pull-off-at-1-9-km"
+name = "Pull off at 1.9 km"
+at = "37.864494,-122.232733"
+found = true
+
+[[surface]]
+kind = "bad"
+from = "37.865934,-122.231101"
+to = "37.86055,-122.24204"

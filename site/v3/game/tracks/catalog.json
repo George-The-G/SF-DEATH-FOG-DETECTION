@@ -1,7 +1,338 @@
 {
  "version": 1,
- "generated_iso": "2027-01-02T08:45:24Z",
+ "generated_iso": "2027-01-02T10:40:10Z",
  "tracks": [
+  {
+   "id": "clare-d3a107",
+   "name": "Clare",
+   "lat": 37.8645,
+   "lon": -122.22995,
+   "start_ll": [
+    37.86845,
+    -122.21785
+   ],
+   "end_ll": [
+    37.86055,
+    -122.24204
+   ],
+   "path_ll": [
+    [
+     37.86845,
+     -122.21785
+    ],
+    [
+     37.86884,
+     -122.21797
+    ],
+    [
+     37.86952,
+     -122.21883
+    ],
+    [
+     37.87003,
+     -122.21969
+    ],
+    [
+     37.87035,
+     -122.22051
+    ],
+    [
+     37.87063,
+     -122.22076
+    ],
+    [
+     37.87066,
+     -122.22103
+    ],
+    [
+     37.87032,
+     -122.22195
+    ],
+    [
+     37.8702,
+     -122.22258
+    ],
+    [
+     37.87049,
+     -122.22324
+    ],
+    [
+     37.87092,
+     -122.22353
+    ],
+    [
+     37.87156,
+     -122.22416
+    ],
+    [
+     37.87158,
+     -122.22434
+    ],
+    [
+     37.87131,
+     -122.22461
+    ],
+    [
+     37.87064,
+     -122.2249
+    ],
+    [
+     37.87027,
+     -122.22519
+    ],
+    [
+     37.86974,
+     -122.22617
+    ],
+    [
+     37.86937,
+     -122.22721
+    ],
+    [
+     37.86914,
+     -122.22781
+    ],
+    [
+     37.86907,
+     -122.22848
+    ],
+    [
+     37.86876,
+     -122.22888
+    ],
+    [
+     37.86808,
+     -122.22972
+    ],
+    [
+     37.86718,
+     -122.23026
+    ],
+    [
+     37.86641,
+     -122.23083
+    ],
+    [
+     37.8655,
+     -122.23135
+    ],
+    [
+     37.86503,
+     -122.23187
+    ],
+    [
+     37.86456,
+     -122.23267
+    ],
+    [
+     37.86406,
+     -122.23331
+    ],
+    [
+     37.8637,
+     -122.23425
+    ],
+    [
+     37.86322,
+     -122.23569
+    ],
+    [
+     37.86298,
+     -122.23657
+    ],
+    [
+     37.86262,
+     -122.23749
+    ],
+    [
+     37.86218,
+     -122.23806
+    ],
+    [
+     37.86192,
+     -122.23898
+    ],
+    [
+     37.86156,
+     -122.23966
+    ],
+    [
+     37.86129,
+     -122.24068
+    ],
+    [
+     37.8608,
+     -122.24134
+    ],
+    [
+     37.86055,
+     -122.24204
+    ]
+   ],
+   "online": true,
+   "min_elev_m": 44.3,
+   "max_elev_m": 569.4,
+   "has_ocean": false,
+   "has_buildings": true,
+   "view_ex": 1.0,
+   "dominant_biome": "oak",
+   "tier": "lidar-hd",
+   "trees_count": 59462,
+   "buildings_count": 1685,
+   "total_kb": 2087.3,
+   "preview": "preview.jpg",
+   "routes": [
+    {
+     "id": "clare-d3a107-run",
+     "name": "Clare",
+     "color": "#5ef2ff",
+     "length": 2848.9,
+     "drop": 274.3,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "checkpoints": [
+      {
+       "id": "top",
+       "name": "Top",
+       "at": [
+        37.86845,
+        -122.21785
+       ]
+      },
+      {
+       "id": "pull-off-at-1-0-km",
+       "name": "Pull off at 1.0 km",
+       "at": [
+        37.86991,
+        -122.22575
+       ]
+      },
+      {
+       "id": "pull-off-at-1-9-km",
+       "name": "Pull off at 1.9 km",
+       "at": [
+        37.86449,
+        -122.23273
+       ]
+      },
+      {
+       "id": "bottom",
+       "name": "Bottom",
+       "at": [
+        37.86055,
+        -122.24204
+       ]
+      }
+     ]
+    },
+    {
+     "id": "clare-d3a107-top-pull-off-at-1-9-km",
+     "name": "Clare: Top to Pull off at 1.9 km",
+     "color": "#5ef2ff",
+     "length": 1903.9,
+     "drop": 205.4,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "clare-d3a107-run",
+     "from": {
+      "id": "top",
+      "name": "Top"
+     },
+     "to": {
+      "id": "pull-off-at-1-9-km",
+      "name": "Pull off at 1.9 km",
+      "found": true
+     },
+     "a": 0.0,
+     "b": 1903.9
+    },
+    {
+     "id": "clare-d3a107-top-pull-off-at-1-0-km",
+     "name": "Clare: Top to Pull off at 1.0 km",
+     "color": "#5ef2ff",
+     "length": 997.8,
+     "drop": 111.6,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "clare-d3a107-run",
+     "from": {
+      "id": "top",
+      "name": "Top"
+     },
+     "to": {
+      "id": "pull-off-at-1-0-km",
+      "name": "Pull off at 1.0 km",
+      "found": true
+     },
+     "a": 0.0,
+     "b": 997.8
+    },
+    {
+     "id": "clare-d3a107-pull-off-at-1-0-km-bottom",
+     "name": "Clare: Pull off at 1.0 km to Bottom",
+     "color": "#5ef2ff",
+     "length": 1851.1,
+     "drop": 162.7,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "clare-d3a107-run",
+     "from": {
+      "id": "pull-off-at-1-0-km",
+      "name": "Pull off at 1.0 km",
+      "found": true
+     },
+     "to": {
+      "id": "bottom",
+      "name": "Bottom"
+     },
+     "a": 997.8,
+     "b": 2848.9
+    },
+    {
+     "id": "clare-d3a107-pull-off-at-1-0-km-pull-off-at-1-9-km",
+     "name": "Clare: Pull off at 1.0 km to Pull off at 1.9 km",
+     "color": "#5ef2ff",
+     "length": 906.0,
+     "drop": 93.8,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "clare-d3a107-run",
+     "from": {
+      "id": "pull-off-at-1-0-km",
+      "name": "Pull off at 1.0 km",
+      "found": true
+     },
+     "to": {
+      "id": "pull-off-at-1-9-km",
+      "name": "Pull off at 1.9 km",
+      "found": true
+     },
+     "a": 997.8,
+     "b": 1903.9
+    },
+    {
+     "id": "clare-d3a107-pull-off-at-1-9-km-bottom",
+     "name": "Clare: Pull off at 1.9 km to Bottom",
+     "color": "#5ef2ff",
+     "length": 945.1,
+     "drop": 68.9,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "clare-d3a107-run",
+     "from": {
+      "id": "pull-off-at-1-9-km",
+      "name": "Pull off at 1.9 km",
+      "found": true
+     },
+     "to": {
+      "id": "bottom",
+      "name": "Bottom"
+     },
+     "a": 1903.9,
+     "b": 2848.9
+    }
+   ]
+  },
   {
    "id": "cowtown-024520",
    "name": "Cowtown",

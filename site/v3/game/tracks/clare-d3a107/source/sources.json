@@ -1,0 +1,11 @@
+{
+ "version": 1,
+ "built": "2027-01-02T10:38:18Z",
+ "sources": [
+  {"id": "laser", "kind": "laser", "name": "Laser survey USGS_LPC_CA_NoCAL_Wildfires_B5b_2018", "use": true, "url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/USGS_LPC_CA_NoCAL_Wildfires_B5b_2018", "license": "Public domain, U.S. Geological Survey", "fetched": "2027-01-02", "how": "python tools/tracks/lidar.py site/v3/game/tracks/clare-d3a107/source/level.toml --fetch-only", "bytes": 322542478},
+  {"id": "elevation", "kind": "elevation", "name": "Heights of the land, 3DEP 1/3 arc-second", "use": true, "url": "https://www.usgs.gov/3d-elevation-program", "license": "Public domain, U.S. Geological Survey", "how": "python tools/tracks/build_track.py site/v3/game/tracks/clare-d3a107/source/level.toml --fetch-only"},
+  {"id": "map", "kind": "map", "name": "Roads and houses, OpenStreetMap", "use": true, "url": "https://www.openstreetmap.org/copyright", "license": "ODbL 1.0", "credit": "© OpenStreetMap contributors", "fetched": "2027-01-02", "how": "python tools/tracks/build_track.py site/v3/game/tracks/clare-d3a107/source/level.toml --fetch-only", "bytes": 15781168},
+  {"id": "aerial", "kind": "aerial", "name": "Aerial photo, USGS NAIP Plus", "use": true, "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer", "license": "Public domain, U.S. Geological Survey", "fetched": "2027-01-02", "how": "python tools/tracks/biome.py site/v3/game/tracks/clare-d3a107/source/level.toml --fetch-only", "bytes": 951023},
+  {"id": "plants", "kind": "plants", "name": "Kinds of plants, LANDFIRE 2025 and sightings on iNaturalist", "use": true, "url": "https://landfire.gov", "license": "LANDFIRE: public domain. iNaturalist: counts and places only, no photos", "fetched": "2027-01-02", "how": "python tools/tracks/biome.py site/v3/game/tracks/clare-d3a107/source/level.toml --fetch-only", "bytes": 132227}
+ ]
+}

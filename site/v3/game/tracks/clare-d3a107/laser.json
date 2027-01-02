@@ -1,0 +1,52 @@
+{
+ "source": "USGS_LPC_CA_NoCAL_Wildfires_B5b_2018",
+ "url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/USGS_LPC_CA_NoCAL_Wildfires_B5b_2018",
+ "squares": 19,
+ "points_processed": 30984090,
+ "ground": {
+  "cell_m": 5,
+  "valid_cells": 184292
+ },
+ "trees": {
+  "file": "trees.bin",
+  "bytes": 297546,
+  "gz_bytes": 155125,
+  "count": 59462,
+  "squares": 19
+ },
+ "tree_kinds": {
+  "broad": 7144,
+  "airy": 1491,
+  "gum": 4354,
+  "conifer": 1732,
+  "column": 2379,
+  "palm": 545,
+  "oak": 17561,
+  "foothill_pine": 6826,
+  "chaparral": 9763,
+  "redwood": 7667
+ },
+ "city": {
+  "file": "city.bin",
+  "bytes": 51804,
+  "gz_bytes": 34344,
+  "buildings": 1400,
+  "solids": 167,
+  "squares": 15
+ },
+ "seconds": 91.4,
+ "stand": {
+  "file": "stand.bin",
+  "bytes": 832044,
+  "gz_bytes": 491783,
+  "count": 59430,
+  "woods": 59262,
+  "parametric": true
+ },
+ "roofs": {
+  "file": "roofs.bin",
+  "bytes": 4352,
+  "gz_bytes": 3718,
+  "count": 1385
+ }
+}
