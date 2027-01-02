@@ -428,5 +428,8 @@ html.see, html.see body { background: none; } /* the place itself shows through 
 .asked p { margin: 2px 0 8px; font-size: var(--ui-t2); }
 .asked.gone { opacity: .6; }
 .asking #ow-in3d { display: none; }
+.relief #ow-map { touch-action: none; }
+#ow-north[hidden] { display: none; }
+#ow-north { display: inline-flex; align-items: center; justify-content: center; }
 @media (max-width: 720px) { #ow-panel.wide { width: auto; } .asking .ow-layers { display: flex; } .asking .ow-title { min-width: 0; } }
 #ow-desk { display: flex; gap: 14px; } /* in the program for the computer only (desk.js) */

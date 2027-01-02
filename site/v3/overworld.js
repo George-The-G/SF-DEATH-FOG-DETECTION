@@ -90,8 +90,9 @@ let drawQueued = false;
 let drag = null;
 let dragPin = null;
 
+let relief = null, waits = ASK && !spared(); // the map over real hills, on the page for asking only (overworld_relief.js); waits: until it is known whether this device can show it
 function queueDraw() {
-  if (drawQueued || LIFT?.waits) return; // unseen under San Francisco's map, nothing is drawn yet
+  if (drawQueued || waits || LIFT?.waits) return; // unseen under San Francisco's map, nothing is drawn yet
   drawQueued = true;
   requestAnimationFrame(() => {
     drawQueued = false;
@@ -160,7 +161,7 @@ function getTile(layer, z, x, y, ask = true) {
 /** The level of the tiles for a zoom. Those with names are never drawn smaller than they are, or nobody could read them. */
 const tileZoom = (zoom) => (state.layer === 'roads' ? Math.floor(zoom) : Math.round(zoom));
 /** Ask for the tiles of a view before it shows, `coarser` levels below its own. -> them */
-function askTiles(v, coarser = 0) { const all = [];
+function askTiles(v, coarser = 0) { const all = []; if (waits || relief?.on) return all; // the hills ask for their own
   const z = clamp(tileZoom(v.zoom) - coarser, 2, MAX_TILE_Z), px = TILE * 2 ** (v.zoom - z), cx = lon2x(v.lon, v.zoom), cy = lat2y(v.lat, v.zoom), w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
   for (let y = Math.floor((cy - h / 2) / px); y <= Math.floor((cy + h / 2) / px); y++) for (let x = Math.floor((cx - w / 2) / px); x <= Math.floor((cx + w / 2) / px); x++) all.push(getTile(state.layer, z, x, y)); return all;
 }
@@ -168,12 +169,14 @@ const tilesHere = (v, coarser) => Promise.all(askTiles(v, coarser).map((t) => t?
 
 function worldToScreen(lat, lon, w, h) {
   if (stage?.on) return stage.project(lat, lon);
+  if (relief?.on) return relief.project(lat, lon);
   const z = state.zoom;
   const cx = lon2x(state.lon, z), cy = lat2y(state.lat, z);
   return [w / 2 + (lon2x(lon, z) - cx), h / 2 + (lat2y(lat, z) - cy)];
 }
 
 function screenToLatLon(sx, sy, w, h) {
+  if (relief?.on) return relief.at(sx, sy);
   const z = state.zoom;
   const cx = lon2x(state.lon, z), cy = lat2y(state.lat, z);
   return [y2lat(cy + (sy - h / 2), z), x2lon(cx + (sx - w / 2), z)];
@@ -372,6 +375,7 @@ function drawMap() {
   if ($('ow-in3d').hidden === ((!!stage?.on && !stage.sheet) || adrift())) show3d(); // also when the graphics gave up
   $('ow-wrap').classList.toggle('sheet', !!sheet || !!stage?.sheet); if (sheet && !sheet.rim && !sheet.middle) { ctx.clearRect(0, 0, w, h); return; }
   if (stage?.on) { stage.aim(); if (!stage.flat) { ctx.clearRect(0, 0, w, h); if (!stage.sheet) drawPlaces(w, h); stage.draw(); return; } }
+  if (relief?.on) { drawRelief(w, h); return; }
   ctx.fillStyle = '#090f1e';
   ctx.fillRect(0, 0, w, h);
 
@@ -753,10 +757,10 @@ async function openLevel(id) {
 }
 
 // @sec: roads that others ask for: marking them (anybody), and what George's tool makes of them (this computer only)
-const toolHooks = () => ({ pane: $('pane-level'), post, fitPoints, queueDraw, worldToScreen, showMap, tracks: () => state.tracks, inUS: isRoughlyUS });
+const toolHooks = () => ({ /** Lay roads on the hills: [{ pts, color, wide, strong }]. -> false where the map is flat, and they have to be drawn on it. */ drape: (roads) => { if (relief?.on) draped = roads; return !!relief?.on; }, pane: $('pane-level'), post, fitPoints, queueDraw, worldToScreen, showMap, tracks: () => state.tracks, inUS: isRoughlyUS });
 async function askRoads() {
   document.title = 'Ask for a road to skate'; document.querySelector('.ow-title h1').textContent = 'Ask for a road'; $('ow-coords').textContent = 'Mark it on the map'; $('ow-wrap').classList.add('asking'); $('ow-back').hidden = true;
-  nameRoads(); document.querySelector('[data-layer="dark"]').hidden = true;
+  const layer = (name) => document.querySelector(`[data-layer="${name}"]`); layer('dark').hidden = true; layer('roads').hidden = false; layer('relief').hidden = false; layer(waits ? 'relief' : 'roads').click(); // a slow connection begins with the flat map
   const { createAsk } = await import('./overworld_ask.js'); state.level = createAsk(toolHooks()); setTab('ask');
   if (!await state.level.open()) { Object.assign(state, viewOf([[42, -124.4], [32.5, -114.2]])); queueDraw(); }
 }
@@ -1040,7 +1044,8 @@ $('btn-dl-toml').onclick = () => {
 
 document.querySelectorAll('[data-layer]').forEach((b) => {
   b.onclick = () => {
-    state.layer = b.dataset.layer; askRegion();
+    if (b.dataset.layer === 'relief') { state.layer = 'roads'; lit('relief'); showRelief(true).then((ok) => { if (ok === false) { b.hidden = true; document.querySelector('[data-layer="roads"]').click(); } }); return; } // roads: what shows where the hills can't
+    if (ASK) showRelief(false); waits = false; state.layer = b.dataset.layer; askRegion();
     document.querySelectorAll('[data-layer]').forEach((x) => x.classList.toggle('on', x === b));
     queueDraw();
   };
@@ -1122,8 +1127,29 @@ function hitTestTrack(sx, sy, w, h) {
   return best;
 }
 
+// @sec: the map over real hills, on the page for asking
+let draped = []; // the roads on it, as overworld_ask.js gave them for this picture
+function drawRelief(w, h) {
+  relief.aim(); ctx.clearRect(0, 0, w, h); draped = []; if (state.found) drawPin(...worldToScreen(...state.found.at, w, h), '#ffffff', state.found.name, 6);
+  if (paned()) state.level?.draw(ctx, w, h, drawPin); drawLabels(); relief.draw(draped); $('ow-north').hidden = !relief.turned; $('ow-north').firstElementChild.style.transform = `rotate(${-relief.yaw}rad)`;
+}
+/** Move the middle of the map by a part of its square. */
+function shiftBy([dx, dy]) { const n = mapPx(state.zoom); state.lon = clamp(state.lon + dx * 360, -179.9, 179.9); state.lat = clamp(y2lat(lat2y(state.lat, state.zoom) + dy * n, state.zoom), -84, 84); }
+const lit = (name) => document.querySelectorAll('[data-layer]').forEach((b) => b.classList.toggle('on', b.dataset.layer === name));
+let hills = false, coming = null; // hills: what was chosen last; coming: the hills' code on its way, asked for once
+function bringHills() {
+  const changed = () => { if (relief.on) document.querySelector('[data-layer="relief"]').hidden = false; if (hills) { lit(relief.on ? 'relief' : 'roads'); $('ow-wrap').classList.toggle('relief', relief.on); askRegion(); } };
+  return import('./overworld_relief.js').then((m) => { relief = m.createRelief({ canvas: $('ow-ground'), frame: queueDraw, changed, busy: () => move.until > performance.now(), photo: LAYERS.aerial[0], names: LAYERS.roads[0], view: () => ({ ...viewSeen(), ...groundView() }) }); if (!relief) return; $('ow-credit').insertAdjacentHTML('beforeend', ` ${m.CREDIT}`); document.querySelector('[data-layer="relief"]').hidden = false; }).catch(() => { /* the flat maps stay */ });
+}
+/** Between the hills and the flat maps. -> whether the hills can be shown; null: something else was chosen meanwhile. Code that takes longer than 10 s is not waited for, and the button is there again once it has come. */
+async function showRelief(on) {
+  hills = on; if (on && !relief) { await Promise.race([coming ||= bringHills(), new Promise((done) => setTimeout(done, 10000))]); if (!hills) return null; }
+  relief?.set(on && !!relief); waits = false; $('ow-wrap').classList.toggle('relief', !!relief?.on); $('ow-north').hidden = true; queueDraw(); return !!relief?.on;
+}
+
 /** Zoom to z with the place under (px, py) staying there. */
 function zoomAt(z, px, py) {
+  if (relief?.on) { const to = relief.hold(px, py); state.zoom = clamp(z, 2, 17); shiftBy(to(px, py)); shiftBy(to(px, py)); queueDraw(); return; }
   const w = canvas.clientWidth, h = canvas.clientHeight, [la, lo] = screenToLatLon(px, py, w, h);
   state.zoom = clamp(z, 2, 17);
   state.lon = clamp(x2lon(lon2x(lo, state.zoom) - (px - w / 2), state.zoom), -179.9, 179.9);
@@ -1226,13 +1252,21 @@ $('ow-back').onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return
 const fingers = new Map(); let pinch = null;
 const pair = () => { const [p, q] = [...fingers.values()]; return { d: Math.max(20, Math.hypot(p[0] - q[0], p[1] - q[1])), x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2 }; };
 const lift = (e) => { fingers.delete(e.pointerId); if (!pinch) return false; if (!fingers.size) { const p = pinch; pinch = null; if (p.zoomedIn && !stage?.on) { intoCity(p.x, p.y); intoRoad(); } } canvas.classList.remove('panning'); return true; };
+/** Over the hills two fingers also turn the map, and moved up or down together they tip it. Once a picture, as each finger tells of its way by itself. */
+function twoFingers() {
+  if (pinch.soon) return; pinch.soon = true; const mine = pinch; requestAnimationFrame(() => {
+    mine.soon = false; if (pinch !== mine || fingers.size < 2 || !relief?.on) return; const at = [...fingers.values()].slice(0, 2).map((q) => [...q]), was = pinch.at || pinch.from, angle = ([a, b]) => Math.atan2(b[1] - a[1], b[0] - a[0]), by = Math.atan2(Math.sin(angle(at) - angle(was)), Math.cos(angle(at) - angle(was))), p = pair();
+    const [u, v] = [0, 1].map((k) => at[k][1] - was[k][1]), side = Math.max(...[0, 1].map((k) => Math.abs(at[k][0] - was[k][0]))), tips = u * v > 0 && Math.min(Math.abs(u), Math.abs(v)) > Math.max(0.35 * Math.max(Math.abs(u), Math.abs(v)), side) && Math.abs(Math.sin(angle(at))) < 0.6; // side by side, both the same way
+    if (tips) relief.turn(0, (u + v) / 2 * 0.006); else { const to = relief.hold(pinch.x, pinch.y); state.zoom = clamp(state.zoom + Math.log2(p.d / pinch.d), 2, 17); relief.turn(-by, 0); shiftBy(to(p.x, p.y)); shiftBy(to(p.x, p.y)); } Object.assign(pinch, p, { at }); queueDraw();
+  });
+}
 canvas.addEventListener('pointercancel', (e) => { lift(e); drag = dragPin = null; });
 
 canvas.addEventListener('pointerdown', (e) => {
   /* a finger that stops the map does not choose the road under it */
   const caught = move.until > 0 || !!stage?.leaving; halt(); move3d.id++; canvas.setPointerCapture(e.pointerId);
   if (e.pointerType === 'touch') fingers.set(e.pointerId, [e.clientX, e.clientY]);
-  if (fingers.size === 2) { drag = dragPin = null; pinch = { ...pair(), zoomedIn: false }; }
+  if (fingers.size === 2) { drag = dragPin = null; pinch = { ...pair(), zoomedIn: false, from: [...fingers.values()].map((q) => [...q]) }; }
   if (pinch) return;
   const w = canvas.clientWidth, h = canvas.clientHeight;
   const hitPin = hitActivePin(e.clientX, e.clientY, w, h);
@@ -1242,7 +1276,7 @@ canvas.addEventListener('pointerdown', (e) => {
     queueDraw();
     return;
   }
-  drag = { x: e.clientX, y: e.clientY, lat: state.lat, lon: state.lon, moved: false, caught };
+  drag = { x: e.clientX, y: e.clientY, lat: state.lat, lon: state.lon, moved: false, caught, to: relief?.on ? relief.hold(e.clientX, e.clientY) : null };
   canvas.classList.add('panning');
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -1250,6 +1284,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (pinch) {
     if (fingers.size < 2 || pinch.done || stage?.leaving) return;
     if (stage?.on) { const p = pair(); stage.push(p.x - pinch.x, p.y - pinch.y); zoom3d(Math.log2(p.d / pinch.d)); Object.assign(pinch, p); pinch.done = stage.leaving || !stage.on; return; } // on its way back to the flat map: the fingers have done their part
+    if (relief?.on) { twoFingers(); return; }
     const p = pair(), z = state.zoom + Math.log2(p.d / pinch.d), [la, lo] = screenToLatLon(pinch.x, pinch.y, canvas.clientWidth, canvas.clientHeight);
     pinch.zoomedIn = p.d > pinch.d || (p.d === pinch.d && pinch.zoomedIn);
     state.zoom = clamp(z, 2, 17); // the place that was between the fingers stays between them
@@ -1282,6 +1317,7 @@ canvas.addEventListener('pointermove', (e) => {
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (Math.hypot(dx, dy) > 4) drag.moved = true;
   if (!drag.moved) return;
+  if (drag.to) { if (e.shiftKey || e.ctrlKey || e.buttons & 2) { relief.turn(-dx * 0.006, dy * 0.005); drag = { ...drag, x: e.clientX, y: e.clientY, to: relief.hold(e.clientX, e.clientY) }; } else shiftBy(drag.to(e.clientX, e.clientY)); queueDraw(); return; }
   const z = state.zoom;
   state.lon = clamp(x2lon(lon2x(drag.lon, z) - dx, z), -179.9, 179.9);
   state.lat = clamp(y2lat(lat2y(drag.lat, z) - dy, z), -84, 84);
@@ -1299,7 +1335,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (!drag) return;
   const moved = drag.moved || drag.caught;
   drag = null;
-  if (!moved) tapAt(e.clientX, e.clientY);
+  if (!moved && !(relief?.on && (e.button === 2 || e.ctrlKey))) tapAt(e.clientX, e.clientY); // over the hills the right button only turns
 });
 /** What a tap on the map does. near: how far from a name it may be (px). */
 function tapAt(x, y, near = 10) {
@@ -1337,7 +1373,8 @@ whenPad(window, () => Promise.resolve().then(() => {
     keys: { X: ['Start skating', () => start()?.click(), () => !!start()], Y: ['San Francisco', () => $('ow-back').click(), () => !$('ow-back').hidden] },
   });
 }).catch((e) => console.warn('no controller on the map', e)));
-canvas.addEventListener('contextmenu', (e) => { if (stage?.on) e.preventDefault(); });
+canvas.addEventListener('contextmenu', (e) => { if (stage?.on || relief?.on) e.preventDefault(); });
+$('ow-north').onclick = () => { relief?.north(); queueDraw(); };
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   const d = clamp(-e.deltaY * (e.deltaMode ? 33 : 1) * 0.0065, -0.65, 0.65), { clientX: x, clientY: y } = e; // a notch of a wheel, or the small steps of a touchpad
@@ -1408,5 +1445,5 @@ loadCatalog().then(() => { if (ASK) askRoads(); else if (LIFT) riseHere().catch(
 keepRows($('ow-panel'));
 new ResizeObserver(() => { const s = document.documentElement.style, p = $('ow-panel'); s.setProperty('--ow-panel', `${p.offsetHeight}px`); s.setProperty('--ow-side', `${p.offsetWidth}px`); follow(); }).observe($('ow-panel')); // what stands on the panel moves with it
 layout();
-window.__overworld = { ahead, get drop() { return drop; }, get stage() { return stage; }, setSplit, state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };
+window.__overworld = { ahead, get relief() { return relief; }, get drop() { return drop; }, get stage() { return stage; }, setSplit, state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };
 window.__ready = true;
