@@ -294,6 +294,20 @@ def gone_say(gone: list[dict]) -> str:
     return f"{', '.join(q['name'] for q in gone)} {'is' if one else 'are'} no longer on the road, so {'it is' if one else 'they are'} gone. Undo brings {'it' if one else 'them'} back." if gone else ""
 
 
+CARS_M = 130  # parked cars further than this from the finish are worth a word (NEAR in site/v3/game/world/endzone.js)
+
+
+def cars_say(place: str, rid: str) -> str:
+    """What to say when the game finds no room for the cars near the bottom of a road, which one drives back up. place: a level's folder, or "sf"."""
+    try:
+        out = json.loads(subprocess.run(["node", str(REPO_ROOT / "tools" / "tracks" / "cars.mjs"), place], check=True, capture_output=True, text=True, encoding="utf-8", timeout=30).stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return ""  # the move holds without it
+    if rid not in out or (out[rid] is not None and out[rid] <= CARS_M):
+        return ""
+    return "No cars can park near this bottom, so there is none to drive back up." if out[rid] is None else f"No cars can park near this bottom: they stand {round(out[rid] / 0.3048, -1):,.0f} ft before it."
+
+
 def move(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
     """Another top or bottom for a road, on streets that are built: {road, top: "lat,lon", bottom: "lat,lon"}, either or both, or {road, back: true} for the road as the last build laid it.
     Nothing is built, and every run keeps its id, so that best scores stay. -> {ok, say}, or {ok, build: True, say} and nothing changed where the level has no street there."""
@@ -333,7 +347,8 @@ def move(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
             save_spots(tid, spec, tracks_dir)
         (d / "preview.jpg").unlink(missing_ok=True)  # it shows the road
         write_catalog(tracks_dir)
-    return {"ok": True, "say": gone_say(gone)}
+        say = [gone_say(gone), cars_say(str(d), route["id"]) if body.get("bottom") else ""]
+    return {"ok": True, "say": " ".join(filter(None, say))}
 
 
 def _to_ll(meta: dict):

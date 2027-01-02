@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 import unittest
@@ -173,3 +174,20 @@ def test_a_change_that_fails_half_way_leaves_nothing(tracks: Path, tmp_path: Pat
     with pytest.raises(OSError):
         level_api.move(TID, {"top": at(v, 500)}, tracks)
     assert files(tracks) == was and not level_api.view(TID, tracks, tmp_path)["undo"]
+
+
+def test_a_bottom_without_room_for_cars_is_said_and_stays(tracks: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    v = level_api.view(TID, tracks, tmp_path)
+    said = []
+    monkeypatch.setattr(level_api, "cars_say", lambda place, rid: said.append((place, rid)) or "No cars.")
+    assert level_api.move(TID, {"top": at(v, 500)}, tracks)["say"] == "" and not said  # only the bottom has cars
+    assert level_api.move(TID, {"bottom": at(v, 3000)}, tracks)["say"].endswith("No cars.") and said == [(str(tracks / TID), v["road"]["id"])]
+    assert level_api.view(TID, tracks, tmp_path)["undo"]
+
+
+def test_how_far_the_cars_stand_comes_from_the_game(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    rid = f"{TID}-run"
+    monkeypatch.setattr(level_api, "CARS_M", 5)
+    assert re.fullmatch(r"No cars can park near this bottom: they stand [\d,]+ ft before it\.", level_api.cars_say(str(levels.TRACKS_DIR / TID), rid))
+    monkeypatch.setattr(level_api, "CARS_M", 600)
+    assert level_api.cars_say(str(levels.TRACKS_DIR / TID), rid) == "" and level_api.cars_say(str(tmp_path), rid) == ""

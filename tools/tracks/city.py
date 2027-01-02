@@ -16,7 +16,7 @@ from pathlib import Path
 
 import ends
 from batch import REPO_ROOT, only_builder
-from level_api import Steps, _fields, _line, _taken, _to_ll, fit_road, gone_say
+from level_api import Steps, _fields, _line, _taken, _to_ll, cars_say, fit_road, gone_say
 from levels import all_runs, distances, read_spec, route_diagnostics, scene_of, spec_text
 
 SF = "sf"
@@ -223,4 +223,5 @@ def change(act: str, body: dict, data: Path = DATA) -> dict:
             raise ValueError("San Francisco has no such step")
         with _steps_of(data).step(road["id"] if act == "move" else str(body.get("road") or c.built[0]["id"])):
             c.write(spec, known)
-    return {"ok": True, "say": gone_say(gone)}
+        say = [gone_say(gone), cars_say(SF, road["id"]) if act == "move" and body.get("bottom") and data == DATA else ""]
+    return {"ok": True, "say": " ".join(filter(None, say))}
