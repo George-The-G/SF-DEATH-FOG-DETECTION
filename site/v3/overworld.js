@@ -126,6 +126,7 @@ function darkTile([relief, water]) {
 function roadTile([map]) {
   if (!map) return null; const out = document.createElement('canvas'), g = out.getContext('2d'); out.width = out.height = TILE; g.drawImage(map, 0, 0, TILE, TILE);
   g.globalCompositeOperation = 'difference'; g.fillStyle = '#fff'; g.fillRect(0, 0, TILE, TILE); g.globalCompositeOperation = 'color'; g.fillStyle = '#8b98b8'; g.fillRect(0, 0, TILE, TILE); /* the colours would be those of a negative */
+  for (const how of ['multiply', 'lighter']) { g.globalCompositeOperation = how; g.drawImage(out, 0, 0); } /* the hills further back, so that the names stand out from them */
   g.globalCompositeOperation = 'screen'; g.fillStyle = '#0c1530'; g.fillRect(0, 0, TILE, TILE); return out;
 }
 
