@@ -36,7 +36,7 @@ export async function createGPURenderer(W, opt, webgl = false) {
   const opening = (scene, skip = () => false) => (open = scene && renderer.backend.isWebGPUBackend ? { scene, skip, reveal: createReveal(), left: 0, seen: false } : null);
   /// The shaders of what is hidden in a scene, while the scene is in use: a few kinds at a time, and nothing of it is seen. step(n): the next picture takes n kinds along. found: how many it took, 0: there are no more. left: how many shaders are still being made. null where they cannot be made beside the pictures.
   const ahead = (scene) => { if (!renderer.backend.isWebGPUBackend) return null; const reveal = createReveal(), quiet = new Set(), A = { scene, quiet, left: 0, seen: false, asked: 0, found: -1, step(n = 1) { A.asked = n; A.found = -1; }, show() { const back = reveal.show(scene, A.asked, quiet); A.asked = 0; A.found = quiet.size; return () => { back(); quiet.clear(); }; }, end() { if (calm === A) calm = null; } }; return calm = A; };
-  renderer.gpu = { ...B, opening, ahead, W, done, clock, took, keep: false, pools: pools?.stats, name: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl' };
+  renderer.gpu = { ...B, opening, ahead, W, done, clock, took, keep: false, pools: pools?.stats, lists: pools?.lists, name: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl' };
   return renderer;
 }
 
