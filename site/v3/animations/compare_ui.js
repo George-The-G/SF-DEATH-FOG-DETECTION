@@ -13,9 +13,10 @@ export function createCompareUi({ THREE, scene, camera, C, el, again, pause, vie
     const g = new THREE.Group(), base = new THREE.Mesh(new THREE.PlaneGeometry(LONG * 2, HALF * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: 0.95 })); base.position.y = 0.006;
     const lumps = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 1, 1, 10), new THREE.MeshStandardMaterial({ roughness: 0.9 }), LUMPS), lines = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.004, 0.05), new THREE.MeshBasicMaterial({ color: 0xd9dee6 }), 12);
     const spot = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide })); spot.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(75), 3)); spot.geometry.setIndex(Array.from({ length: 24 }, (_, i) => [0, 1 + i, 1 + (i + 1) % 24]).flat()); spot.visible = false;
-    lumps.frustumCulled = lines.frustumCulled = spot.frustumCulled = false; g.add(base, lumps, lines, spot); g.visible = false; scene.add(g); return { g, base, lumps, lines, spot };
+    const marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: 0.95 }), 360); marks.frustumCulled = false;
+    lumps.frustumCulled = lines.frustumCulled = spot.frustumCulled = false; g.add(base, lumps, lines, marks, spot); g.visible = false; scene.add(g); return { g, base, lumps, lines, marks, spot };
   };
-  const lanes = Array.from({ length: MOST }, lane), m = new THREE.Matrix4(), none = new THREE.Matrix4().makeScale(0, 0, 0), size = GRIT.lumps.cell;
+  const lanes = Array.from({ length: MOST }, lane), m = new THREE.Matrix4(), none = new THREE.Matrix4().makeScale(0, 0, 0), size = GRIT.lumps.cell, spot = new THREE.Vector3(), turn = new THREE.Quaternion(), grow = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color(), thane = new THREE.Color(0xe9e0c6);
   /** Which riders stand where: [their number, m to the side, m ahead]; behind each other on one road where the comparison is looked at from the side (`row`). One alone stands in the middle, so tapping from name to name flips between them in one spot. */
   const places = () => { const n = C.riders.length, row = C.set.row, gap = row ? 1.35 : n > 2 ? 2.1 : 2.6; return solo >= 0 && solo < n ? [[solo, 0, 0]] : C.riders.map((_, i) => { const at = (i - (n - 1) / 2) * gap; return row ? [i, 0, at] : [i, at, 0]; }); };
   const wide = () => { const p = places(); return Math.max(p.at(-1)[1] - p[0][1], p.at(-1)[2] - p[0][2]); };
@@ -32,6 +33,8 @@ export function createCompareUi({ THREE, scene, camera, C, el, again, pause, vie
         const o = lumpAt(i, j); if (!o) continue; const w = Math.max(0.02, o.wide), h = o.high * 2; m.makeScale(w, h, w).setPosition(o.x - x0, 0.006 + h / 2, o.z - z0); q.lumps.setMatrixAt(k++, m); }
       q.lumps.count = k; q.lumps.instanceMatrix.needsUpdate = true;
       for (let i = 0; i < 12; i++) { const x = (Math.floor(x0 / 3) + i - 3) * 3 - x0; q.lines.setMatrixAt(i, Math.abs(x) < LONG ? m.makeTranslation(x, 0.008, HALF - 0.06) : none); } q.lines.instanceMatrix.needsUpdate = true;
+      let n2 = 0; for (const [x, z, along, wide, a, way] of r.trail) if (Math.abs(x - x0) < LONG && Math.abs(z - z0) < HALF) { m.compose(spot.set(x - x0, 0.0075, z - z0), turn.setFromAxisAngle(up, -way), grow.set(along * 1.05, 1, wide)); q.marks.setMatrixAt(n2, m); q.marks.setColorAt(n2++, tint.setHex(look[0]).lerp(thane, a)); }
+      q.marks.count = n2; q.marks.instanceMatrix.needsUpdate = true; if (q.marks.instanceColor) q.marks.instanceColor.needsUpdate = true;
     });
   }
 
