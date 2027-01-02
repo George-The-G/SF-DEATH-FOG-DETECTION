@@ -18,7 +18,7 @@ import { touched, pressed, stick, PADS, noEcho, padBusy } from '../game/ui/pad.j
 export const WAYS = { up: 12, down: 13, left: 14, right: 15 };
 const AGAIN = [380, 105], SLIDE = [300, 55], REST = 350, STRIP = 6000, EDGE = 700; // ms until a held way repeats and between repeats, the same on a slider; ms a slider rests before it says it is done; ms a strip stays without a press; ms the trigger is held at the end of a map before it leads out
 const ITEMS = 'button, a[href], input, select, textarea, summary, [role="button"], [role="tab"], [role="slider"]';
-const CHOICE = '.df-cards, .df-ward-picks, .df-ward-colours, .seg, .lv-seg, .ow-layers, #shapes, [role="tablist"], [role="listbox"]', CHOSEN = '[aria-selected="true"], [aria-pressed="true"], [aria-current="true"], .sel, .on';
+const CHOICE = '.df-cards, .df-ward-picks, .df-ward-colours, .seg, .pt-of, .pt-tabs, .ow-layers, #shapes, [role="tablist"], [role="listbox"]', CHOSEN = '[aria-selected="true"], [aria-pressed="true"], [aria-current="true"], .sel, .on';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), out = (v, a, b) => Math.max(a - v, v - b, 0);
 
 /** Where a step leads: list = [{ x0, y0, x1, y1, zone, roll: what it scrolls in }], i = where one is, way, aim = the x one came down with. The own section comes first. -> index, -1 for nowhere. */

@@ -74,7 +74,6 @@ body.flying #flyhdr .xi svg { width: 20px; height: 20px; stroke-width: 2.4; }
 #badge { position: fixed; top: calc(var(--top-h, 90px) + var(--sat) + 14px); left: 12px; z-index: 6; background: rgba(242, 194, 48, .15); border: 1px solid var(--warn); color: var(--warn); border-radius: 999px; padding: 2px 12px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 
 /* route popover */
-#rpop { position: fixed; top: calc(var(--top-h, 90px) + var(--sat) + var(--m) + var(--g)); left: max(var(--m), var(--sal)); right: max(var(--m), var(--sar)); max-height: calc(100dvh - var(--top-h, 90px) - var(--ctl-h, 150px) - 40px); overflow: auto; overscroll-behavior: contain; z-index: 9; background: var(--panel); border: 1px solid var(--accent); border-radius: 18px; padding: var(--g); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 
 /* ---------------------------------------------------------------- bottom dock: settings sheet on top of the stack */
 #dock { position: fixed; bottom: max(var(--m), var(--sab)); left: max(var(--m), var(--sal)); right: max(var(--m), var(--sar)); max-width: 620px; margin: 0 auto; z-index: 7; display: flex; flex-direction: column; }
@@ -173,8 +172,6 @@ html.df-there body #overlay#overlay { opacity: 0 !important; pointer-events: non
   body:not(.sheet-closed) #controls { border-radius: 18px; border-top-color: var(--line); }
   #sheet { position: fixed; bottom: auto; right: 36px; left: auto; top: calc(var(--top-h, 60px) + var(--sat) + var(--m) + var(--g)); width: 320px; max-height: calc(100dvh - var(--top-h, 60px) - var(--sat) - 2 * var(--m) - var(--g) - 16px); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; }
   #sheet .grab { display: none; }
-  #rpop { left: auto; right: var(--m); width: 380px; }
-  body:not(.sheet-closed) #rpop { right: 364px; }
   .two { grid-template-columns: 1fr; }
   /* edge arrow tab: always flush with the right edge of the screen; the panel sits to its left */
   #sheettab { display: grid; place-items: center; position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 6; width: 28px; height: 64px; padding: 0; border: 1px solid var(--line); border-right: 0; border-radius: 12px 0 0 12px; background: var(--panel); color: var(--dim); }

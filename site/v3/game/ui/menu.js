@@ -96,7 +96,7 @@ export function createMenu({ doc = document, root = doc.body, over = root, modes
   const body = () => el.querySelector('.pt-body'), offRows = keepRows(el);
   const more = () => { const b = body(); b?.classList.toggle('more', b.scrollHeight - b.clientHeight - b.scrollTop > 8); };
   const out = (word = 'Back') => `<button type="button" class="pt-out" data-a="back">${esc(word)}</button>`;
-  const top = (head, { tag = '', before = '', back = 'Back' } = {}) => `<div class="pt-top"><div>${before ? `<p class="pt-before">${esc(before)}</p>` : ''}<h2>${esc(head)}</h2>${tag ? `<p>${esc(tag)}</p>` : ''}</div>${back ? out(back) : ''}</div>`;
+  const top = (head, { tag = '', before = '', back = 'Back' } = {}) => `<div class="pt-top"><div>${before ? `<p class="pt-before">${esc(before)}</p>` : ''}<h2>${esc(head)}</h2></div>${back ? out(back) : ''}${tag ? `<p class="pt-tag">${esc(tag)}</p>` : ''}</div>`;
   /* same: the page was there already and is written again; then it stays where one had scrolled to, and nothing moves */
   const open = (name, { head, body: main = '', foot = '', same = false, cls = '', focus = '' }) => {
     keepName(); const y = same ? body()?.scrollTop || 0 : 0; screen = name; el.dataset.screen = name;
@@ -119,8 +119,9 @@ export function createMenu({ doc = document, root = doc.body, over = root, modes
   };
   /* what stands behind Edit stays open while the same panel is written again. Sections with the same fold stand behind one line */
   let folds = new Set();
-  const sections = (all) => { const done = new Set(); return all.map((s) => { if (!s.fold) return `<section class="pt-part">${section(s)}</section>`; if (done.has(s.fold.id)) return ''; done.add(s.fold.id); return `<section class="pt-part"><details class="pt-fold" data-fold="${esc(s.fold.id)}"${folds.has(s.fold.id) ? ' open' : ''}><summary><span class="pt-t"><b>${esc(s.fold.label)}</b>${s.fold.value ? `<small>${esc(s.fold.value)}</small>` : ''}</span></summary><div>${all.filter((o) => o.fold?.id === s.fold.id).map(section).join('')}</div></details></section>`; }).join(''); };
-  el.addEventListener('toggle', (e) => { const id = e.target.dataset?.fold; if (id) { if (e.target.open) folds.add(id); else folds.delete(id); } more(); }, true);
+  const sections = (all) => { const done = new Set(); return all.map((s) => { if (!s.fold) return `<section class="pt-part">${section(s)}</section>`; if (done.has(s.fold.id)) return ''; done.add(s.fold.id); return `<section class="pt-part"><details class="pt-fold" data-fold="${esc(s.fold.id)}"${folds.has(s.fold.id) ? ' open' : ''}><summary><span class="pt-t"><b>${esc(s.fold.label)}</b></span>${s.fold.value ? `<em>${esc(s.fold.value)}</em>` : ''}</summary><div>${all.filter((o) => o.fold?.id === s.fold.id).map(section).join('')}</div></details></section>`; }).join(''); };
+  let tapped = null; el.addEventListener('click', (e) => { tapped = e.target.closest?.('summary')?.parentNode || null; }, true);
+  el.addEventListener('toggle', (e) => { const id = e.target.dataset?.fold; if (id) { if (e.target.open) { folds.add(id); const b = body(), up = e.target.getBoundingClientRect().top - b.getBoundingClientRect().top; if (tapped === e.target && e.target.scrollHeight + up > b.clientHeight) b.scrollTo({ top: b.scrollTop + up, behavior: 'smooth' }); } else folds.delete(id); } more(); }, true); // what opened below the edge comes up into view
   el.addEventListener('scroll', more, { capture: true, passive: true }); const sized = win.ResizeObserver && new win.ResizeObserver(more); sized?.observe(el);
 
   /* a panel another file puts up. { head, key: which panel it is, if its heading may change, before: a small line over it, tag: one under it, sections (above), online: with the switch for online play and the name, buttons: [{ id, label, icon, primary }]; 'back' stands at the upper right, the one way out }.
