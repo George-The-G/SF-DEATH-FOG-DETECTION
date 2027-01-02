@@ -22,6 +22,7 @@ import { createEdgeView } from './render/edge.js';
 import { createSigns } from './world/signs.js';
 import { createPowerView } from './render/power.js';
 import { createFenceView } from './render/fence.js';
+import { createCourseView } from './render/course.js';
 import { createMessage, driveHint, OFF, STUCK, FREED, SAVED } from './ui/message.js';
 import { createRideLog, physicsId } from './core/ride.js';
 import { STEER } from './open/me.js';
@@ -187,6 +188,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const edgeView = world.edge ? own(createEdgeView({ THREE, scene, world })) : null; // curbs, marker posts and turnouts of a level
   if (data.power) own(createPowerView({ THREE, scene, world, file: data.power })); // its high-voltage lines
   let fenceView = null; try { if (data.fences) fenceView = own(createFenceView({ THREE, scene, world, file: data.fences })); } catch (e) { console.warn('fences left out:', e); } // its fences and gates; a damaged file never keeps a level from opening
+  const courseView = setup.course && data.course ? own(createCourseView({ THREE, scene, world, load: async () => { const r = await fetch(new URL(data.course, base)); if (!r.ok) throw new Error(`${data.course}: ${r.status}`); return r.json(); } })) : null; // bales, water walls and lines of a skate event
   if (hostCamera) own(earlyTraffic({ THREE, scene })); // the map is up already, and nobody waits
   const fx = own(F.createFx({ THREE, scene, camera, renderer, quality }));
   if (Number.isFinite(trackFog) && fx.setFog) fx.setFog(trackFog);
@@ -653,13 +655,15 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     tags.begin(); if (game) for (const p of peers) if (!crewUp?.has(p.id)) tags.add(p); tags.end(); // once the camera has drawn, so that the names sit on this frame
     if (mateView && game) { const free = phase === 'play' && roaming() && !game.mode.ride && !practise?.on; const here = matchUp?.aboard?.all; mateView.update(crewUp.mates.filter((q) => !here?.includes(PEER_ID + q.id)).map((q) => { const p = peers.find((o) => o.id === PEER_ID + q.id); return p && !q.map ? { ...q, p } : q; }), s, free, crewUp.canCall); }
   }
+  /// The run that is dressed for a skate event: in a race, and with everyone out for one (the crowd chosen at the top).
+  function eventRun() { return game && (game.modeId === 'race' || hilltop?.value.crowd === 'event') ? game.route : null; }
   function surroundings(dt, t, wet, minute = game ? minuteAt(game.parts.session, game.tick) : defaultTod) {
     if (outside.fogAt && fx.setFog) fx.setFog(outside.fogAt(focus.x, focus.z));
     if (trackDir) { focus.eye = camera.position; focus.camera = camera; }
     if (flown) { flown(camera); focus.x = camera.position.x; focus.z = camera.position.z; } // the fine ground is where the camera is
     if (laserGroup && laserGroup.userData.refine) laserGroup.userData.refine(camera.position);
     const ms = outside.epochMs ? outside.epochMs() : trackDir ? levelTime() : Date.UTC(2026, 9, 1, 7) + minute * 60000; sky.setTime(ms);
-    if (clouds && sky.setCloud) sky.setCloud(clouds.air(ms)?.low || 0); sky.update(); city.update(focus, t); roads.update(focus, game ? world.minute : 0, phase === 'above'); if (edgeView) edgeView.update(focus); if (fenceView) fenceView.update(focus); fx.update(focus, dt, wet); if (roadAir) roadAir.update(focus, dt, fx.weather, fx.fog);
+    if (clouds && sky.setCloud) sky.setCloud(clouds.air(ms)?.low || 0); sky.update(); city.update(focus, t); roads.update(focus, game ? world.minute : 0, phase === 'above'); if (edgeView) edgeView.update(focus); if (fenceView) fenceView.update(focus); if (courseView) courseView.update(focus, eventRun()); fx.update(focus, dt, wet); if (roadAir) roadAir.update(focus, dt, fx.weather, fx.fog);
     const air = rewind && rewind.haze < 1 ? scene.fog : null, thick = air?.density; if (thick) air.density = thick * rewind.haze;
     if (render) render(scene, camera); else if (clouds) clouds.render(ms, sky.dome, sky.light.night); else if (fx.render) fx.render(); else if (sky.render) sky.render(renderer, scene, camera); else renderer.render(scene, camera);
     if (thick) air.density = thick; if (!render) smear();
