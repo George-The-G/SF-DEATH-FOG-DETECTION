@@ -1,6 +1,7 @@
 /* One trip and one map screen for every place (?feat=-onetrip switches it off): what the map of a level says, where its camera goes, and the ways between Overworld, map and street without a cut. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { clockOf, readWeather, runsOf, weatherAt } from '../../site/v3/game/open/mapframe.js';
 import { createDrop } from '../../site/v3/overworld_drop.js';
 import { softEdge } from '../../site/v3/game/world/woods.js';
@@ -108,4 +109,9 @@ test('names printed on the water pictures go: land under them stays land, water 
   const w = 12, px = new Uint8ClampedArray(w * w * 4), put = (x, y, c) => px.set(c, (y * w + x) * 4), at = (x, y) => px[(y * w + x) * 4 + 3], sea = [203, 230, 255, 255];
   for (let y = 0; y < w; y++) for (let x = 6; x < w; x++) put(x, y, sea); for (const x0 of [1, 8]) for (let y = 3; y < 7; y++) for (let x = x0; x < x0 + 3; x++) put(x, y, x === x0 + 1 ? [36, 51, 92, 255] : [213, 235, 255, 255]);
   assert.equal(unletter(px, w), true); for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) assert.equal(at(x, y), x < 6 ? 0 : 255, `${x} ${y}`); assert.equal(unletter(new Uint8ClampedArray(16), 2), false);
+});
+
+test('the city answers the Overworld before it waits for anything, or the flight down is given up', () => {
+  const s = readFileSync(new URL('../../site/v3/app.js', import.meta.url), 'utf8').split('\n'), here = s.findIndex((l) => l.includes('HOST?.here()')), wait = s.findIndex((l) => /^(const|let) [^=]*= await /.test(l));
+  assert.ok(here > 0 && wait > 0 && here < wait, `here() in line ${here + 1}, the first wait in line ${wait + 1}`);
 });
