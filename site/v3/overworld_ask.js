@@ -1,7 +1,7 @@
 /* Asking for roads: anybody marks the top, the bottom and the checkpoints of the roads they want on the Overworld's map and sends the list to whoever builds the levels.
    Nothing is stored anywhere but in their own browser: the list travels inside the link they send (overworld_asked.js), or in a file. The other end is overworld_inbox.js.
    request.html is the address to give away. Loaded by overworld.js with ?ask=1. */
-import { onLine } from './overworld_level.js';
+import { along, heightsPicture, onLine } from './overworld_level.js';
 import { analyzeElevationProfile, smartRoadName } from './game/tracks/registry.js';
 import { MOST_POINTS, MOST_ROADS, MOST_STOPS, fileText, findLists, heading, likest, measured, metres, pack, streetView, textLine, lineText, thinned, together, unpack } from './overworld_asked.js';
 
@@ -9,7 +9,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const START = '#5ef2ff', END = '#f2c230', STOP = '#ffffff', LOOK = '#ff9d8a', GRAB = 24, ON_ROAD = 60, DRAFT = 'overworld-ask', PATIENCE = 8000; // colours as on the map; how near the pointer picks a pin up (px); how far from the road still means the road (m); how long a map service may take (ms)
 const ask = async (u) => (await fetch(u, { signal: AbortSignal.timeout(PATIENCE) })).json();
 const miles = (m) => (m < 320 ? `${Math.round(m * 3.28084 / 10) * 10} ft` : `${(m / 1609.344).toFixed(1)} mi`), feet = (m) => `${Math.round(m * 3.28084).toLocaleString('en-US')} ft`;
-const fresh = () => ({ name: '', named: false, note: '', points: [], line: [], length: 0, drop: 0, say: '', warn: false, again: false, turned: false, back: false }); // turned: which way it goes is settled, so it is not turned around by itself; back: it goes from the second tap to the first
+const fresh = () => ({ name: '', named: false, note: '', points: [], line: [], length: 0, drop: 0, say: '', warn: false, again: false, turned: false, back: false, heights: null, read: false }); // turned: which way it goes is settled, so it is not turned around by itself; back: it goes from the second tap to the first; heights: [[lat, lon, height, metres down it], ..], read: they were asked for
 const copyOf = (r) => { const named = r.name !== 'Road without a name'; return { ...fresh(), ...r, turned: true, named, name: named ? r.name : '' }; };
 
 /// Put the points between top and bottom in the order in which the road passes them, and the checkpoints on the road itself. off: a checkpoint the road no longer passes.
@@ -39,7 +39,7 @@ export function createAsk(go) {
 
   // @sec: the road between the points
   async function reroute(r = road(), told = '') {
-    look = null; Object.assign(r, { say: '', warn: false, again: false, line: [], length: 0, drop: 0 }); keep(); // the line of the points before is not that of these
+    look = null; Object.assign(r, { say: '', warn: false, again: false, line: [], length: 0, drop: 0, heights: null, read: true }); keep(); // the line of the points before is not that of these
     if (r.points.length < 2) { show(); return; }
     const mine = r.asked = ++asked, still = () => r.asked === mine && list.roads.includes(r), ways = r.points.filter((p, i, all) => i === 0 || i === all.length - 1 || p.way); r.say = 'Looking up the road…'; show();
     let line = null, name = '';
@@ -54,16 +54,18 @@ export function createAsk(go) {
     if (![r.points[0], r.points.at(-1)].every((p) => go.inUS(...p.at))) notes.push('This is outside the United States, where no level can be built yet.');
     const like = line && known(r.line); if (like) notes.push(like);
     if (line) {
-      r.say = 'Reading the heights…'; show(); keep(); let prof = null;
-      try {
-        const n = Math.min(60, Math.max(2, Math.ceil(r.length / 60))), far = measured(line), at = Array.from({ length: n }, (_, i) => { const s = far.at(-1)[3] * i / (n - 1); let k = 1; while (k < far.length - 1 && far[k][3] < s) k++; const [p, q] = [far[k - 1], far[k]], t = (s - p[3]) / ((q[3] - p[3]) || 1); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; });
-        const h = (await ask(`https://api.open-meteo.com/v1/elevation?latitude=${at.map((p) => p[0].toFixed(5)).join(',')}&longitude=${at.map((p) => p[1].toFixed(5)).join(',')}`)).elevation; if (h?.length === n) prof = analyzeElevationProfile(at.map((p, i) => [...p, h[i]]));
-      } catch { /* without heights */ }
+      r.say = 'Reading the heights…'; show(); keep(); const h = await readHeights(r), prof = h && analyzeElevationProfile(h);
       if (!still()) return; if (!prof) { r.again = true; notes.push('Its heights could not be read just now.'); } else { r.drop = prof.drop_m; if (prof.drop_m < -15 && !r.turned) { r.turned = true; r.back = !r.back; r.points.reverse(); reroute(r, 'Turned around, so that it goes down.'); return; } if (prof.drop_m < 0) notes.push(`It goes uphill, ${feet(-prof.drop_m)}. Press "Turn it around".`); else if (prof.drop_m < 15) notes.push('It hardly goes downhill. Roads here start high and end low.'); }
     }
     if (r.points.some((p) => p.off)) notes.push('A checkpoint is no longer on the road. Drag it there or remove it.');
     r.say = [told, ...notes].filter(Boolean).join(' '); r.warn = notes.length > 0; show(); keep();
   }
+  /** The heights along a road, at up to 60 places. They are not in the link, so a list that was opened has them looked up when a road is shown. */
+  async function readHeights(r) {
+    const line = r.line, far = measured(line), n = Math.min(60, Math.max(2, Math.ceil(far.at(-1)[3] / 60))), at = Array.from({ length: n }, (_, i) => { const s = far.at(-1)[3] * i / (n - 1), p = along(far, s); return [p[0], p[1], 0, s]; }); r.read = true;
+    try { const h = (await ask(`https://api.open-meteo.com/v1/elevation?latitude=${at.map((p) => p[0].toFixed(5)).join(',')}&longitude=${at.map((p) => p[1].toFixed(5)).join(',')}`)).elevation; if (h?.length !== n || !h.every(Number.isFinite) || r.line !== line) return null; return (r.heights = at.map((p, i) => [p[0], p[1], h[i], p[3]])); } catch { return null; }
+  }
+  const graph = (r) => { if (!r.heights) return ''; const far = measured(r.line); return heightsPicture(r.heights, r.points.filter((p) => p.stop && !p.off).map((p, i) => ({ id: i, name: p.name || 'Checkpoint', s: onLine(far, p.at).s })).concat(look && look.off <= ON_ROAD ? [{ id: 'here', name: 'Here', s: look.s, color: LOOK }] : []), feet, miles); };
   /** Is it there already? The page's own list of levels has their roads only roughly, so this is a hint, and whoever builds them has the exact check. */
   function known(line) { const q = likest(line, go.tracks().filter((t) => t.path_ll?.length > 1).map((t) => ({ name: t.name, line: t.path_ll })), 120); return q && ['same', 'part'].includes(q.kind) && !q.up ? 'This road is there already. Send it if you want other checkpoints on it.' : ''; }
 
@@ -84,7 +86,7 @@ export function createAsk(go) {
   function open(r) {
     const n = r.points.length, hint = adding && n < 2 ? (n ? 'Now tap its <b>bottom</b>.' : 'Tap the <b>top</b> of the next road, then its <b>bottom</b>. Go on like this for as many as you want.') : n === 0 ? 'Find your road on the map, then tap its <b>top</b>, where the run starts.' : n === 1 ? 'Now tap its <b>bottom</b>, where the run ends.' : 'Tap the road to add a checkpoint, or any spot to look at it in Street View. Drag a point to move it.';
     return `<section><input class="lv-name" value="${esc(r.name)}" placeholder="${n > 1 ? 'Name of this road' : adding ? `Road ${list.roads.length}` : 'New road'}" maxlength="80" aria-label="Name of this road">
-      <p class="lv-note">${hint}</p>${adding && n < 2 ? '<div class="lv-acts"><button type="button" class="ow-btn primary" data-do="done">Done</button><button type="button" class="ow-btn" data-do="undo">Undo the last tap</button></div>' : ''}${look && n > 1 ? spot(r) : ''}${n > 1 && r.length ? `<p class="ow-meta">${miles(r.length)}${r.drop > 0 ? ` · ${feet(r.drop)} drop` : ''}</p>` : ''}${r.say ? `<p class="ow-verdict${r.warn ? ' warn' : ''}">${esc(r.say)}</p>` : ''}
+      <p class="lv-note">${hint}</p>${adding && n < 2 ? '<div class="lv-acts"><button type="button" class="ow-btn primary" data-do="done">Done</button><button type="button" class="ow-btn" data-do="undo">Undo the last tap</button></div>' : ''}${look && n > 1 ? spot(r) : ''}${n > 1 && r.length ? `<p class="ow-meta">${miles(r.length)}${r.drop > 0 ? ` · ${feet(r.drop)} drop` : ''}</p>${graph(r)}` : ''}${r.say ? `<p class="ow-verdict${r.warn ? ' warn' : ''}">${esc(r.say)}</p>` : ''}
       ${r.again ? '<div class="lv-acts"><button type="button" class="ow-btn" data-do="again">Try again</button></div>' : ''}${n ? `<ul class="lv-rows">${rows(r)}</ul>` : ''}${n > 1 ? `<label class="ow-field"><span>Anything to know about this road?</span><input data-note value="${esc(r.note)}" maxlength="400" placeholder="Rough patch, gate, best time of day"></label>` : ''}
       <div class="lv-acts">${n > 1 && list.roads.length < MOST_ROADS ? '<button type="button" class="ow-btn" data-do="more">Add more roads</button>' : ''}${n > 1 ? '<button type="button" class="ow-btn" data-do="turn">Turn it around</button>' : ''}${n > 1 || (!adding && (n || list.roads.length > 1)) ? '<button type="button" class="ow-btn ghost" data-do="drop">Remove this road</button>' : ''}</div></section>`;
   }
@@ -95,6 +97,7 @@ export function createAsk(go) {
   }
   const row = (r, i) => (i === cur ? '' : `<li><button type="button" class="lv-fold" data-do="open" data-road="${i}">${esc(r.name || 'Road without a name')}<small>${[r.warn ? 'Needs a look' : '', r.length ? miles(r.length) : '', r.drop > 0 ? `${feet(r.drop)} drop` : '', ((n) => (n ? `${n} checkpoint${n > 1 ? 's' : ''}` : ''))(r.points.filter((p) => p.stop).length)].filter(Boolean).join(' · ') || 'Not finished'}</small></button></li>`);
   function show() {
+    const now = road(), was = now.line; if (was.length > 1 && !now.read) readHeights(now).then((h) => { if (now.line !== was) return; if (!h) Object.assign(now, { again: true, warn: true, say: [now.say, 'Its heights could not be read just now.'].filter(Boolean).join(' ') }); if (road() === now) show(); });
     const top = pane.scrollTop, a = document.activeElement, at = el.contains(a) && a.matches('input, textarea') ? [a.closest('li')?.dataset.i, a.className, a.name, a.selectionStart, 'note' in a.dataset] : null, n = good().length;
     el.innerHTML = `${lent ? `<p class="lv-note">You opened a list${list.by ? ` from ${esc(list.by)}` : ''}. Change what you like and send it on.${store(DRAFT) ? ' <button type="button" class="ow-chip" data-do="own">Back to my own list</button>' : ''}</p>` : ''}
       ${open(road())}${list.roads.length > 1 ? `<section><h2>${adding ? 'Your roads' : 'Your other roads'}</h2>${close()}<ul class="lv-rows">${list.roads.map(row).join('')}</ul></section>` : ''}
@@ -132,6 +135,7 @@ export function createAsk(go) {
     own: async () => { lent = false; try { take(await unpack(store(DRAFT))); } catch { take({ by: '', note: '', roads: [fresh()] }); } history.replaceState(history.state, '', location.pathname + location.search); show(); keep(); frame(); },
   };
   el.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) DO[b.dataset.do]?.(e); });
+  el.addEventListener('click', (e) => { const svg = e.target.closest('.lv-profile'), r = road(); if (!svg || r.line.length < 2) return; const b = svg.getBoundingClientRect(), far = measured(r.line), s = Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)) * far.at(-1)[3]; look = { at: along(far, s).slice(0, 2), s, off: 0 }; show(); }); // a place in the picture of the heights is that place on the road
   el.addEventListener('input', (e) => {
     const t = e.target, r = road(), li = t.closest('li[data-i]'); if (t.type === 'file') return;
     if (li) r.points[Number(li.dataset.i)].name = t.value; else if (t.name === 'by') list.by = t.value; else if (t.name === 'msg') list.note = t.value; else if ('note' in t.dataset) r.note = t.value; else if (t.classList.contains('lv-name')) { r.name = t.value; r.named = !!t.value.trim(); } queueDraw(); keep();

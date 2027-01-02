@@ -217,22 +217,24 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   if (!doc.querySelector('link[href$="game/ui/game.css"]')) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('game/ui/game.css', base).href; doc.head.append(l); undo.push(() => l.remove()); }
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, get blurb() { return `${long(r.length)}, ${height(r.drop)} down`; } }));
   const finger = createFinger(); // for what is kept with your own ride
-  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, pads: !!setup.pads, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onSecond: setup.split ? () => setTimeout(() => { if (phase === 'play') menu.showNotice('Two controllers', 'A view for each of you', 'Split screen', setup.split); }) : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { finger.touch(...a); if (a[0] > 2) return; rides.touch(...a); practise?.touch(...a); } }), 'destroy');
+  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, pads: !!setup.pads, onHints: setup.tidy ? () => { lessons.setHints(false); noOffer(); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onSecond: setup.split ? () => setTimeout(() => { if (phase === 'play') menu.showNotice('Two controllers', 'A view for each of you', 'Split screen', setup.split); }) : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { finger.touch(...a); if (a[0] > 2) return; rides.touch(...a); practise?.touch(...a); } }), 'destroy');
   const hud = own(F.createHud({ doc, root, tidy: !!setup.tidy }), 'destroy');
   /* the realistic skater's board, from the skater page. ?physics=1 shows his numbers */
   const worn = () => { if (street.me.garage?.wear(game?.mode?.body?.wear)) street.me.save(); }; // his wheels as far as he has worn them, kept with his board
   const setBoard = () => { const b = game?.mode?.body; if (!F.sim2 || !b?.setPreset) return; worn(); const was = b.boardKey, { preset, own } = street.me.setup; b.setPreset(setup.preset || preset, setup.preset ? null : own); if (b.boardKey !== was) rides.changed(); };
   const sim2Hud = F.sim2 && new URLSearchParams(location.search).has('physics') ? own(createSim2Hud({ doc, root }), 'destroy') : null;
-  const store = (() => { try { return win.localStorage; } catch { return null; } })(), lessons = own(createLessons({ doc, root, storage: store, list: F.sim2 ? REAL_LESSONS : F.createPlayerBody ? NEW_LESSONS : LESSONS, lift: !!F.createPlayerBody, where: () => input.place?.() || null, onLearned: (q) => hud.toast(`★ ${q.name} learned`, 'good'), onDid: (q) => practise?.did(q) }), 'destroy');
-  /* beta: the first time one skates, the hints can be turned off right there, under the speed */
-  let firstRide = !!setup.tidy, offered = false; try { firstRide = firstRide && !!store && !store.getItem('deathfog.hintsOffered'); } catch { firstRide = false; }
+  const store = (() => { try { return win.localStorage; } catch { return null; } })(), lessons = own(createLessons({ doc, root, storage: store, list: F.sim2 ? REAL_LESSONS : F.createPlayerBody ? NEW_LESSONS : LESSONS, lift: !!F.createPlayerBody, where: () => input.place?.() || null, onLearned: (q) => { if (isTrick(q)) offer = false; hud.toast(`★ ${q.name} learned`, 'good'); }, onDid: (q) => practise?.did(q) }), 'destroy');
+  /* The hints can be turned off right there, under the speed, until that button has been tapped or a first trick learned (pushing, carving and the other basics are not one). Never with the hints off */
+  const isTrick = (q) => q.cat !== 'basics';
+  let offer = !!setup.tidy && !!store && !lessons.progress.list.some((q) => isTrick(q) && lessons.progress.done(q)); try { offer = offer && !store.getItem('deathfog.hideHintsTapped'); } catch { offer = false; }
+  const noOffer = () => { offer = false; try { store.setItem('deathfog.hideHintsTapped', '1'); } catch { /* storage blocked: offered again next time */ } };
   const offerHints = () => {
     hud.hints = lessons.hints; // the drift coach keeps quiet with them
-    if (!firstRide || unseen()) return;
-    const show = lessons.hints && !practise?.on && !game.mode.ride && (game.mode.body.kind || 'skater') === 'skater'; input.offerHints?.(show);
-    if (show && !offered) { offered = true; try { store.setItem('deathfog.hintsOffered', '1'); } catch { /* storage blocked: offered again next time */ } }
+    if (unseen()) return;
+    input.offerHints?.(offer && lessons.hints && !practise?.on && !game.mode.ride && (game.mode.body.kind || 'skater') === 'skater');
   };
-  const practise = F.createPlayerBody ? own(createPractise({ doc, root, storage: store, where: () => input.place?.() || null, onBegin: (v) => backTo(v), can: () => roaming() && !game.mode.ride }), 'destroy') : null;
+  const practise = F.createPlayerBody ? own(createPractise({ doc, root, storage: store, where: () => input.place?.() || null, onBegin: (v) => backTo(v), onEnd: () => lessons.practise('', false), can: () => roaming() && !game.mode.ride }), 'destroy') : null;
+  if (practise) lessons.practise('', false); // a pick is only for the practising it began, which does not outlast the page
   /* the name others see over your head online. ?name= sets it for this visit */
   const NAME_KEY = 'deathfog.name'; let myName = setup.name || ''; try { myName ||= store?.getItem(NAME_KEY) || ''; } catch { /* blocked */ }
   myName = cleanName(myName, '');
@@ -675,7 +677,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     /// A page that draws the picture itself calls this once it is done.
     smear, early: () => blur?.early() || null,
     start, title, pause, resume, stop, dispose, frame, /** It waited unseen under the map (setup.unseen), and now somebody looks. */ seen() { showCredit(8000); if (phase === 'play') audio.resume(); }, draw, resize, hold, /** f(camera) places the camera of every frame, null gives it back */ fly(f) { flown = f; },
-    get phase() { return phase; }, get focus() { return focus; }, get meta() { return meta && Number.isFinite(meta.x0) ? { x0: meta.x0, y0: meta.y0, crs: meta.crs } : null; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, /** The map of a level (open/aloft.js), once it was opened; up() goes there. */ get map() { return map; }, up: () => goUp(), above, out, /** Loads the map of a level, unseen. */ readyMap: () => (trips ? loadMap().then((m) => { map ||= m; }) : null), get partner() { return partner; }, get rewind() { return rewind; }, street,
+    get phase() { return phase; }, get focus() { return focus; }, get meta() { return meta && Number.isFinite(meta.x0) ? { x0: meta.x0, y0: meta.y0, crs: meta.crs } : null; }, get middle() { return meta ? { lat: meta.lat, lon: meta.lon } : {}; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, /** The map of a level (open/aloft.js), once it was opened; up() goes there. */ get map() { return map; }, up: () => goUp(), above, out, /** Loads the map of a level, unseen. */ readyMap: () => (trips ? loadMap().then((m) => { map ||= m; }) : null), get partner() { return partner; }, get rewind() { return rewind; }, street,
     /// Clips: watch(id) one of clips(), cinema has the one that is on.
     watch: (id) => watch(id, () => pauseMenu()), /** A clip that is not in the store (play/ride.js). */ showClip: (clip, said, done = () => {}) => watch(0, () => { done(); pauseMenu(); }, said, clip), get ground() { return data.worldId; }, clips: () => clips, cinema, saveRide: () => saveRide(() => pauseMenu()),
     from: F.from, renderer, camera, scene, world, routes, clouds, get online() { return shared.session; }, shared,

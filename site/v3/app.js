@@ -17,6 +17,7 @@ import { spared } from './held.js';
 import { takeLink, keepCrew, readCrew } from './game/net/invite.js';
 import { keepWanted } from './game/net/switch.js';
 import { createTrail, backWords } from './city/trail.js';
+import { listWithEnds } from './game/world/ends.js';
 import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS, ICON_WORLD, MENU_ICONS } from './icons.js';
 import { long, height, tempNum, tempUnit, speedNum, speedUnit, rain, onUnits } from './game/core/units.js';
 
@@ -818,7 +819,7 @@ $('flypause').onclick = () => { if (!fly) return; if (fly.done) { fly.u = 0; fly
 $('flyspeed').addEventListener('click', () => { flySpeed = flySpeed === 1 ? 2 : 1; flyUI(); });
 
 async function initRoutes() {
-  try { buildRoutes(await withTimeout(getJSON('data/routes.json'), 15000, 'routes')); } catch (e) { console.warn(e); toast('Routes failed to load'); $('rbtn').disabled = true; }
+  try { buildRoutes(listWithEnds(await withTimeout(getJSON('data/routes.json'), 15000, 'routes'), BUILT.id)); } catch (e) { console.warn(e); toast('Routes failed to load'); $('rbtn').disabled = true; }
 }
 let opened = false; const openRoute = () => { if (!opened) { opened = true; applyUrlRoute(); } }; // with the menus: whoever has picked something since is not pulled away
 function applyUrlRoute() { // ?route=<id> selects and flies to it, &fly=1 starts the fly-along at once
@@ -1263,7 +1264,7 @@ let drive = null, aim = null, pixels = 1; // the benchmark (play/bench.js): driv
 /* on the way down from the Overworld it holds the camera until both show the same */
 addEventListener('popstate', () => { if ((!window.__lift || window.__lift.waits) && /\/overworld(\.html)?$/.test(location.pathname)) location.reload(); }); // reloaded after such a drop: Back only changes the address
 /* what the pages around this one see of the map: overworld_drop.js holds it when the Overworld opened it, overworld_lift.js when it opened the Overworld */
-let side = null; function aloftSide() {
+let side = null, MG = null; function aloftSide() { // MG: the level tool's pins
   if (side) return side; const seen = () => ({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, t: ONETRIP ? controls.target.toArray() : null }), root = document.documentElement.classList; let eye = null, home = null;
   if (ONETRIP) { const st = document.createElement('style'); st.textContent = 'html.df-led body > :not(#mid, iframe), html.df-led #stage > :not(#gl) { opacity: 0 !important; pointer-events: none !important; transition: opacity .4s; } html.df-lands body > :not(#mid, iframe), html.df-lands #stage > :not(#gl) { animation: df-lands .45s; } @keyframes df-lands { from { opacity: 0; } }'; document.head.append(st); }
   /* on the way out, while the Overworld gets ready: the camera draws back slowly */
@@ -1275,6 +1276,13 @@ let side = null; function aloftSide() {
     /** Up from the street if one is there, and outward. -> true once it does. */
     async out() { if (!ONETRIP) return false; if (CL?.holds) { CL.leave(); for (let i = 0; i < 120 && CL.holds; i++) await new Promise((ok) => setTimeout(ok, 100)); if (CL.holds) return false; } flight = null; home = seen(); root.add('df-led'); drift(); return true; },
     back() { if (home) { led = home; follow(home); } }, skate() { cityView().then((c) => { const r = c?.levels?.[0]?.route; if (r) c.join({ modeId: 'roam', route: r, at: r.start }); }); },
+    /** George's level tool has the map: pins on the roads in place of all that is on the page, at noon without clouds (game/open/manage.js). */
+    async manage() {
+      const [c, { toolOn }, { viewOfRun }] = await Promise.all([cityView(), import('./game/open/manage.js'), import('./game/open/aloft.js')]), heightAt = (x, z) => (terrainH ? terrainH.at(x, z) : 0); if (!c) throw new Error('the streets are not there');
+      root.add('tool-on'); fog.setVisible(false); showStreetWeather(false); clearRoute(false); setPlaying(false); for (let h = 0; night && h < night.n_frames; h++) { tNow = h; if (new Date(simEpoch() * 1000).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', hour: '2-digit', hour12: false }) === '12') break; } applyTime(true);
+      MG = toolOn({ THREE, scene, camera, controls, world: c.world, heightAt }); let from = null; addEventListener('pointerdown', (e) => { from = e.target === canvas ? [e.clientX, e.clientY] : null; }); addEventListener('pointerup', (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 6) MG.tap(e.clientX, e.clientY); from = null; });
+      return { set(o, go) { MG.set(o, go); invalidate(4); }, look(pts) { const v = viewOfRun({ px: pts.map((p) => p[0]), pz: pts.map((p) => p[1]) }, innerWidth / innerHeight, camera.fov, heightAt), V = (p) => (p.isVector3 ? p : new THREE.Vector3(...(Array.isArray(p) ? p : [p.x, p.y, p.z]))); flyTo(V(v.p), V(v.t), 1200); } };
+    },
     free() { freed = asleep = true; if (renderer.forceContextLoss) renderer.forceContextLoss(); else renderer.dispose(); },
   });
 }
@@ -1332,7 +1340,7 @@ function draw(ts) {
   if (BUSES && riding) BUSES.street(CL.world); else if (BUSES) BUSES.update(NEWPB && night ? { t: simEpoch(), speed: playing ? speed : 0 } : undefined); // buses follow the simulation clock (replay), public: wall clock
   if (MACRO) { if (night) MACRO.setTime(simEpoch() * 1000); MACRO.update(dist); }
   if (FOGV) fog.renderFrame(renderer, scene, camera, PERFON && PERF.aa ? aaRender : undefined); else if (PERFON && PERF.aa) aaRender(); else renderer.render(scene, camera);
-  STRAWS.good(); CL?.over?.();
+  STRAWS.good(); CL?.over?.(); MG?.frame();
   if (PERFON) { lastRenderT = ts; if (dirty > 0) dirty--; }
 }
 

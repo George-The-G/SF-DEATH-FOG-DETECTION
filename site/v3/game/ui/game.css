@@ -168,7 +168,7 @@
 .df-touch.thumb :is(.df-stickzone, .df-pad), .df-touch.sticks .df-pad, .df-touch.bare :is(.df-stickzone, .df-pad), body[data-df-kind="passenger"] .df-boost { display: none; }
 .df-thumb { position: absolute; inset: 0; padding-bottom: env(safe-area-inset-bottom, 0px); touch-action: none; clip-path: inset(var(--df-above, 28%) 0 0 0); pointer-events: auto; } /* clipped: above that a touch belongs to what is behind */
 .df-touch .df-corner { z-index: 1; }
-/* the first ride (beta): the hints can be turned off from under the speed */
+/* Hide hints, under the speed, until tapped or a first trick is learned (app.js) */
 .df-nohints { position: absolute; z-index: 1; left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); top: calc(env(safe-area-inset-top, 0px) + 96px); width: auto; border-radius: var(--ui-round); font: 600 var(--ui-t3)/1 var(--ui-font); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
 body[data-df-names~="top"][data-df-names~="left"] .df-nohints { opacity: .12; }
 @media (max-height: 460px) { .df-nohints { top: calc(env(safe-area-inset-top, 0px) + 10px); left: calc(max(var(--ui-edge), env(safe-area-inset-left, 0px)) + 116px); } } /* sideways: beside the speed, clear of the push lesson under it */
@@ -353,7 +353,8 @@ body[data-df-names~="left"] :is(.df-practise, .df-ask.film), body[data-df-names~
 @media (max-height: 460px) { body[data-df-names~="left"] .df-drift { left: auto; right: max(14px, env(safe-area-inset-right, 0px)); text-align: right; } body[data-df-names] .df-toast { visibility: hidden; } }
 .df-practise { position: fixed; z-index: 14; left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); top: calc(env(safe-area-inset-top, 0px) + 78px); display: grid; justify-items: start; font: 600 17px/1 var(--ui-font); color: var(--ui-ink); text-shadow: var(--ui-halo); user-select: none; -webkit-user-select: none; }
 .df-practise[hidden], .df-practise [hidden] { display: none; }
-.df-practise b { font-size: 20px; font-weight: 600; max-width: 110px; }
+.df-practise b { font-size: 20px; font-weight: 600; max-width: 150px; }
+.df-practise b small { display: block; margin-bottom: 4px; font-size: 22px; color: #ffb42e; } /* a mode of its own, and it says so */
 .df-practise button { min-height: 44px; min-width: 64px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-shadow: inherit; text-decoration: underline 2px transparent; text-underline-offset: 6px; }
 .df-practise button[aria-pressed="false"] { opacity: .65; }
 .df-practise [data-p="hint"][aria-pressed="true"] { text-decoration-color: currentColor; }
@@ -608,3 +609,21 @@ body[data-df-pad="on"] .df-touch { display: none !important; }
 @media (max-height: 460px) { .ends .df-back-bar i { top: 21px; } .ends .df-back-bar .cut { top: 19px; } .df-back-bar .end { top: 8px; } }
 body[data-df-back] :is(.df-say, .df-hud, .df-touch, .df-ask, .df-way, .df-turn, .df-lesson, .df-toast, .df-mates, .cl-back) { visibility: hidden; }
 body:has(:is(.df-menu, .df-clip):not([hidden])) .df-rewind { visibility: hidden; }
+
+/* the Tricks page (menu.js): one long scroll under headings, the title bar staying on top with "Jump to" */
+.df-book { display: flex; flex-direction: column; gap: 6px; }
+.df-book-top { --top: max(16px, env(safe-area-inset-top, 0px)); position: sticky; top: calc(-1 * var(--top)); z-index: 2; margin-top: calc(-1 * var(--top)); padding: var(--top) 0 8px; display: flex; align-items: center; gap: 12px; background: rgb(var(--ui-deep)); border-bottom: 1px solid var(--ui-line); }
+.df-book-top > :first-child { flex: 1; }
+.df-panel .df-book-top h2.df-head { margin: 0; }
+.df-menu .df-jumps { position: absolute; right: 0; top: 100%; max-height: calc(100vh - 110px); overflow: auto; width: min(280px, 100%); grid-template-columns: 1fr; padding: 0 14px; background: rgb(var(--ui-deep)); box-shadow: inset 0 0 0 1.5px var(--ui-ink); }
+.df-menu .df-jumps[hidden] { display: none; }
+.df-jumps .df-card { justify-content: center; }
+.df-book-head { display: flex; align-items: baseline; gap: 10px; padding-top: 12px; }
+.df-panel .df-book-head h2 { flex: 1; margin: 0; font-size: 24px; font-weight: 600; color: var(--ui-ink); }
+.df-book-head small { color: var(--ui-warn); font-size: var(--ui-t2); }
+.df-book h3 { margin: 8px 0 0; font-size: var(--ui-t2); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-warn); }
+.df-book .df-cards:not(.df-jumps) .df-card { justify-content: flex-start; }
+.df-menu:has(.df-book) { scroll-padding: 96px 0 84px; }
+.df-book ~ .df-foot { flex-direction: row; background: rgb(var(--ui-deep)); border-top: 1px solid var(--ui-line); } /* one row, and nothing shows through: the list needs the room */
+.df-book ~ .df-foot .df-btn { flex: none; }
+.df-book ~ .df-foot .df-btn.primary { flex: 1; }
