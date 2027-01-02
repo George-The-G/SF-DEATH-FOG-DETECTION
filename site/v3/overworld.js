@@ -1142,7 +1142,7 @@ const dropOf = (m) => (drop ||= m.createDrop({ nav: LIFT, wrap: $('ow-wrap'), st
   } } : null }));
 /** Down to a road, which builds itself out of the flat map on the way. */
 function plunge(t, pose, sky) {
-  const dive = stage.dive(hourAt(t), pose, sky); if (dive) dive.back = (done) => { done(); /* the ground lies over its page */ dive.up('flat'); if (stage.on) leave3d(() => flyTo(viewUnder(skyOf(t)))); }; return dive;
+  const dive = stage.dive(hourAt(t), pose, sky); if (dive) dive.back = (done) => { done(); /* the ground lies over its page */ dive.up('flat'); if (stage.on) leave3d(() => flyTo(grouped() ? overview() : viewUnder(skyOf(t)))); }; return dive;
 }
 /** Down to a place whose page is still loading, from the flat map: it moves on slowly towards it, and once the page is there it opens over that. As stage.dive(). */
 function descend(t) {
@@ -1189,7 +1189,7 @@ let perch = null; // the place one has just come up from
 /** The way down to a place begins where one is, if one sees the place from there; else the map flies over it first. Its ground loads meanwhile and the map moves on towards it, so that nothing stands still.
     -> true: down from the flat map; false: its ground shows already, or it can't be shown. */
 async function near(id, ground = true) { // ground: false where the place itself is there already
-  if (stage?.on && stage.id === id) return false; const t = state.tracks.find((q) => q.id === id); if (!t) return false; if (stage?.on) await new Promise((ok) => leave3d(ok));
+  if (stage?.on && stage.id === id && !stage.leaving) return false; const t = state.tracks.find((q) => q.id === id); if (!t) return false; if (stage?.on) await new Promise((ok) => leave3d(ok));
   if (state.selectedId !== id) { heading = true; selectTrack(id, { frameMap: false }); heading = false; } const mine = newVisit(), v = viewOf(pointsOf(t)), at = viewSeen(v);
   const w = canvas.clientWidth, h = canvas.clientHeight, f = free(), [x, y] = worldToScreen(at.lat, at.lon, w, h), seen = x > f.x0 && x < f.x1 && y > f.y0 && y < f.y1 && state.zoom > v.zoom - 3 && state.zoom < v.zoom + 3;
   halt(); if (!seen) await new Promise((ok) => { const to = viewUnder({ ...at, zoom: at.zoom - 1 }); flyTo(to, 0, ok); const id = move.id, look = () => { if (move.id !== id) ok(); else if (move.until) requestAnimationFrame(look); }; look(); }); // a hand on the map ends the flight, not the way down
