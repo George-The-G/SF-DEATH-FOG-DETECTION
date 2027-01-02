@@ -196,7 +196,7 @@ export const TENSE = { quick: 0.18, hard: 0.9, most: 1.2, least: 0.45, effort: [
     roll, pitch: kg m2 for each kg of him without his arms, about his own middle, over the board's long side and over its ends: a, b, c of a + b h + c h^2, h his middle over the deck (m). up: m from his middle to between his shoulders, the same way; fwd: m they are ahead of it.
     Fitted to 5,474 moments of the drawn body in made-up rides, with the weights of real body parts (de Leva 1996); the sum is within 1.3 kg m2 (about 2 %) of the drawn body, off was within 4 to 6. arms: 0 leaves their place out, to see what they do. turns: 0 leaves out pulling in and reaching out; soon: s it looks ahead for that.
     middle: 1 swings his arms about the middle of the pose he is in. Off, his shoulders are 0.62 m over it always (they are, standing, about 0.5, and in a tuck hardly 0.2), so that reaching out to one side first threw him the wrong way. */
-export const HEFT = { on: 0, roll: [0.0644, -0.2367, 0.3568], pitch: [0.0721, -0.1603, 0.2631], up: [0.07, -0.08, 0.56], fwd: 0.05, arms: 1, turns: 1, soon: 0.004, middle: 1 };
+export const HEFT = { on: 0, roll: [0.0644, -0.2367, 0.3568], pitch: [0.0721, -0.1603, 0.2631], up: [0.07, -0.08, 0.56], fwd: 0.05, arms: 1, turns: 0, soon: 0.004, middle: 1 };
 const places = new Float64Array(12), by = (a, h) => a[0] + a[1] * h + a[2] * h * h;
 /** kg m2 about his own middle into o: against tipping across his path (+ right) and along it. s: the body's state; slide: of the board (rad); toes: +1 or -1, the side his toes are on; m: his weight, kg. */
 export function heft(o, s, slide, toes, m) {

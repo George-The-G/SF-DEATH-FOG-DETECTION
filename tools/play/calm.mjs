@@ -1,7 +1,7 @@
 /* The path with the least chaos through a slide. First every moment of one slide is pushed from all sides (site/v3/animations/chaos.js). Then he may carry his body another way, lower or taller and his chest wound further one way or the
    other, chosen anew every 0.2 s under the same thumb: of all those ways the calmest is kept, as long as the board still does the slide that was asked for.
    It rides what the Compare tab of the animations playground shows as "One slide", and prints the sides for its entry in comparisons.js.
-     node tools/play/calm.mjs [--mph 29] [--up 0] [--hold 1.5] [--way 1] [--lb 180] [--shape none] [--tune biomech.HEFT.on=1,biomech.HEFT.turns=0] [--keep 12] [--json out.json]
+     node tools/play/calm.mjs [--mph 29] [--up 0] [--hold 1.5] [--way 1] [--lb 180] [--shape none] [--tune biomech.HEFT.on=1] [--keep 12] [--json out.json]
      --may height,chest,lean,feet,arms   what he may choose, height and chest unless you say; feet: his weight over the front foot or the back one
      --tall 0.84   m, how high his middle may be before it costs: knees kept bent, so that his legs can still push. 1: as high as he likes
      --brace even    what the search braces him for: even, pushes from all sides alike; likely, each side by how often and how hard real causes come from there (LIKELY in chaos.js); causes, the real causes themselves, by how often he meets them, and a tenth of even

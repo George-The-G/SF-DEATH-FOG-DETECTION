@@ -1,4 +1,4 @@
-/* What throws a rider off in the real world, for trying his balance: on the Compare tab (the ride "Everything at once") and by the thousand (tools/play/knocks.mjs). Nothing of it is in the game.
+/* What throws a rider off in the real world, for trying his balance, by the thousand (tools/play/knocks.mjs) and for the calmest way through a slide (chaos.js). Nothing of it is in the game.
    The ones of the road are real places in it, met wheel by wheel; wind and shoves act on him; the thumb slips as a thumb does. How big they are is our own judgement [ASSUMED]: what a good rider meets on a street and mostly rides away from.
      createKnocks(world)    gives a world of the same kind, with the places in it
        .begin(kind, body, { hard, way, turn })   now. hard 0..1, mild to rough; way +1 or -1, which side; turn: rad, where a shove or a gust comes from, 0 from behind, + from his left

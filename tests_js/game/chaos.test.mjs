@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCompare } from '../../site/v3/animations/compare.js';
-import { probe, meet, likely, LIKELY, carried, NAMES, PROBE } from '../../site/v3/animations/chaos.js';
+import { probe, meet, likely, LIKELY, carried, again, NAMES, PROBE } from '../../site/v3/animations/chaos.js';
 import { KNOCKS, OFTEN, createKnocks } from '../../site/v3/animations/knocks.js';
 
 const slide = (more = {}) => { const C = createCompare({}); Object.assign(C, more); C.load({ id: 'x', name: '', ride: 'slide', lb: 180, shape: 'none', sides: [{ name: 'he' }] }); C.still = true; C.reset(); return C; };
@@ -32,4 +32,12 @@ test('weights: every side keeps some, the other side of the road is its mirror, 
 test('meeting the real causes leaves him and the road as they were', () => {
   let K; const C = slide({ wrap: (w) => (K = createKnocks(w)).world }), q = go(C, 60), was = q.body.hash(), list = Object.keys(OFTEN).map((k) => [k, { hard: 0.6, way: 1, turn: 1 }, OFTEN[k]]), a = meet(q.body, () => q.asked, 60, K, list);
   assert.equal(q.body.hash(), was); assert.deepEqual(a, meet(q.body, () => q.asked, 60, K, list)); assert.ok(a.each.every((v) => v > 0), a.each.join());
+});
+test('every push has the strength of the moment it comes, whatever he did in the try before', () => {
+  const q = go(slide(), 54), asks = () => q.asked, b = q.body, was = b.save(), heavy = [...b.sim.bio.heavy], a = probe(b, asks, 54); assert.deepEqual([...b.sim.bio.heavy], heavy);
+  b.load(was); b.sim.bio.heavy[0] *= 2; again(b, was, heavy); assert.deepEqual(probe(b, asks, 54), a); // as left by a try that ended in another pose
+  const s = b.sim.bio.s, lat = s.thetaLatV, got = [], { load, step } = b; let first = true; // how fast he tips as each try begins: the one without a push, then push by push
+  b.load = (x) => { load.call(b, x); first = true; }; b.step = (...z) => { if (first) got.push(b.sim.bio.s.thetaLatV - lat); first = false; return step.apply(b, z); };
+  probe(b, asks, 54); Object.assign(b, { load, step });
+  for (let k = 0; k < PROBE.ways; k++) assert.ok(Math.abs(got[k + 1] - PROBE.push * s.hCom * Math.sin(2 * Math.PI * k / PROBE.ways) / heavy[0]) < 1e-9, `push ${k}: ${got[k + 1]}`);
 });

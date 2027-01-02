@@ -2,7 +2,7 @@
    One knock a ride at a random moment, the same rides and the same knocks for every version. Falls from slides are off in the game. Counted are falls: he is past catching himself for more than 0.2 s; and close calls: he is past it for a moment.
      node tools/play/knocks.mjs [rides of each kind, 400] [name:file.TABLE.key=value,... ...]     without a version: the game as it is
      HARD=1.5 before it makes every knock half as hard again.
-     node tools/play/knocks.mjs 400 game new:biomech.HEFT.on=1,biomech.HEFT.turns=0 */
+     node tools/play/knocks.mjs 400 game new:biomech.HEFT.on=1 */
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
