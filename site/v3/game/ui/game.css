@@ -609,3 +609,21 @@ body[data-df-pad="on"] .df-touch { display: none !important; }
 @media (max-height: 460px) { .ends .df-back-bar i { top: 21px; } .ends .df-back-bar .cut { top: 19px; } .df-back-bar .end { top: 8px; } }
 body[data-df-back] :is(.df-say, .df-hud, .df-touch, .df-ask, .df-way, .df-turn, .df-lesson, .df-toast, .df-mates, .cl-back) { visibility: hidden; }
 body:has(:is(.df-menu, .df-clip):not([hidden])) .df-rewind { visibility: hidden; }
+
+/* the Tricks page (menu.js): one long scroll under headings, the title bar staying on top with "Jump to" */
+.df-book { display: flex; flex-direction: column; gap: 6px; }
+.df-book-top { --top: max(16px, env(safe-area-inset-top, 0px)); position: sticky; top: calc(-1 * var(--top)); z-index: 2; margin-top: calc(-1 * var(--top)); padding: var(--top) 0 8px; display: flex; align-items: center; gap: 12px; background: rgb(var(--ui-deep)); border-bottom: 1px solid var(--ui-line); }
+.df-book-top > :first-child { flex: 1; }
+.df-panel .df-book-top h2.df-head { margin: 0; }
+.df-menu .df-jumps { position: absolute; right: 0; top: 100%; max-height: calc(100vh - 110px); overflow: auto; width: min(280px, 100%); grid-template-columns: 1fr; padding: 0 14px; background: rgb(var(--ui-deep)); box-shadow: inset 0 0 0 1.5px var(--ui-ink); }
+.df-menu .df-jumps[hidden] { display: none; }
+.df-jumps .df-card { justify-content: center; }
+.df-book-head { display: flex; align-items: baseline; gap: 10px; padding-top: 12px; }
+.df-panel .df-book-head h2 { flex: 1; margin: 0; font-size: 24px; font-weight: 600; color: var(--ui-ink); }
+.df-book-head small { color: var(--ui-warn); font-size: var(--ui-t2); }
+.df-book h3 { margin: 8px 0 0; font-size: var(--ui-t2); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-warn); }
+.df-book .df-cards:not(.df-jumps) .df-card { justify-content: flex-start; }
+.df-menu:has(.df-book) { scroll-padding: 96px 0 84px; }
+.df-book ~ .df-foot { flex-direction: row; background: rgb(var(--ui-deep)); border-top: 1px solid var(--ui-line); } /* one row, and nothing shows through: the list needs the room */
+.df-book ~ .df-foot .df-btn { flex: none; }
+.df-book ~ .df-foot .df-btn.primary { flex: 1; }

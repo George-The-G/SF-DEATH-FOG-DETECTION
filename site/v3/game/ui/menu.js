@@ -7,7 +7,7 @@ import { padNav } from '../../ui/padnav.js';
 import { deskActs } from '../../desk.js';
 import { keepRows } from './rows.js';
 import { isMetric, setUnits, unitsName } from '../core/units.js';
-import { CATEGORIES } from './lessons.js';
+import { CATEGORIES, under } from './lessons.js';
 const DEFAULT_MODES = [{ id: 'run', name: 'Downhill run', blurb: 'Beat the clock to the bottom. Tricks score.' }, { id: 'freeskate', name: 'Free skate', blurb: 'No clock. Learn the hill.' }];
 const DEFAULT_ROUTES = [{ id: 'potrero', name: 'Potrero Hill', blurb: '20th & Kansas to 15th & Rhode Island' }];
 const CONTROLS = [
@@ -124,7 +124,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows((newSkater ? newThumb : TOUCH_CONTROLS[input.scheme()]).flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...(newSkater ? NEW_KEYS : CONTROLS), ...(rewind ? [['Go back in time', 'Z', 'D-pad left', 'Beside Pause'], ...(spots ? [['Save spot, while choosing', 'C', 'Y', 'Save spot'], ['Back to spot', 'C', 'D-pad right', 'The flag']] : [])] : [])].map((r) => (tidy && r[3] === '↻' ? [...r.slice(0, 3), 'In Pause'] : r))));
   const controlsTable = () => '<details class="df-help" data-read><summary>How to play</summary>' + MARKS + '<table>' + controlRows() + '</table></details>';
 
-  const focusables = () => [...el.querySelectorAll(tidy ? 'button, summary, a[href], input[type=range], [data-name]' : 'button, summary, a[href], [data-slide], [data-name]')];
+  const focusables = () => [...el.querySelectorAll(tidy ? 'button, summary, a[href], input[type=range], [data-name]' : 'button, summary, a[href], [data-slide], [data-name]')].filter((e) => !e.closest('[hidden]'));
   const offRows = keepRows(el);
   const open = (name, html, focus) => {
     keepName(); screen = name; el.dataset.screen = name; el.innerHTML = `<div class="df-panel">${html}</div>`; el.hidden = false;
@@ -142,12 +142,12 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       `<div class="df-foot"><button type="button" class="df-btn primary" data-a="start">Start</button></div><div class="df-row">${soundBtn()}${musicBtn()}${touchBtn()}${onlineBtn()}</div>${nameField()}${storyLink}${tidy ? `<div class="df-row">${howBtn()}</div>` : controlsTable()}`, focus);
   };
   const howBtn = () => `<button type="button" class="df-btn ghost" data-a="how">${icon('help')}<span>Help</span></button>`;
-  let quitLabel = 'Main menu', againLabel = 'Again', custom = null; // custom: the panel another file put up with showPanel
+  let bookY = 0; let quitLabel = 'Main menu', againLabel = 'Again', custom = null; // custom: the panel another file put up with showPanel
   /* sections = [{ title, kind, sel, tight: names only, in rows, cards: [{ id, name, blurb, color, note }] }], or in place of cards slide: { id, lo, hi, min, max, step, value, words(v) } with onSlide(id, v); buttons = [{ id, label, primary, ghost }]. onPick(kind, id), onButton(id), onBack() */
   const panel = (p, focus) => {
     custom = p;
-    open('panel', (p.logo ? '<h1 class="df-logo">Death Fog</h1>' : `<h2 class="df-head">${esc(p.head)}</h2>`) + (p.tag ? `<p class="df-tag">${esc(p.tag)}</p>` : '') +
-      (p.sections || []).map((s) => `${s.title ? `<h2>${esc(s.title)}</h2>` : ''}${s.slide ? slideRow(s) : `<div class="df-cards${s.tight ? ' tight' : ''}">${cards(s.cards, s.sel, `pick="${esc(s.kind)}" data-id`)}</div>`}`).join('') +
+    open('panel', (p.html ?? (p.logo ? '<h1 class="df-logo">Death Fog</h1>' : `<h2 class="df-head">${esc(p.head)}</h2>`) + (p.tag ? `<p class="df-tag">${esc(p.tag)}</p>` : '') +
+      (p.sections || []).map((s) => `${s.title ? `<h2>${esc(s.title)}</h2>` : ''}${s.slide ? slideRow(s) : `<div class="df-cards${s.tight ? ' tight' : ''}">${cards(s.cards, s.sel, `pick="${esc(s.kind)}" data-id`)}</div>`}`).join('')) +
       (p.wheels ? '' : settings(p)) + `<div class="${p.wheels ? 'df-acts' : 'df-foot'}">${(p.buttons || []).map((b) => `${b.id === 'quit' && p.wheels && tidy ? onlineBtn() + nameBtn() : ''}<button type="button" class="df-btn${b.primary ? ' primary' : ''}" data-custom="${esc(b.id)}">${icon(b.icon)}<span>${esc(b.label)}</span></button>`).join('')}</div>` +
       (p.wheels ? settings(p) + deskRow() : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
   };
@@ -212,17 +212,28 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const teaches = () => !!lessons && kindOf() === 'skater' && (padInUse(doc) || (!!input?.schemes?.() && input.scheme() === 'thumb'));
   /* a shelf at a time (CATEGORIES in lessons.js): a row of shelves, and the lessons on the one picked. Opens on the shelf of the lesson that is next */
   /* with a controller (pad) a lesson says its sticks and buttons, in place of the thumb's way */
+  /* one long scroll under headings (CATEGORIES in lessons.js), with "Jump to" in the bar that stays at the top. A controller's LB and RB go from heading to heading: each block of cards is a section (padnav.js) */
   const tricks = (back, sel, focus) => {
+    const bookAt = bookY; // where the page was left
     const pad = padInUse(doc), p = lessons.progress, list = p.list, now = p.byId(sel) || p.now || list[0];
-    const on = (id) => list.filter((q) => q.cat === id), shelves = CATEGORIES.filter((c) => on(c.id).length), shelf = shelves.find((c) => c.id === now.cat);
-    const learned = (all) => `${all.filter(p.done).length} of ${all.length}`; // every card counts, each grab too: the shelves add up to the total
+    const heads = CATEGORIES.map((c) => ({ ...c, all: under(list, c) })).filter((c) => c.all.length);
+    const learned = (all) => `${all.filter(p.done).length} of ${all.length}`; // every card counts, each grab too: the headings add up to the total
     const card = (q) => ({ id: q.id, name: `${p.done(q) ? '★' : '☆'} ${q.name}`, blurb: pad ? padLesson(q.id, stance()) : q.say, note: p.done(q) || !p.count(q) ? '' : `${p.count(q)} of ${p.need(q)}` });
-    panel({ head: 'Tricks', tag: `★ ${learned(list)} learned. Practise one anywhere as you ride.${pad ? ' D-pad up reaches Reset and Stop.' : ''}`,
-      buttons: [{ id: 'go', label: `Practise: ${now.name}`, primary: true }, { id: 'back', label: 'Back' }], onBack: back,
-      sections: [{ kind: 'shelf', sel: shelf.id, tight: true, cards: shelves.map((c) => ({ id: c.id, name: c.short, note: learned(on(c.id)) })) },
-        { title: shelf.name, kind: 'lesson', sel: now.id, cards: on(shelf.id).map(card) }],
-      onPick: (kind, id) => { if (kind === 'lesson') { tricks(back, id, `[data-pick="lesson"][data-id="${id}"]`); return; } const first = on(id).find((q) => !p.done(q)) || on(id)[0]; tricks(back, first.id, `[data-pick="shelf"][data-id="${id}"]`); },
-      onButton: (id) => { if (id === 'back') { back(); return; } lessons.practise(now.id, !onPractise); hide(); onResume(); onPractise?.(now); } }, focus || '.primary');
+    const title = (id, word, all) => `<div class="df-book-head" data-head="${id}"><h2>${esc(word)}</h2><small>${learned(all)}</small></div>`;
+    const blocks = heads.map((c, i) => (c.group && heads[i - 1]?.group !== c.group ? title(c.id, c.group, heads.filter((o) => o.group === c.group).flatMap((o) => o.all)) : '') +
+      (c.group ? `<h3 data-head="${c.id}">${esc(c.name)}</h3>` : title(c.id, c.name, c.all)) + `<div class="df-cards">${cards(c.all.map(card), now.id, 'pick="lesson" data-id')}</div>`).join('');
+    const jumps = heads.map((c) => `<button type="button" class="df-card" data-pick="jump" data-id="${c.id}"><b>${esc(c.name)}</b></button>`).join('');
+    const $ = (q) => el.querySelector(q), list_ = () => $('.df-jumps'), shut = () => { list_().hidden = true; $('[data-pick="jumps"]').setAttribute('aria-expanded', 'false'); };
+    panel({ html: `<div class="df-book"><div class="df-book-top"><div><h2 class="df-head">Tricks</h2><p class="df-tag">★ ${learned(list)} learned</p></div><button type="button" class="df-btn" data-pick="jumps" aria-expanded="false">Jump to</button><div class="df-cards df-jumps" hidden>${jumps}</div></div>` +
+        `<p class="df-tag">Practise one anywhere as you ride.${pad ? ' D-pad up reaches Reset and Stop.' : ''}</p>${blocks}</div>`,
+      buttons: [{ id: 'go', label: `Practise: ${now.name}`, primary: true }, { id: 'back', label: 'Back' }], onBack: () => { if (list_() && !list_().hidden) { shut(); $('[data-pick="jumps"]').focus({ preventScroll: true }); } else back(); },
+      onPick: (kind, id) => {
+        if (kind === 'lesson') { const y = el.scrollTop; tricks(back, id, `[data-pick="lesson"][data-id="${id}"]`); el.scrollTop = y; return; } // picked where it stands
+        if (kind === 'jumps') { const open = list_().hidden; list_().hidden = !open; $('[data-pick="jumps"]').setAttribute('aria-expanded', String(open)); if (open) $('.df-jumps button').focus({ preventScroll: true }); return; }
+        shut(); const to = $(`[data-head="${id}"]`); el.scrollTop += to.getBoundingClientRect().top - $('.df-book-top').getBoundingClientRect().bottom - 8; $(`[data-head="${id}"] ~ .df-cards .df-card`).focus({ preventScroll: true });
+      },
+      onButton: (id) => { bookY = el.scrollTop; if (id === 'back') { back(); el.scrollTop = 0; return; } lessons.practise(now.id, !onPractise); hide(); onResume(); onPractise?.(now); } }, focus || '.primary');
+    if (!focus) el.scrollTop = bookAt;
   };
   const btn = (a, ic, word, more = '') => `<button type="button" class="df-btn${more}" data-a="${a}">${icon(ic)}<span>${esc(word)}</span></button>`;
   const rideBtn = () => (clips && clips.count() ? btn('clips', 'clips', 'Clips') : '') + (onSaveRide && kindOf() === 'skater' ? btn('ride', 'save', 'Save') : ''); // only a ride on the board is kept (core/reel.js)
@@ -283,6 +294,8 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     quit: () => { if (onQuit() !== false) title(); },
     ...Object.fromEntries(desk.map((d) => [d.id, d.go])),
   };
+  /* Tricks: the "Jump to" list shuts when the press or the ring goes elsewhere */
+  for (const t of ['focusin', 'pointerdown']) el.addEventListener(t, (e) => { const list = el.querySelector('.df-jumps:not([hidden])'); if (!list || list.contains(e.target) || e.target.closest?.('[data-pick="jumps"]')) return; list.hidden = true; el.querySelector('[data-pick="jumps"]').setAttribute('aria-expanded', 'false'); });
   el.addEventListener('change', (e) => { if (e.target.dataset?.name !== undefined) keepName(); });
   el.addEventListener('change', (e) => { const k = e.target.dataset?.tune; if (k && !k.startsWith('cam-')) (k === 'steer' ? steering : wheels).set(e.target.value / 100); });
   el.addEventListener('input', (e) => { const k = e.target.dataset?.tune, own = e.target.dataset?.slide;
