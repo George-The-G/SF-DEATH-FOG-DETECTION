@@ -8,16 +8,20 @@ const SIDE = 46; // px from the side of the screen to a push, as in thumb_ui.js
 /* at: where the path begins. 'side' = by the foot, 'above' = over the line, 'deck' = in the steering area, under the thumb if one is there.
    path: [x, y, ms] from there. On the deck 1 is a full lean across or a full crouch up; elsewhere px. The first point is the start. y is up. hold: ms the thumb then stays
    flips: mirrored for a regular rider. foot: on the side of the back foot (1) or the front one (-1), which is the left and the right one for a goofy rider. min: m/s it needs. other: when the other thumb rests on the glass, ms. tricks: ids that count, slide: the way to stand in one (s.style); without either the frame decides (see watch). times: how often until it is learned */
-/** The shelves of the Tricks page, in the order shown. Every lesson is on one (`cat`, checked by lessons.test.mjs); a new trick only has to name its shelf. short: its name in the row of shelves */
+/** The headings of the Tricks page, in the order shown. Every lesson is under one (`cat`, checked by lessons.test.mjs); a new trick only has to name it.
+   group: the heading it stands under with others. first: ids that lead, in this order; the rest follow in the order of the lessons */
 export const CATEGORIES = [
-  { id: 'basics', short: 'Basics', name: 'Basics' },
-  { id: 'stand', short: 'Stand-up', name: 'Stand-up slides' },
-  { id: 'squat', short: 'Squat', name: 'Squat slides' },
-  { id: 'glove', short: 'Glove down', name: 'Glove-down slides' },
-  { id: 'grabs', short: 'Grabs', name: 'Grab slides' },
-  { id: 'spins', short: 'Spins', name: 'Spin slides' },
-  { id: 'flips', short: 'Flips', name: 'Ollies and flips' },
+  { id: 'basics', name: 'Riding', first: ['push', 'mongo', 'steer', 'tuck', 'brake'] },
+  { id: 'stance', name: 'Stand-up, squat, glove down', group: 'Slides', first: ['stand', 'squat', 'glove'] },
+  { id: 'grabs', name: 'Grabs', group: 'Slides' },
+  { id: 'spins', name: 'Spins', group: 'Slides' },
+  { id: 'flips', name: 'Ollies and flips', first: ['ollie', 'spin'] },
 ];
+/** The lessons of a list under one heading, as the page shows them. */
+export function under(list, { id, first = [] }) {
+  const rank = (q) => (first.includes(q.id) ? first.indexOf(q.id) : first.length);
+  return list.filter((q) => q.cat === id).sort((a, b) => rank(a) - rank(b));
+}
 export const LESSONS = [
   { id: 'push', cat: 'basics', name: 'Push', say: 'Swipe down by your foot', at: 'side', path: [[0, 0], [0, -190, 330]], min: 0 },
   { id: 'steer', cat: 'basics', name: 'Carve', say: 'Left and right along the bottom', at: 'deck', path: [[0, 0], [0.75, 0, 350], [-0.75, 0, 700]], hold: 300, min: 2, times: 4 },
@@ -30,9 +34,9 @@ export const LESSONS = [
   { id: 'treflip', cat: 'flips', name: '360 flip', say: 'Flat to the other side, let go', at: 'above', path: [[65, 30], [-65, 30, 150]], flips: true, min: 3, tricks: [T.TREFLIP] },
   { id: 'impossible', cat: 'flips', name: 'Impossible', say: 'Up and straight back down', at: 'above', path: [[-9, 0], [-9, 110, 140], [9, 110, 20], [9, 40, 80]], min: 3, tricks: [T.IMPOSSIBLE] },
   { id: 'spin', cat: 'flips', name: 'Ollie 180', say: 'Up, then hold to a side', at: 'above', path: [[-50, 0], [-50, 115, 100], [50, 115, 180]], hold: 500, min: 3, tricks: [T.S180, T.S360] },
-  { id: 'squat', cat: 'squat', name: 'Squat slide', say: 'A quick swipe to a side, and stay', at: 'deck', path: [[0, 0], [1.2, 0, 110]], hold: 900, min: 6, slide: 1 },
-  { id: 'glove', cat: 'glove', name: 'Glove-down slide', say: 'Forward, then a quick swipe', at: 'deck', path: [[0, 0], [0, 1, 250], [1.2, 1, 110]], hold: 900, min: 6, slide: 2 },
-  { id: 'stand', cat: 'stand', name: 'Stand-up slide', say: 'Back, then a quick swipe', at: 'deck', path: [[0, 0], [0, -0.8, 250], [1.2, -0.8, 110]], hold: 900, min: 6, slide: 0 },
+  { id: 'squat', cat: 'stance', name: 'Squat slide', say: 'A quick swipe to a side, and stay', at: 'deck', path: [[0, 0], [1.2, 0, 110]], hold: 900, min: 6, slide: 1 },
+  { id: 'glove', cat: 'stance', name: 'Glove-down slide', say: 'Forward, then a quick swipe', at: 'deck', path: [[0, 0], [0, 1, 250], [1.2, 1, 110]], hold: 900, min: 6, slide: 2 },
+  { id: 'stand', cat: 'stance', name: 'Stand-up slide', say: 'Back, then a quick swipe', at: 'deck', path: [[0, 0], [0, -0.8, 250], [1.2, -0.8, 110]], hold: 900, min: 6, slide: 0 },
   { id: 'slide180', cat: 'spins', name: '180 slide', say: 'Low to one side, sweep over and back, then low again', at: 'deck', path: [[0, 0], [-0.8, 0.95, 350], [-0.8, 0.95, 250], [0.8, -0.7, 115], [0.8, 0.9, 150]], hold: 700, min: 7, tricks: [T.SLIDE_180] },
   { id: 'slide360', cat: 'spins', name: '360 slide', say: 'Low to one side, wait, then sweep further, and stay back', at: 'deck', path: [[0, 0], [-0.9, 0.95, 350], [-0.9, 0.95, 350], [1.2, -0.8, 190]], hold: 1000, min: 8, tricks: [T.SLIDE_360] },
 ];
