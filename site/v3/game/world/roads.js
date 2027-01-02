@@ -133,7 +133,7 @@ function buildGrid(g) {
 /* apart from buildGrid, so that nothing which that needed only for a while stays with it */
 function readGrid({ base, rest, ...grid }, ps) {
   const { items, nP, segEdge } = grid, start = (c) => base[c >> 6] + rest[c];
-  return { ...grid, start, /** How many metres of street e are in cell c, Infinity if there is anything else. */ only(c, e) {
+  return { ...grid, lists: [base, rest, ps], start, /** How many metres of street e are in cell c, Infinity if there is anything else. */ only(c, e) {
     const a = start(c), b = start(c + 1); if (a === b) return 0; for (let k = a; k < b; k++) { const p = items[k] & IDS; if (p >= nP || segEdge[p] !== e) return Infinity; } // a run is never of two streets
     const r = items[b - 1]; return ps[(r & IDS) + (r >>> ID) + 1] - ps[items[a] & IDS];
   }, /** fn(p, e) for every segment p to p + 1 of a street e in cell c. */ each(c, fn) { for (let k = start(c), k1 = start(c + 1); k < k1; k++) { const r = items[k]; for (let p = r & IDS, end = p + (r >>> ID); p <= end && p < nP; p++) fn(p, segEdge[p]); } } };
@@ -326,5 +326,5 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
     let most = side; wide = Float32Array.from(own, (w) => { w = Math.min(MOST_W, w || side); most = Math.max(most, w); return w; }); nodes = new Float32Array(g.nNodes).fill(side); reach = most + fade;
     for (let v = 0; v < g.nNodes; v++) for (let k = g.nodeOff[v]; k < g.nodeOff[v + 1]; k++) { const e = g.nodeEdge[k]; nodes[v] = Math.max(nodes[v], wide[e * 2], wide[e * 2 + 1]); }
   }
-  return { side, beside, last: O, at, twin, flanks, nearest, along, mx, mz, grid: { x0, z0, nx, nz, only: grid.only, each: grid.each }, pads };
+  return { side, beside, last: O, at, twin, flanks, nearest, along, mx, mz, grid: { x0, z0, nx, nz, only: grid.only, each: grid.each, lists: [grid.items, grid.segEdge, ...grid.lists] }, pads };
 }

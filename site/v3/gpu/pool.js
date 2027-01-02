@@ -135,5 +135,5 @@ export function createPools(W, renderer, left = () => false) {
       const n = stats.tiny ? Math.min(3, gpuCount) : gpuCount, many = stats.tiny ? Math.min(1, gpuMany) : gpuMany; if (!n || !many) continue; const from = g.drawRange.start; if (K.inst) { if (indexed) pass.drawIndexed(n, many, from, 0, s.at); else pass.draw(n, many, from, s.at); } else if (indexed) pass.drawIndexed(n, 1, s.iat + from, s.at, 0); else pass.draw(n, 1, s.at + from, 0); info.update(object, n, many);
     }
   };
-  const NOBODY = { update() {} }; return { stats };
+  const NOBODY = { update() {} }; return { stats, /** For letgo.js. */ lists: [stores, kinds] };
 }
