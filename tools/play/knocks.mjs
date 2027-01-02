@@ -3,10 +3,12 @@
      node tools/play/knocks.mjs [rides of each kind, 400] [name:file.TABLE.key=value,... ...]     without a version: the game as it is
      HARD=1.5 before it makes every knock half as hard again. GRAB=1: in every slide he takes the board by the hand, each of the five grabs in turn, and below it says what that did: N he pulls with, Nm he turns the board with, how far off its angle the board is, how near he is to tipping (1: past catching himself).
      ONLY=none,gust only these; the same ride is often lost whatever is thrown at it, so for falls many rides with one kind say more than few with all. OWN=1 rides a board of his own. SHOW=1 lists the rides he is lost in.
+     weights=out.json in a version: a training that is not in the game.
      node tools/play/knocks.mjs 400 game new:biomech.HEFT.on=1 */
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { street } from '../../site/v3/animations/street.js';
 import { KNOCKS, createKnocks } from '../../site/v3/animations/knocks.js';
 
@@ -23,10 +25,10 @@ if (isMainThread) {
   if (G) console.log('Falls, of them started in switch'.padEnd(34) + V.map((_, v) => String(all.reduce((a, r) => a + r[v].did.reduce((p, d) => p + d[8], 0), 0)).padStart(16)).join(''));
   if (G) for (const [k, name, unit] of [[0, 'He pulls with', 'N'], [1, 'He turns the board with', 'Nm'], [2, 'Board off its angle', 'deg'], [3, 'How near to tipping', ''], [4, 'Of it the worst tenth', '']]) for (let g = 0; g < 5; g++) console.log(`${name}, ${GRABBED[g]}`.padEnd(34) + V.map((_, v) => { const n = all.reduce((a, r) => a + r[v].did[g][5], 0); return `${(all.reduce((a, r) => a + r[v].did[g][k], 0) / Math.max(1, k === 4 ? all.reduce((a, r) => a + r[v].did[g][6], 0) : n)).toFixed(k > 2 ? 3 : 1)} ${unit}`.padStart(16); }).join(''));
 } else {
-  const { c, cores, N, V } = workerData, { createBody } = await import(S + 'skater/player2.js'), { newThumb } = await import(S + 'ui/hand.js'), files = { biomech: await import(S + 'skater/biomech.js'), arms: await import(S + 'skater/arms.js'), slide_sense: await import(S + 'skater/slide_sense.js') }, { freshBuild } = await import(S + 'skater/workshop.js');
+  const { c, cores, N, V } = workerData, { createBody } = await import(S + 'skater/player2.js'), { newThumb } = await import(S + 'ui/hand.js'), files = { biomech: await import(S + 'skater/biomech.js'), arms: await import(S + 'skater/arms.js'), weights: await import(S + 'skater/slide_weights.js'), slide_sense: await import(S + 'skater/slide_sense.js') }, { freshBuild } = await import(S + 'skater/workshop.js');
   const out = V.map(() => Object.assign(KINDS.map(() => ({ fell: 0, near: 0 })), { did: [] })), did = Array.from({ length: 5 }, () => new Float64Array(9)), BOARDS = ['ryan_zm1', 'freeride', 'cruiser'];
   V.forEach((text, v) => {
-    const undo = []; for (const t of (text.split(':')[1] || '').split(',').filter(Boolean)) { const [path, val] = t.split('='), [f, T, key] = path.split('.'), tab = files[f]?.[T]; if (!tab || !(key in tab)) throw new Error(`no number ${path}`); undo.push([tab, key, tab[key]]); tab[key] = JSON.parse(val); }
+    const undo = []; for (const t of (text.split(':')[1] || '').split(',').filter(Boolean)) { const [path, val] = t.split('='); if (path === 'weights') { const w = files.weights.WEIGHTS; JSON.parse(readFileSync(val, 'utf8')).weights.forEach((x, k) => { undo.push([w, k, w[k]]); w[k] = x; }); continue; } const [f, T, key] = path.split('.'), tab = files[f]?.[T]; if (!tab || !(key in tab)) throw new Error(`no number ${path}`); undo.push([tab, key, tab[key]]); tab[key] = JSON.parse(val); }
     for (let i = c; i < N; i += cores) for (const [k, kind] of KINDS.entries()) { const r = ride(i, kind); if (r.fell) { out[v][k].fell++; if (process.env.SHOW) console.log(text.split(':')[0], i, kind, r.at); } if (r.near) out[v][k].near++; }
     for (const [tab, key, was] of undo) tab[key] = was; out[v].did = did.map((d) => [...d]); for (const d of did) d.fill(0);
   });
