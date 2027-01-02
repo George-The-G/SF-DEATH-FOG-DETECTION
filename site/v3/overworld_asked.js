@@ -149,7 +149,7 @@ export function likest(line, roads, near = NEAR) {
 }
 
 // @sec: which belong together
-const TOGETHER = { roads: 21, metres: 25000 }; // what one new level takes at once (MOST_TOGETHER in tools/tracks/level_api.py), and how much road a download of a few MB holds
+export const TOGETHER = { roads: 21, metres: 25000 }; // what one new level takes at once (MOST_TOGETHER in tools/tracks/level_api.py), and how much road a download of a few MB holds
 /// Roads that are next to each other or share a stretch, such as parallel streets, as groups that fit into one level. lines: [[[lat, lon], ..], ..] -> [[index, ..], ..], each in the order of the list.
 export function together(lines) {
   const group = lines.map((_, i) => [i]), long = lines.map((l) => (l.length > 1 ? measured(l).at(-1)[3] : 0)), sum = (g) => g.reduce((n, i) => n + long[i], 0);

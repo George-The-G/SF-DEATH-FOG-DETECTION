@@ -9,8 +9,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const START = '#5ef2ff', END = '#f2c230', STOP = '#ffffff', LOOK = '#ff9d8a', GRAB = 24, ON_ROAD = 60, DRAFT = 'overworld-ask', PATIENCE = 8000; // colours as on the map; how near the pointer picks a pin up (px); how far from the road still means the road (m); how long a map service may take (ms)
 const ask = async (u) => (await fetch(u, { signal: AbortSignal.timeout(PATIENCE) })).json();
 const miles = (m) => (m < 320 ? `${Math.round(m * 3.28084 / 10) * 10} ft` : `${(m / 1609.344).toFixed(1)} mi`), feet = (m) => `${Math.round(m * 3.28084).toLocaleString('en-US')} ft`;
-const fresh = () => ({ name: '', named: false, note: '', points: [], line: [], length: 0, drop: 0, say: '', warn: false, again: false, turned: false });
-const copyOf = (r) => { const named = r.name !== 'Road without a name'; return { ...fresh(), ...r, named, name: named ? r.name : '' }; };
+const fresh = () => ({ name: '', named: false, note: '', points: [], line: [], length: 0, drop: 0, say: '', warn: false, again: false, turned: false, back: false }); // turned: which way it goes is settled, so it is not turned around by itself; back: it goes from the second tap to the first
+const copyOf = (r) => { const named = r.name !== 'Road without a name'; return { ...fresh(), ...r, turned: true, named, name: named ? r.name : '' }; };
 
 /// Put the points between top and bottom in the order in which the road passes them, and the checkpoints on the road itself. off: a checkpoint the road no longer passes.
 export function settle(points, line) {
@@ -59,7 +59,7 @@ export function createAsk(go) {
         const n = Math.min(60, Math.max(2, Math.ceil(r.length / 60))), far = measured(line), at = Array.from({ length: n }, (_, i) => { const s = far.at(-1)[3] * i / (n - 1); let k = 1; while (k < far.length - 1 && far[k][3] < s) k++; const [p, q] = [far[k - 1], far[k]], t = (s - p[3]) / ((q[3] - p[3]) || 1); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; });
         const h = (await ask(`https://api.open-meteo.com/v1/elevation?latitude=${at.map((p) => p[0].toFixed(5)).join(',')}&longitude=${at.map((p) => p[1].toFixed(5)).join(',')}`)).elevation; if (h?.length === n) prof = analyzeElevationProfile(at.map((p, i) => [...p, h[i]]));
       } catch { /* without heights */ }
-      if (!still()) return; if (!prof) { r.again = true; notes.push('Its heights could not be read just now.'); } else { r.drop = prof.drop_m; if (prof.drop_m < -15 && !r.turned) { r.turned = true; r.points.reverse(); reroute(r, 'Turned around, so that it goes down.'); return; } if (prof.drop_m < 0) notes.push(`It goes uphill, ${feet(-prof.drop_m)}. Press "Turn it around".`); else if (prof.drop_m < 15) notes.push('It hardly goes downhill. Roads here start high and end low.'); }
+      if (!still()) return; if (!prof) { r.again = true; notes.push('Its heights could not be read just now.'); } else { r.drop = prof.drop_m; if (prof.drop_m < -15 && !r.turned) { r.turned = true; r.back = !r.back; r.points.reverse(); reroute(r, 'Turned around, so that it goes down.'); return; } if (prof.drop_m < 0) notes.push(`It goes uphill, ${feet(-prof.drop_m)}. Press "Turn it around".`); else if (prof.drop_m < 15) notes.push('It hardly goes downhill. Roads here start high and end low.'); }
     }
     if (r.points.some((p) => p.off)) notes.push('A checkpoint is no longer on the road. Drag it there or remove it.');
     r.say = [told, ...notes].filter(Boolean).join(' '); r.warn = notes.length > 0; show(); keep();
@@ -124,9 +124,9 @@ export function createAsk(go) {
   }
   const DO = {
     open: (e) => { const r = list.roads[Number(e.target.closest('[data-road]').dataset.road)]; stop(); cur = list.roads.indexOf(r); look = null; show(); frame(); }, more: () => next(), from: () => { const at = look.at; next(); tapAt(at); },
-    done: () => { stop(); show(); keep(); frame(); }, undo: () => { const r = road(); if (!r.points.length) { if (list.roads.length < 2) return; list.roads.pop(); cur = list.roads.length - 1; } const q = road(), first = q.turned ? q.points.at(-1) : q.points[0]; Object.assign(q, { ...fresh(), points: q.points.length > 1 ? [first] : [], asked: 0 }); show(); keep(); },
+    done: () => { stop(); show(); keep(); frame(); }, undo: () => { const r = road(); if (!r.points.length) { if (list.roads.length < 2) return; list.roads.pop(); cur = list.roads.length - 1; } const q = road(), first = q.back ? q.points.at(-1) : q.points[0]; Object.assign(q, { ...fresh(), points: q.points.length > 1 ? [first] : [], asked: 0 }); show(); keep(); },
     drop: () => { const r = road(); if (r.points.length > 1 && !confirm(`Remove ${r.name || 'this road'} from your list?`)) return; adding = false; list.roads.splice(cur, 1); if (!list.roads.length) list.roads.push(fresh()); cur = Math.min(cur, list.roads.length - 1); look = null; show(); keep(); frame(); },
-    again: () => reroute(), turn: () => { const r = road(); r.turned = true; r.points.reverse(); reroute(); }, off: (e) => { const r = road(), [p] = r.points.splice(Number(e.target.closest('li').dataset.i), 1); if (p.way) reroute(); else { if (!r.points.some((q) => q.off)) r.say = r.say.replace(/ ?A checkpoint is no longer.*$/, ''); show(); keep(); } },
+    again: () => reroute(), turn: () => { const r = road(); r.turned = true; r.back = !r.back; r.points.reverse(); reroute(); }, off: (e) => { const r = road(), [p] = r.points.splice(Number(e.target.closest('li').dataset.i), 1); if (p.way) reroute(); else { if (!r.points.some((q) => q.off)) r.say = r.say.replace(/ ?A checkpoint is no longer.*$/, ''); show(); keep(); } },
     stop: () => { const k = insert({ at: look.at, stop: true }); look = null; show(); keep(); $(`li[data-i="${k}"] input`)?.focus(); }, via: () => { insert({ at: look.at, way: true }); reroute(); },
     send: async () => { if (!navigator.share) { copy(); return; } try { await navigator.share({ title: 'Roads to skate', url: link }); say('Handed over to your app.'); } catch (e) { if (e.name !== 'AbortError') copy(); } }, copy, file: saveFile,
     own: async () => { lent = false; try { take(await unpack(store(DRAFT))); } catch { take({ by: '', note: '', roads: [fresh()] }); } history.replaceState(history.state, '', location.pathname + location.search); show(); keep(); frame(); },

@@ -1044,8 +1044,8 @@ $('btn-dl-toml').onclick = () => {
 
 document.querySelectorAll('[data-layer]').forEach((b) => {
   b.onclick = () => {
-    if (b.dataset.layer === 'relief') { showRelief(true).then((ok) => { if (!ok) { b.hidden = true; document.querySelector('[data-layer="roads"]').click(); } }); document.querySelectorAll('[data-layer]').forEach((x) => x.classList.toggle('on', x === b)); return; }
-    if (relief?.on) showRelief(false); waits = false; state.layer = b.dataset.layer; askRegion();
+    if (b.dataset.layer === 'relief') { state.layer = 'roads'; lit('relief'); showRelief(true).then((ok) => { if (ok === false) { b.hidden = true; document.querySelector('[data-layer="roads"]').click(); } }); return; } // roads: what shows where the hills can't
+    if (ASK) showRelief(false); waits = false; state.layer = b.dataset.layer; askRegion();
     document.querySelectorAll('[data-layer]').forEach((x) => x.classList.toggle('on', x === b));
     queueDraw();
   };
@@ -1135,9 +1135,15 @@ function drawRelief(w, h) {
 }
 /** Move the middle of the map by a part of its square. */
 function shiftBy([dx, dy]) { const n = mapPx(state.zoom); state.lon = clamp(state.lon + dx * 360, -179.9, 179.9); state.lat = clamp(y2lat(lat2y(state.lat, state.zoom) + dy * n, state.zoom), -84, 84); }
-/** Between the hills and the flat maps. -> whether the hills can be shown. */
+const lit = (name) => document.querySelectorAll('[data-layer]').forEach((b) => b.classList.toggle('on', b.dataset.layer === name));
+let hills = false, coming = null; // hills: what was chosen last; coming: the hills' code on its way, asked for once
+function bringHills() {
+  const changed = () => { if (relief.on) document.querySelector('[data-layer="relief"]').hidden = false; if (hills) { lit(relief.on ? 'relief' : 'roads'); $('ow-wrap').classList.toggle('relief', relief.on); askRegion(); } };
+  return import('./overworld_relief.js').then((m) => { relief = m.createRelief({ canvas: $('ow-ground'), frame: queueDraw, changed, busy: () => move.until > performance.now(), photo: LAYERS.aerial[0], names: LAYERS.roads[0], view: () => ({ ...viewSeen(), ...groundView() }) }); if (!relief) return; $('ow-credit').insertAdjacentHTML('beforeend', ` ${m.CREDIT}`); document.querySelector('[data-layer="relief"]').hidden = false; }).catch(() => { /* the flat maps stay */ });
+}
+/** Between the hills and the flat maps. -> whether the hills can be shown; null: something else was chosen meanwhile. Code that takes longer than 10 s is not waited for, and the button is there again once it has come. */
 async function showRelief(on) {
-  if (on && !relief) try { const m = await import('./overworld_relief.js'); relief = m.createRelief({ canvas: $('ow-ground'), frame: queueDraw, busy: () => move.until > performance.now(), photo: LAYERS.aerial[0], names: LAYERS.roads[0], view: () => ({ ...viewSeen(), ...groundView() }) }); if (relief) $('ow-credit').insertAdjacentHTML('beforeend', ` ${m.CREDIT}`); } catch { /* the flat maps stay */ }
+  hills = on; if (on && !relief) { await Promise.race([coming ||= bringHills(), new Promise((done) => setTimeout(done, 10000))]); if (!hills) return null; }
   relief?.set(on && !!relief); waits = false; $('ow-wrap').classList.toggle('relief', !!relief?.on); $('ow-north').hidden = true; queueDraw(); return !!relief?.on;
 }
 
@@ -1329,7 +1335,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (!drag) return;
   const moved = drag.moved || drag.caught;
   drag = null;
-  if (!moved) tapAt(e.clientX, e.clientY);
+  if (!moved && !(relief?.on && (e.button === 2 || e.ctrlKey))) tapAt(e.clientX, e.clientY); // over the hills the right button only turns
 });
 /** What a tap on the map does. near: how far from a name it may be (px). */
 function tapAt(x, y, near = 10) {

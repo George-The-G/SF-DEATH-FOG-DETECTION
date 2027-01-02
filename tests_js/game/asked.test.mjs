@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { alike, fileText, findLists, heading, lineText, likest, measured, pack, plain, read, streetView, textLine, thinned, together, unpack } from '../../site/v3/overworld_asked.js';
 import { settle } from '../../site/v3/overworld_ask.js';
-import { judge, orderOf, stepsOf } from '../../site/v3/overworld_inbox.js';
+import { judge, judgeAll, orderOf, stepsOf } from '../../site/v3/overworld_inbox.js';
 import { between, inkOf, latOf, lonOf, mercX, mercY, metresOf } from '../../site/v3/overworld_heights.js';
 
 const M = 1 / 110574, line = (from, to, x = 0) => Array.from({ length: 41 }, (_, i) => [37 - (from + (to - from) * i / 40) * M, -122 + x * M / Math.cos(37 * Math.PI / 180) + Math.sin(i) * 1e-5]); // straight south, metres from its top, x metres east
@@ -115,4 +115,12 @@ test('heights, places, and the roads and names out of the topographic map', () =
 test('the map over real hills is for asking only, and its lists stay readable', async () => {
   const js = await readFile(new URL('../../site/v3/overworld.js', import.meta.url), 'utf8'), html = await readFile(new URL('../../site/v3/overworld.html', import.meta.url), 'utf8');
   assert.match(html, /data-layer="relief" hidden/, 'hidden for players, who are never told road names'); assert.equal(js.match(/layer\('relief'\)\.hidden = false/g)?.length, 1); assert.ok(js.indexOf("layer('relief').hidden = false") > js.indexOf('async function askRoads'));
+});
+
+test('the suggestions for a whole list fit into levels', () => {
+  const levels = [{ id: 'hill', name: 'Hill', road: 'hill-run', roadName: 'Hill', line: line(0, 5000) }], all = (lines, picks = {}, lv = []) => { const roads = lines.map((l, i) => ({ key: `k${i}`, choice: picks[i], ...asked(l, { name: `R${i}` }) })), { seen, chosen } = judgeAll(roads, lv); return { seen, best: roads.map((r) => chosen(r.key)), sizes: stepsOf(roads, chosen).filter((s) => s.url === '/api/batch').map((s) => s.keys.length) }; };
+  const forked = Array.from({ length: 24 }, (_, i) => [...line(0, 400), ...line(400, 900, 60 + i * 45)]); assert.deepEqual(all(forked).sizes, [21, 3], 'roads that share a stretch, no more than a level takes');
+  assert.deepEqual(all(Array.from({ length: 24 }, (_, i) => line(0, 900, i * 100))).sizes, [21, 3]);
+  const beside = [line(0, 900, 200), line(0, 5000), line(0, 900, -200)]; let j = all(beside, {}, levels); assert.deepEqual(j.best, ['road:hill', 'marks:hill/hill-run', 'road:hill'], 'beside one that is there, wherever in the list that is'); assert.match(j.seen.get('k0').say.join(), /is in the level Hill/);
+  assert.deepEqual(all(beside, { 1: 'leave' }, levels).best, ['new', 'leave', 'with:k0']); assert.deepEqual(all([beside[0], beside[2]], {}, levels).best, ['new', 'with:k0']);
 });

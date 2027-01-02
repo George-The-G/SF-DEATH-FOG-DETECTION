@@ -7,7 +7,7 @@ import { roadLine } from './overworld_line.js';
 import { keyOf, tilesFor } from './overworld_tiles.js';
 
 const FOV = 42, STEEP = 50 * Math.PI / 180, LEAST = 24 * Math.PI / 180, DOWN = Math.PI / 2 - 0.001, FLAT = 7, TIPPED = 10.5, EARTH = 40075016.686; // FLAT, TIPPED: the zoom up to which one looks straight down, and from which on at a slant
-const CELLS = 32, LAND_Z = 13, STEPS = 3, NAMES_Z = 5, OPEN = 8, AGAIN = 20000, NIGHT = 0x0b1224, FAR = 13; // squares along a tile; the finest heights asked for, and how many steps coarser than the picture they are; from which tiles on names are laid over the photos; files on their way at once; ms; FAR: how many times the distance to the middle one sees
+const CELLS = 32, LAND_Z = 13, STEPS = 3, NAMES_Z = 5, OPEN = { p: 5, n: 3, h: 4 }, LIMIT = 12000, AGAIN = 20000, NIGHT = 0x0b1224, FAR = 13; // squares along a tile; the finest heights asked for, and how many steps coarser than the picture they are; from which tiles on names are laid over the photos; files on their way at once, for each kind, so that a service that hangs does not hold up the others; how long a file may take, and after how long one that failed is asked for again, each time four times as long (ms); FAR: how many times the distance to the middle one sees
 const HEIGHTS = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 export const CREDIT = '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener noreferrer">Heights: Terrain Tiles</a>';
 
@@ -24,31 +24,34 @@ const FRAG = `uniform sampler2D uPhoto, uNames; uniform vec3 uPhotoAt, uNamesAt,
   }`;
 const INDEX = (() => { const n = CELLS + 3, out = []; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; out.push(a, c, b, b, c, d); } return out; })();
 
-/** go = { canvas, frame(): draw the map again with the next picture, view() -> { lat, lon, zoom: what is in the middle of what one sees, cx, cy: where that is in the picture, w, h, seen: the part to draw or null }, photo(z, x, y), names(z, x, y) -> addresses, busy(): the map flies, so only what is coarse is asked for }.
+/** go = { canvas, frame(): draw the map again with the next picture, view() -> { lat, lon, zoom: what is in the middle of what one sees, cx, cy: where that is in the picture, w, h, seen: the part to draw or null }, photo(z, x, y), names(z, x, y) -> addresses, busy(): the map flies, so only what is coarse is asked for, changed(): the graphics chip was lost or is back }.
     null where the device can't draw in 3D. */
 export function createRelief(go) {
   let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: go.canvas, antialias: true, powerPreference: 'low-power' }); } catch { return null; }
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the pictures go to the screen as they are
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 1, 1e6), v3 = new THREE.Vector3(), ray = new THREE.Vector3(), m4 = new THREE.Matrix4(), frustum = new THREE.Frustum(), box = new THREE.Box3(), night = new THREE.Color(); night.setHex(NIGHT, THREE.LinearSRGBColorSpace); scene.background = night;
-  const files = new Map(), nodes = new Map(), most = matchMedia('(pointer: coarse)').matches ? 40 : 64; let on = false, lost = false, v = null, yaw = 0, own = STEEP, ground = null, used = 0, open = 0, wanted = [], version = 0, asked = '', lines = [], linesOf = null, linesAt = -1, timer = 0;
-  go.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; go.frame(); }); go.canvas.addEventListener('webglcontextrestored', () => { lost = false; go.frame(); });
+  const files = new Map(), nodes = new Map(), most = matchMedia('(pointer: coarse)').matches ? 40 : 64; let on = false, lost = false, v = null, yaw = 0, own = STEEP, ground = null, used = 0, wanted = [], version = 0, asked = '', lines = [], linesOf = null, linesAt = -1, timer = 0;
+  go.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; go.changed(); go.frame(); }); go.canvas.addEventListener('webglcontextrestored', () => { lost = false; go.changed(); go.frame(); });
 
   // @sec: the files. kind: p photo, n names, h heights
   const plain = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); plain.needsUpdate = true;
   const src = { p: go.photo, n: go.names, h: HEIGHTS }, fileOf = (kind, z, x, y) => files.get(`${kind}${keyOf(z, x, y)}`);
-  const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); pen.canvas.width = pen.canvas.height = SIDE;
-  function fetchOne({ kind, z, x, y }) {
-    const key = `${kind}${keyOf(z, x, y)}`, f = { kind, used, at: performance.now(), ok: false }; files.set(key, f); open++;
-    const img = new Image(); img.crossOrigin = 'anonymous'; img.onerror = () => { open--; f.failed = performance.now(); setTimeout(go.frame, AGAIN + 50); pump(); };
+  const open = { p: 0, n: 0, h: 0 }, pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); pen.canvas.width = pen.canvas.height = SIDE;
+  async function fetchOne({ kind, z, x, y }) {
+    const key = `${kind}${keyOf(z, x, y)}`, f = { kind, used, ok: false, wait: (files.get(key)?.wait || AGAIN / 4) * 4 }; files.set(key, f); open[kind]++;
+    const img = new Image(), no = () => { open[kind]--; f.failed = performance.now(); if (f.wait < Infinity) setTimeout(go.frame, f.wait + 50); pump(); go.frame(); }; let url = '';
+    img.onerror = () => { URL.revokeObjectURL(url); no(); };
     img.onload = () => {
-      open--; if (files.get(key) !== f) return; f.ok = true;
+      URL.revokeObjectURL(url); open[kind]--; if (files.get(key) !== f) return; f.ok = true;
       if (kind === 'h') { pen.drawImage(img, 0, 0); f.h = metresOf(pen.getImageData(0, 0, SIDE, SIDE).data); version++; }
       else { let t; if (kind === 'n') { pen.drawImage(img, 0, 0); t = new THREE.DataTexture(inkOf(pen.getImageData(0, 0, SIDE, SIDE).data), SIDE, SIDE); t.magFilter = THREE.LinearFilter; } else t = new THREE.Texture(img); f.tex = t; Object.assign(t, { flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, needsUpdate: true }); }
       pump(); go.frame();
-    }; img.src = src[kind](z, x, y);
+    };
+    try { const r = await fetch(src[kind](z, x, y), { signal: AbortSignal.timeout(LIMIT) }); if (!r.ok) { if (r.status === 404 || r.status === 403) f.wait = Infinity; no(); return; } url = URL.createObjectURL(await r.blob()); } catch { no(); return; } // not there, as outside the United States: not asked for again
+    img.src = url;
   }
-  const ask = (kind, z, x, y) => { const f = fileOf(kind, z, x, y); if (f) f.used = used; if (!f || (f.failed && performance.now() - f.failed > AGAIN)) wanted.push({ kind, z, x, y }); };
-  const pump = () => { while (open < OPEN && wanted.length) { const q = wanted.shift(), f = fileOf(q.kind, q.z, q.x, q.y); if (!f || f.failed) fetchOne(q); } };
+  const ask = (kind, z, x, y) => { const f = fileOf(kind, z, x, y); if (f) f.used = used; if (!f || (f.failed && performance.now() - f.failed > f.wait)) wanted.push({ kind, z, x, y }); };
+  const pump = () => { const all = wanted; wanted = []; for (const q of all) { const f = fileOf(q.kind, q.z, q.x, q.y); if (f && !f.failed) continue; if (open[q.kind] < OPEN[q.kind]) fetchOne(q); else wanted.push(q); } }, loading = () => open.p + open.n + open.h;
   /** The finest file there is for a tile: its own, or that of a coarser one it is a piece of. -> { f, up: how many steps, at: [u, v, size of the tile in it] } */
   function best(kind, z, x, y, far = 12) { for (let up = 0; up <= far && z >= up; up++) { const f = fileOf(kind, z - up, x >> up, y >> up); if (f?.ok) { f.used = used; const s = 1 / (1 << up); return { f, up, at: [(x & ((1 << up) - 1)) * s, (y & ((1 << up) - 1)) * s, s] }; } } return null; }
   const nameStep = (z) => Math.max(0, z - clamp(Math.ceil(v.zoom - 1.63), NAMES_Z, 16)); // all from one size of the map, except far off, or words break where two sizes meet; a size larger than the photos, as they lie flat
@@ -140,7 +143,7 @@ export function createRelief(go) {
     turn(dx, dy) { yaw = (yaw + dx) % (2 * Math.PI); own = clamp(own + dy, LEAST, DOWN); },
     north() { yaw = 0; own = STEEP; },
     /** Everything this view needs is here. */
-    get done() { return !open && !wanted.length && !timer; }, get stats() { return { open, wanted: wanted.length, files: files.size, nodes: nodes.size, drawn: scene.children.filter((m) => m.isMesh && m.visible).length }; }, heightAt: (lat, lon) => heightAt(mercX(lon), mercY(lat)),
+    get done() { return !loading() && !wanted.length && !timer; }, get stats() { return { open: loading(), wanted: wanted.length, files: files.size, nodes: nodes.size, drawn: scene.children.filter((m) => m.isMesh && m.visible).length }; }, heightAt: (lat, lon) => heightAt(mercX(lon), mercY(lat)),
     draw(list = []) {
       if (!on || lost) return; used++; const dpr = Math.min(2, devicePixelRatio || 1), s = renderer.getSize(new THREE.Vector2()); if (renderer.getPixelRatio() !== dpr) renderer.setPixelRatio(dpr); if (s.x !== v.w || s.y !== v.h) renderer.setSize(v.w, v.h, false);
       const now = tiles(); for (const q of nodes.values()) q.mesh.visible = false;
@@ -151,7 +154,7 @@ export function createRelief(go) {
       if (!same(list, linesOf) || linesAt !== version) layLines(list);
       for (const l of lines) { const o = l.userData.o, k = v.size / l.userData.k; l.position.set((o[0] - v.mx) * v.size, 2 + v.d * 0.004, (o[1] - v.my) * v.size); l.scale.set(k, 1, k); l.material.resolution.set(v.w, v.h); }
       renderer.setScissorTest(true); const b = v.seen || { x: 0, y: 0, w: v.w, h: v.h }; renderer.setScissor(b.x, v.h - b.y - b.h, b.w, b.h); renderer.render(scene, camera); tidy();
-      const key = now.map((t) => keyOf(t.z, t.x, t.y)).join(); if (key !== asked || !open) { asked = key; if (!timer) timer = setTimeout(() => { timer = 0; if (on) askFor(tiles()); }, go.busy() ? 250 : 120); } // not for each step of a movement
+      const key = now.map((t) => keyOf(t.z, t.x, t.y)).join(); if (key !== asked || !loading()) { asked = key; if (!timer) timer = setTimeout(() => { timer = 0; if (on) askFor(tiles()); }, go.busy() ? 250 : 120); } // not for each step of a movement
     },
   };
 }
