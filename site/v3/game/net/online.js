@@ -24,7 +24,7 @@ export function relayUrl(v, loc) { return /^wss?:\/\//.test(v) ? v : `${loc.prot
     F = { createTraffic, createNpc, createBody, createScore }, data = loadWorld(), world = createWorld(data) with its wetness set.
     onToast(text) is for the HUD; onReset() means the relay began a new session, so start the mode again. */
 export async function join({ url, open = webSocketOpener(url), F, data, world, weatherId, name, look = {}, now = () => performance.now(), later = (f, ms) => setTimeout(f, ms), onToast = () => {}, onReset = () => {}, onResult = () => {}, onOld = () => {}, onParty = () => {}, onMatch = () => {}, onCars = () => {}, onSpent = () => {}, timeoutMs = 8000, crowd = 0, crowds = false }) {
-  let ready = null, failed = null, city = null, parts = null, game = null, playing = false, askedAt = -1e9, loading = false, stale = true, run = null, sessionOf = null, hashAt = -1, floor = 0;
+  let road = data.run || null, ready = null, failed = null, city = null, parts = null, game = null, playing = false, askedAt = -1e9, loading = false, stale = true, run = null, sessionOf = null, hashAt = -1, floor = 0;
   const canInflate = typeof DecompressionStream === 'function';
   const net = createClient({ open, now, later, blend: F.blend, hello: { worldId: data.worldId, weatherId, name: cleanName(name, ''), look, z: canInflate ? 1 : 0 }, onStatus(what, m) {
     if (what === 'joined') { const again = !!city; floor = 0; try { build(); } catch (e) { net.close(); if (failed) failed(e); onToast(e.message); return; } if (again) { onToast('New session'); onReset(); } else if (ready) ready(); }
@@ -39,11 +39,13 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
     else if (what === 'party' || what === 'party_ask' || what === 'regroup' || what === 'travel') onParty(what, m);
   } });
 
+  /* everyone meets their own: it is no part of what is shared, so on a level it keeps to the road of this player. The cars are everybody's and keep to the longest (world/level.js) */
+  const people = () => createCrowd({ graph: data.graph, session: parts.session, world, traffic: parts.traffic, size: crowd, ...(road ? { crowds, run: road } : {}) });
   function build() {
     const session = makeSession(net.session), bad = mismatch(session, { ...session, worldId: data.worldId, weatherId }); if (bad) throw new Error(`${bad} differs from the relay`);
     sessionOf = session; const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }), npc = F.createNpc({ graph: data.graph, session, world, traffic, routes: data.routes }); world.bays = baysOf(world, traffic);
     parts = { world, graph: data.graph, session, net, traffic, npc, createBody: F.createBody, createPlayerBody: F.createPlayerBody, createScore: F.createScore };
-    if (crowd) parts.crowd = createCrowd({ graph: data.graph, session, world, traffic, size: crowd, ...(data.run ? { crowds, run: data.run } : {}) }); // everyone meets their own: it is no part of what is shared
+    if (crowd) parts.crowd = people();
     city = createCityClock(parts, net.drain); game = null; playing = false; stale = true; run = null; hashAt = -1; ask();
   }
   /// On a level: at least so many cars while this game needs them to hit (meta.cars). Everybody's traffic, so the relay is asked.
@@ -81,9 +83,9 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
   const api = {
     net,
     get session() { return sessionOf; }, get parts() { return parts; }, get stale() { return stale; }, get tick() { return playing ? game.tick : city.tick; },
-    /// A new game in the running session. Replaces the one before. match = { id, k, n }: an event with friends, by the relay's number, and our place in it.
-    start({ mode, route, match = null }) {
-      if (playing) { city.leave(game); playing = false; } net.unlisten(); net.forgetClaims(); net.kind = mode.meta.kind || 'skater';
+    /// A new game in the running session. Replaces the one before. match = { id, k, n }: an event with friends, by the relay's number, and our place in it. on = on a level, the road of it that is begun on (roadFor() in world/level.js).
+    start({ mode, route, match = null, on = road }) {
+      if (playing) { city.leave(game); playing = false; } if (on !== road) { road = on; if (parts.crowd) { const { full } = parts.crowd; parts.crowd = people(); parts.crowd.set(full); } } net.unlisten(); net.forgetClaims(); net.kind = mode.meta.kind || 'skater';
       if (!stale && net.target() - city.tick <= FAR) city.run(net.target());
       const g = createGame({ parts, mode, route, match: match && match.line !== false ? { k: match.k, n: match.n } : null }); g.needs = mode.meta.cars || 0; city.enter(g); game = g; playing = true; need(); watch(g, mode, route, match); return g;
     },

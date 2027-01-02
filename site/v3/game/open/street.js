@@ -1,7 +1,7 @@
 /* The open world as the player meets it: the opening screen, places to join and what they offer, finding the way to one, riding the bus, and your own skater.
    Roaming itself is modes/roam.js, what there is to do is world/activities.js. This file only joins them to the menus and the picture;
    nothing here changes a simulation except through roam's board() and skip(), and by starting another game.
-   go = { trip() the drive up a level that is on, or null, run() the run last begun, run(r) to make r the one, top() back to where it begins (levels only), changed() after a bus is taken or left, saveRide(), off() the bus, roam(spot), play(activity), resume(), hold(), title(), leave(), leaveLabel, map, up() to the map of a level or null, mode(), wardrobe(back) or null, crew (open/crew.js) or null, match (open/match.js) or null, hilltop (open/hilltop.js) on a level, else null } from app.js: what a choice does. map: leaving goes up to the city map, where you choose where to go. */
+   go = { trip() the drive up a level that is on, or null, run() the run last begun, run(r) to make r the one, top() back to where it begins (levels only), changed() after a bus is taken or left, saveRide(), off() the bus, roam(spot), play(activity), can(activity) is it any use just now, resume(), hold(), title(), leave(), leaveLabel, map, up() to the map of a level or null, mode(), wardrobe(back) or null, crew (open/crew.js) or null, match (open/match.js) or null, hilltop (open/hilltop.js) on a level, else null } from app.js: what a choice does. map: leaving goes up to the city map, where you choose where to go. */
 import { createActivities, activitiesAt, pairs, quiet, shortName, busNumber } from '../world/activities.js';
 import { MY_CAR } from '../world/endzone.js';
 import { choices } from '../world/runs.js';
@@ -129,7 +129,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   const upOf = (q) => { const on = go.run?.(); return (on && (q.find((a) => a.level === on.id) || q.find((a) => (a.route.from?.id || 'top') === (on.from?.id || 'top')))) || q[0]; };
   const near = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 < SAME_TOP * SAME_TOP;
   /* what is in reach; the cars of a checkpoint offer the ride on from there too */
-  const hereAt = (s) => { const q = activitiesAt(list, s.x, s.z), p = q.length ? both.get(q[0].place) : null; atCar = !!p && q[0].kind === 'up'; return p ? p.hill : q; };
+  const hereAt = (s) => { const q = activitiesAt(list, s.x, s.z), p = q.length ? both.get(q[0].place) : null; atCar = !!p && q[0].kind === 'up'; return (p ? p.hill : q).filter((a) => !go.can || go.can(a)); };
   /* a checkpoint's cars go to every one above it: which, the one dropped in at first */
   function upCards(q) {
     const own = upOf(q), on = go.run?.(), all = []; for (const a of [own, ...q.filter((o) => o !== own).sort((o, p) => p.route.length - o.route.length)]) if (!all.some((o) => near(o.route.start, a.route.start))) all.push(a); // two roads may begin on one hilltop

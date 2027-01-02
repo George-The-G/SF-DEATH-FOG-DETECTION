@@ -18,6 +18,12 @@ export const runOf = (data, route = null) => {
   return (mine.length ? mine : data.routes).reduce((a, r) => (r.length > a.length ? r : a));
 };
 
+/// The same for where somebody begins: route as the game has it, one of `routes` or a spot on the map, which counts as the road it is nearest to.
+export const roadFor = (data, routes, route) => {
+  if (routes.includes(route)) return runOf(data, route); const { x, z } = route.start; let best = null, d = Infinity;
+  for (const r of routes) { const q = r.project(x, z).d; if (q < d) { d = q; best = r; } } return runOf(data, best);
+};
+
 /** The trees of a level that readyLevel() made: S = readStand() of its file, null if it has none or it did not load (missing: true). They are solid from now on; gives back those that stand. */
 export function plantLevel(world, data, S, missing = false) {
   if (missing && !data.bare) { data.bare = true; data.worldId += '-bare'; } if (!S) return S; const trees = levelTrees(S, world, data.power); world.hard.trunks(trees); return trees;

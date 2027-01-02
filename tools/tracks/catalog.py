@@ -215,7 +215,7 @@ def build_catalog(tracks_dir: Path, *, base_url: str = "", refresh_previews: boo
 
         for r in routes:
             spots = {s["id"]: (at, s["name"]) for q in built.get("runs", []) if q["of"] == r["id"] for s, at in ((q["from"], q["a"]), (q["to"], q["b"]))}
-            if spots:  # the road's checkpoints from the top down, for the map; its two ends are there even where the next one is too near for a run
+            if spots or (len(full_routes) > 1 and r in routes[: len(full_routes)]):  # the road's checkpoints from the top down, for the map; its two ends are there even where the next one is too near for a run, and on every road of a level with several
                 road = next(q for q in full_routes if q["id"] == r["id"])
                 poly, far = road["poly"], distances(road["poly"])
                 spots = {**ends_of(road, far[-1]), **spots}

@@ -1612,7 +1612,25 @@
      "length": 888.5,
      "drop": 98.4,
      "climb_m": 0.0,
-     "pushed_m": 0.0
+     "pushed_m": 0.0,
+     "checkpoints": [
+      {
+       "id": "top",
+       "name": "Top",
+       "at": [
+        37.36069,
+        -122.16988
+       ]
+      },
+      {
+       "id": "bottom",
+       "name": "Bottom",
+       "at": [
+        37.35777,
+        -122.16557
+       ]
+      }
+     ]
     },
     {
      "id": "mage-pill-18bb56-top-pull-off-at-0-5-km",

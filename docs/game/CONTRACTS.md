@@ -284,7 +284,7 @@ A hit between a player and a car is resolved on that player's device only and ch
 
 ### On a level outside the city (`traffic/climb.js`)
 
-There `parts.traffic` is `createClimb({ graph, session, world, run, per5 })`: only cars that come up the run, with the interface above (no lines, no buses, kinds car and van). `run` is the longest run in the level's `routes.json` that shares a stretch with the chosen one (`runOf()` in `world/level.js`); online it is `data.run`, the longest of all, as everyone there has the same cars.
+There `parts.traffic` is `createClimb({ graph, session, world, run, per5 })`: only cars that come up the run, with the interface above (no lines, no buses, kinds car and van). `run` is the longest run in the level's `routes.json` that shares a stretch with the chosen one (`runOf()` in `world/level.js`); a spot on the map counts as the road nearest to it (`roadFor()`). Online it is `data.run`, the longest of all, as everyone there has the same cars; the crowd is each player's own and still keeps to the chosen road, and the bumper car is not offered where no car comes.
 
 - `traffic.set(cars, at)` is the player's setting, 0 to 100 cars every five minutes on average, with random gaps; `traffic.per5` reads it. `traffic.floor(cars, at)` asks for at least so many while an event needs them, 0 ends it, and does not touch the setting. Both work at once in the running city: within `SIGHT` of `at`, the player, no car comes or goes.
 - Fair to somebody coming down fast: cars keep to the outside of their own lane, go no faster than lets them stop in half of what they see, and `traffic.unseen(x, z, vx, vz)` names the car that is about to be met and is still hidden by a bend. `modes/util.js` then emits `HORN` for it, 3.6 s ahead at most.
