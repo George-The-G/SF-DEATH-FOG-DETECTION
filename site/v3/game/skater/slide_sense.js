@@ -29,6 +29,9 @@ const ROUND = { ticks: 90, from: 0.35, lean: 0.5, twist: 1, done: 0.2 };
 // Carrying a slide on past square: how fast his shoulders must still go round (rad/s), how far round he means the board to be and how far it is (rad). When they stop, he holds the board
 // where it has swung to `swing` s later, before square or past it (George, 2026-12-29: a pendulum goes to 120, 150 or 180 degrees, slides on there, and comes back to regular) [ASSUMED]
 const OVER = { on: 0.8, at: 1.5, slide: 1, swing: 0.12, still: 1, thrown: 0.2 };
+/** A full circle has two halves. Between them the sliding wheels push him over to the far side and the board rolls nearly straight, where it grips: he stood there and only came on round if he happened to tip the right way. With `on` he leans on into
+    the turn as soon as the board is past square (`lean`, in shares of his lean for a half circle), sets off into the second half `from` rad before the board is straight, and kicks again, with `kick` of a full one. Off until the training that the new body waits for. */
+export const AGAIN = { on: 0, from: 0.5, kick: 0.7, lean: 2 };
 const BACK = 0.3; // rad, how far the board has come back from one slide when he swings over for the next [ASSUMED]
 const LOOSE = [0.16, 0.12]; // rad, slide from which he has a say in how he stands over it, and over how much more he gets all of it [ASSUMED]
 /** His trained part has no say until the board slides (LOOSE), so a swipe whose wheels bite first throws him, and he only watches. With `on` he has that share of it from the moment he swings over, for firm swipes only: none at a swipe of `from`, all of it at `full`
@@ -113,8 +116,8 @@ function wants(intent, w, r, b, p) {
   }
   if (!w.round) w.led = 0;
   if (w.round) { // half of the way with the end that led, the other half with the other one in front
-    const past = (b.fakie ? 1 : -1) !== w.end, way = w.round, lean = ROUND.lean * (past ? -0.5 : clamp(1.4 - way * b.slide, 0, 1)), go = w.left > 0 && !past ? clamp((way * r.thetaLat - READY[0]) / READY[1], 0, 1) : 0; // drawn quickly it comes before he has slid: his body crosses first then too
-    if (past && way * b.slide > -ROUND.done) { if (w.more) { w.more = 0; w.since = 0; w.end = b.fakie ? 1 : -1; } else { endWish(w); w.last = -way; } }
+    const past = (b.fakie ? 1 : -1) !== w.end, way = w.round, lean = ROUND.lean * (past ? (AGAIN.on && w.more ? AGAIN.lean : -0.5) : clamp(1.4 - way * b.slide, 0, 1)), go = w.left > 0 && !past ? clamp((way * r.thetaLat - READY[0]) / READY[1], 0, 1) : 0; // drawn quickly it comes before he has slid: his body crosses first then too
+    if (past && way * b.slide > -(w.more && AGAIN.on ? AGAIN.from : ROUND.done)) { if (w.more) { w.more = 0; w.since = 0; w.end = b.fakie ? 1 : -1; if (AGAIN.on) { w.left = KICK; w.kick = Math.max(w.kick, AGAIN.kick); } } else { endWish(w); w.last = -way; } }
     w.left = Math.max(0, w.left - go * pace(b.speed, r.hCom));
     return { ...intent, looks: 1, wish: way, round: way, more: w.more, turnTo: past ? (w.more ? way * 1.5 : way * 0.01) : way * 2.6, leanTarget: lean * way, twistTarget: ROUND.twist * way, kickUrgency: go * w.kick, slideTarget: 0, led: w.led };
   }
