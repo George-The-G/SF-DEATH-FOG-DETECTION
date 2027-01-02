@@ -34,7 +34,7 @@ test('with a controller a move still counts, though nothing is drawn; with no th
   }
 });
 
-test('a key or a mouse after the controller leaves the bar, with Done still on it', () => {
+test('a key or a mouse after the controller leaves the bar, with Stop still on it', () => {
   const { doc, body, made } = page(); body.dataset.dfPad = 'on';
   const pr = createPractise({ doc, where: () => null }), el = made.find((n) => n.className === 'df-practise');
   pr.begin(REAL_LESSONS.find((q) => q.id === 'squat')); pr.frame({ stance: 1 }); body.dataset.dfPad = ''; pr.frame({ stance: 1 });

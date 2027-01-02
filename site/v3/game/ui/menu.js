@@ -225,14 +225,14 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     const jumps = heads.map((c) => `<button type="button" class="df-card" data-pick="jump" data-id="${c.id}"><b>${esc(c.name)}</b></button>`).join('');
     const $ = (q) => el.querySelector(q), list_ = () => $('.df-jumps'), shut = () => { list_().hidden = true; $('[data-pick="jumps"]').setAttribute('aria-expanded', 'false'); };
     panel({ html: `<div class="df-book"><div class="df-book-top"><div><h2 class="df-head">Tricks</h2><p class="df-tag">★ ${learned(list)} learned</p></div><button type="button" class="df-btn" data-pick="jumps" aria-expanded="false">Jump to</button><div class="df-cards df-jumps" hidden>${jumps}</div></div>` +
-        `<p class="df-tag">Practise one anywhere as you ride.${pad ? ' D-pad up reaches Reset and Done.' : ''}</p>${blocks}</div>`,
+        `<p class="df-tag">Practise one anywhere as you ride.${pad ? ' D-pad up reaches Reset and Stop.' : ''}</p>${blocks}</div>`,
       buttons: [{ id: 'go', label: `Practise: ${now.name}`, primary: true }, { id: 'back', label: 'Back' }], onBack: () => { if (list_() && !list_().hidden) { shut(); $('[data-pick="jumps"]').focus({ preventScroll: true }); } else back(); },
       onPick: (kind, id) => {
         if (kind === 'lesson') { const y = el.scrollTop; tricks(back, id, `[data-pick="lesson"][data-id="${id}"]`); el.scrollTop = y; return; } // picked where it stands
         if (kind === 'jumps') { const open = list_().hidden; list_().hidden = !open; $('[data-pick="jumps"]').setAttribute('aria-expanded', String(open)); if (open) $('.df-jumps button').focus({ preventScroll: true }); return; }
         shut(); const to = $(`[data-head="${id}"]`); el.scrollTop += to.getBoundingClientRect().top - $('.df-book-top').getBoundingClientRect().bottom - 8; $(`[data-head="${id}"] ~ .df-cards .df-card`).focus({ preventScroll: true });
       },
-      onButton: (id) => { bookY = el.scrollTop; if (id === 'back') { back(); el.scrollTop = 0; return; } lessons.practise(now.id); hide(); onResume(); onPractise?.(now); } }, focus || '.primary');
+      onButton: (id) => { bookY = el.scrollTop; if (id === 'back') { back(); el.scrollTop = 0; return; } lessons.practise(now.id, !onPractise); hide(); onResume(); onPractise?.(now); } }, focus || '.primary');
     if (!focus) el.scrollTop = bookAt;
   };
   const btn = (a, ic, word, more = '') => `<button type="button" class="df-btn${more}" data-a="${a}">${icon(ic)}<span>${esc(word)}</span></button>`;

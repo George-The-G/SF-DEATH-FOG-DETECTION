@@ -152,7 +152,8 @@ export function createLessons({ doc = document, root = doc.body, storage = null,
   return {
     progress: p,
     get hints() { return p.hints; }, setHints(v) { p.setHints(v); mark(); if (!v) hide(); },
-    practise(id) { p.pick(id); if (!p.hints) { p.setHints(true); mark(); } rest = 0; },
+    /** Picked on the Tricks page. show: turn the hints on, for where the drawn path is the only way to practise; practise.js draws its own, and leaves the switch as the player set it. */
+    practise(id, show = true) { p.pick(id); if (show && !p.hints) { p.setHints(true); mark(); } rest = 0; },
     event(type, a) { this.did(p.event(type, a)); },
     did(q) { if (!q) return; onDid(q); if (shown === q) { hit = win.performance.now() + HIT; el.classList.add('hit'); } const l = p.did(q.id); if (l) onLearned(l); },
     /** Once a drawn frame. open: in the open world, where a lesson nobody asked for may show too. */

@@ -1,5 +1,5 @@
 /* Practising one trick in the game, for the new skater: the motion it wants stays on the screen, slide or no slide, your own swipes are drawn over it (coach.js), and Reset puts you back where you began, rolling.
-   Goes on until Done, however often the trick has worked. The lessons nobody asked for are lessons.js, and still count what is done here. */
+   Goes on until Stop, however often the trick has worked. The lessons nobody asked for are lessons.js, and still count what is done here. */
 import { createCoach, createChoice } from './coach.js';
 import { pathOf, otherAt } from './lessons.js';
 import { padInUse, padLesson } from './pad.js';
@@ -12,13 +12,13 @@ export function wantOf(q, deck, stance = 1) {
 }
 
 /** where(): place() of the one-thumb controls or null. onBegin(speed): put the skater at the start again, rolling at least that fast, m/s. can(): may that be done here? Reset shows only while it may. */
-export function createPractise({ doc = document, root = doc.body, storage = null, where, onBegin = () => {}, can = () => true }) {
+export function createPractise({ doc = document, root = doc.body, storage = null, where, onBegin = () => {}, onEnd = () => {}, can = () => true }) {
   const coach = createCoach({ doc, root, choice: createChoice(storage) }), el = doc.createElement('div'), win = doc.defaultView; el.className = 'df-practise'; el.hidden = true; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Practising');
-  el.innerHTML = '<b></b><span class="how" hidden></span><button type="button" data-p="reset">Reset</button><button type="button" data-p="hint">Hint</button><button type="button" data-p="swipes">Swipes</button><button type="button" data-p="done">Done</button>'; root.append(el);
-  const name = el.firstChild, how = el.querySelector('.how'), drawn = [...el.querySelectorAll('[data-p="hint"], [data-p="swipes"]')]; let good = 0; // good: until when "Got it" shows, with a controller
+  el.innerHTML = '<b><small>Practising</small><span></span></b><span class="how" hidden></span><button type="button" data-p="reset">Reset</button><button type="button" data-p="hint">Hint</button><button type="button" data-p="swipes">Swipes</button><button type="button" data-p="done">Stop</button>'; root.append(el);
+  const name = el.querySelector('b span'), how = el.querySelector('.how'), drawn = [...el.querySelectorAll('[data-p="hint"], [data-p="swipes"]')]; let good = 0; // good: until when "Got it" shows, with a controller
     const  mark = () => { for (const k of ['hint', 'swipes']) el.querySelector(`[data-p="${k}"]`).setAttribute('aria-pressed', coach.choice[k]); }; mark(); let q = null; const again = el.querySelector('[data-p="reset"]');
   const worked = () => { coach.worked(); good = win.performance.now() + 1500; };
-  const reset = () => { good = 0; coach.clear(); onBegin(q.min ? q.min + 2 : 0); }, full = (v) => { const d = doc.body?.dataset; if (!d) return; if (v) d.dfGrab = 'learn'; else delete d.dfGrab; }, stop = () => { q = null; el.hidden = true; coach.hide(); full(false); }; // full: the names of the grabs (grabs.js) in full, while he learns one and wants the hint
+  const reset = () => { good = 0; coach.clear(); onBegin(q.min ? q.min + 2 : 0); }, full = (v) => { const d = doc.body?.dataset; if (!d) return; if (v) d.dfGrab = 'learn'; else delete d.dfGrab; }, stop = () => { if (q) onEnd(); q = null; el.hidden = true; coach.hide(); full(false); }; // full: the names of the grabs (grabs.js) in full, while he learns one and wants the hint
   el.addEventListener('click', (e) => { const k = e.target.dataset?.p; if (!q || !k) return; if (k === 'reset') reset(); else if (k === 'done') stop(); else { coach.choice.flip(k); mark(); } });
   return {
     get on() { return !!q; }, stop,
