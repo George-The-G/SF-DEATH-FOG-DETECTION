@@ -65,10 +65,11 @@ export function dressEdge(world, e, dressing = {}) {
       out.wires.push([p.x, p.y * VIEW_EX + 7.4, p.z, q.x, q.y * VIEW_EX + 7.4, q.z]);
     }
   }
-  // crosswalks where there is a stop sign (roads.js paints the signalled ones)
+  // crosswalks where there is a stop sign (roads.js paints the signalled ones) and a sidewalk on either side to walk from: a canyon road has a stop line at most
+  const walked = (s) => (world.walks ? world.walks.wide(e, s, -1) > 0 || world.walks.wide(e, s, 1) > 0 : world.kerbs !== false);
   for (const [node, from, dir] of [[a, 0, 1], [b, len, -1]]) {
     if (g.nodeCtl[node] !== 1 || len < g.nodeR[a] + g.nodeR[b] + 10) continue; if (world.pave && world.pave.kindAt(e, from + dir * (g.nodeR[node] + 2)) === DIRT) continue; // nobody paints dirt
-    const near = from + dir * (g.nodeR[node] + 0.7), far = from + dir * (g.nodeR[node] + 3);
+    const near = from + dir * (g.nodeR[node] + 0.7), far = from + dir * (g.nodeR[node] + 3); if (!walked(far)) continue;
     for (let lat = -half + 0.5; lat + 0.55 <= half - 0.4; lat += 1.15) {
       const v = [];
       const corners = [[near, lat], [near, lat + 0.55], [far, lat + 0.55], [far, lat]];
