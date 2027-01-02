@@ -12,8 +12,8 @@ const Q = new URLSearchParams(location.search), $ = (id) => document.getElementB
 const on = (slug) => !list('feat').includes(`-${slug}`);
 /// What goes along in the address on the way back to the Overworld: beta, and what was switched off.
 const overQuery = () => { const q = [Q.get('beta') === '1' && 'beta=1', !(on('sim2') && on('outlook')) && `feat=${['-sim2', '-outlook'].filter((k) => list('feat').includes(k)).join()}`].filter(Boolean).join('&'); return q ? `?${q}` : ''; };
-/* This page is a level, or a run that a script asks for. San Francisco is played in the app's own page, and that is where a bare address leads */
-const HOME = `./${Q.get('beta') === '1' ? '?beta=1' : ''}`; if (!['track', 'mode', 'test', 'stub', 'play', 'bench', 'clip'].some((k) => Q.has(k))) location.replace(HOME);
+/* This page is a level, or a run that a script asks for. San Francisco is played in the app's own page, and that is where this page's bare address leads; a copy of the game by itself (tools/game/publish/build.mjs, the server one runs at home) has no such page and starts here */
+const HOME = `./${Q.get('beta') === '1' ? '?beta=1' : ''}`; const BARE = !['track', 'mode', 'test', 'stub', 'play', 'bench', 'clip'].some((k) => Q.has(k)); if (BARE && !Q.has('online') && /\/game(\.html)?$/.test(location.pathname)) location.replace(HOME);
 const isTouch = matchMedia('(pointer: coarse)').matches, testing = Q.get('test') === '1';
 const say = (t) => { $('loadmsg').textContent = t; };
 function fail(e) { console.error(e); if (HOST) { HOST.failed(true); return; } $('load').hidden = false; $('load').classList.add('bad'); say('The game could not start. Reload to try again.'); $('loaderr').textContent = String((e && e.message) || e); if (Q.get('from') === 'overworld') { const a = document.createElement('a'); a.href = `overworld.html${Q.get('beta') === '1' ? '?beta=1' : ''}`; a.textContent = 'Back to the Overworld'; a.style.cssText = 'color:inherit;padding:12px'; $('load').append(a); } }
@@ -51,7 +51,7 @@ async function boot() {
   const loop = (now) => { if (still) { requestAnimationFrame(loop); return; } try { app.frame(now); frameErr = 0; S.good(); } catch (e) { if (frameErr++ < 3) console.error(e); if (S.bad(e)) return; if (frameErr > 60) { fail(e); return; } } if (loopOn) requestAnimationFrame(loop); };
   const high = ONE && Q.get('above') === '1' && !HOST; if (GPU) import('../gpu/lost.js').then((m) => m.watchLost({ canvas: $('gl'), box: $('load'), say, unseen: () => !!HOST?.waits, gone: () => HOST.failed(true) })); app.title();
   if (Q.has('mode')) app.start({ modeId: Q.get('mode'), routeId: Q.get('route') });
-  else if (Q.get('track') && (Q.has('route') || !testing)) app.start({ modeId: 'roam', routeId: Q.get('route') });
+  else if (BARE || (Q.get('track') && (Q.has('route') || !testing))) app.start({ modeId: 'roam', routeId: Q.get('route') });
   if (high) { say('Loading the map'); await app.above().catch((e) => console.warn('game:', e.message)); $('load').hidden = true; }
 
   if (/^\d+$/.test(Q.get('clip') || '')) { // a clip of this road, opened from somewhere else (showClips in app.js)

@@ -99,16 +99,14 @@ async function session(browser, origin, size) {
   page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /^game:/.test(m.text()))) errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push('page: ' + String(e.stack || e).slice(0, 400)));
   page.on('response', async (r) => { const u = new URL(r.url()); if (r.status() >= 400) errors.push(`${r.status()} ${u.pathname}`); else if (u.origin === origin && !u.pathname.startsWith('/__')) bytes[u.pathname] = (await r.body().catch(() => '')).length; });
-  const t0 = Date.now(); await page.goto(`${origin}/game.html?test=1&menu=modes&seed=7${extra ? '&' + extra : ''}`);
+  const t0 = Date.now(); await page.goto(`${origin}/game.html?test=1&seed=7${extra ? '&' + extra : ''}`);
   const S = { size, errors, rides: [] };
   try { await page.waitForFunction(() => window.__game?.ready, null, { timeout: 120000 }); }
   catch { S.fail = await page.locator('#loaderr').textContent({ timeout: 1000 }).catch(() => 'no test hook'); await page.screenshot({ path: join(out, `${size}-fail.png`) }); await ctx.close(); return S; }
   S.bootSecs = (Date.now() - t0) / 1000; S.parts = await page.evaluate(() => window.__game.from);
   await page.screenshot({ path: join(out, `${size}-title.jpg`), type: 'jpeg', quality: 70 });
-  S.modes = await page.locator('[data-mode]').evaluateAll((els) => els.map((e) => e.dataset.mode));
-  const start = page.getByRole('button', { name: /^start$/i }).first();
-  if (await start.count()) { await (size === 'phone' ? start.tap() : start.click()); S.menuStarts = await page.waitForFunction(() => window.__game.state() === 'run', null, { timeout: 5000 }).then(() => true, () => false); } else S.menuStarts = false;
-  if (!S.menuStarts) await page.evaluate(() => window.__game.start({ modeId: 'run' }));
+  S.modes = await page.evaluate(() => window.__game.app.modes);
+  await page.evaluate(() => window.__game.start({ modeId: 'run' })); S.starts = await page.waitForFunction(() => window.__game.state() === 'run', null, { timeout: 5000 }).then(() => true, () => false);
   S.controls = await tryControls(page, size === 'phone').catch((e) => ({ ok: false, why: e.message.split('\n')[0] }));
   S.loadMB = Object.values(bytes).reduce((a, b) => a + b, 0) / 1e6; S.biggest = Object.entries(bytes).sort((a, b) => b[1] - a[1]).slice(0, 5);
 
@@ -152,9 +150,9 @@ try {
   for (const size of arg('size', 'both') === 'both' ? ['desktop', 'phone'] : [arg('size')]) {
     const S = await session(browser, origin, size); report.push(S);
     if (S.fail !== undefined) { console.log(`${size}: DID NOT START: ${S.fail}`); bad = true; } else {
-      const c = S.controls; console.log(`${size}: started in ${f(S.bootSecs)} s, ${f(S.loadMB)} MB, menu start ${S.menuStarts ? 'ok' : 'FAILED'}, controls ${c.ok ? 'ok' : 'FAILED ' + JSON.stringify(c)}; stand-ins: ${Object.entries(S.parts).filter((p) => p[1] !== 'real').map((p) => p[0]).join(' ') || 'none'}`);
-      bad ||= !S.menuStarts || !c.ok || S.missing.length > 0;
-      for (const m of S.missing) console.log(`  ${m}: NOT IN THIS BUILD, not played; the menu has ${S.modes.join(', ') || 'no modes'}`);
+      const c = S.controls; console.log(`${size}: started in ${f(S.bootSecs)} s, ${f(S.loadMB)} MB, start ${S.starts ? 'ok' : 'FAILED'}, controls ${c.ok ? 'ok' : 'FAILED ' + JSON.stringify(c)}; stand-ins: ${Object.entries(S.parts).filter((p) => p[1] !== 'real').map((p) => p[0]).join(' ') || 'none'}`);
+      bad ||= !S.starts || !c.ok || S.missing.length > 0;
+      for (const m of S.missing) console.log(`  ${m}: NOT IN THIS BUILD, not played; it has ${S.modes.join(', ') || 'no modes'}`);
       for (const r of S.rides) { console.log(`  ${r.mode} ${r.route} (${r.rider}): ${r.finished ? 'finished' : `STOPPED at ${f(r.progress * 100, 0)}%`} ${f(r.secs)} s, mean ${f(r.meanSpeed)} top ${f(r.topSpeed)} m/s, falls ${r.falls}, drifts ${r.drifts} (${f(r.driftSecs)} s, peak ${f(r.driftPeak, 0)} deg, kept ${f(r.driftKept, 2)}), walls ${r.wallHits}, off road ${f(r.offRoad * 100, 0)}%, seams ${r.seams}, score ${f(r.score, 0)}; tick ${f(r.tickMs, 2)} ms, up to ${r.maxCalls} draws, ${f(r.maxTriangles / 1000, 0)}k triangles; finish panel ${r.panel}${r.lost.length ? `; SKATER HIDDEN in picture ${r.lost.join(', ')}` : ''}${r.result ? `; rank ${r.result.rank}` : ''}`); console.log(`    goal line said: ${r.goals.join(' | ').slice(0, 600)}`); bad ||= !r.finished || r.panel !== 'ok' || r.lost.length > 0; }
     }
     for (const e of [...new Set(S.errors)].slice(0, 10)) console.log('  error:', e); bad ||= S.errors.length > 0;

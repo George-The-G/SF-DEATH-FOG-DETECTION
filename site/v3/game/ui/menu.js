@@ -132,7 +132,9 @@ export function createMenu({ doc = document, root = doc.body, over = root, modes
     const back = (p.buttons || []).find((b) => b.id === 'back'), rest = (p.buttons || []).filter((b) => b !== back);
     open('panel', p.pause ? { ...pausePage(p), same, focus } : { same, focus, cls: p.cls || '', head: top(p.head, { tag: p.tag, before: p.before, back: back ? back.label : '' }).replace('data-a="back"', 'data-custom="back"'), body: (p.online ? onlineRows() : '') + (p.html ?? sections(p.sections || [])), foot: foot(rest) });
   };
+  let net1 = ''; const netWords = () => (online ? online.label() === 'off' ? 'Offline' : big(online.label().replace(/^on, /, '')) : '');
   const pausePage = (p) => {
+    net1 = netWords();
     const at = (w) => p.pause.filter((b) => b.at === w), tiles = [...at('tile').map((b) => tile({ ...b, icon: icon(b.icon), attrs: b.id === 'settings' || b.id === 'how' ? `data-a="${b.id}"` : `data-custom="${esc(b.id)}"` })), ...desk.map((d) => tile({ ...d, icon: icon(d.icon), attrs: `data-a="${d.id}"` }))];
     return { cls: 'pause', head: top(p.head, { tag: p.tag, before: p.before, back: '' }), body: `<section class="pt-part">${at('row').map((b) => row({ ...b, icon: icon(b.icon), attrs: `data-custom="${esc(b.id)}"` })).join('')}</section>`, foot: `<div class="pt-strip">${tiles.join('')}</div>${foot(at('main').map((b) => ({ ...b, primary: true })))}` };
   };
@@ -145,7 +147,7 @@ export function createMenu({ doc = document, root = doc.body, over = root, modes
   const netRows = () => `<button type="button" class="pt-row pt-switch" role="switch" aria-checked="${online.on()}" data-a="online"><span class="pt-t"><b>Online</b><small>${esc(online.on() ? big(online.label().replace(/^on,? ?/, '')) || 'You are online' : online.label() === 'off' ? 'See and meet others on the street' : big(online.label()))}</small></span><u aria-hidden="true"></u></button>` + (nickname && online.on() ? row({ label: 'Your name', value: nickname.get() || 'Not set', attrs: 'data-a="name"' }) : '');
   const refreshOnline = () => {
     const b = online && el.querySelector('[data-net]'); if (b) { again(b, netRows()); return; }
-    const r = online && el.querySelector('.pause [data-custom="online"] em'); if (r) r.textContent = big(online.label());
+    const r = online && el.querySelector('.pause [data-custom="crew"] em'); if (r && r.textContent === net1) r.textContent = net1 = netWords(); // else it says how the crew stands
   };
   /* nickname = { get(), set(v) -> as kept, max }: what other players online see over your head */
   const nameField = () => `<label class="df-nick"><input type="text" data-name aria-label="Your name" maxlength="${nickname.max}" value="${esc(nickname.get())}" placeholder="Shown to others online" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>`;
@@ -318,7 +320,7 @@ export function createMenu({ doc = document, root = doc.body, over = root, modes
     /// Is such a line, or a result, still up?
     get passing() { return !done.hidden; },
     /// Someone came or went, or the connection did.
-    refreshOnline, /** Online play in a word or two, for the pause screen */ get onlineWords() { return online ? online.label() === 'off' ? 'Offline' : big(online.label().replace(/^on, /, '')) : ''; },
+    refreshOnline, /** Online play in a word or two, for the pause screen */ get onlineWords() { return netWords(); },
     /// What is being played, for the best scores.
     select(mode, route) { modeId = mode; routeId = route; },
     /// What leaving the game is called on the finish panel.

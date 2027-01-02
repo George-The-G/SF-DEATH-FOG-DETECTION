@@ -17,10 +17,10 @@ async function open(name, i) {
   if (opt('three')) await page.route(/cdn\.jsdelivr\.net\/npm\/three@/, (r) => r.fulfill({ path: opt('three') + new URL(r.request().url()).pathname.replace(/^\/npm\/three@[^/]+/, ''), contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
   if (opt('relay')) await page.route('**/net/server.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: `export const SERVER = '${opt('relay')}';` }));
   await page.goto(`${url}?test=1&q=low&mode=roam&route=potrero${opt('skater') === 'new' ? '&newskater=1' : ''}`); await page.waitForFunction(() => window.__game && __game.state() === 'run', null, { timeout: 120000 });
-  await page.evaluate(() => __game.pause()); await page.waitForSelector('[data-a="online"]', { timeout: 20000 }); await page.screenshot({ path: `${shots}/${name}-pause.png` });
+  await page.evaluate(() => __game.pause()); await page.waitForSelector('[data-custom="crew"]', { timeout: 20000 }); await page.screenshot({ path: `${shots}/${name}-pause.png` }); await page.click('[data-custom="crew"]'); await page.waitForSelector('[data-a="online"]', { timeout: 5000 });
   await page.evaluate(() => { __game.renderer.render = () => {}; window.__said = []; new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.textContent) __said.push(n.textContent.slice(0, 90)); }).observe(document.body, { childList: true, subtree: true }); });
-  await page.click('[data-a="online"]'); await page.waitForFunction(() => /on,/.test(document.querySelector('[data-a="online"]')?.textContent || ''), null, { timeout: 40000 }).catch(() => {});
-  me.label = await page.evaluate(() => document.querySelector('[data-a="online"]')?.textContent); if (!/on,/.test(me.label)) me.bad.push(`the button says "${me.label}"`);
+  await page.click('[data-a="online"]'); await page.waitForFunction(() => document.querySelector('[data-a="online"]')?.getAttribute('aria-checked') === 'true' && !/Connecting|Joining/i.test(document.querySelector('[data-a="online"]').textContent), null, { timeout: 40000 }).catch(() => {});
+  me.label = await page.evaluate(() => document.querySelector('[data-a="online"]')?.textContent); if (!(await page.evaluate(() => document.querySelector('[data-a="online"]')?.getAttribute('aria-checked') === 'true'))) me.bad.push(`the button says "${me.label}"`);
   me.rides = ['drifter', 'casual', 'grip'][i % 3]; return me;
 }
 /// A run from its start to its end, steered by one of the scripted riders inside the page.

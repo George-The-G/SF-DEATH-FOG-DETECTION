@@ -22,14 +22,14 @@ export function createMapView({ doc = document, parts, set = () => {}, slide = (
   const aside = (on) => { if (!camera) return; want = on ? 1 : 0; run ||= requestAnimationFrame(step); };
   let asked = 0; const redraw = () => { if (el.hidden || asked) return; asked = requestAnimationFrame(() => { asked = 0; if (!el.hidden) draw(); }); };
   const show = (on, at = '') => {
-    if (on === !el.hidden) return; el.hidden = !on; aside(on || stays); if (on) { panel.classList.add('fresh'); body.textContent = ''; draw(); body.scrollTop = 0; const to = at && body.querySelector(`[data-part="${at}"]`); if (to) to.scrollIntoView({ block: 'center' }); } changed(on);
+    if (on === !el.hidden) return; el.hidden = !on; aside(on || stays); if (on) { panel.classList.add('fresh'); body.textContent = ''; draw(); body.scrollTop = 0; const to = at && body.querySelector(`[data-part="${at}"], [data-fold="${at}"]`); if (to) { if (to.dataset.fold) to.open = true; to.scrollIntoView({ block: 'center' }); } } changed(on);
   };
   onParts(body, { set(id, v) { set(id, v); redraw(); }, slide, act(id) { stays = id === 'settings'; if (act(id)) show(false); else redraw(); stays = false; } });
   panel.addEventListener('animationend', () => panel.classList.remove('fresh')); body.addEventListener('scroll', more, { passive: true }); el.addEventListener('toggle', more, true);
   el.querySelector('[data-x]').onclick = () => show(false);
   const away = (e) => { if (!el.hidden && !e.target.closest?.('.mv, [data-view]')) show(false); }, key = (e) => { if (e.key === 'Escape' && !el.hidden) { e.preventDefault(); e.stopImmediatePropagation(); show(false); } };
   doc.addEventListener('pointerdown', away); doc.addEventListener('keydown', key, true);
-  return { el, redraw, open: (at) => show(true, at), close: () => show(false), toggle: (at) => show(el.hidden, at), get on() { return !el.hidden; },
+  return { el, redraw, open: (at) => show(true, at), close: (stay = false) => { stays = stay; show(false); stays = false; }, toggle: (at) => show(el.hidden, at), get on() { return !el.hidden; },
     dispose() { doc.removeEventListener('pointerdown', away); doc.removeEventListener('keydown', key, true); el.remove(); } };
 }
 

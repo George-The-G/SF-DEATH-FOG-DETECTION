@@ -3,6 +3,7 @@
 import { onUnits } from './game/core/units.js';
 import { deskActs } from './desk.js';
 import { createMapView } from './ui/mapview.js';
+import { esc } from './ui/parts.js';
 const $ = (id) => document.getElementById(id);
 const sheetOf = (href) => new Promise((done) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL(href, import.meta.url).href; l.onload = l.onerror = done; document.head.appendChild(l); });
 const fire = (e, type) => e.dispatchEvent(new Event(type, { bubbles: true }));
@@ -29,15 +30,15 @@ export async function tidy({ setSheet, setPicture, chosen, oneFog, engine, split
   const COLOUR = { slick: 'Wet', sun: 'Sunshine', ts: 'Road heat' }, check = (id, label, sub) => $(id) && !$(id).disabled && { t: 'switch', id, label, sub, on: $(id).checked };
   const colours = () => { const all = group(colour, COLOUR); return { t: 'pick', id: 'colour', label: 'Street colour', sel: $('wettoggle').checked ? all.find((q) => q.on)?.id : 'off', of: [{ id: 'off', name: 'Plain' }, ...all] }; };
   const range = () => { const g = $('range'); if (!g) return null; const all = group(g); return { t: 'pick', id: 'range', label: 'Time range', sel: all.find((q) => q.on)?.id, of: all.map((q) => ({ ...q, name: q.id === 'all' ? 'All' : q.name })) }; };
-  const fogWords = (v) => `${v}%`, extras = () => [check('bx-stn', 'Weather stations'), check('bx-sat', 'Satellite low cloud')].filter(Boolean);
+  const fogWords = (v) => `${v}%`, extras = () => [check('bx-stn', 'Weather stations'), check('bx-sat', 'Satellite low cloud'), ...[...document.querySelectorAll('#bx-g-data .bx-av')].map((e) => ({ t: 'html', html: `<p class="pt-has"><span>${esc(e.querySelector('.t').textContent)}</span><small>${esc(e.querySelector('small').textContent)}</small></p>` })), { t: 'note', label: 'Press and hold a street for its details.' }].filter(Boolean);
   const view = createMapView({ camera, drawn,
     parts: () => [
       { t: 'switch', id: 'fogtoggle', label: 'Fog', sub: 'Clouds over the city', on: $('fogtoggle').checked },
       dens && { t: 'slide', id: 'fog', label: 'How much', min: +dens.min, max: +dens.max, value: +dens.value, words: fogWords(dens.value), off: !$('fogtoggle').checked },
-      colours(), ...(extras().length ? [{ t: 'fold', id: 'data', label: 'Measured', value: 'Stations, satellite', of: extras() }] : []),
+      colours(), ...(extras().length ? [{ t: 'fold', id: 'data', label: 'Measured', value: 'Stations, satellite, what is known', of: extras() }] : []),
       { t: 'head', label: 'Time' }, ...nights(), range(),
       { t: 'head', label: 'On the map' }, life && { t: 'switch', id: 'life', label: 'Skaters and traffic', on: life.on() }, check('figtoggle', 'Constellation lines', 'Off shows them after a longer stop'),
-      { t: 'head', label: 'More' }, split && { t: 'row', id: 'split', label: 'Split screen', sub: '2 to 4 players, a controller each' }, { t: 'row', id: 'settings', label: 'Settings' }, ...deskActs(window).map((d) => ({ t: 'row', id: d.id, label: d.label })),
+      { t: 'head', label: 'More' }, split && { t: 'row', id: 'split', label: 'Split screen', sub: '2 to 4 players, a controller each' }, { t: 'row', id: 'settings', label: 'Settings', value: coming ? 'Loading' : '' }, ...deskActs(window).map((d) => ({ t: 'row', id: d.id, label: d.label })),
     ],
     set(id, v) {
       if (id === 'colour') { if (v === 'off') flip('wettoggle', false); else { flip('wettoggle', true); colour.querySelector(`[data-c="${v}"]`).click(); } } else if (id === 'range') $('range').querySelector(`[data-r="${v}"]`).click();
@@ -46,15 +47,17 @@ export async function tidy({ setSheet, setPicture, chosen, oneFog, engine, split
     slide: (id, v) => { if (id === 'fog') { fogSet(v); return fogWords(v); } return ''; },
     act(id) {
       if (id.startsWith('night:')) { const v = id.slice(6); if (v !== select.value) { select.value = v; fire(select, 'change'); } return true; }
-      if (id === 'split') split(); else if (id === 'settings') settings(); else deskActs(window).find((d) => d.id === id)?.go(); return true;
+      if (id === 'split') split(); else if (id === 'settings') { settings(); return false; } else deskActs(window).find((d) => d.id === id)?.go(); return true;
     },
     changed: (on) => { gear.setAttribute('aria-expanded', String(on)); if (on) setSheet(false); },
   });
   const fogSet = (v) => { dens.value = v; fire(dens, 'input'); fire(dens, 'change'); };
   /* the one Settings page (game/ui/settings.js), as in Pause; back() is the View panel again. Without the game behind the map it has what the map itself can set */
-  let alone = null; const settings = async () => {
-    const back = (m) => () => { m.hide(); view.open('settings'); }, g = game && await game().catch(() => null); if (g?.showSettings) { g.showSettings(() => view.open('settings')); return; }
-    if (!alone) { const [m] = await Promise.all([import('./game/ui/menu.js'), sheetOf('game/ui/game.css')]); alone = m.createMenu({ graphics: picture, engine, bench: () => $('pf-bench')?.click() }); } alone.showSettings(back(alone));
+  let alone = null, coming = false; const settings = async () => {
+    if (coming) return; coming = true; view.redraw(); try { await page(); } finally { coming = false; view.redraw(); }
+  }, page = async () => { // the View panel stays until the page is there; shut meanwhile, nothing more comes up
+    const back = (m) => () => { m.hide(); view.open('settings'); }, g = game && await game().catch(() => null); if (!view.on) return; if (g?.showSettings) { view.close(true); g.showSettings(() => view.open('settings')); return; }
+    if (!alone) { const [m] = await Promise.all([import('./game/ui/menu.js'), sheetOf('game/ui/game.css')]); alone = m.createMenu({ graphics: picture, engine, bench: () => $('pf-bench')?.click() }); } if (!view.on) return; view.close(true); alone.showSettings(back(alone));
   };
   new MutationObserver(view.redraw).observe(select, { childList: true, subtree: true }); onUnits(view.redraw); // the past nights arrive after the page
 
@@ -63,5 +66,5 @@ export async function tidy({ setSheet, setPicture, chosen, oneFog, engine, split
   clock.addEventListener('click', later); clock.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); later(); } });
   /* the wetness key and the line of the stations lead there too */
   const only = (id, at) => { const b = $(id); if (b) { b.dataset.view = ''; b.addEventListener('click', (e) => { e.stopImmediatePropagation(); view.toggle(at); }, true); } }; only('legend', 'colour'); only('bx-r0', 'data');
-  document.body.classList.add('tidy'); return { picture, view };
+  document.body.classList.add('tidy'); document.body.classList.toggle('one-fog', !!oneFog); return { picture, view };
 }

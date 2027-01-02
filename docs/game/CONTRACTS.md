@@ -444,7 +444,6 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 - `board` takes a bus that is already climbing, so there is seldom a wait. A passenger is not on the street: not drawn, not sent to other players and not in any junction. They get off where the run starts.
 - `board` and `skip` are called by the page, not by inputs. This is allowed because roam has no result and is never replayed.
 - `open/me.js` keeps the skater in `localStorage` under `deathfog.me`: jacket, board, counts and last place. Stars come from the saved bests and goals (D 1 to S 5 per activity and hill, 1 per goal) and unlock colours.
-- `game.html?menu=modes` shows the old list of modes, for tests.
 
 ### Filming from your board
 

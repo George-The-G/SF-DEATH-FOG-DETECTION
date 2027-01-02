@@ -1,5 +1,5 @@
 /* The shorter menus of San Francisco's map (menus.js). Values come from tokens.css. The page's first menus stay in it unseen: they hold what is chosen. */
-body.tidy :is(#sheet, #fogbtn, #foglab) { display: none !important; }
+body.tidy #sheet, body.one-fog :is(#fogbtn, #foglab) { display: none !important; }
 body.tidy:not(.sheet-closed) #rail, body.tidy:not(.sheet-closed) .cl-bar { visibility: visible; }
 
 /* the top bar: the fly button only with a hill picked, and it says what it does */

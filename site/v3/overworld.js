@@ -692,6 +692,8 @@ function intoRoad() {
 
 // @sec: the list
 onUnits(() => { if (state.tracks) { renderTrackList(); queueDraw(); } });
+/// A place in the list can be gone to with the keyboard too.
+const byKey = (e) => { e.tabIndex = 0; e.setAttribute('role', 'button'); e.onkeydown = (k) => { if (k.target === e && (k.key === 'Enter' || k.key === ' ')) { k.preventDefault(); e.click(); } }; };
 function renderTrackList() {
   const box = $('ow-list');
   box.innerHTML = '';
@@ -719,7 +721,7 @@ function renderTrackList() {
 
     if (!sel) {
       card.innerHTML = headHtml;
-      card.onclick = () => goInto(t.id);
+      card.onclick = () => goInto(t.id); byKey(card);
       box.appendChild(card);
       continue;
     }
@@ -734,7 +736,7 @@ function renderTrackList() {
 
     const manage = card.querySelector('[data-action="manage"]');
     if (manage) manage.onclick = () => openLevel(t.id);
-    card.querySelector('.ow-card-mini').onclick = () => (ONE ? goInto(t.id) : goTo(t, 'tour'));
+    const mini = card.querySelector('.ow-card-mini'); mini.onclick = () => (ONE ? goInto(t.id) : goTo(t, 'tour')); byKey(mini);
     $('ow-peek').innerHTML = `<div class="ow-card-body"><h3>${esc(t.name)}</h3><div class="ow-meta">${esc(summary)}</div></div><a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' && !ONE ? 'Go' : 'Skate'}</a>`;
     box.appendChild(card);
     requestAnimationFrame(() => { const pane = $('pane-tracks'); pane.scrollTop = Math.max(0, card.offsetTop + card.offsetHeight - pane.offsetTop - pane.clientHeight + 12); }); // its button stays in sight however long the list gets

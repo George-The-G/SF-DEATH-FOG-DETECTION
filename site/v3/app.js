@@ -295,16 +295,19 @@ if (UI2) {
 /* two controllers or more on one computer: a view for each (party.html). Not for phones, and not in one of those views */
 const SPLIT = featOn('split', true) && !isTouch && !window.__seat ? () => { top.location.href = new URL('party.html', location.href).href; } : null;
 whenPad(window, () => import('./padmenus.js').then((m) => m.cityPad({ camera, controls, canvas, led: () => !!led || asleep, city: () => CL, flying: () => !!fly, endFly, closePicker, closeSheet: () => setSheet(false), invalidate })).catch((e) => console.warn('no controller on the map', e)));
-if (UI2 && !MENUS && QP.get('street') !== '0') { // with the shorter menus it is a switch on the View panel (menus.js)
-  const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATER}<span>Skaters</span>`; b.setAttribute('aria-label', 'Skaters, buses and traffic in the city'); b.onclick = streetLife; rail.appendChild(b);
+/* the Skaters and Split buttons; with the shorter menus both are on the View panel (menus.js), and these come only where that is missing */
+function railMore() {
+  if (!UI2 || $('lifebtn')) return; if (QP.get('street') !== '0') {
+  const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = !railMore.up; b.classList.toggle('on', lifePref()); b.innerHTML = `${ICON_SKATER}<span>Skaters</span>`; b.setAttribute('aria-label', 'Skaters, buses and traffic in the city'); b.onclick = streetLife; rail.appendChild(b); }
+  if (SPLIT && OVERWORLD) { const s = document.createElement('button'); s.id = 'splitbtn'; s.type = 'button'; s.innerHTML = `${MENU_ICONS.split}<span>Split</span>`; s.setAttribute('aria-label', 'Split screen: 2 to 4 players on this computer, a controller each'); s.onclick = SPLIT; rail.appendChild(s); }
 }
+if (!MENUS) railMore();
 const EARLY = { hand: 300, long: 12000, out: .7, more: 1.04, in: .5 }; // the Overworld is loaded ahead: ms nobody has touched anything, after a sign of going out and, on a computer with memory, without one; how far out counts as one, as a share of the way and of where the map opened; nearer than `in` it is let go of
 /* The Overworld is this map seen from farther up. Zooming on outward where the camera already stands at its limit leads there, and so does the button. */
 if (OVERWORLD && UI2) {
   const url = `overworld.html?${BETA ? 'beta=1&' : ''}${shipped('sim2') ? '' : 'feat=-sim2&'}from=sf`; let lift = null; const liftOf = () => import('./overworld_lift.js').then((m) => (lift ||= m.createLift({ game: aloftSide(), url })));
   const go = () => { if (HOST) { HOST.leave(); return; } if (ONETRIP) { liftOf().then((l) => l.open()).catch(() => { location.href = url; }); return; } location.href = url; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
   const b = document.createElement('button'); b.id = 'worldbtn'; b.type = 'button'; b.innerHTML = `${ICON_WORLD}<span>World</span>`; b.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); b.onclick = go; rail.appendChild(b);
-  if (SPLIT && !MENUS) { const s = document.createElement('button'); s.id = 'splitbtn'; s.type = 'button'; s.innerHTML = `${MENU_ICONS.split}<span>Split</span>`; s.setAttribute('aria-label', 'Split screen: 2 to 4 players on this computer, a controller each'); s.onclick = SPLIT; rail.appendChild(s); }
   onOutward(canvas, () => !led && !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985, go, () => ONETRIP && (!HOST || !!HOST.soft));
   if (REACH) { const fit = () => { controls.maxDistance = REACH(); }; fit(); addEventListener('resize', fit); }
   /* The Overworld gets ready under this map, unseen, so that the way up begins at once: when one has begun to zoom out or points at World, and on a computer with memory after a long rest too. Never under a busy hand, as it holds a picture up for a moment. Coming closer lets go of it, and so does the street. */
@@ -329,7 +332,7 @@ async function goBack() {
   if (!at && TRAIL.isNew && CL && CL.guide) CL.guide.message('New version');
 }
 TRAIL.start(() => { const at = CL && CL.where, i = renderer.info; return { riding: !!at, place: at, counts: [i.memory.geometries, i.memory.textures, i.programs ? i.programs.length : 0, +(canvas.width * canvas.height / 1e6).toFixed(2)] }; }, () => (CL && CL.app && CL.app.recent ? CL.app.recent() : null));
-const lifeReady = () => { const b = $('lifebtn'); if (b) { b.hidden = false; b.classList.toggle('on', lifePref()); } setTimeout(goBack, 0); }; // once the map is up
+const lifeReady = () => { railMore.up = true; const b = $('lifebtn'); if (b) { b.hidden = false; b.classList.toggle('on', lifePref()); } setTimeout(goBack, 0); }; // once the map is up
 function skyTime(f) { if (SKY && night) { SKY.setTime(Date.parse(night.start_iso) + f * night.step_min * 60000); if (FOGV && SKY.light) { fog.setLight(SKY.light); if (MACRO) MACRO.setLight(SKY.light); } } }
 
 let meta = null, pts = null, terrainH = null, T = null;
@@ -1243,9 +1246,9 @@ function pictureChosen() {
 const speedTest = () => import('./play/bench.js').then((m) => m.offer({ beta: BETA, now: { clouds: CLOUD.id, city: BUILT.id } })).catch((e) => { console.warn(e); toast('The speed test did not load'); });
 let MAPMENU = null;
 async function tidyMenus() { // shorter menus, once the settings they are made of are built
-  if (!MENUS || !BX) return;
+  if (!MENUS || MAPMENU) return; if (!BX) { railMore(); return; }
   const street = UI2 && QP.get('street') !== '0';
-  try { await FOG_MENU; MAPMENU = await (await import('./menus.js')).tidy({ setSheet, setPicture, chosen: pictureChosen, oneFog: SOFT, engine, split: SPLIT, camera, drawn: () => invalidate(3), life: street ? { on: () => lifePref(), set: (v) => { if (v !== lifePref()) streetLife(); } } : null, game: street ? () => cityView().then((c) => c?.game() ?? null) : null }); } catch (e) { console.warn('short menus unavailable', e); }
+  try { await FOG_MENU; MAPMENU = await (await import('./menus.js')).tidy({ setSheet, setPicture, chosen: pictureChosen, oneFog: SOFT, engine, split: SPLIT, camera, drawn: () => invalidate(3), life: street ? { on: () => lifePref(), set: (v) => { if (v !== lifePref()) streetLife(); } } : null, game: street ? () => cityView().then((c) => c?.game() ?? null) : null }); } catch (e) { console.warn('short menus unavailable', e); } if (!MAPMENU) railMore();
 }
 /* every kind of input and every download can change what is on screen: draw a few frames after each (render-on-demand) */
 if (PERFON) {

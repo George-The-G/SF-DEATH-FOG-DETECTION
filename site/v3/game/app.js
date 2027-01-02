@@ -681,6 +681,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   return {
     /// The last minutes ridden, without the raw thumb points: city/trail.js keeps a copy in case the page dies.
     recent: () => { const f = rides.file({ made: new Date().toISOString() }); for (const q of f.rides) q.touches = []; return f.rides.length ? f : null; },
+    /// The ids of what can be played here.
+    modes: modes.map((m) => m.id),
     /// The one Settings page, over a map that stands in front of the game; back() once it is left.
     showSettings: (back) => menu.showSettings(() => { menu.hide(); back(); }),
     /// Say something to the player, in passing.

@@ -44,6 +44,8 @@
 .pt-line input::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--ui-ink); }
 
 .pt-head { margin: 18px 0 2px; color: var(--ui-soft); font-size: var(--ui-t2); font-weight: 500; line-height: 1.25; } .pt-head:first-child { margin-top: 4px; }
+.pt-has { display: flex; justify-content: space-between; gap: 16px; margin: 0 0 8px; font-size: var(--ui-t2); }
+.pt-has small { color: var(--ui-soft); font-size: inherit; text-align: right; }
 .pt-note { margin: 2px 0 8px; color: var(--ui-soft); font-size: var(--ui-t2); font-weight: 400; line-height: 1.35; }
 .pt-fold > summary > em { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-soft); font-size: var(--ui-t2); font-style: normal; font-weight: 400; } .pt-fold > summary:has(> em) > .pt-t { flex: 1 0 auto; } .pt-fold[open] > summary > em { visibility: hidden; }
 .pt-fold > summary { display: flex; align-items: center; gap: 14px; min-height: 48px; list-style: none; cursor: pointer; } .pt-fold > summary::-webkit-details-marker { display: none; } .pt-fold > summary > .pt-t { flex: 1; } .pt-fold > summary small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
