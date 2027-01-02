@@ -303,8 +303,17 @@ html, body {
 /* One level, managed (overworld_level.js) */
 #ow-panel.wide { width: 440px; }
 .lv-head .ow-chip, .lv-rows .ow-chip, .lv-more .ow-chip { min-height: var(--ui-tap); padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 4px; }
-.lv-say { position: sticky; top: 0; z-index: 1; background: rgb(var(--ui-deep)); }
-.lv-say[hidden] { display: none; }
+.lv-state { position: sticky; bottom: -12px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 22px calc(-1 * var(--ui-edge)) -12px; padding: 12px var(--ui-edge); background: rgb(var(--ui-deep)); border-top: 2px solid var(--ui-line); }
+.lv-state > [role=status] { flex: 1 1 180px; display: grid; gap: 2px; }
+.lv-state > div:last-child { display: flex; gap: 8px; }
+.lv-state > div:empty { display: none; }
+.lv-state b { font-size: var(--ui-t3); }
+.lv-state small { font-size: var(--ui-t1); color: var(--ui-soft); }
+.lv-state .ow-btn { min-height: var(--ui-tap); }
+.lv-state.ok b::before { content: "✓ "; color: #5ef2ff; }
+.lv-state.todo { border-top-color: #ff9d8a; }
+.lv-state.bad { border-top-color: var(--ui-bad); }
+.lv-state.bad b { color: var(--ui-bad); }
 .lv-head .ow-meta { white-space: normal; }
 #pane-level input:not([type=checkbox]) { box-sizing: border-box; min-width: 0; border: 0; border-bottom: 1px solid var(--ui-hush); border-radius: 0; background: none; color: var(--ui-ink); font: inherit; padding: 6px 0; }
 #pane-level input:not([type=checkbox]):hover { border-bottom-color: var(--ui-line); }

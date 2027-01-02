@@ -26,8 +26,8 @@ export function withEnds(graph, routes, runs, E = ENDS) {
 export function listWithEnds(doc, city, E = ENDS) {
   if (city !== E.city) return doc;
   return { ...doc, routes: doc.routes.map((r) => {
-    const q = E.roads[r.id]; if (!q) return r; const poly = q.poly || r.poly, end = (k, p) => ({ ...r[k], ...(q[k] ? { label: q[k] } : {}), p }); let far = 0;
-    return { ...r, name: q.name || r.name, poly, start: end('start', poly[0]), end: end('end', poly[poly.length - 1]), ...(q.poly ? { s: poly.map((p, i) => (far += i ? Math.hypot(p[0] - poly[i - 1][0], p[2] - poly[i - 1][2]) : 0)), st: q.st, streets: q.streets, length_m: q.length, drop_m: q.drop_m, climb_m: q.climb_m } : {}) };
+    const q = E.roads[r.id]; if (!q) return r; const poly = q.poly || r.poly, end = (k, p) => ({ ...r[k], ...(q[k] ? { label: q[k] } : {}), p }); let far = 0; const step = (a, b) => { const dx = b[0] - a[0], dz = b[2] - a[2]; return Math.sqrt(dx * dx + dz * dz); };
+    return { ...r, name: q.name || r.name, poly, start: end('start', poly[0]), end: end('end', poly[poly.length - 1]), ...(q.poly ? { s: poly.map((p, i) => (far += i ? step(poly[i - 1], p) : 0)), st: q.st, streets: q.streets, length_m: q.length, drop_m: q.drop_m, climb_m: q.climb_m } : {}) };
   }) };
 }
 
