@@ -18,7 +18,7 @@ import { STRIPS, LIP, lipStrips, lipLoad, stiffOf } from './lip_load.js';
 
 const MM = 0.001;
 export const WEAR = {
-  pace: 3,             // the round wheel wears this many times as fast as in life [George to choose]
+  pace: 1,             // the round wheel wears this many times as fast as in life. Was 3 until George, 2027-01-02: "wheels wear out too soon"
   rate: 0.25e-9,       // m3 of usual urethane (80A) lost for each joule rubbed off on good pavement: between abrasion tests of urethane on sandpaper (0.1 to 0.2 mm3) and sets that are gone after a few hundred slides (0.5)
   soft: 0.022,         // more of it per point softer than 80A
   heat: 0.012,         // more per degree C that the surface is warmer than the air

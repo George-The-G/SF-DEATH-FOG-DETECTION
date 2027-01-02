@@ -63,7 +63,7 @@ test('a ride saved half way goes on to the last digit, flats and all; the board\
 });
 
 test('the lip that leads goes first: which way he slides cones the wheels; a core nearer the board wears the inner side first; what is worn no longer carries', () => {
-  const go = (sides, core) => { const b = at(made(core)); for (let i = 0; i < 4; i++) slide(b, { side: sides[i % 2] }); return b.sim.board.worn.map((q) => off(q, 'out') - off(q, 'in')); }, one = go([1, 1]), other = go([-1, -1]), both = go([1, -1]); // + the outer side is worn more
+  const go = (sides, core) => { const b = at(made(core)); for (let i = 0; i < 12; i++) slide(b, { side: sides[i % 2] }); return b.sim.board.worn.map((q) => off(q, 'out') - off(q, 'in')); }, one = go([1, 1]), other = go([-1, -1]), both = go([1, -1]); // + the outer side is worn more
   for (let i = 0; i < 4; i++) { const way = i & 1 ? -1 : 1; assert.ok(way * (one[i] - other[i]) > 0.2, `wheel ${i} leads with the other lip: ${one[i]} ${other[i]}`); assert.ok(both[i] > Math.min(one[i], other[i]) && both[i] < Math.max(one[i], other[i]), `wheel ${i}: ${both[i]}`); }
   const mean = (l) => l.reduce((n, v) => n + v, 0) / 4; assert.ok(mean(both) < mean(go([1, -1], { core: 0 })) - 0.05, 'core in the middle: evener');
   const S = sectionOf(made().wheels), used = new Float64Array(EACH), share = new Float64Array(12), lead = (mm) => { used[STRIP] = used[STRIP + 1] = mm * MM; loadOn(S, used, 0, 80, 250, -0.9, 0, share); return share[0] + share[1]; }; const fresh = lead(0); assert.ok(lead(1) < fresh, `${fresh} ${lead(1)}`); assert.ok(Math.abs(share.reduce((n, v) => n + v, 0) - 1) < 1e-9);

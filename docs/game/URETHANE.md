@@ -9,7 +9,7 @@ All numbers are from the game's own ride (`open/rides.js`) or the gear bench (`t
 | He says | Cause | Change (`THANE` in `skater/wheel_wear.js`, off until he chooses) |
 |---|---|---|
 | Faint lines in gripped carves | Real, and a fault. Every joule a wheel takes counts as sliding, also while it grips | `scrub`: only the part of the contact that slides takes urethane off |
-| Wheels die too quickly | Partly the same fault: ten seconds of hard carving wore them as much as a slide or more. Besides that wear is set to three times life on purpose (`WEAR.pace`) | `scrub`; the pace is his choice |
+| Wheels die too quickly | Partly the same fault: ten seconds of hard carving wore them as much as a slide or more. Besides that wear was set to three times life on purpose (`WEAR.pace`) | `scrub`, and wear at the pace of life (George, 2027-01-02: "Wheels wear out too soon") |
 | Weak hook | Three things: grip lost twice over for one cause, grip that ends too abruptly past its limit, and a board that swings straight so fast that front and rear wheels never hold together | `fresh` and `wide` for the first two. The third is the body's |
 
 Only workshop boards are concerned. Ready-made boards draw no lines below 14 degrees of slide and don't wear, so he was on a board of his own.
@@ -46,7 +46,15 @@ Above the limit lines begin faint and grow. The race board at full lean is past 
 
 - **Worn wheels slow him as well as new ones while cold**: 0.35 to 0.37 g on the single kick from new to 12 mm gone.
 - **Slides back to back do fade**, because thin urethane gets hot faster. One every 5.5 s: 0.34 g, 0.28 at the 50th slide, 0.21 at the 100th. From about 6 mm of urethane down it gets icy on top, as George asked.
-- **Pace**: 120 such slides leave 2 mm of urethane on the single kick. True to life (`WEAR.pace` 1) would be about three times as many; the rate itself is an estimate.
+- **Pace**: `WEAR.pace` was 3 times life and is 1 since George's answer. Big slides from 14 m/s, wheels cooled in between:
+
+| Until the first wheel has | Single kick, pace 3 | pace 1 | Race, pace 3 | pace 1 |
+|---|---|---|---|---|
+| 12 mm of urethane left | 56 slides | 169 | 86 | 260 |
+| 6 mm, where it starts to get icy | 95 | 284 | 123 | 372 |
+| 3 mm | 110 | 329 | 136 | 410 |
+
+  The rate itself is an estimate, and flat spots already wore at the pace of life. The figures in mm in section 1 and the slides back to back above are from before, at 3 times.
 - **Heat** is fair: the surface ends a slide about 28 C warmer, in the bench 23 to 29. George agreed to its effect on 2026-12-31 and nothing here changes it. The bench would take more grip per degree, not less.
 
 ## 3. The hook
