@@ -4,6 +4,7 @@
 import { pack, read } from './overworld_asked.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const SAY = 'Tell Claude in the project chat that it is there, so that the review starts.'; // the button itself tells nobody
 const SOON = 3000, LATER = 30000; // ms between two looks: while something is built, and else
 const and = (names) => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`), minutes = (s) => (s < 60 ? 'less than a minute' : `${Math.round(s / 60)} min`), size = (b) => `${(b / 1e6).toFixed(1)} MB`;
 const button = (act, words, kind = '') => `<button type="button" class="ow-btn${kind}" data-do="${act}">${words}</button>`, chip = (act, words) => `<button type="button" class="ow-chip" data-do="${act}">${words}</button>`;
@@ -23,7 +24,7 @@ export function tell(j, b, sent = null) {
   if (j.state === 'waiting' && b.running && !b.testing && j === b.jobs.find((q) => q.state === 'waiting') && !b.jobs.some((q) => q.state === 'building')) return { kind: 'busy', head: `${j.name} is starting`, text: ['The build has begun. Its first step shows here in a moment.'], bar: [0, 9], acts: [] };
   if (j.state === 'waiting') return { kind: 'wait', head: `${j.name} waits for its build`, text: [b.running ? 'It is next, or soon.' : j.cut ? 'Its build was cut off because the tool was closed. Nothing is lost.' : ''], acts: b.running ? ['remove'] : ['start', 'remove'] };
   if (j.state === 'failed') return { kind: 'bad', head: `${j.name} was not built`, text: [j.say, j.do || ''], acts: [...(j.acts || ['again']).filter((a) => a !== 'ask' || j.roads?.length), ...(j.acts?.includes('ask') && !j.roads?.length ? ['manage'] : []), 'remove'] };
-  const next = { OPEN: 'It waits for its review. Claude checks it, and it goes to beta after that.', '': 'It was sent for review.', MERGED: 'Its review is done. Beta has it a few minutes after that.', CLOSED: 'Its review ended without putting it on beta. Ask Claude in the project why.' };
+  const next = { OPEN: `It waits for its review, and goes to beta after that. ${SAY}`, '': `It was sent for review. ${SAY}`, MERGED: 'Its review is done. Beta has it a few minutes after that.', CLOSED: 'Its review ended without putting it on beta. Ask Claude in the project why.' };
   return sent && sent.at > (j.ended || 0) ? { kind: 'good', head: sent.state === 'MERGED' ? `${j.name} goes to beta` : `${j.name} is sent`, text: [next[sent.state || '']], acts: ['manage', 'review', 'remove'] } : { kind: 'good', head: `${j.name} is ready`, text: ['Only on this computer so far.', made, 'Next: look at it and ride it. If it is good, press "Ready for beta".'], acts: ['beta', 'manage', 'skate', 'remove'] };
 }
 /// What to say about a tool that is not the newest one, or nothing.
@@ -48,9 +49,9 @@ export function createBuilds(go) {
   }
   /* what "Ready for beta" sends, to be read before it goes */
   function asking() {
-    const l = beta.look; if (beta.url) return `<section class="bd good"><b>${esc(beta.name)} is sent</b><p>Claude reviews it next, and it goes to beta after that. You have nothing more to do.</p><div class="lv-acts"><a class="ow-chip" href="${esc(beta.url)}" target="_blank" rel="noopener noreferrer">See the review</a>${chip('no', 'Close')}</div></section>`; if (!l) return `<section class="bd ${beta.bad ? 'bad' : ''}"><b>Ready for beta: ${esc(beta.name)}</b><p>${esc(beta.say)}</p><div class="lv-acts">${beta.bad ? chip('no', 'Close') : ''}</div></section>`;
+    const l = beta.look; if (beta.url) return `<section class="bd good"><b>${esc(beta.name)} is sent</b><p>${SAY} It goes to beta after the review.</p><div class="lv-acts"><a class="ow-chip" href="${esc(beta.url)}" target="_blank" rel="noopener noreferrer">See the review</a>${chip('no', 'Close')}</div></section>`; if (!l) return `<section class="bd ${beta.bad ? 'bad' : ''}"><b>Ready for beta: ${esc(beta.name)}</b><p>${esc(beta.say)}</p><div class="lv-acts">${beta.bad ? chip('no', 'Close') : ''}</div></section>`;
     return `<section class="bd"><b>Send ${esc(beta.name)} for review?</b>
-      <p>This puts the level on GitHub, in the game's project (${esc(l.where)}), through the sign-in this computer has already. Everybody can read it there. Claude then reviews it, and it goes to beta after that. It does not go to beta by itself.</p>
+      <p>This puts the level on GitHub, in the game's project (${esc(l.where)}), through the sign-in this computer has already. Everybody can read it there. Claude reviews it once you say in the project chat that it is there, and it goes to beta after that, not by itself.</p>
       <ul><li>What goes: the built level, ${l.files} file${l.files === 1 ? '' : 's'}, ${size(l.bytes)}, with where its road is, and the list of its sources.</li><li>Names in it: ${esc(l.names.join(', '))}.</li>${l.address ? `<li class="bad">Its address has "${esc(l.address)}" in it, which looks like the real road. A nickname there needs a new build.</li>` : ''}<li>${l.sources.length ? `Of your own sources only the list goes, with names and links: ${esc(l.sources.join(', '))}.` : 'None of your own sources are in it.'} Your videos, photos, recorded rides and the laser scans stay on this computer.</li></ul>
       ${beta.say ? `<p>${esc(beta.say)}</p>` : ''}<div class="lv-acts">${button('send', busy ? 'Sending…' : 'Send it for review', ' primary')}${button('no', 'Not now', ' ghost')}</div></section>`;
   }

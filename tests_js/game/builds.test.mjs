@@ -20,7 +20,7 @@ test('each end of a build says what comes next', () => {
   assert.match(said(tell(bad, off)), /was not built It ends too high\. Move the bottom\./); assert.deepEqual(tell(bad, off).acts, ['ask', 'remove']);
   assert.deepEqual(tell({ ...bad, roads: undefined }, off).acts, ['manage', 'remove'], 'a level that is there is changed under Manage'); assert.deepEqual(tell(job('failed', { say: 'x' }), off).acts, ['again', 'remove'], 'a list from before');
   const good = job('ready', { ended: 500, say: '1.4 mi' }); assert.match(said(tell(good, off)), /Only on this computer.*Ready for beta/); assert.equal(tell(good, off).acts[0], 'beta');
-  const sent = { at: 600, url: 'https://x', state: 'OPEN' }; assert.match(said(tell(good, off, sent)), /is sent.*waits for its review/); assert.match(said(tell(good, off, { ...sent, state: 'MERGED' })), /goes to beta/);
+  const sent = { at: 600, url: 'https://x', state: 'OPEN' }; assert.match(said(tell(good, off, sent)), /is sent.*waits for its review.*Tell Claude in the project chat/); assert.match(said(tell(good, off, { ...sent, state: 'MERGED' })), /goes to beta/);
   assert.equal(tell({ ...good, ended: 700 }, off, sent).acts[0], 'beta', 'built anew after it was sent');
   const cut = job('waiting', { cut: true }); assert.match(said(tell(cut, list([cut], { running: false }))), /cut off.*Nothing is lost/);
 });
