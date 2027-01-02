@@ -21,7 +21,7 @@ const ITEMS = 'button, a[href], input, select, textarea, summary, [role="button"
 const CHOICE = '.df-cards, .df-ward-picks, .df-ward-colours, .seg, .pt-of, .pt-tabs, .ow-layers, #shapes, [role="tablist"], [role="listbox"]', CHOSEN = '[aria-selected="true"], [aria-pressed="true"], [aria-current="true"], .sel, .on';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), out = (v, a, b) => Math.max(a - v, v - b, 0);
 
-/** Where a step leads: list = [{ x0, y0, x1, y1, zone, roll: what it scrolls in }], i = where one is, way, aim = the x one came down with. The own section comes first. -> index, -1 for nowhere. */
+/** Where a step leads: list = [{ x0, y0, x1, y1, zone, roll: what it scrolls in, w0, w1: how wide its line is, for choices at the right end of one }], i = where one is, way, aim = the x one came down with. The own section comes first. -> index, -1 for nowhere. */
 export function stepTo(list, i, way, aim = null) {
   const a = list[i], flat = way === 'left' || way === 'right', s = way === 'down' || way === 'right' ? 1 : -1; if (!a) return -1;
   const x = aim ?? aimOf(a), y = (a.y0 + a.y1) / 2; let best = -1, least = Infinity;
@@ -29,7 +29,7 @@ export function stepTo(list, i, way, aim = null) {
     const own = ring === 0; list.forEach((b, k) => {
       if (k === i || (b.zone === a.zone ? 0 : a.roll && b.roll === a.roll ? 1 : 2) !== ring) return;
       const [a0, a1, b0, b1] = flat ? [a.x0, a.x1, b.x0, b.x1] : [a.y0, a.y1, b.y0, b.y1], slack = Math.min(a1 - a0, b1 - b0) * .4, gap = s > 0 ? b0 - a1 : a0 - b1; if (gap < -slack) return;
-      const off = flat ? Math.max(0, b.y0 - a.y1, a.y0 - b.y1) : out(x, b.x0, b.x1), near = Math.max(0, gap); if (flat && (own ? off > 0 : off > near * 1.2 + 12)) return;
+      const off = flat ? Math.max(0, b.y0 - a.y1, a.y0 - b.y1) : own ? out(x, b.x0, b.x1) : out(x, b.w0 ?? b.x0, b.w1 ?? b.x1), near = Math.max(0, gap); if (flat && (own ? off > 0 : off > near * 1.2 + 12)) return;
       const score = near + off * (flat ? 3 : own ? 1.2 : 1.6) + .02 * Math.abs(flat ? (b.y0 + b.y1) / 2 - y : aimOf(b) - x); if (score < least) { least = score; best = k; }
     });
     if (best >= 0) return best;
@@ -81,7 +81,7 @@ function create(win) {
   const can = (e) => !e.disabled && e.getAttribute('aria-disabled') !== 'true' && e.type !== 'hidden' && !e.closest('[hidden], [inert]') && !folded(e) && !strange(e) && (seen(e) || (e.tagName === 'INPUT' && seen(e.closest('label'))));
   const items = (L) => { const r = rootOf(L) || doc.body, q = L.only || (L.items ? `${ITEMS}, ${L.items}` : ITEMS); return [...r.querySelectorAll(q)].filter((e) => can(e) && !(L.not && e.closest(L.not))); };
   const zoneOf = (L, e) => (L.zones && e.closest(L.zones.join(','))) || rootOf(L);
-  const boxes = (L, list) => list.map((e) => { const r = box(e); return { e, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, zone: L.zones ? e.closest(L.zones.join(',')) || e : e.parentElement /* in no section: one of its own, or two such buttons would jump over the section between them */, roll: scroller(e) }; });
+  const boxes = (L, list) => list.map((e) => { const r = box(e), w = e.closest('.pt-pick')?.getBoundingClientRect(); return { e, w0: w?.left, w1: w?.right, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, zone: L.zones ? e.closest(L.zones.join(',')) || e : e.parentElement /* in no section: one of its own, or two such buttons would jump over the section between them */, roll: scroller(e) }; });
   /* a bar that sticks to the edge of a list lies over what scrolls under it. From the list it counts where it belongs, say after the last thing; from the bar, only what it leaves free counts */
   const barOf = (b) => { if (b.roll) for (let p = b.e; p && p !== b.roll; p = p.parentElement) if (win.getComputedStyle(p).position === 'sticky') return p; return null; };
   function laid(L, list, e) {

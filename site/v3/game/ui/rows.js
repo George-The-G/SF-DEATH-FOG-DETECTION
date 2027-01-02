@@ -1,7 +1,7 @@
 /* No line with a single leftover (George, 2027-01-01): choices that wrap share their lines out. First they try to stand in one line, a little closer together; then the lines are made even; cards in columns take another number of columns, or end in a line of three.
      keepRows(root) -> stop(): now and whenever something in root is drawn again, unfolded or gets another width, before it is seen
      tidy(root): once. What takes part: the lists in WRAPS and CARDS. Styles: .df-snug, .df-even, .df-thirds in game.css; .df-full and .df-thirds also in overworld.css and party.css. Rule: docs/DESIGN_LANGUAGE.md, "Lines of choices" */
-export const WRAPS = '.df-ward-picks, .df-ward-colours, .df-cards.tight, .df-stats, .cl-acts, .lv-acts, .ow-presets, #shapes', CARDS = '.df-rack-cards, .df-cards:not(.tight), .df-row, .df-acts, #places', FILL = '.ow-pin-actions, .ow-build-actions, #panel .row';
+export const WRAPS = '.df-ward-picks, .df-ward-colours, .df-cards.tight, .df-stats, .cl-acts, .lv-acts, .ow-presets, #shapes', CARDS = '.df-rack-cards, .df-cards:not(.tight), .df-row, .df-acts', FILL = '.ow-pin-actions, .ow-build-actions, #panel .row';
 /** How many stand in each line, from their middles top to bottom. */
 export function linesOf(mids, tol = 8) { const l = []; let at = null; for (const m of mids) { if (at === null || Math.abs(m - at) > tol) { l.push(0); at = m; } l[l.length - 1]++; } return l; }
 export const leftover = (l) => l.length > 1 && l[l.length - 1] === 1 && l.some((n) => n > 1);

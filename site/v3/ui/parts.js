@@ -5,7 +5,7 @@
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /** In how many columns n short choices stand, so that no line holds a single one: 8 -> 4, 7 -> 4, 5 -> 3, 3 -> 3, and all on one line where the words are short enough (letters: of all of them together). long: words that need more room. */
-export const columnsOf = (n, long = false, letters = Infinity) => { if (!long && letters * 8 + (n - 1) * 26 <= 330) return n; if (long) return n % 2 ? (n === 3 ? 3 : 2) : 2; for (const k of [4, 3]) if (n <= k || n % k !== 1) return Math.min(n, n === 6 || n === 5 ? 3 : k); return 3; };
+export const columnsOf = (n, long = false, letters = Infinity) => { if (!long && letters * 8 + (n - 1) * 26 <= 330) return n; if (long) return [2, 3, 4].find((k) => n % k !== 1) || 2; for (const k of [4, 3]) if (n <= k || n % k !== 1) return Math.min(n, n === 6 || n === 5 ? 3 : k); return 3; };
 
 const text = (label, sub) => `<span class="pt-t"><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>`;
 /** A line that leads somewhere or does something: a word, and at the right how it stands now. */

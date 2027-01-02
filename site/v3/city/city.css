@@ -49,6 +49,7 @@ body.cl-level { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset
 :where(body.cl-level) :where(.cl-bar, .cl-card, .cl-pins) button { font: inherit; color: inherit; cursor: pointer; }
 body.cl-level :is(.cl-bar, .cl-card, .cl-pins)[hidden], .cl-pin[hidden], .cl-out[hidden] { display: none; }
 body.cl-level .cl-bar { visibility: visible; }
+body.cl-level #ui { z-index: 6; } /* whom the map comes from stays readable over its shade */
 body.cl-level #ui > * { pointer-events: none; } /* the game's own layers are empty now, and a hand is for the map */
 body.cl-level #ui > .df-menu:not([hidden]) { pointer-events: auto; }
 body.cl-level #ui a { pointer-events: auto; }

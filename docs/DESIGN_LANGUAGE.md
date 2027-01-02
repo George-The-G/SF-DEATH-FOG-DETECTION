@@ -2,7 +2,7 @@
 
 Purpose: How every 2D control in the weather app and the game looks, and the rules for adding new ones.
 Status: current
-Last verified: 2026-12-22
+Last verified: 2027-01-02
 
 George chose Bare view on 2026-12-22 from three samples. Decisions marked (G) are George's; the rest are working choices.
 
@@ -21,6 +21,8 @@ George chose Bare view on 2026-12-22 from three samples. Decisions marked (G) ar
 | `site/v3/ui/bare.css` | The weather app: top row, list of runs, bottom bar, switches, settings, notices |
 | `site/v3/city/city.css` | Pins, Drop in and the small card, seen from above |
 | `site/v3/game/ui/game.css` | The on-street display, touch controls and game menus |
+| `site/v3/ui/parts.js`, `parts.css` | The parts of every menu (`.pt-`): panel, row, switch, choice, slider, tabs, fold, strip |
+| `site/v3/ui/mapview.js`, `mapview.css` | View and the list of runs, on San Francisco's map and every level's |
 | `site/v3/icons.js` | Line icons |
 
 `style.css` still holds the page's basic layout and the old look behind `?ui=1`.
@@ -60,30 +62,54 @@ This is the weak side of the style, so it has fixed rules:
 4. Check every new part over daytime fog and over a dark street before it ships.
 5. No `backdrop-filter`: blurring a moving 3D picture costs a phone heat and frames.
 
+## Menus: one set of parts
+
+Every menu is made of the same parts (`ui/parts.js`) on the same panel. A page says what stands on it, never how it looks.
+
+- **The world stays in the picture** (George, 2027-01-02: the 3D scene grounds the UI, content front and centre). A panel stands at the foot of an upright phone, at most about two thirds high, or as a column at the right of a wide screen or a phone on its side. Its shade fades out into the picture; it has no edge and no box.
+- **The camera makes room** (`game/render/hero.js`): while the game is paused the camera comes round to the skater's side and drifts slowly, with the skater in the part the panel leaves free. It stands further off for a car or bus (`BIG` in `game/app.js`), and keeps clear of houses, parked cars and people. With reduced motion it stands still. On a map the camera leans aside by the width or height of the panel (`camera.setViewOffset` in `ui/mapview.js`).
+- **Panel** (`.pt-panel`): a small line over the title if it says where one is, the title, what scrolls, and a foot with the one solid button. The way out stands beside the title and is the word Back, or Done where choices took effect at once. Cancel only where something is thrown away. Never a cross.
+- **Row** (`row`): an icon, a name, and at the right how it stands now. The whole line is pressed. A second line only where the name does not explain itself.
+- **Switch** (`toggle`): on is filled white. **Choice** (`pick`): words side by side, the chosen one white and underlined. **Slider** (`slide`): a thin line with a round handle, the value at the right of its name. **Tabs** (`tabs`): at most four.
+- **Fold:** label, value, and the word Edit. What opens below the edge scrolls up into view.
+- **Strip** (`strip`): three to five icons with a word under each, for what is done at once.
+
+## The map
+
+San Francisco and every level have one map screen: the run and its list at the top left, World and View at the right, the solid button with Modes at the lower left, weather and time at the foot.
+
+- **View** (`ui/mapview.js`) holds everything that is switched or chosen on a map, in this order: weather or fog, street colour, time, what is on the map, More. A new switch for the map goes in there, through `parts` of `menus.js` (San Francisco) or `mapframe.js` (levels), never as another button on the map.
+- **Where to start** is chosen in one kind of list (`runRows`): on the map, or in Pause under Start from. Weather and time are chosen in View and at the top of a hill. The Overworld asks for neither: it is a list of places, and a tap goes there.
+- **Settings** is one page (`game/ui/settings.js`) with Game, Camera and Picture, opened from Pause and from More in View. A tab with nothing behind it in a place is left out.
+
+## On the street
+
+- At the upper right stand Pause, Rewind beside it and the map under it, as icons; a saved spot joins them. Walk or Get out comes under these. Without a touch screen Pause is a key, and the map takes its place.
+- An offer (`.df-ask`) stands in one place: low in the middle with a keyboard, above the push swipe on an upright phone, at the right on a phone on its side. It never lies over the skater or a touch control.
+
 ## Parts
 
-- **What folds open:** a small outlined word at the right of the row, after the value: Edit while shut, Done while open (George's choice, 2027-01-01; arrows only point somewhere). Where there is only something to read it says Show and Hide (`data-read` on the `details`). The whole row is pressed. One rule for every page, at the end of `ui/tokens.css`; a new fold is one more name there. A ▾ after a word (the run, the clock) is something else: it opens a list or a panel.
+- **What folds open:** a small underlined word at the right of the row, after the value: Edit while shut, Done while open (George's choice, 2027-01-01; arrows only point somewhere). Where there is only something to read it says Show and Hide (`data-read` on the `details`). The whole row is pressed. One rule for every page, at the end of `ui/tokens.css`; a new fold is one more name there. A ▾ after a word (the run, the clock) is something else: it opens a list or a panel.
 - **Solid button:** white with dark lettering, 48 px. The one main action of a screen: Start skating on the map, Resume, the first choice of a card. Never two on one screen. On the map there is one way down: what is tapped changes where the button leads, and the line under it says from where. It never opens a second set of buttons.
 - **Text button:** 600 weight, with a line under it (`--ui-rule`) when it is something to do right now, such as joining a place on the street.
 - **Quiet offer:** a text button one size down, 500 weight, a thinner line, at the left edge (`.df-ask.film`): filming a skater nearby. It waits while joining a place is on offer.
 - **Name of a friend** (`ui/mates.js`, `.df-name-tag.mate`): the name over a player, underlined in the colour of the place you are guided to, at full strength from any distance with the metres under it. Out of the picture it stands at the left or right edge, nearest first and two at most on each side, with an arrow that turns to where they are. From 60 m on a short tap goes to them, while you roam; a swipe over a name steers as if it were not there. On the map they have a pin (`.cl-mate`) in the same colour, with an arrow at the edge when they are off it. "Regroup" (`.df-regroup`) above the right ones appears when someone is that far off. Other players' names shrink and fade.
 - **An event with friends** has no screen of its own: one question before it (`.df-panel` with "With your crew", "Alone"), the line at the top for joining and for the result (`.df-done`), and the street's own button for "Start now". How the others are doing stands in the goal line, or under it when the event needs that itself.
-- **Outlined button:** `--ui-ring`. The other choices, only inside panels.
-- **Switch on the right:** icon over a word; underlined while on. Fog, Skaters and Layers. Add a fourth only if it is used as often as these; the rest go in Layers, like Street weather, and what a switch hides takes its legend with it.
+- **Outlined button:** `--ui-ring`, only on the work pages (board workshop, skater page, editor). Elsewhere the other choices are words.
+- **Buttons at the right of a map:** an icon over a word, World and View only.
 - **Slider:** a thin line with a round white handle; its name and both ends in words on the same row.
 - **Slider in a panel** (`slide` in `menu.showPanel`): a section of its own, a word or number at each end, and under the line what it stands at, in words ("20 cars in 5 minutes, about one every 15 seconds").
 - **Tricks page** (`tricks()` in `game/ui/menu.js`, George, 2027-01-02: no tabs, one continuous scroll): headings with "x of y" at the right, small yellow capitals for a block under a shared heading. A bar with the title and "Jump to" stays on top, Practise and Back in one row at the foot. Jump to opens a short list and shuts when the press or the ring goes elsewhere. With a controller each block of cards is a section for LB and RB. The headings are `CATEGORIES` in `game/ui/lessons.js`.
-- **Top of a level** (`game/open/hilltop.js`): the button of the place carries the current choice as a small second line, and stands above the push swipe when the phone is upright. Its panel has the events first, then Uphill traffic and Crowd; the one solid button is Drop in.
-- **Toggle:** outlined when off, filled white when on. Only in settings.
-- **Short menus** (beta, `menus.js`): the switch on the right is View, in place of Fog and Layers (the word Map is only the way up from the street). Its panel holds the street colour, Fog with its amount, Street weather, one Picture quality choice, and More for what is looked at now and then. The clock carries a small ▾ and opens Time: tonight, one past night, the rest a tap further, then the time range. The pause screen has one Settings button, and everything that is set stands behind it with Back. Back on the street is in Pause rather than in the corner while riding, and the score shows once there is one. The top bar names the hill, with its length, drop and wetness on one line; the fly button (labelled Fly) is there only with a hill picked. On the first ride, Hide hints stands under the speed. Pause has Settings (Hints on a line to themselves) and How to play, a short screen of the basics that sends the tricks to the Tricks page.
+- **Top of a level** (`game/open/hilltop.js`): the button of the place carries the current choice as a small second line. Its panel has the events first, one line each with an icon and at most four words (`SHORT`, `SIGN` in `game/open/street.js`), then Start from, Ride down to and Conditions folded; the one solid button is Drop in.
+- **Toggle:** the switch of `ui/parts.js`; filled white when on.
 - **Row:** name, second line, a 3 px data line, a figure. The chosen row's name is underlined.
 - **Pin:** a word on a coloured line. Its touch area is larger than the word. Pins that would cover each other become one with a count ("Ride +2") and all their colours in its line, and tapping it lists them (`city/cluster.js`). On the street, names are set above each other and read through trees, houses and fog. A marker never disappears because another is near.
 - **Ring on the road** (`.cl-ring`): where the button would put you down. One on the map, white, flat on the road. The chosen pin has the heavier line and larger lettering (`.cl-pin.on`).
-- **Map of a level** (beta, `game/open/aloft.js`): the bar, pins and cards of San Francisco's map. Back stands where All modes does once the map has moved away from your skater, World alone at the right. Checkpoints carry their names, parked cars the word Cars, and every road is a line in its run's colour.
-- **One pause screen** (`game/ui/pause.js`, put up by `pause()` in `game/open/street.js`): San Francisco and every level, skating freely, on a run and in a vehicle, have the same screen. `pauseItems` holds all of its buttons in their one order; what a place or moment lacks is left out, and the rest keeps its order. Resume is always first under the heading, with nothing above it but one line of text; what is about this very place or run (To the top, Drop in, Restart) follows it. A list, as the places to drop in at, opens from a button and never stands on the pause screen itself. The way to the Overworld is Map, then World, everywhere. A new button goes into `pauseItems`, never into a screen of one place.
-- **One map screen** (beta, `game/open/mapframe.js`, `.lv-` in `city/city.css`): every level's map has San Francisco's screen, in the same places: the run and its list at the top left, Fly beside it, Skaters, World and View at the right, temperature and clock at the bottom. The clock and View open the same panel. On the street, Map stands under Pause at the upper right, everywhere. A new switch for the map goes into both `app.js` and `mapframe.js`.
-- **A place on the Overworld** (beta): the same card for San Francisco and for roads: one solid button, Start skating, with Explore beside it. Where to start and stop, weather and hour are folded into one line above.
-- **Panel:** `--ui-panel`, square corners, flush with the edge it opens from.
+- **Map of a level** (`game/open/aloft.js`, `mapframe.js`): the bar, pins and cards of San Francisco's map. Keep skating leads back to your skater. Checkpoints carry their names, parked cars the word Cars, and every road is a line in its run's colour.
+- **One pause screen** (`game/ui/pause.js`, put up by `pause()` in `game/open/street.js`): San Francisco and every level, skating freely, on a run and in a vehicle, have the same screen. `pauseItems` holds all of it in one order and says where each stands: `main` (Resume, the solid button at the foot), `row` (what leads somewhere, with how it stands at the right) or `tile` (what is done at once, in the strip). What a place or moment lacks is left out, and the rest keeps its order. Going online is a switch inside Friends. The way to the Overworld is Map, then World, everywhere. Something new goes into `pauseItems`, never into a screen of its own.
+- **The list of runs** (`.mv-run`): name, length and drop, its wetness line and figure where there is one. It fades out below and to the side.
+- **A place on the Overworld:** one line, its name and how long and high it is. A tap goes there.
+- **Panel of a desk page** (Overworld, editor): a shade that fades into the map.
 - **Time ruler:** ticks for all of the time, a solid line up to now.
 - **Run guide:** a line on the street in the run's own colour with a dark edge, arrow heads at corners, and an arrow with the street's name beside the score. It never moves other lettering.
 - **Touch control:** outlined circle with the road showing through; Drift has the heaviest line. With two sticks, both rest where their thumbs do and Push sits above the right one.

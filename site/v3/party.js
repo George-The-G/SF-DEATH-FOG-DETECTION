@@ -5,6 +5,7 @@ import { createSeats, layoutOf, layoutName, nextLayout, LAYOUTS, KEYS, shelf, ce
 import { qrOf, qrPath } from './party_qr.js';
 import { newCrew } from './game/net/invite.js';
 import { loadPlaces, placeLink } from './game/net/places.js';
+import { columnsOf } from './ui/parts.js';
 import { touched, pressed, PADS, padBusy } from './game/ui/pad.js';
 import { padNav } from './ui/padnav.js';
 import { keepRows } from './game/ui/rows.js';
@@ -75,7 +76,7 @@ async function travel(id, first = undefined) {
 }
 loadPlaces(FEAT ? `${HOME}&feat=${encodeURIComponent(FEAT)}` : HOME).then((l) => {
   if (!l.some((p) => p.id === place)) travel('sf', null);
-  for (const p of l) { const b = document.createElement('button'), a = document.createElement('small'); b.type = 'button'; b.dataset.id = p.id; b.textContent = p.name; a.textContent = p.area; b.append(a); b.onclick = () => travel(p.id); $('places').append(b); } $('places').hidden = false; draw();
+  for (const p of l) { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = p.id; b.textContent = p.name; b.title = p.area; b.onclick = () => travel(p.id); $('places').append(b); } $('places').style.setProperty('--n', columnsOf(l.length)); $('places').hidden = false; draw();
 }, () => { /* no list: San Francisco, as before */ });
 function drop(seat) { seat.view?.remove(); seat.view = seat.frame = null; seats.leave(seat); fit(); }
 const toKeys = () => { const s = seats.of(KEYS); if (s?.frame && !open) s.frame.contentWindow.focus(); };
