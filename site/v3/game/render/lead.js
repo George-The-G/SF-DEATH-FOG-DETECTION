@@ -77,11 +77,11 @@ export function createLeadView({ THREE, scene, camera, pixels = () => 800 }) {
     show(k): how strong, 0 to 1. Two draws a road. */
 export function createRoadLines({ THREE, scene, camera, pixels, ways }) {
   const group = new THREE.Group(), all = []; group.name = 'road-lines'; group.visible = false; scene.add(group);
-  for (const { way, color } of ways) {
+  for (const { way, color, over = 0 } of ways) { // over: 2 = on top of the other lines where they share a street
     const g = ribbon(THREE, { ...way, turns: [] });
     for (const seen of [false, true]) {
       const mat = new THREE.ShaderMaterial({ uniforms: { uCol: { value: new THREE.Color(color) }, uFrom: { value: -9 }, uTo: { value: way.length * 3 + 99 }, uT: { value: 0 }, uShow: { value: 0 }, uPx: { value: 0.001 } }, vertexShader: OVER, fragmentShader: FRAG, transparent: true, depthWrite: false, depthTest: seen, side: THREE.DoubleSide, toneMapped: false });
-      const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = seen ? 11 : 10; group.add(m); all.push([mat, seen ? 1 : 0.28]);
+      const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = (seen ? 11 : 10) + over; group.add(m); all.push([mat, seen ? 1 : 0.28]);
     }
   }
   return {

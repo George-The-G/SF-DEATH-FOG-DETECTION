@@ -10,6 +10,7 @@ import { createPlaceView } from '../render/places.js';
 import { createMe, JACKETS, DECKS, STANCES } from './me.js';
 import { FILM, NOTE } from '../modes/follow.js';
 import { TRICKS } from '../sim/tricks.js';
+import { pauseItems } from '../ui/pause.js';
 import { PADS, padHere, padInUse, padsOf } from '../ui/pad.js';
 import { EV, STATE, KIND } from '../core/const.js';
 import { away, long, height } from '../core/units.js';
@@ -183,13 +184,24 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
       onPick: (_, id) => { audio?.unlock(); menu.hide(); dropAt(id); },
       onButton: (id) => { if (id === 'me') skater(() => home('[data-custom="me"]')); else { audio?.unlock(); menu.hide(); go.roam(at || { ...routes[0].start }); } } }, focus);
   }
+  /* the one pause screen (../ui/pause.js), wherever one is and whatever one is doing */
   function pause(focus) {
-    offer(''); save(); const riding = !!go.mode()?.ride;
-    const on = go.top && family(go.run?.()) && go.run(), tops = on ? dropCards(on) : [], spots = tops.length ? tops : go.map ? [] : [{ title: 'Guide me to', kind: 'way', cards: places.filter((q) => MAIN.has(q[0].kind) && q[0].kind !== 'up' && q.some((a) => !a.route.of)).map((q) => ({ id: q[0].place, name: titleOf(q), blurb: q[0].kind === 'hill' ? 'Hill run, race, group run' : 'Up the hill, or take the wheel', note: q[0].place === goal ? 'On your way' : '' })) }];
-    menu.showPanel({ head: 'Paused', tag: go.update?.() ? 'A new version of the game is out' : summary(), settings: true, wheels: true, sections: spots,
-      buttons: [{ id: 'resume', icon: 'resume', label: 'Resume', primary: true }, ...(go.update?.() ? [{ id: 'update', icon: 'again', label: 'Update' }] : []), ...(riding ? [{ id: 'off', icon: 'out', label: 'Get off' }] : go.respawn ? [{ id: 'respawn', icon: 'reset', label: 'Reset' }] : []), ...(go.top ? [{ id: 'top', icon: 'top', label: 'To the top' }] : []), ...(go.crew?.teleportLabel ? [{ id: 'teleport', icon: 'teleport', label: go.crew.teleportLabel }] : []), { id: 'me', icon: 'skater', label: 'Skater' }, ...(globalThis.__seat?.screen() ? [{ id: 'screen', icon: 'screen', label: globalThis.__seat.screen() }] : []), ...(go.crew?.level && !riding ? [{ id: 'level', icon: 'online', label: 'Change level' }] : []), ...(go.crew ? [{ id: 'crew', icon: 'friends', label: go.crew.label }] : []), ...(!riding && menu.teaches?.() ? [{ id: 'tricks', icon: 'tricks', label: 'Tricks' }] : []), ...(go.clips?.count() ? [{ id: 'clips', icon: 'clips', label: 'Clips' }] : []), ...(riding ? [] : [{ id: 'ride', icon: 'save', label: 'Save' }]), ...(go.up && !riding ? [{ id: 'up', icon: 'map', label: 'Map' }] : []), ...(go.split && !riding ? [{ id: 'split', icon: 'split', label: 'Split screen' }] : []), ...(globalThis.__seat ? [] : [{ id: 'quit', icon: go.up ? 'online' : 'map', label: go.leaveLabel }])], // several on one screen (party.js): a controller can't come back from the map
-      onPick: (kind, id) => { menu.hide(); if (kind === 'drop') { go.resume(); dropIn(id); } else { aim(id); go.resume(); } }, onBack: () => { menu.hide(); go.resume(); },
-      onButton: (id, b) => { if (id === 'update') { go.update()(); return; } if (id === 'screen') { globalThis.__seat.turn(); pause('[data-custom="screen"]'); return; } if (id === 'ride') { go.saveRide().then((said) => { (b.querySelector('span') || b).textContent = said; }); return; } if (id === 'up') { go.up(b); return; } if (id === 'split') { go.split(); return; } if (id === 'level') { const f = go.crew.level; if (!f) { pause(); return; } /* the last friend has just left */ f(() => pause('[data-custom="level"]')); return; } if (id === 'teleport') go.crew.teleport(() => pause('[data-custom="teleport"]')); else if (id === 'crew') go.crew.show(() => pause('[data-custom="crew"]')); else if (id === 'clips') go.clips.show(() => pause('[data-custom="clips"]')); else if (id === 'tricks') menu.showTricks(() => pause('[data-custom="tricks"]')); else if (id === 'me') skater(() => pause('[data-custom="me"]')); else { menu.hide(); if (id === 'quit') go.leave(); else if (id === 'top') go.top(); else go.resume(); if (id === 'respawn') go.respawn(); if (id === 'off') go.off(); } } }, focus);
+    offer(''); save(); const event = go.event?.() || null, seat = globalThis.__seat, riding = !event && !!go.mode()?.ride, again = (id) => () => pause(`[data-custom="${id}"]`);
+    const on = go.top && family(go.run?.()) && go.run(), tops = on ? dropCards(on) : [], list1 = tops.length ? tops : go.map ? [] : [{ title: 'Guide me to', kind: 'way', cards: places.filter((q) => MAIN.has(q[0].kind) && q[0].kind !== 'up' && q.some((a) => !a.route.of)).map((q) => ({ id: q[0].place, name: titleOf(q), blurb: q[0].kind === 'hill' ? 'Hill run, race, group run' : 'Up the hill, or take the wheel', note: q[0].place === goal ? 'On your way' : '' })) }];
+    const say = { // what a tap does; the rest closes the screen first
+      update: () => go.update()(), screen: () => { seat.turn(); again('screen')(); }, up: (b) => go.up(b), split: () => go.split(), places: () => pickPlace(list1[0], again('places')),
+      ride: (b) => go.saveRide().then((said) => { (b.querySelector('span') || b).textContent = said; }), level: () => { const f = go.crew.level; if (f) f(again('level')); else pause(); /* the last friend has just left */ },
+      teleport: () => go.crew.teleport(again('teleport')), crew: () => go.crew.show(again('crew')), clips: () => go.clips.show(again('clips')), tricks: () => menu.showTricks(again('tricks')), me: () => skater(again('me')),
+    }, shut = { quit: () => (event ? event.leave() : go.leave()), top: () => go.top(), restart: () => event.again(), respawn: () => { go.resume(); go.respawn(); }, off: () => { go.resume(); go.off(); } };
+    menu.showPanel({ head: 'Paused', tag: go.update?.() ? 'A new version of the game is out' : summary(), settings: true, wheels: true, again: pause,
+      buttons: pauseItems({ event, riding, update: !!go.update?.(), top: !!go.top, places: !list1[0]?.cards.length ? '' : tops.length ? 'Drop in' : 'Guide me', reset: !!go.respawn, teleport: go.crew?.teleportLabel, screen: seat?.screen(), level: go.crew?.level ? 'Change level' : '', crew: go.crew?.label, teach: !!menu.teaches?.(), clips: !!go.clips?.count(), save: true, split: !!go.split, map: !!go.up,
+        exit: seat || (go.up && go.map) ? '' : go.leaveLabel }), // several on one screen (party.js): a controller can't come back from the map. On a level the Overworld is one step further out, on its map, as in San Francisco
+      onBack: () => { menu.hide(); go.resume(); }, onButton: (id, b) => { if (say[id]) { say[id](b); return; } menu.hide(); (shut[id] || go.resume)(); } }, focus);
+  }
+  /* where to drop in on a level, or where to be guided to */
+  function pickPlace({ title, ...list1 }, back) {
+    menu.showPanel({ head: title, sections: [list1], buttons: [{ id: 'back', label: 'Back' }], onBack: back, onButton: back,
+      onPick: (kind, id) => { menu.hide(); if (kind === 'way') aim(id); go.resume(); if (kind === 'drop') dropIn(id); } }, '.df-card.sel, .df-card');
   }
   function skater(back, focus) {
     if (go.wardrobe) { go.wardrobe(back); return; } // the new skater has a page of his own (open/wardrobe.js)

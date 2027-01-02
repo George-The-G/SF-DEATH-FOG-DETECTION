@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { wantOf } from '../../site/v3/game/ui/practise.js';
-import { CATEGORIES, LESSONS, NEW_LESSONS, REAL_LESSONS, pathOf, otherAt, along, createProgress } from '../../site/v3/game/ui/lessons.js';
+import { CATEGORIES, under, LESSONS, NEW_LESSONS, REAL_LESSONS, pathOf, otherAt, along, createProgress } from '../../site/v3/game/ui/lessons.js';
 import { createThumb, THUMB } from '../../site/v3/game/ui/thumb.js';
 import { createBody } from '../../site/v3/game/sim/rider.js';
 import { createBody as newBody } from '../../site/v3/game/skater/player.js';
@@ -83,8 +83,12 @@ test("the single grabs can be picked, and are never asked for", () => {
   const p = createProgress(null, NEW_LESSONS), extra = NEW_LESSONS.filter((q) => q.extra); assert.deepEqual(extra.map((q) => q.id), ['melon', 'tail', 'stale', 'nose', 'indy']); for (const q of NEW_LESSONS) if (!q.extra) for (let i = 0; i < 4; i++) p.did(q.id); assert.equal(p.now, null, 'the single grabs are never asked for');
 });
 
-test('every lesson is on a shelf of the Tricks page, and no shelf is empty', () => {
+test('every lesson is under a heading of the Tricks page, and no heading is empty', () => {
   const shelves = CATEGORIES.map((c) => c.id);
   for (const list of [LESSONS, NEW_LESSONS, REAL_LESSONS]) for (const q of list) assert.ok(shelves.includes(q.cat), `${q.id}: ${q.cat}`);
   for (const id of shelves) assert.ok(REAL_LESSONS.some((q) => q.cat === id), id);
+});
+
+test('stand-up, squat and glove-down slides stand under one heading, in that order', () => {
+  for (const list of [NEW_LESSONS, REAL_LESSONS]) assert.deepEqual(under(list, CATEGORIES.find((c) => c.id === 'stance')).map((q) => q.id), ['stand', 'squat', 'glove']);
 });

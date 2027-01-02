@@ -65,7 +65,7 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
       sections: [{ kind: 'level', sel: go.travel.here, cards: list.map((p) => ({ id: p.id, name: p.name, blurb: p.area, note: p.id === go.travel.here ? 'You are here' : '' })) }], buttons: [{ id: 'back', label: 'Back' }], onBack: back, onButton: back,
       onPick: (_, id) => { if (id === go.travel.here) { back(); return; } menu.hide(); hud.toast(`Off to ${list.find((p) => p.id === id).name}`, 'good'); leave(id); } }), () => { hud.toast('The list of levels did not load. Try again', 'bad'); back(); });
   }
-  /// Change level, straight from the pause menu (street.js, menu.js): on a split screen, where nobody looks for it under Crew, and with friends there.
+  /// Change level, straight from the pause menu (street.js): on a split screen, where nobody looks for it under Crew, and with friends there.
   const level = () => (go.travel && (seat || (code && who().size)) ? pickLevel : null);
   async function heardOf(m) { // a friend goes to another level; one this page does not know is none
     if (m.id === net()?.player) { gone?.(); gone = null; return; } if (!go.travel || seat?.moving?.()) return; const name = nameOf(m.id), at = now(), mine = code, p = (await go.travel.places().catch(() => [])).find((q) => q.id === m.to); if (p && p.id !== go.travel.here && code === mine) { trip = { to: p.id, place: p.name, name, at, shown: false }; redraw(); }

@@ -96,14 +96,15 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
             q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
             try:
                 sys.path.insert(0, str(ROOT / "tools" / "tracks"))
+                import city
                 import level_api
 
                 if path == "/api/level":
-                    self._send_json(200, {"ok": True, **level_api.view(q.get("id", ""), road_id=q.get("road", ""))})
+                    self._send_json(200, {"ok": True, **(city.view if q.get("id") == city.SF else level_api.view)(q.get("id", ""), road_id=q.get("road", ""))})
                 elif path == "/api/level-lines":
                     self._send_json(200, {"ok": True, "levels": level_api.lines()})
                 elif path == "/api/level-roads":
-                    self._send_json(200, {"ok": True, **level_api.roads(q.get("id", ""))})
+                    self._send_json(200, {"ok": True, **(city.roads if q.get("id") == city.SF else level_api.roads)(q.get("id", ""))})
                 else:
                     self._send_file(level_api.file(q.get("id", ""), q.get("file", "")))
             except Exception as ex:
@@ -150,6 +151,7 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
             body = json.loads(self.rfile.read(n).decode("utf-8"))
             sys.path.insert(0, str(ROOT))
             sys.path.insert(0, str(ROOT / "tools" / "tracks"))
+            import city
             import level_api
             from batch import build_level, only_builder, set_online, write_catalog
             from catalog import dynamic_spec, slugify_track_id, validate_waypoints
@@ -175,8 +177,14 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
 
             if path == "/api/level":
                 tid, act = str(body.get("id") or ""), body.get("do")
-                if act == "save":
+                if tid == city.SF:
+                    out = city.change(act, body)
+                elif act == "save":
                     out = level_api.save(tid, body)
+                elif act == "move":
+                    out = level_api.move(tid, body)
+                elif act == "undo":
+                    out = level_api.undo(tid)
                 elif act == "build":
                     out = level_api.build(tid, body, _batch())
                 elif act == "spots":
@@ -221,12 +229,13 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": str(ex)})
 
     def translate_path(self, path: str) -> str:
+        """The file for an address. super() reads the address (%2e, "..", backslashes) and keeps it inside `directory`; the fallback goes on from that, never from the address as it was sent."""
         primary = Path(super().translate_path(path))
         if not primary.exists() and self.fallback_dir is not None:
-            rel = path.split("?", 1)[0].split("#", 1)[0].lstrip("/")
-            if rel.startswith(("live/", "live_beta/", "replay/")):
-                alt = self.fallback_dir / rel
-                if alt.exists():
+            rel = primary.relative_to(self.directory)
+            if len(rel.parts) > 1 and rel.parts[0] in ("live", "live_beta", "replay"):
+                alt, top = (self.fallback_dir / rel).resolve(), (self.fallback_dir / rel.parts[0]).resolve()
+                if alt.is_relative_to(top) and alt.exists():
                     return str(alt)
         return str(primary)
 

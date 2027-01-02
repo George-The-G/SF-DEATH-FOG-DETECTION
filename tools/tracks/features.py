@@ -13,8 +13,10 @@ import gzip
 import importlib
 import json
 import struct
+import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 LASER = "The laser survey"
@@ -151,6 +153,25 @@ STEPS = (  # in the order they need each other
     Step("lamps", "Street lamps", "lamps:add_lamps", "lamps", "lamps.json", f"The open map, {PHOTOS[0].lower()}{PHOTOS[1:]}", "None", _lamps, laser=False),
 )
 
+# What got better in a step that there was before: (when, UTC, the id of the step or a file of the rest of the build, what one sees of it). Add a line with every such change, or the
+# level tool can't tell that an older level would gain from a new build. A new step needs no line here.
+BETTER = (
+    ("2026-12-28T20:51", "laser.json", "Domes, tanks and round towers have their shape"),
+    ("2026-12-28T22:08", "terrain_near.bin", "No gap under the upper road of a hairpin"),
+    ("2026-12-28T22:17", "power", "Every wire runs between two towers"),
+    ("2026-12-28T23:43", "power", "Lines end at the last tower that stands on the level's ground"),
+    ("2026-12-29T01:31", "laser.json", "Houses, trees and posts reach the ground"),
+    ("2026-12-29T02:18", "brush", "On every kind of land"),
+    ("2026-12-29T10:01", "fences", "Real gates from the map, and no fence where photos show none"),
+    ("2026-12-29T12:22", "edge", "No guard rails or marker posts along town streets"),
+    ("2026-12-29T12:22", "paint", "No edge lines on town streets"),
+    ("2026-12-29T12:47", "signs", "Each sign stands at the street it is for"),
+    ("2026-12-29T13:41", "overhead", "Wooden poles from street photos and the open map too"),
+    ("2026-12-29T21:03", "surface", "No half meter of dirt left at a junction"),
+    ("2026-12-29T22:09", "fences", "More gates from the open map"),
+    ("2026-12-29T22:16", "edge", "No curb across junctions"),
+)
+
 # San Francisco's own files (NAME_BYTES in site/v3/city/): the id of the step that does the same for every other place, or "base:" what the rest of the build does for it,
 # or "open:" what is still to be done, or "only:" why no other place can have it. An "only:" needs George's yes (one pipeline for all places, 2026-12-29).
 CITY = {
@@ -219,6 +240,38 @@ def read_report(level: Path) -> list[dict]:
         return []
     had = {r["id"]: r for r in _json(p)["steps"]}
     return [had.get(s.id) or {"id": s.id, "name": s.name, "source": s.source, "real": "", "rule": "", "missing": "New in the generator. Build this level anew to get it"} for s in STEPS]
+
+
+def made(level: Path) -> dict[str, float]:
+    """When each file of a level was last made, in seconds since 1970: when it was committed, or when it was written if it is not committed as it is."""
+    def git(*args: str) -> str:
+        try:
+            done = subprocess.run(["git", "-c", "core.quotepath=off", *args, "--", "."], cwd=level, capture_output=True, text=True, encoding="utf-8")
+        except OSError:
+            return ""
+        return done.stdout if done.returncode == 0 else ""
+    out, when = {}, 0.0
+    for line in git("log", "--format=@%ct", "--name-only", "--relative").splitlines():
+        if line.startswith("@"):
+            when = float(line[1:])
+        elif line:
+            out.setdefault(line, when)
+    changed = {line for a in ((), ("--cached",)) for line in git("diff", "--name-only", "--relative", *a).splitlines()}
+    return {n: p.stat().st_mtime if n in changed or n not in out else out[n] for p in level.rglob("*") if p.is_file() for n in [p.relative_to(level).as_posix()]}
+
+
+def gains(level: Path) -> list[dict]:
+    """What a new build would give this level that its last one did not: [{name, why}], for steps that are newer than it and for those that got better since."""
+    at, reported = made(level), {r["id"] for r in _json(level / REPORT)["steps"]} if (level / REPORT).exists() else set()
+    def since(when: str, file: str) -> bool:
+        return datetime.fromisoformat(when + "+00:00").timestamp() > at.get(file, at.get(REPORT, 0.0))
+    out = [{"name": "Road and land", "why": why} for when, part, why in BETTER if "." in part and since(when, part)]
+    for s in STEPS:
+        if s.id not in reported and s.file not in at:
+            out.append({"name": s.name, "why": "New in the generator"})
+        elif why := [w for when, sid, w in BETTER if sid == s.id and since(when, s.file)]:
+            out.append({"name": s.name, "why": ". ".join(why)})
+    return out
 
 
 def in_short(level: Path) -> str:

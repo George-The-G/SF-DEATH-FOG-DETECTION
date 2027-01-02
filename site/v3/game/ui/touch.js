@@ -16,7 +16,7 @@ export function createTouch({ doc, root, state, onPause, onFeet = null, respawn 
     '<div class="df-pad">' + BUTTONS.map(([id, , label]) => `<button type="button" class="df-b df-b-${id}" data-b="${id}"${id === 'horn' ? ' hidden' : ''}>${label}</button>`).join('') + '</div>' +
     '<div class="df-corner">' + (onFeet ? '<button type="button" class="df-small df-feet" data-b="feet" hidden></button>' : '') + (respawn ? '<button type="button" class="df-small" data-b="respawn" aria-label="Back on the street">&#8635;</button>' : '') +
     '<button type="button" class="df-small" data-b="pause" aria-label="Pause">&#10073;&#10073;</button></div>' +
-    (onHints ? '<button type="button" class="df-small df-nohints" hidden>Hide hints</button>' : ''); // under the speed, on the first ride
+    (onHints ? '<button type="button" class="df-small df-nohints" hidden>Hide hints</button>' : ''); // under the speed, until tapped or a trick is learned (app.js)
   root.appendChild(el);
   const zone = el.querySelector('.df-stickzone'), stick = el.querySelector('.df-stick'), knob = stick.firstChild;
   let pid = null, ox = 0, oy = 0, lift = 1; // lift: how much of a push forward counts. With two sticks forward only crouches

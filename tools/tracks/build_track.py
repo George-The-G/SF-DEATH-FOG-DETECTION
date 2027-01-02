@@ -172,6 +172,25 @@ def starts_on_a_stub(edges: list[dict], path: list[list[int]], rem: float) -> bo
     return rem < STUB_M and not same and turn > STUB_TURN
 
 
+def route_poly(lines: list[np.ndarray], dirs: list[int], s0: float, s1: float) -> list[list[float]]:
+    """A route as routes.json has it, [[x, y, z], ...], laid over the streets it takes. lines: their points as x, z, height; dirs: 1 or -1 each; s0, s1: where on the first and the last it begins and ends."""
+    line: list = []
+    for k, (q, d) in enumerate(zip(lines, dirs)):
+        a = arc_len(q[:, :2])
+        lo, hi = 0.0, float(a[-1])
+        if k == 0:
+            lo, hi = (s0, hi) if d > 0 else (lo, s0)
+        if k == len(lines) - 1:
+            lo, hi = (lo, s1) if d > 0 else (s1, hi)
+        s_arr = np.unique(np.concatenate([[lo], a[(a > lo) & (a < hi)], [hi]]))
+        v = np.column_stack([np.interp(s_arr, a, q[:, c]) for c in range(3)])
+        pts_k = (v if d > 0 else v[::-1]).tolist()
+        if line and pts_k and math.hypot(pts_k[0][0] - line[-1][0], pts_k[0][1] - line[-1][1]) < 0.15:
+            pts_k = pts_k[1:]
+        line += pts_k
+    return [[round(float(v), 2) for v in (p[0], p[2], p[1])] for p in line]
+
+
 def solve_route_on_graph(edges: list[dict], pos: dict, waypoints_scene: list[tuple[float, float]]) -> tuple[list[list[int]], float, float]:
     """Find a strictly connected edge path through scene waypoints. -> ([[edge, dir], ...], s0, s1)."""
     lines = [LineString(e["xy"]) for e in edges]
@@ -577,22 +596,7 @@ def build_track(
     route_polys_xz = []
     for r, wps in zip(spec["routes"], route_wp_scene):
         path, s0, s1 = solve_route_on_graph(edges, pos, wps)
-        line = []
-        for k, (ei, d) in enumerate(path):
-            q = edges[ei]["pts"][:, :3]
-            a = arc_len(q[:, :2])
-            lo, hi = 0.0, float(a[-1])
-            if k == 0:
-                lo, hi = (s0, hi) if d > 0 else (lo, s0)
-            if k == len(path) - 1:
-                lo, hi = (lo, s1) if d > 0 else (s1, hi)
-            s_arr = np.unique(np.concatenate([[lo], a[(a > lo) & (a < hi)], [hi]]))
-            v = np.column_stack([np.interp(s_arr, a, q[:, c]) for c in range(3)])
-            pts_k = (v if d > 0 else v[::-1]).tolist()
-            if line and pts_k and math.hypot(pts_k[0][0] - line[-1][0], pts_k[0][1] - line[-1][1]) < 0.15:
-                pts_k = pts_k[1:]
-            line += pts_k
-        poly = [[round(float(v), 2) for v in (p[0], p[2], p[1])] for p in line]
+        poly = route_poly([edges[ei]["pts"][:, :3] for ei, _ in path], [d for _, d in path], s0, s1)
         diag = route_diagnostics(poly)
         route_polys_xz.append(np.array([[p[0], p[2]] for p in poly], dtype=np.float64))
         out_routes.append({

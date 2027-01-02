@@ -21,6 +21,13 @@ const BESIDE = 150;                                             // parked cars t
 const PLACE = { up: ['Parked cars', 'Cars', 1], hill: ['Hilltop', 'Ride', 0], ride: ['Bus stop', 'Bus', 1], film: ['Film car', 'Film', 2], bumper: ['Bumper car', 'Bumper', 3] }; // name, word on the pin, and which pin the others are gathered under when they would cover each other
 /** Is the map still where it was? a, b = { x, z, d }: the spot in the middle and how far away the camera is. Turning around that spot does not count. */
 export const unmoved = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < 5 && Math.abs(a.d - b.d) < .05 * a.d;
+/** The ground under a spot of the screen, { x, z, d: how far from the camera }, or null. v: a THREE.Vector3 to work with. */
+export function groundUnder(camera, heightAt, x, y, v) {
+  const o = camera.position, d = v.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2, .5).unproject(camera).sub(o).normalize(), above1 = (t) => o.y + d.y * t - heightAt(o.x + d.x * t, o.z + d.z * t); let a = 0, b = 0;
+  for (let n = 0; n < 400; n++) { const h = above1(b); if (h <= 0) break; a = b; b += Math.max(2, h * .5); if (b > 20000 || n === 399) return null; }
+  for (let n = 0; n < 14; n++) { const m = (a + b) / 2; if (above1(m) > 0) a = m; else b = m; }
+  return { x: o.x + d.x * b, z: o.z + d.z * b, d: b };
+}
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; if (tag === 'button') e.type = 'button'; return e; };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -102,13 +109,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
     };
     choose({ label: 'Skate with them', words: `Skater, ${first.words}`, route: first.route, go: () => land(aim.route), follow });
   }
-  /// The ground under a spot of the screen, or null.
-  function under(x, y) {
-    const o = camera.position, d = v.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2, .5).unproject(camera).sub(o).normalize(), above1 = (t) => o.y + d.y * t - host.heightAt(o.x + d.x * t, o.z + d.z * t); let a = 0, b = 0;
-    for (let n = 0; n < 400; n++) { const h = above1(b); if (h <= 0) break; a = b; b += Math.max(2, h * .5); if (b > 20000 || n === 399) return null; }
-    for (let n = 0; n < 14; n++) { const m = (a + b) / 2; if (above1(m) > 0) a = m; else b = m; }
-    return { x: o.x + d.x * b, z: o.z + d.z * b, d: b };
-  }
+  const under = (x, y) => groundUnder(camera, host.heightAt, x, y, v);
   /// The map itself was tapped: a road there is the start, and beside the roads the choice is let go.
   function tap(x, y) {
     const g = (level || host.tapStreets) && under(x, y), reach = g ? Math.max(8, FINGER * g.d * 2 * Math.tan(camera.fov * Math.PI / 360) / innerHeight) : 0, r = g && (level || g.d < STREETS) ? world.nearestRoad(g.x, g.z, reach) : null;
