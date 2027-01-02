@@ -55,7 +55,7 @@ test('somebody coming down at 55 mph sees or hears the first cars in time, all b
    }
     const met = all.reduce((a, m) => a + m) / SEEDS.length, need = Math.min(10, Math.max(3, Math.floor((n * 2 - 680) / 250)));
     assert.ok(met >= need, `${L.id}: met ${met} (< ${need})`);
-    const total = all.reduce((a, m) => a + m); assert.ok(tooLate <= .02 * total, `${L.id}: ${tooLate} of ${total} without 1.3 s`); // on any road about 1 car in 200 comes round a tight bend late (40 rides each, 2026-12-28)
+    const total = all.reduce((a, m) => a + m); assert.ok(tooLate <= Math.max(1, .02 * total), `${L.id}: ${tooLate} of ${total} without 1.3 s`); // on any road about 1 car in 200 comes round a tight bend late (40 rides each, 2026-12-28); a short road has too few cars here for a share, so one is chance
   }
 });
 

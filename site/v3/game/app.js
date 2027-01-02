@@ -17,7 +17,7 @@ import { createInputLog, cleanInput } from './core/inputlog.js';
 import { createParking, PARKED_ID } from './world/parking.js';
 import { shortName } from './world/activities.js';
 import { endZones, inEndZone, offRoad, stranded, wayHome, STRANDED } from './world/endzone.js';
-import { plantLevel, readyLevel } from './world/level.js';
+import { plantLevel, readyLevel, runOf } from './world/level.js';
 import { createEdgeView } from './render/edge.js';
 import { createSigns } from './world/signs.js';
 import { createPowerView } from './render/power.js';
@@ -412,7 +412,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     const f = rides.file({ made: new Date().toISOString(), physics: physicsId(F.createPlayerBody || F.createBody), screen: [innerWidth, innerHeight], controls: input.scheme ? input.scheme() : '', ...(notes ? { trail: notes() } : {}) });
     return f.rides.length || notes ? saveFile(`death-fog-ride-${f.made.slice(0, 19).replace(/[:T]/g, '-')}.json`, JSON.stringify(f)) : Promise.resolve('Nothing ridden yet');
   };
-  const makeCity = (seed, density = Math.min(3, Math.max(0, (setup.density ?? 2) | 0))) => createCitySession({ F, data, world, seed: seed ?? setup.seed ?? Math.random() * 4294967296, minute: defaultTod, density, weatherId, epochMs: Date.now(), crowd: crowdSize, crowds: !!setup.crowds });
+  let busy = data.run; // the road of a level that cars and skaters keep to: the one that was chosen
+  const makeCity = (seed, density = Math.min(3, Math.max(0, (setup.density ?? 2) | 0))) => createCitySession({ F, data, world, seed: seed ?? setup.seed ?? Math.random() * 4294967296, minute: defaultTod, density, weatherId, epochMs: Date.now(), crowd: crowdSize, crowds: !!setup.crowds, run: busy });
   /* c.on = { body, kind }: the game before this one ended here, so ride on from it without a cut */
   function start(c = {}) {
     rewind?.drop(); cinema.close(); turned = 0; offMap();
@@ -422,6 +423,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     const open = m.meta.id === 'roam', density = Math.min(3, Math.max(0, (setup.density ?? (trackDir ? 2 : m.meta.density) ?? 2) | 0)); // a level is one road, which takes more
     ground(); if (!c.match) matchUp?.quit(m.meta.id); end(); fresh = null; if (using === host && host && shared.session) host.leave(); if (city1 && shared.session) city1.leave(); using = cityNow(); shared.open(); choice = { modeId: m.meta.id, routeId: route.id, route, street: !!c.street, crew: !!c.match, event: c.match?.mode };
     if (routes.includes(route)) run = route;
+    const road = data.run && runOf(data, run || route); if (road !== busy) { busy = road; if (city1) { city1.leave(); city1 = null; } }
     if (using) game = using.start({ mode: m, route, match: c.match || null });
     else if (open || c.street) { // one city that carries on from game to game
       if (!city1) city1 = makeCity(c.seed, density);
@@ -431,8 +433,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       const seed = (c.seed ?? setup.seed ?? Math.random() * 4294967296) >>> 0;
       const session = makeSession({ seed, epochMs: Date.now(), worldId: data.worldId, weatherId, density, todStartMin: defaultTod });
       const parts = { world, graph: data.graph, session, net: createLoopback() };
-      parts.traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic, routes: data.routes, crowds: !!setup.crowds });
-      parts.crowd = createCrowd({ graph: data.graph, session, world, traffic: parts.traffic, size: crowdSize, crowds: !!setup.crowds, run: data.run });
+      parts.traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes, run: busy }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic, routes: data.routes, crowds: !!setup.crowds });
+      parts.crowd = createCrowd({ graph: data.graph, session, world, traffic: parts.traffic, size: crowdSize, crowds: !!setup.crowds, run: busy });
       parts.createBody = F.createBody; parts.createPlayerBody = F.createPlayerBody; parts.createScore = F.createScore;
       game = createGame({ parts, mode: m, route });
     }

@@ -72,6 +72,8 @@ test('the drive up reaches the top, can be skipped, and carries on after a save'
 test('trees make room for the cars, and only there', () => {
   const zones = [{ cars: [{ x: 0, z: 0, h: 0, halfL: 2.4, halfW: 1 }] }], S = { n: 3, x: new Float32Array([1, 9, 0]), z: new Float32Array([0.5, 0, 6]), rgb: new Uint8Array([1, 1, 1, 2, 2, 2, 3, 3, 3]) }, T = clearTrees(S, zones);
   assert.equal(T.n, 2); assert.deepEqual([...T.x], [9, 0]); assert.deepEqual([...T.rgb], [2, 2, 2, 3, 3, 3]); assert.equal(clearTrees(S, []), S); assert.equal(clearTrees(T, zones), T);
+  const below = (y) => clearTrees({ n: 1, x: new Float32Array([0]), z: new Float32Array([6]), y: new Float32Array([y]), h: new Float32Array([10]), r: new Float32Array([5]), foot: new Uint8Array([171]) }, [{ cars: [{ ...zones[0].cars[0], y: 100 }] }]).n;
+  assert.deepEqual([100, 96].map(below), [1, 0], 'a crown 6.7 m up arches over, unless the tree stands 4 m down the slope');
   const near = (foot) => clearTrees({ n: 1, x: new Float32Array([0]), z: new Float32Array([3]), h: new Float32Array([8]), r: new Float32Array([2]), foot: new Uint8Array([foot]) }, zones).n; // its trunk is 2 m from the car
   assert.equal(near(20), 0, 'low leaves in a car'); assert.equal(near(150), 1, 'a high crown may arch over');
 });

@@ -14,14 +14,14 @@ const MAX_STEP = 0.25;                  // seconds of city moved in one frame at
 
 /** F = { createTraffic, createNpc, createBody, createScore }, data = loadWorld(), world = createWorld(data). minute = the time of day shown in the app.
     crowd = how many skaters to keep around the player, or around what the map looks at (npc/crowd.js CROWD).
-    crowds = mixed group sizes, the parade and short queues at stops (beta). */
-export function createCitySession({ F, data, world, minute = 1290, density = 2, seed = 1, weatherId, epochMs, crowd = 0, crowds = false }) {
+    crowds = mixed group sizes, the parade and short queues at stops (beta). run = in a level, the road that cars and skaters keep to (runOf() in world/level.js). */
+export function createCitySession({ F, data, world, minute = 1290, density = 2, seed = 1, weatherId, epochMs, crowd = 0, crowds = false, run = data.run }) {
   const session = makeSession({ seed: seed >>> 0, worldId: data.worldId, weatherId, epochMs, todStartMin: Math.min(1439, Math.max(0, Math.floor(minute))), density });
   const net = createLoopback(), send = net.send, listen = net.onOrdered; let offs = []; // offs: what the mode now playing listens to
-  const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes });
+  const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes, run });
   const npc = F.createNpc({ graph: data.graph, session, world, traffic, routes: data.routes, crowds });
   const parts = { world, graph: data.graph, session, net, traffic, npc, createBody: F.createBody, createPlayerBody: F.createPlayerBody, createScore: F.createScore };
-  if (crowd) parts.crowd = createCrowd({ graph: data.graph, session, world, traffic, size: crowd, crowds, run: data.run });
+  if (crowd) parts.crowd = createCrowd({ graph: data.graph, session, world, traffic, size: crowd, crowds, run });
   const clock = createCityClock(parts, (tick, fn) => { const off = listen(fn); net.step(tick); off(); });
   /* junctions the player or their crew told traffic they are standing in: given back when they leave, or a Waymo would wait there for ever */
   const claims = new Map();
