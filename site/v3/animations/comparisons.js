@@ -7,10 +7,12 @@
      wide, every, up, hold, steep   finer: the thumb, the slide and the hill (RIDES)
      keep          every slide begins at the same speed, so that slides in a row can be compared
      view, row     from where it is looked at first (CAM_VIEWS in studio.js); row: the riders stand behind each other, for a look from the side
-     sides         up to four: { name, set, worn, shape, lb, tune, old }; worn: what is gone of all four wheels in mm, { in, out, flat }, described in compare.js. `old` is beta's code, on the start board unless it has a `set` too
+     sides         up to four: { name, set, worn, shape, lb, tune, old, up }; up: px the thumb is held lower for this one alone; worn: what is gone of all four wheels in mm, { in, out, flat }, described in compare.js. `old` is beta's code, on the start board unless it has a `set` too
    Try one first: node tools/play/compare.mjs run <id>. An entry whose settings or numbers this checkout doesn't have is left out, so one for a branch that isn't merged does no harm. */
 const OLD = { name: 'Old', old: true };
 export const COMPARISONS = [
+  { id: 'heft', name: 'Shoved: what his body weighs', look: 'Every four seconds both get the same hard shove from the side, by turns left and right. The game counts his body as one point with a little added. New: every part of him weighs where it is, arms too, so the same shove tips him about a tenth less. In a normal slide you will hardly see it.', ride: 'shoves', watch: 'tips', lb: 180, up: -75, pace: 0.5,
+    sides: [{ name: 'In the game' }, { name: 'New', tune: { 'biomech.HEFT.on': 1, 'biomech.HEFT.turns': 0 } }] },
   { id: 'legswing', name: 'Leg swing in pushes', look: 'Watch the pushing leg between two kicks. With the swing it goes forward past the front foot, comes down already moving back, and pushes a little harder. When kicks follow quickly the swing is shorter.', ride: 'pushes', watch: 'ahead', view: 'side', row: true,
     sides: [{ name: 'With swing' }, { name: 'Without', tune: { 'rider.SWING.from': [98, 99] } }] },
   { id: 'pump', name: 'Speed from pumping', look: 'A flat road, nobody pushes. All weave quickly from side to side. Before, that only slowed him down. Now it keeps him rolling at 8 to 9 mph, the pace of a beginner at pumping. These weaves are only just quick enough: the cambered deck holds its speed best, and the stiff one drops out after about half a minute. Then pick You steer and weave yourself: quick and hard keeps you going, slow and wide does not.', ride: 'carves', watch: 'ahead', mph: 12, wide: 80, every: 1, steep: -0.02,

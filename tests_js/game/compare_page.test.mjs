@@ -13,7 +13,7 @@ const go = (c, s = 5, more = {}) => { const C = createCompare({ alone: true, ...
 test('the ready comparisons: ids once, words for George, and what this checkout has rides with whole numbers', () => {
   assert.equal(new Set(COMPARISONS.map((c) => c.id)).size, COMPARISONS.length); for (const c of COMPARISONS) assert.ok(c.name && c.look && c.sides.length > 1 && c.sides.length <= MOST, c.id);
   for (const id of ['bracing', 'wheels', 'wobble']) assert.ok(ready().some((c) => c.id === id), `${id}: ${missing(COMPARISONS.find((c) => c.id === id))}`);
-  for (const c of ready()) { const C = go(c.id, 5, { before: now }); assert.equal(C.riders.length, c.sides.length); for (const q of C.riders) for (const [k, v] of Object.entries(C.numbers(q))) assert.ok(v === null ? k === 'turn' || k === 'room' : Number.isFinite(v), `${c.id} ${k} ${v}`); }
+  for (const c of ready()) { const C = go(c.id, 5, { before: now }); assert.equal(C.riders.length, c.sides.length); for (const q of C.riders) for (const [k, v] of Object.entries(C.numbers(q))) assert.ok(v === null ? k === 'turn' || k === 'room' || (k === 'tips' && c.ride !== 'shoves') : Number.isFinite(v), `${c.id} ${k} ${v}`); }
 });
 test('sides that are the same ride the same, bit for bit, the old one on the same code too', () => {
   for (const ride of Object.keys(RIDES).filter((r) => r !== 'steer')) { const [a, b, c] = xs(go({ ride, road: 'bad', sides: [{ name: 'A' }, { name: 'B' }, { name: 'Old', old: true }] }, 4, { before: now })); assert.equal(a, b, ride); assert.equal(a, c, ride); }

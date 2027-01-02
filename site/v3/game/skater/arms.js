@@ -42,6 +42,8 @@ function weights(o, q) {
     o[i] += side * ARMS.shoulder; o[i + 3] += side * ARMS.shoulder;
   }
 }
+/** The same for the arms as they are just now (s: freshArms), four weights of three numbers. */
+export function armPlaces(o, s) { for (let i = 0; i < 6; i++) qq[i] = s[KEYS[i]]; weights(o, qq); return o; }
 /** How the weights move with their own arm's joints: J[weight number * 3 + joint]. */
 function slopes(J, q) {
   for (let k = 0; k < 3; k++) {
