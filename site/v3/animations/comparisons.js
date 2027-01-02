@@ -11,7 +11,7 @@
    Try one first: node tools/play/compare.mjs run <id>. An entry whose settings or numbers this checkout doesn't have is left out, so one for a branch that isn't merged does no harm. */
 const OLD = { name: 'Old', old: true };
 export const COMPARISONS = [
-  { id: 'heft', name: 'Shoved: what his body weighs', look: 'Every four seconds both get the same hard shove from the side, by turns left and right. The game counts his body as one point with a little added. New: every part of him weighs where it is, arms too, so the same shove tips him about a tenth less. In a normal slide you will hardly see it.', ride: 'shoves', watch: 'tips', lb: 180, up: -75, pace: 0.5,
+  { id: 'heft', name: 'Shoved: what his body weighs', look: 'Both ride in a tuck. Every four seconds they get the same hard shove from the side, by turns left and right. The game counts his body as one point with a little added. New: every part of him weighs where it is, and his arms swing the right way, so the same shove tips him about a tenth less. In a normal slide you will hardly see it.', ride: 'shoves', watch: 'tips', lb: 180, up: -75, pace: 0.5,
     sides: [{ name: 'In the game' }, { name: 'New', tune: { 'biomech.HEFT.on': 1, 'biomech.HEFT.turns': 0 } }] },
   { id: 'legswing', name: 'Leg swing in pushes', look: 'Watch the pushing leg between two kicks. With the swing it goes forward past the front foot, comes down already moving back, and pushes a little harder. When kicks follow quickly the swing is shorter.', ride: 'pushes', watch: 'ahead', view: 'side', row: true,
     sides: [{ name: 'With swing' }, { name: 'Without', tune: { 'rider.SWING.from': [98, 99] } }] },

@@ -39,3 +39,9 @@ test('on, the ride is the same each time and after a save in the middle, and no 
   for (const turns of [0, 1]) withHeft({ on: 1, turns }, () => { const a = ride(), b = ride(100); assert.equal(a.hash, b.hash); assert.ok(a.seen.every((s) => Object.values(s).every((v) => typeof v !== 'number' || Number.isFinite(v)))); assert.ok(a.seen[150].heavy > 20); });
   assert.notEqual(withHeft({ on: 1 }, () => ride().hash), ride().hash);
 });
+
+test('on, in a tuck, arms thrown to save him push him back from the start; off, they first push him further over', () => {
+  const first = (middle) => withHeft({ on: 1, turns: 0, middle }, () => { const sim = createSim2(hill, { hardware: PRESETS.ryan_zm1 }); sim.place(0, 0, 0, 9); const it = { ...ZERO_INTENT, heightTarget: 0 };
+    for (let t = 0; t < 180; t++) sim.stepIntent(it); const before = sim.bio.s.armLat; sim.bio.s.thetaLatV += 2.5; sim.stepIntent(it); sim.stepIntent(it); sim.stepIntent(it); return { h: sim.bio.s.hCom, push: sim.bio.s.armLat - before }; });
+  const now = first(1), was = first(0); assert.ok(now.h < 0.62, `he is low: ${now.h.toFixed(2)} m`); assert.ok(now.push < 0 && was.push > 0, `first push ${now.push.toFixed(1)} Nm, was ${was.push.toFixed(1)}`);
+});
